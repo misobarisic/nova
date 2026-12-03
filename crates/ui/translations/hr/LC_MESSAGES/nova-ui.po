@@ -5911,3 +5911,6 @@ msgstr "silazno"
 
 msgid "ascending"
 msgstr "uzlazno"
+
+msgid "Add subtitle file…"
+msgstr "Dodaj datoteku titlova…"

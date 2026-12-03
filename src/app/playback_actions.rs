@@ -2,6 +2,32 @@
 use super::*;
 use nova_playback_api::PlaybackAction;
 
+/// Last desktop playback volume (0–100), restored on the next launch so an
+/// episode never opens louder than the viewer left it. Android is pinned to
+/// 100% and uses the system stream instead.
+#[cfg(not(target_os = "android"))]
+pub(super) const VOLUME_KEY: &str = "player_volume:v1";
+
+#[cfg(not(target_os = "android"))]
+impl Bridge {
+    /// Persist the live volume shortly after it settles: a slider drag fires
+    /// many changes, and each KV write would otherwise hit the disk.
+    fn remember_volume(&self) {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static PENDING: AtomicBool = AtomicBool::new(false);
+        if PENDING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let weak = self.app().map(|app| app.as_weak());
+        slint::Timer::single_shot(Duration::from_millis(500), move || {
+            PENDING.store(false, Ordering::Release);
+            if let Some(app) = weak.and_then(|weak| weak.upgrade()) {
+                write_json(VOLUME_KEY, &app.get_volume().clamp(0.0, 100.0));
+            }
+        });
+    }
+}
+
 impl Bridge {
     pub(super) fn dispatch_playback_action(&self, action: PlaybackAction) -> Result<(), String> {
         self.dispatch_playback_action_from(action, None)
@@ -123,7 +149,10 @@ impl Bridge {
                     self.player.set_muted(false);
                 }
                 #[cfg(not(target_os = "android"))]
-                self.player.set_volume(volume as f32);
+                {
+                    self.player.set_volume(volume as f32);
+                    self.remember_volume();
+                }
             }
             PlaybackAction::VolumeStep(delta) => {
                 finite(delta)?;
@@ -135,7 +164,10 @@ impl Bridge {
                     self.player.set_muted(false);
                 }
                 #[cfg(not(target_os = "android"))]
-                self.player.step_volume(delta);
+                {
+                    self.player.step_volume(delta);
+                    self.remember_volume();
+                }
             }
             PlaybackAction::SystemVolumeStep(direction) => {
                 #[cfg(target_os = "android")]

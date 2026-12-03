@@ -313,6 +313,21 @@ pub(crate) fn alog(msg: &str) {
 static ANDROID_PLAYER: Mutex<Option<std::sync::Weak<State>>> = Mutex::new(None);
 #[cfg(target_os = "android")]
 static ANDROID_FOREGROUND: AtomicBool = AtomicBool::new(true);
+/// Volume (f32 bits) the next libmpv instance starts at. The app restores the
+/// last-used level here before `Player::setup`, so a fresh launch never opens
+/// at mpv's 100% default. Android pins playback to 100% and ignores it.
+static STARTUP_VOLUME: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x42c8_0000); // 100.0_f32
+
+/// Remember the volume (0–100) a newly created player should start at.
+pub fn set_startup_volume(volume: f32) {
+    let volume = if volume.is_finite() {
+        volume.clamp(0.0, 100.0)
+    } else {
+        100.0
+    };
+    STARTUP_VOLUME.store(volume.to_bits(), Ordering::Relaxed);
+}
 
 #[cfg(target_os = "android")]
 pub fn note_android_pause() {
@@ -1527,6 +1542,11 @@ impl Player {
                 let _ = mpv.set_property("terminal", "no");
                 let _ = mpv.set_property("msg-level", "all=no");
                 let _ = mpv.set_property("vo", "libmpv");
+                #[cfg(not(target_os = "android"))]
+                let _ = mpv.set_property(
+                    "volume",
+                    f64::from(f32::from_bits(STARTUP_VOLUME.load(Ordering::Relaxed))),
+                );
                 // mpv's ytdl hook runs `yt-dlp <url>` when FFmpeg cannot open a
                 // URL, putting a resolved (often tokenised) stream URL on a
                 // process command line and refetching it with another client.
@@ -2936,6 +2956,22 @@ impl Player {
                 app.set_muted(!current);
             }
         }
+    }
+
+    /// Load a subtitle file the viewer picked from disk and show it. mpv keeps
+    /// it as a regular external track, so it appears in the track list and
+    /// is dropped with the stream like any other.
+    pub fn add_subtitle_file(&self, path: &str) -> Result<(), String> {
+        let mpv = self.state.mpv.lock().map_err(|_| "player is busy")?;
+        let mpv = mpv.as_ref().ok_or("nothing is playing")?;
+        let title = std::path::Path::new(path)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        mpv.command("sub-add", &[path, "select", title.as_str()])
+            .map_err(|error| error.to_string())?;
+        let _ = mpv.set_property("sub-visibility", true);
+        Ok(())
     }
 
     pub fn set_muted(&self, muted: bool) {

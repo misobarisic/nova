@@ -228,6 +228,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let first_frame_job = after_first_frame.clone();
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let render_perf = startup_perf.clone();
+    // Restore the last volume before libmpv exists so playback never starts
+    // louder than the viewer left it.
+    #[cfg(not(target_os = "android"))]
+    if let Some(volume) = read_json::<f32>(playback_actions::VOLUME_KEY) {
+        crate::player::set_startup_volume(volume);
+    }
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let player = crate::player::Player::setup_with_render_observer(&app, move |state| {
         if matches!(state, slint::RenderingState::AfterRendering) {
@@ -1340,6 +1346,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.on_playback_language_edited(move |code, action, subtitles| {
         b.edit_default_playback_language(code.as_str(), action, subtitles)
     });
+    let b = bridge.clone();
+    app.on_pick_subtitle_file(move || b.pick_subtitle_file());
     let b = bridge.clone();
     app.on_restore_playback_default(move |control| {
         let action = match control {

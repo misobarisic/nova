@@ -488,6 +488,8 @@ component SettingsMenu inherits Rectangle {
     callback pick_sub(int);
     callback pick_audio(int);
     callback restore_playback_default(int);
+    // Load a subtitle file from disk (desktop only; the backend opens the picker).
+    callback pick_subtitle_file();
     // Playback rate: a slider value (drags/live) or ± one 0.05 step.
     callback speed_changed(float);
     callback speed_stepped(int);
@@ -1106,6 +1108,13 @@ component SettingsMenu inherits Rectangle {
                             focused: root.focused_idx == i + 4;
                             activate => { root.pick_sub(t.index); }
                         }
+                        if !PlayerOsdBridge.is_android: MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            icon_kind: 2;
+                            label: @tr("Add subtitle file…");
+                            focused: root.focused_idx == root.sub_tracks.length + 4;
+                            activate => { root.pick_subtitle_file(); }
+                        }
                     }
 
                     // Audio submenu: one row per track.
@@ -1507,6 +1516,7 @@ export component PlayerOverlay {
     callback pick_audio_track(int);
     callback pick_sub_track(int);
     callback restore_playback_default(int);
+    callback pick_subtitle_file();
     // Android/Windows/Linux runtime decoder pick (0 = HW+, 1 = HW, 2 = SW).
     callback pick_decoder(int);
     // Playback rate: slider value / ± one 0.05 step (quantized in the backend).
@@ -1744,7 +1754,7 @@ export component PlayerOverlay {
                 return 3;
             }
             if (root.settings_page == 2) {
-                return root.sub_tracks.length + 4;
+                return root.sub_tracks.length + (PlayerOsdBridge.is_android ? 4 : 5);
             }
             if (root.settings_page == 3) {
                 return root.audio_tracks.length + 1;
@@ -2066,6 +2076,9 @@ export component PlayerOverlay {
                 } else if (root.kb_menu - 4 < root.sub_tracks.length) {
                     root.pick_sub_track(root.sub_tracks[root.kb_menu - 4].index);
                     root.open_popup = 0;
+                } else if (!PlayerOsdBridge.is_android) {
+                    root.open_popup = 0;
+                    root.pick_subtitle_file();
                 }
             } else if (root.settings_page == 3) {
                 if (root.kb_menu == 0) {
@@ -4031,6 +4044,7 @@ export component PlayerOverlay {
             pick_sub(i) => { root.pick_sub_track(i); }
             pick_audio(i) => { root.pick_audio_track(i); }
             restore_playback_default(kind) => { root.restore_playback_default(kind); }
+            pick_subtitle_file() => { root.open_popup = 0; root.pick_subtitle_file(); }
             // Rate edits stay on the page (the value moves live) and go
             // straight to the backend, which owns the title preference.
             speed_changed(v) => { root.playback_speed_changed(v); }

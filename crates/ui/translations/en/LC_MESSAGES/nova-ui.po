@@ -2102,3 +2102,6 @@ msgstr "Mark as completed"
 
 msgid "Mark as new episodes"
 msgstr "Mark as new episodes"
+
+msgid "Add subtitle file…"
+msgstr "Add subtitle file…"

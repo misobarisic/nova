@@ -17,6 +17,42 @@ import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisp
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
 // only when the card offers the next episode of a series still being
 // watched (a resume already has the progress rail).
+// "Last time" shortcut on the poster's top-left corner (the badges own the
+// top-right), so the card keeps the same height as every other card.
+component LastTimeChip inherits Rectangle {
+    in property <length> available-width;
+    callback clicked();
+    // The hit area keeps the 44px touch minimum; only the slimmer pill inside
+    // it is painted, so the chip reads as a badge rather than a button bar.
+    width: Math.min(root.available-width, chip_lbl.preferred-width + 26px);
+    height: 44px;
+    accessible-role: button;
+    accessible-label: @tr("Last time");
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        x: 6px;
+        width: parent.width - 6px;
+        height: InterfaceStyle.tv ? 36px : 28px;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.height / 2;
+        background: chip_touch.has-hover ? Theme.current.accent : #000000b8;
+        animate background { duration: 120ms; }
+
+        chip_lbl := Text {
+            text: @tr("Last time");
+            font-size: InterfaceStyle.tv ? 18px : 11px;
+            font-weight: 700;
+            color: Theme.current.text_bright;
+            width: Math.max(0px, parent.width - 20px);
+            overflow: elide;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    chip_touch := TouchArea { clicked => { root.clicked(); } }
+}
+
 component NextUpBadge inherits Rectangle {
     in property <length> available-width;
     width: Math.min(root.available-width, badge_lbl.preferred-width + 16px);
@@ -117,7 +153,7 @@ component ContinueCard inherits Rectangle {
     width: card-width;
     // True 2:3 posters reserve a taller caption in TV mode for readable labels.
     // The progress rail keeps its own space so cards never clip.
-    height: card-width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px) + (root.entry.last_time && !root.new_episode ? (InterfaceStyle.tv ? 64px : 48px) : 0px);
+    height: card-width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px);
 
     reveal_layer := Rectangle {
         width: 100%;
@@ -256,6 +292,11 @@ component ContinueCard inherits Rectangle {
                         available-width: Math.max(0px, parent.width - 12px);
                         x: 6px; y: parent.height - self.height - 6px;
                     }
+                    if root.entry.last_time && !root.new_episode: LastTimeChip {
+                        available-width: Math.max(0px, parent.width - 12px);
+                        x: 0px; y: 0px;
+                        clicked => { root.action_requested(root.new_episode, root.entry, 4); }
+                    }
                     if root.entry.badge == 1: NextUpBadge {
                         available-width: Math.max(0px, parent.width - 12px);
                         x: parent.width - self.width - 6px; y: 6px;
@@ -264,11 +305,6 @@ component ContinueCard inherits Rectangle {
                         available-width: Math.max(0px, parent.width - 12px);
                         x: parent.width - self.width - 6px; y: 6px;
                     }
-                }
-                if root.entry.last_time && !root.new_episode: PillButton {
-                    label: @tr("Last time");
-                    height: InterfaceStyle.tv ? 64px : 48px;
-                    clicked => { root.action_requested(root.new_episode, root.entry, 4); }
                 }
                 continue_footer := Rectangle {
                     height: InterfaceStyle.tv ? 108px : 76px;

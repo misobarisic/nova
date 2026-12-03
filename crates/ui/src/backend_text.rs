@@ -1029,6 +1029,7 @@ pub fn tr(english: &str) -> &str {
         "Ready" => "Spremno",
         "Choosing a stream" => "Odabir prijenosa",
         "Choose an addon ZIP file…" => "Odaberite ZIP datoteku dodatka…",
+        "Choose a subtitle file…" => "Odaberite datoteku titlova…",
         "Reading addon ZIP…" => "Čitanje ZIP datoteke dodatka…",
         "Installing addon ZIP…" => "Instaliranje ZIP datoteke dodatka…",
         "Addon installed" => "Dodatak je instaliran",

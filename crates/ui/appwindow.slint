@@ -339,6 +339,7 @@ export component AppWindow inherits Window {
     public function player_bridge_next_episode_streams(t: string) { root.next_episode_streams(t); }
     public function player_bridge_next_episode_dismiss(t: string) { root.next_episode_dismiss(t); }
     public function player_bridge_restore_playback_default(control: int) { root.restore_playback_default(control); }
+    public function player_bridge_pick_subtitle_file() { root.pick_subtitle_file(); }
     public function player_bridge_osd_opacity_changed(v: float) {
         root.osd_opacity = v;
         root.osd_opacity_changed(v);
@@ -2195,6 +2196,7 @@ export component AppWindow inherits Window {
     callback playback_language_picked(string, bool);
     callback playback_language_edited(string, int, bool);
     callback restore_playback_default(int);
+    callback pick_subtitle_file();
     callback playback_speed_changed(float);
     callback playback_speed_stepped(int);
     // Transient rate preview (press-and-hold 2×): applied to the running

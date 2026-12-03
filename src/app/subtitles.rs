@@ -29,6 +29,32 @@ struct Lookup {
 
 struct SubtitleFile(PathBuf);
 
+impl Bridge {
+    /// "Add subtitle file…": the viewer's own .srt/.ass/.vtt, loaded straight
+    /// into mpv. Desktop only — Android has no file dialog here and hides the row.
+    #[cfg(not(target_os = "android"))]
+    pub(super) fn pick_subtitle_file(&self) {
+        let bridge = self.clone();
+        crate::app::profiles::thread::spawn(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .set_title(text::tr("Choose a subtitle file…"))
+                .add_filter("Subtitles", &["srt", "ass", "ssa", "vtt", "sub"])
+                .pick_file()
+            else {
+                return;
+            };
+            let _ = crate::app::profiles::invoke_from_event_loop(move || {
+                if let Err(error) = bridge.player.add_subtitle_file(&path.to_string_lossy()) {
+                    crate::web_log(&format!("nova: subtitle file was not loaded: {error}"));
+                }
+            });
+        });
+    }
+
+    #[cfg(target_os = "android")]
+    pub(super) fn pick_subtitle_file(&self) {}
+}
+
 impl State {
     fn accepts(&self, session: u64, selection: u64) -> bool {
         self.accepts_slot(session, selection, false)
