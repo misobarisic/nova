@@ -6,15 +6,58 @@ use std::{cell::RefCell, time::Instant};
 const KEY: &str = "desktop:window:v1";
 const SETTLE: Duration = Duration::from_secs(2);
 
+/// What decides whether the pointer may be hidden over the player.
+#[derive(Clone, Copy, Debug, Default)]
+struct CursorState {
+    player_open: bool,
+    playback_started: bool,
+    osd_visible: bool,
+    osd_opacity: f32,
+    next_episode_visible: bool,
+    playback_end_menu_shown: bool,
+    /// A full page drawn above the player (watch party, remote controls or
+    /// devices, onboarding, resume prompt).
+    page_over_player: bool,
+}
+
+impl CursorState {
+    fn capture(app: &AppWindow) -> Self {
+        Self {
+            player_open: app.get_player_open(),
+            playback_started: app.get_playback_started(),
+            osd_visible: app.get_osd_visible(),
+            osd_opacity: app.get_osd_opacity(),
+            next_episode_visible: app.get_next_episode_visible(),
+            playback_end_menu_shown: app.get_playback_end_menu_shown(),
+            page_over_player: app.get_party_page_open()
+                || app.get_remote_controls_open()
+                || app.get_remote_devices_open()
+                || app.get_onboarding_visible()
+                || app.get_resume_prompt_visible(),
+        }
+    }
+
+    /// Hide the pointer only over bare video. A page above the player has its
+    /// own buttons, but the player's OSD timer keeps running underneath it:
+    /// without this the pointer vanished a few seconds after opening the
+    /// watch-party page during playback, and pointing at a button (whose
+    /// TouchArea takes the move, so the player never sees activity) could not
+    /// bring it back.
+    fn visible(self) -> bool {
+        !self.player_open
+            || !self.playback_started
+            || self.page_over_player
+            || self.osd_visible
+            || self.osd_opacity > 0.0
+            || self.next_episode_visible
+            || self.playback_end_menu_shown
+    }
+}
+
 pub(super) fn sync_cursor(app: &AppWindow) {
     // Use the window cursor, including invisible controls whose TouchAreas
     // still participate in hit testing. Pointer activity restores it at once.
-    let visible = !app.get_player_open()
-        || !app.get_playback_started()
-        || app.get_osd_visible()
-        || app.get_osd_opacity() > 0.0
-        || app.get_next_episode_visible()
-        || app.get_playback_end_menu_shown();
+    let visible = CursorState::capture(app).visible();
     app.window()
         .with_winit_window(|native| native.set_cursor_visible(visible));
 }
@@ -144,6 +187,38 @@ impl DesktopWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursor_stays_visible_on_pages_above_playing_video() {
+        let bare_video = CursorState {
+            player_open: true,
+            playback_started: true,
+            ..Default::default()
+        };
+        assert!(!bare_video.visible());
+        assert!(
+            CursorState {
+                page_over_player: true,
+                ..bare_video
+            }
+            .visible()
+        );
+        assert!(
+            CursorState {
+                osd_opacity: 0.2,
+                ..bare_video
+            }
+            .visible()
+        );
+        assert!(
+            CursorState {
+                playback_started: false,
+                ..bare_video
+            }
+            .visible()
+        );
+        assert!(CursorState::default().visible());
+    }
 
     #[test]
     fn window_and_playback_choices_restore_from_local_storage() {
