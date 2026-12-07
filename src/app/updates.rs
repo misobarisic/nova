@@ -4,8 +4,28 @@ use super::*;
 use nova_media::net::updates::{self as transport, Response};
 use std::cell::{Cell, RefCell};
 
+#[cfg(any(target_os = "android", test))]
+mod apk;
+#[cfg(target_os = "android")]
+mod install;
+
 const KEY: &str = "updates:v1";
 const DAY: u64 = 24 * 60 * 60;
+
+/// One downloadable file of a release (only the APKs are kept).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+struct Asset {
+    name: String,
+    // GitHub says `browser_download_url`; the cached copy uses `url`.
+    #[serde(alias = "browser_download_url")]
+    url: String,
+    #[serde(default)]
+    size: u64,
+    /// `sha256:<hex>`, published by GitHub for assets uploaded since mid-2025.
+    #[serde(default)]
+    digest: Option<String>,
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Release {
@@ -14,6 +34,11 @@ struct Release {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    /// Release notes, markdown; bounded before they are cached.
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<Asset>,
 }
 
 impl Release {
@@ -31,6 +56,23 @@ impl Release {
         self.version()
             .zip(semver::Version::parse(base).ok())
             .is_some_and(|(latest, current)| latest.cmp_precedence(&current).is_gt())
+    }
+
+    /// Keeps the cached copy small: APK assets and a bounded body only.
+    fn trimmed(mut self) -> Self {
+        self.assets
+            .retain(|a| a.name.ends_with(".apk") && a.name.len() <= 128 && a.url.len() <= 512);
+        self.assets.truncate(8);
+        if let Some(body) = &mut self.body {
+            if body.len() > 8 * 1024 {
+                let mut end = 8 * 1024;
+                while !body.is_char_boundary(end) {
+                    end -= 1;
+                }
+                body.truncate(end);
+            }
+        }
+        self
     }
 
     fn url(&self) -> Option<String> {
@@ -52,11 +94,17 @@ struct LocalState {
     notice_after: u64,
     etag: Option<String>,
     release: Option<Release>,
+    /// Tag the user chose to skip: no unprompted notice or dialog for it.
+    skipped: Option<String>,
 }
 
 impl LocalState {
     fn automatic(&self) -> bool {
         self.automatic.unwrap_or(true)
+    }
+
+    fn is_skipped(&self) -> bool {
+        matches!((&self.skipped, &self.release), (Some(skipped), Some(release)) if *skipped == release.tag_name)
     }
 
     fn due(&self, now: u64, manual: bool, is_release: bool) -> bool {
@@ -87,6 +135,8 @@ struct Controller {
     /// claim "up to date".
     verified: Cell<bool>,
     pending: RefCell<Option<(std::sync::mpsc::Receiver<CheckResult>, bool)>>,
+    #[cfg(target_os = "android")]
+    install: install::State,
 }
 
 impl Controller {
@@ -130,12 +180,21 @@ impl Controller {
         let mut state = self.state.borrow_mut();
         if app.get_update_available()
             && (manual
-                || (crate::version::is_release() && state.automatic() && now >= state.notice_after))
+                || (crate::version::is_release()
+                    && state.automatic()
+                    && !state.is_skipped()
+                    && now >= state.notice_after))
         {
-            app.set_update_notice_visible(true);
             state.notice_after = now.saturating_add(DAY);
             drop(state);
             self.save();
+            #[cfg(target_os = "android")]
+            if app.get_update_in_app() {
+                // Android offers the update itself: straight to the dialog.
+                self.open_dialog();
+                return;
+            }
+            app.set_update_notice_visible(true);
         }
     }
 
@@ -163,7 +222,11 @@ impl Controller {
             let mut state = self.state.borrow_mut();
             // Record attempts too, so offline restarts do not hammer GitHub.
             state.next_check = now.saturating_add(15 * 60);
-            state.etag.clone().filter(|_| state.release.is_some())
+            // A cached release without assets predates the installer: refetch it.
+            state
+                .etag
+                .clone()
+                .filter(|_| state.release.as_ref().is_some_and(|r| !r.assets.is_empty()))
         };
         self.save();
         // Workers send semantic state; the retained event-loop timer owns all
@@ -186,7 +249,7 @@ impl Controller {
                                 retry_at: None,
                             });
                         }
-                        Ok(Some((release, etag)))
+                        Ok(Some((release.trimmed(), etag)))
                     }
                 },
             );
@@ -245,7 +308,7 @@ impl Controller {
 
 pub(super) fn install(app: &AppWindow) -> slint::Timer {
     let state = storage::get_str(KEY)
-        .filter(|s| s.len() <= 16 * 1024)
+        .filter(|s| s.len() <= 48 * 1024)
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     let controller = Rc::new(Controller {
@@ -254,7 +317,11 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
         checking: Cell::new(false),
         verified: Cell::new(false),
         pending: RefCell::new(None),
+        #[cfg(target_os = "android")]
+        install: Default::default(),
     });
+    #[cfg(target_os = "android")]
+    app.set_update_in_app(true);
     app.set_update_checks_enabled(true);
     app.set_update_is_development(!crate::version::is_release());
     app.set_update_automatic(controller.state.borrow().automatic());
@@ -277,6 +344,16 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
     });
     let c = controller.clone();
     app.on_update_release_requested(move || {
+        #[cfg(target_os = "android")]
+        if c.state
+            .borrow()
+            .release
+            .as_ref()
+            .is_some_and(|r| r.newer_than(crate::version::BASE))
+        {
+            c.open_dialog();
+            return;
+        }
         let url = c
             .state
             .borrow()
@@ -293,6 +370,11 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
             }
         }
     });
+    #[cfg(target_os = "android")]
+    {
+        let c = controller.clone();
+        app.on_update_dialog_action(move |index| c.dialog_action(index));
+    }
     let timer = slint::Timer::default();
     // This timer is owned by run(), never Android's headless sync service.
     timer.start(
@@ -325,6 +407,8 @@ mod tests {
             tag_name: tag.into(),
             draft: false,
             prerelease: false,
+            body: None,
+            assets: Vec::new(),
         }
     }
 
@@ -348,6 +432,34 @@ mod tests {
         let mut prerelease = release("v9.0.0");
         prerelease.prerelease = true;
         assert!(!prerelease.newer_than("0.0.10"));
+    }
+
+    #[test]
+    fn github_release_json_parses_and_trims_to_apks() {
+        let json = r#"{"tag_name":"v0.0.68","draft":false,"prerelease":false,"body":null,
+            "assets":[{"name":"Nova-Android-universal-0.0.68.apk","size":5,
+              "browser_download_url":"https://github.com/misobarisic/nova/releases/download/v0.0.68/Nova-Android-universal-0.0.68.apk",
+              "digest":"sha256:00"},
+              {"name":"Nova.deb","size":1,"browser_download_url":"https://x/y"}]}"#;
+        let release: Release = serde_json::from_str(json).unwrap();
+        let release = release.trimmed();
+        assert_eq!(release.assets.len(), 1);
+        // The cached form round-trips through the `url` name.
+        let again: Release =
+            serde_json::from_str(&serde_json::to_string(&release).unwrap()).unwrap();
+        assert_eq!(again.assets[0].url, release.assets[0].url);
+    }
+
+    #[test]
+    fn a_skipped_version_stays_skipped_only_for_that_tag() {
+        let mut state = LocalState {
+            release: Some(release("v0.0.11")),
+            skipped: Some("v0.0.11".into()),
+            ..Default::default()
+        };
+        assert!(state.is_skipped());
+        state.release = Some(release("v0.0.12"));
+        assert!(!state.is_skipped());
     }
 
     #[test]

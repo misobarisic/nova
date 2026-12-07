@@ -38,3 +38,17 @@ the lightweight shell. It rejects an SDK containing an NDK/emulator and uses the
 actual tools to align, sign and verify a compiled-manifest fixture with the public
 debug key. Python packaging regressions independently cover ABI merging, native
 layout, manifest extraction policy, certificates and version validation.
+
+## Android in-app updates and the signing key
+
+With the `update-check` feature, the Android build can download the matching
+release APK (`Nova-Android-<abi|universal>-<version>.apk`, chosen by the
+device's `Build.SUPPORTED_ABIS` order) and hand it to the system installer.
+Android installs an update over an existing app only when it is signed with the
+same key, so every published release must keep using the key the installed
+copies were signed with (see AGENTS.md on `android/keystore`); a release signed
+differently makes the installer refuse the update and users must reinstall.
+The updater verifies the asset size and, when GitHub reports a `digest`
+(`sha256:…`) for the asset, its SHA-256; the release workflow publishes no
+separate checksum file. Packagers building without `update-check` get none of
+this (the install permission and the provider stay in the manifest, unused).

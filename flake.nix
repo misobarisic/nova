@@ -78,6 +78,7 @@
           ./android/cargo-apk2-version-code.patch
           ./android/cargo-apk2-pip.patch
           ./android/cargo-apk2-receivers.patch
+          ./android/cargo-apk2-providers.patch
         ];
         cargoLock.lockFile = ./android/cargo-apk2-Cargo.lock;
         postPatch = ''

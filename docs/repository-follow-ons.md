@@ -418,3 +418,18 @@ materials for each APK, with ABI and hash provenance. Review applicable
 GPL/LGPL distribution requirements for the shipped combination, including
 any installation information that applies. The current release workflow only
 attaches APKs and GitHub-generated notes.
+
+## Android in-app updater follow-ons
+
+- Untested on a device: the dialog on phone and TV, the install-permission round
+  trip, the system installer handoff and the provider URI grant (only compiled
+  and unit-tested so far).
+- Pre-releases: the lookup uses GitHub's `/releases/latest`, which never returns
+  one, so "offer pre-releases when already on one" is not implemented.
+- The manifest keeps `REQUEST_INSTALL_PACKAGES` and the provider in builds without
+  `update-check`; a packager-specific manifest would drop them.
+- The About page's release button still reads "View release" (it opens the
+  update dialog on Android); a bridge property would let it say "Update".
+- Release notes are shown as truncated plain text; a scrolling or full
+  markdown view could follow.
+- A verified APK is not reused after "Cancel"; the next Update downloads again.

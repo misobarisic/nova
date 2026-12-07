@@ -438,6 +438,18 @@ msgstr "Installed version"
 msgid "Later"
 msgstr "Later"
 
+msgid "Update"
+msgstr "Update"
+
+msgid "Open settings"
+msgstr "Open settings"
+
+msgid "Try again"
+msgstr "Try again"
+
+msgid "Skip this version"
+msgstr "Skip this version"
+
 msgid "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 msgstr "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 

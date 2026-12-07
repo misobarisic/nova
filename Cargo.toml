@@ -333,6 +333,15 @@ permission = "android.permission.BIND_JOB_SERVICE"
 name = ".NovaReleaseDismissReceiver"
 exported = false
 
+# Serves the downloaded update APK to the system installer (in-app updater).
+# Never exported: the installer reads it through a per-intent URI grant.
+# android/cargo-apk2-providers.patch adds the <provider> metadata.
+[[package.metadata.android.application.provider]]
+name = ".NovaUpdateProvider"
+authorities = "dev.misob.nova.updates"
+exported = false
+grant_uri_permissions = true
+
 # The dev, release, dev-release, and cd-release profiles use the same public debug key
 # so APKs stay update-compatible across build profiles. Do not publish with it:
 # configure a private keystore with CARGO_APK_<PROFILE>_KEYSTORE and its
@@ -397,6 +406,10 @@ name = "android.permission.POST_NOTIFICATIONS"
 # Periodic sync jobs survive reboot via JobInfo.setPersisted(true).
 [[package.metadata.android.uses_permission]]
 name = "android.permission.RECEIVE_BOOT_COMPLETED"
+
+# In-app updater: hands the downloaded release APK to the system installer.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.REQUEST_INSTALL_PACKAGES"
 
 # Camera QR scanner (QrScanActivity): requested at runtime; the activity is
 # unreachable if denied. Declared optional so the app still installs on

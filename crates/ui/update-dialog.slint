@@ -1,0 +1,101 @@
+import { Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+import { PillButton } from "settings-controls.slint";
+
+// Android's in-app updater. Phase 0 asks (Update / Later / Skip this version),
+// 1 downloads (Cancel), 2 waits for "install unknown apps" (Open settings /
+// Cancel), 3 has handed the APK to the system installer (Install again /
+// Close), 4 failed (Try again / Close). `action(index)` reports the pressed
+// button by position; src/app/updates/install.rs maps it per phase. The notes
+// are cut to fit, so the whole dialog is reachable with a D-pad alone.
+export component UpdateDialog inherits Rectangle {
+    in property <length> safe-top; in property <length> safe-bottom;
+    in property <length> safe-left; in property <length> safe-right;
+    in property <string> installed_version;
+    in property <string> latest_version;
+    in property <string> notes;
+    in property <string> message;
+    in property <int> phase;
+    in property <float> progress;
+    callback action(int);
+    private property <int> count: root.phase == 0 ? 3 : root.phase == 1 ? 1 : 2;
+    private property <int> selected: 0;
+    private property <string> label0: root.phase == 0 ? @tr("Update") : root.phase == 1 ? @tr("Cancel")
+        : root.phase == 2 ? @tr("Open settings") : root.phase == 3 ? @tr("Install") : @tr("Try again");
+    private property <string> label1: root.phase == 0 ? @tr("Later") : @tr("Close");
+    private property <string> label2: @tr("Skip this version");
+    private property <bool> keys: SettingsStyle.keyboard-mode;
+    background: Theme.current.artwork_canvas;
+    TouchArea { width: 100%; height: 100%; }
+    changed phase => { root.selected = 0; }
+    function move(step: int) {
+        SettingsStyle.keyboard-mode = true;
+        root.selected = Math.mod(root.selected + step + root.count, root.count);
+    }
+    dialog_focus := FocusScope {
+        width: 100%; height: 100%; init => { self.focus(); }
+        capture-key-pressed(e) => {
+            if e.text == Key.Tab || e.text == Key.DownArrow || e.text == Key.RightArrow { root.move(1); self.focus(); accept }
+            else if e.text == Key.UpArrow || e.text == Key.LeftArrow { root.move(-1); self.focus(); accept }
+            else { reject }
+        }
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+                // Back means "Later" (or Cancel/Close in the other phases).
+                if !e.repeat { root.action(root.phase == 0 ? 1 : root.phase == 1 ? 0 : 1); } accept
+            } else if e.text == Key.Return || e.text == " " {
+                if !e.repeat { root.action(root.selected); } accept
+            } else { reject }
+        }
+        VerticalLayout {
+            x: 18px + root.safe-left;
+            y: Math.max(18px + root.safe-top, (root.height - self.preferred-height - root.safe-bottom + root.safe-top) / 2);
+            width: Math.max(0px, Math.min(InterfaceStyle.tv ? 760px : 520px, root.width - root.safe-left - root.safe-right - 36px));
+            height: self.preferred-height; alignment: start; spacing: 14px;
+            Text {
+                text: @tr("A new Nova is available");
+                font-size: InterfaceStyle.tv ? 28px : 22px; font-weight: 700;
+                color: Theme.current.text_bright; wrap: word-wrap;
+            }
+            Text {
+                text: @tr("Available version") + ": " + root.latest_version + "\n"
+                    + @tr("Installed version") + ": " + root.installed_version;
+                font-size: InterfaceStyle.tv ? 20px : 14px;
+                color: Theme.current.text_secondary; wrap: word-wrap;
+            }
+            if root.phase == 0 && root.notes != "": Text {
+                text: root.notes;
+                font-size: InterfaceStyle.tv ? 18px : 13px;
+                color: Theme.current.text_primary; wrap: word-wrap;
+                overflow: elide;
+                max-height: InterfaceStyle.tv ? 220px : Math.max(80px, root.height * 0.32);
+            }
+            if root.phase == 1: Rectangle {
+                height: 8px; border-radius: 4px; background: Theme.current.settings_control;
+                Rectangle {
+                    x: 0; height: 100%; border-radius: 4px; background: Theme.current.accent;
+                    width: parent.width * Math.max(0.0, Math.min(1.0, root.progress));
+                }
+            }
+            if root.phase != 0 && root.message != "": Text {
+                text: root.message;
+                font-size: InterfaceStyle.tv ? 20px : 14px;
+                color: Theme.current.text_primary; wrap: word-wrap;
+            }
+            PillButton {
+                label: root.label0; primary: true; wrap_label: true;
+                focused: root.keys && root.selected == 0;
+                clicked => { root.action(0); }
+            }
+            if root.count > 1: PillButton {
+                label: root.label1; wrap_label: true;
+                focused: root.keys && root.selected == 1;
+                clicked => { root.action(1); }
+            }
+            if root.count > 2: PillButton {
+                label: root.label2; wrap_label: true;
+                focused: root.keys && root.selected == 2;
+                clicked => { root.action(2); }
+            }
+        }
+    }
+}

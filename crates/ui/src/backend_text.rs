@@ -123,12 +123,39 @@ fn plural(n: u64, one: &'static str, few: &'static str, many: &'static str) -> &
     }
 }
 
+/// Update download line: `"Downloading… 12 of 48 MB"`.
+pub fn update_download_progress(done: u64, total: u64) -> String {
+    let (done, total) = (done / (1024 * 1024), total / (1024 * 1024));
+    if croatian() {
+        format!("Preuzimanje… {done} od {total} MB")
+    } else {
+        format!("Downloading… {done} of {total} MB")
+    }
+}
+
 /// Croatian for a fixed backend-built string; unknown keys stay English.
 pub fn tr(english: &str) -> &str {
     if !croatian() {
         return english;
     }
     match english {
+        "The update could not be downloaded." => "Ažuriranje nije moguće preuzeti.",
+        "The download did not match the release. Try again." => {
+            "Preuzeta datoteka ne odgovara izdanju. Pokušajte ponovno."
+        }
+        "The update could not be downloaded. Check your connection and try again." => {
+            "Ažuriranje nije moguće preuzeti. Provjerite vezu i pokušajte ponovno."
+        }
+        "Allow Nova to install apps in Android settings, then come back." => {
+            "Dopustite aplikaciji Nova instaliranje aplikacija u postavkama sustava Android, pa se vratite."
+        }
+        "Could not open the Android settings." => "Nije moguće otvoriti postavke sustava Android.",
+        "Android's installer is ready. Confirm there to finish updating." => {
+            "Instalacijski program sustava Android je spreman. Potvrdite ondje za dovršetak ažuriranja."
+        }
+        "Could not start Android's installer." => {
+            "Nije moguće pokrenuti instalacijski program sustava Android."
+        }
         "Check resume position" => "Provjeri položaj nastavka",
         "Loading playback history…" => "Učitavanje povijesti gledanja…",
         "No recorded playback date" => "Nema zabilježenog datuma gledanja",
