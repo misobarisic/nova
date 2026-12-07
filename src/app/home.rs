@@ -95,6 +95,14 @@ impl HomeShowcaseCache {
         self.update_with_limit(selected, batches, HOME_RAW_CANDIDATES_PER_CATALOG);
     }
 
+    /// The cache already holds titles for this source, so its row is on
+    /// screen before the network answers.
+    fn has_titles(&self, source: &HomeCatalogSource) -> bool {
+        self.catalogs
+            .iter()
+            .any(|cached| cached.source == *source && !cached.previews.is_empty())
+    }
+
     fn update_with_limit(
         &mut self,
         selected: &[HomeCatalogSource],
@@ -866,8 +874,10 @@ impl Bridge {
                 {
                     return;
                 }
+                let base = Arc::new(cached);
+                let cached = &*base;
                 if restore || sources.is_empty() {
-                    let groups = bridge.project_home_row_cache(&cached, &sources, &installed);
+                    let groups = bridge.project_home_row_cache(cached, &sources, &installed);
                     let rows = groups.len();
                     bridge.install_prepared_home_catalog_rows(groups);
                     crate::startup_trace::mark_with(
@@ -875,14 +885,27 @@ impl Bridge {
                         format_args!("{rows} rows from cache, {} catalog requests", targets.len()),
                     );
                 }
+                let partial = {
+                    let bridge = bridge.clone();
+                    let sources = sources.clone();
+                    let base = base.clone();
+                    let shown = Arc::new(AtomicUsize::new(0));
+                    move |batches: Vec<HomeShowcaseBatch>| {
+                        bridge.partial_home_catalog_rows_refresh(
+                            generation, &sources, &base, &shown, batches,
+                        );
+                    }
+                };
                 let finish = bridge.clone();
-                home_catalog_fetch::fetch(
+                home_catalog_fetch::fetch_progressive(
                     &bridge,
                     targets,
                     HOME_CATALOG_ROWS_PER_CATALOG,
                     home_catalog_fetch::Scope::Rows(generation),
+                    Some(partial),
                     move |batches| {
-                        finish.finish_home_catalog_rows_refresh(generation, sources, batches);
+                        finish
+                            .finish_home_catalog_rows_refresh(generation, sources, &base, batches);
                     },
                 );
             });
@@ -909,10 +932,56 @@ impl Bridge {
         }
     }
 
+    /// Reveal rows whose catalog had nothing cached as soon as their addon
+    /// answers, instead of waiting for the slowest addon. Rows already shown
+    /// from the cache are left alone until the complete refresh, so a warm
+    /// start does not rebuild Home once per addon.
+    fn partial_home_catalog_rows_refresh(
+        &self,
+        generation: u64,
+        sources: &[HomeCatalogSource],
+        base: &HomeShowcaseCache,
+        shown: &AtomicUsize,
+        batches: Vec<HomeShowcaseBatch>,
+    ) {
+        if generation != self.home_catalog_rows_gen.load(Ordering::Relaxed) {
+            return;
+        }
+        let fresh: Vec<HomeShowcaseBatch> = batches
+            .into_iter()
+            .filter(|(source, previews)| {
+                previews.as_ref().is_some_and(|p| !p.is_empty()) && !base.has_titles(source)
+            })
+            .collect();
+        if fresh.len() <= shown.load(Ordering::Relaxed) {
+            return;
+        }
+        let (selected, installed) = {
+            let state = self.shared.lock().unwrap();
+            if home_catalog_row_sources(&state) != sources {
+                return;
+            }
+            (
+                state.cache_settings.home_addon_sources(false),
+                state.installed.clone(),
+            )
+        };
+        shown.store(fresh.len(), Ordering::Relaxed);
+        let mut merged = base.clone();
+        merged.update_with_limit(&selected, fresh, HOME_RAW_CANDIDATES_PER_CATALOG);
+        let groups = self.project_home_row_cache(&merged, sources, &installed);
+        crate::startup_trace::mark_with(
+            "home.first_network_rows",
+            format_args!("{} rows before the slowest addon", groups.len()),
+        );
+        self.install_prepared_home_catalog_rows(groups);
+    }
+
     fn finish_home_catalog_rows_refresh(
         &self,
         generation: u64,
         sources: Vec<HomeCatalogSource>,
+        base: &HomeShowcaseCache,
         batches: Vec<HomeShowcaseBatch>,
     ) {
         if generation != self.home_catalog_rows_gen.load(Ordering::Relaxed) {
@@ -928,8 +997,10 @@ impl Bridge {
                 state.installed.clone(),
             )
         };
-        let mut cached =
-            read_json::<HomeShowcaseCache>(HOME_CATALOG_ROWS_CACHE_KEY).unwrap_or_default();
+        // Merge into the cache read when this generation started: refreshes are
+        // the key's regular writer and older generations returned above.
+        // Reusing it keeps a redb read and JSON decode off the UI thread.
+        let mut cached = base.clone();
         cached.update_with_limit(&selected, batches, HOME_RAW_CANDIDATES_PER_CATALOG);
         write_json(HOME_CATALOG_ROWS_CACHE_KEY, &cached);
         let groups = self.project_home_row_cache(&cached, &sources, &installed);
