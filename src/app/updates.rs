@@ -66,14 +66,14 @@ impl Release {
                 && a.url.len() <= 512
         });
         self.assets.truncate(8);
-        if let Some(body) = &mut self.body {
-            if body.len() > 8 * 1024 {
-                let mut end = 8 * 1024;
-                while !body.is_char_boundary(end) {
-                    end -= 1;
-                }
-                body.truncate(end);
+        if let Some(body) = &mut self.body
+            && body.len() > 8 * 1024
+        {
+            let mut end = 8 * 1024;
+            while !body.is_char_boundary(end) {
+                end -= 1;
             }
+            body.truncate(end);
         }
         self
     }
