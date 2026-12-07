@@ -152,6 +152,12 @@ export component DetailExtrasPanel inherits Rectangle {
     in property <bool> narrow;
     in property <bool> is_movie;
     in property <length> available-width;
+    // 0 everything; with Detail's extra tabs: 1 facts and trailers (Overview),
+    // 2 cast and crew, 3 similar titles.
+    in property <int> section: 0;
+    property <bool> show-overview: root.section == 0 || root.section == 1;
+    property <bool> show-people: root.section == 0 || root.section == 2;
+    property <bool> show-related: root.section == 0 || root.section == 3;
     property <int> related_columns: root.narrow ? 2 : (InterfaceStyle.tv ? 4 : 5);
     private property <int> related_reveal_request: DetailContent.similar_reveal_request;
     private property <bool> related_revealed: true;
@@ -175,7 +181,7 @@ export component DetailExtrasPanel inherits Rectangle {
     vertical-stretch: 0;
     body := VerticalLayout {
         width: 100%; alignment: start; spacing: 28px;
-        if root.info.facts.length > 0: Rectangle {
+        if root.show-overview && root.info.facts.length > 0: Rectangle {
             background: Theme.current.season_caption;
             border-radius: Theme.card_corner_radius;
             border-width: 1px; border-color: Theme.current.border_soft;
@@ -190,7 +196,7 @@ export component DetailExtrasPanel inherits Rectangle {
                 }
             }
         }
-        if root.info.trailers.length > 0: VerticalLayout {
+        if root.show-overview && root.info.trailers.length > 0: VerticalLayout {
             spacing: 12px; alignment: start;
             Text { text: @tr("Trailers"); color: Theme.current.text_bright; font-size: root.narrow ? 20px : 24px; font-weight: 700; }
             trailer_viewport := Rectangle {
@@ -216,10 +222,16 @@ export component DetailExtrasPanel inherits Rectangle {
                 PillButton { label: root.trailers_expanded ? @tr("Show less") : @tr("More trailers"); clicked => { root.trailers_expanded = !root.trailers_expanded; } }
             }
         }
-        if root.info.cast.length > 0: DetailPeople { heading: @tr("Cast"); names: root.info.cast; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
-        if root.info.directors.length > 0: DetailPeople { heading: @tr("Directors"); names: root.info.directors; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
-        if root.info.writers.length > 0: DetailPeople { heading: @tr("Writers"); names: root.info.writers; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
-        if root.info.related.length > 0: VerticalLayout {
+        if root.show-people && root.info.cast.length > 0: DetailPeople { heading: @tr("Cast"); names: root.info.cast; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
+        if root.show-people && root.info.directors.length > 0: DetailPeople { heading: @tr("Directors"); names: root.info.directors; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
+        if root.show-people && root.info.writers.length > 0: DetailPeople { heading: @tr("Writers"); names: root.info.writers; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
+        if root.section == 2 && root.info.cast.length + root.info.directors.length + root.info.writers.length == 0: Text {
+            text: @tr("No cast or crew listed for this title."); color: Theme.current.text_muted; font-size: 14px;
+        }
+        if root.section == 3 && root.info.related.length == 0: Text {
+            text: @tr("No similar titles found yet."); color: Theme.current.text_muted; font-size: 14px;
+        }
+        if root.show-related && root.info.related.length > 0: VerticalLayout {
             spacing: 12px; alignment: start;
             Text { text: root.is_movie ? @tr("Similar movies") : @tr("Similar shows"); color: Theme.current.text_bright; font-size: root.narrow ? 20px : 24px; font-weight: 700; }
             GridLayout {

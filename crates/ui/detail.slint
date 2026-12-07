@@ -1,6 +1,6 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
-import { CastBridge } from "@NovaUiShared";
+import { CastBridge, NovaTheme } from "@NovaUiShared";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
@@ -101,8 +101,34 @@ component LibrarySaveFeedback inherits Rectangle {
 
 // Both the cinematic detail view and compact Tracking view use the same
 // tabs. Numeric IDs stay stable for episode callbacks and saved snapshots.
+//
+// Wide non-TV layouts split Overview's extras into their own tabs
+// (5 = Cast & crew, 6 = More like this) and lead with Episodes.
+global DetailTabOrder {
+    // Tab IDs in display order.
+    public pure function tabs(extra: bool, episodes: bool, tracking: bool) -> [int] {
+        if (extra) {
+            return episodes ? (tracking ? [3, 0, 5, 6, 4] : [3, 0, 5, 6]) : (tracking ? [0, 5, 6, 4] : [0, 5, 6]);
+        }
+        return episodes ? (tracking ? [0, 3, 4] : [0, 3]) : (tracking ? [0, 4] : [0]);
+    }
+    public pure function slot(extra: bool, episodes: bool, tracking: bool, tab: int) -> int {
+        let list = DetailTabOrder.tabs(extra, episodes, tracking);
+        return list[0] == tab ? 0 : list.length > 1 && list[1] == tab ? 1 : list.length > 2 && list[2] == tab ? 2 : list.length > 3 && list[3] == tab ? 3 : list.length > 4 && list[4] == tab ? 4 : 0;
+    }
+    // The neighbouring tab, wrapping round.
+    public pure function step(extra: bool, episodes: bool, tracking: bool, tab: int, direction: int) -> int {
+        let list = DetailTabOrder.tabs(extra, episodes, tracking);
+        return list[Math.mod(DetailTabOrder.slot(extra, episodes, tracking, tab) + direction + list.length, list.length)];
+    }
+    public pure function label(tab: int) -> string {
+        return tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : tab == 5 ? @tr("Cast & crew") : tab == 6 ? @tr("More like this") : @tr("Tracking");
+    }
+}
+
 component DetailTabs inherits Rectangle {
     in property <bool> narrow;
+    in property <bool> extra_tabs: false;
     in property <bool> episodes_visible: true;
     in property <bool> tracking_visible;
     in property <int> selected;
@@ -112,30 +138,31 @@ component DetailTabs inherits Rectangle {
     callback picked(int);
     height: 48px;
     vertical-stretch: 0;
-    property <int> count: 1 + (root.episodes_visible ? 1 : 0) + (root.tracking_visible ? 1 : 0);
+    property <[int]> order: DetailTabOrder.tabs(root.extra_tabs, root.episodes_visible, root.tracking_visible);
+    property <int> count: root.order.length;
     property <length> gap: root.narrow ? 4px : 24px;
-    private property <length> tab-width: root.narrow ? (root.width - (root.count - 1) * root.gap) / root.count : Math.min(140px, (root.width - (root.count - 1) * root.gap) / root.count);
-    private property <float> selected-slot: root.selected == 0 ? 0 : root.selected == 3 ? 1 : (root.episodes_visible ? 2 : 1);
+    private property <length> tab-width: root.narrow ? (root.width - (root.count - 1) * root.gap) / root.count : Math.min(root.extra_tabs ? 150px : 140px, (root.width - (root.count - 1) * root.gap) / root.count);
+    private property <float> selected-slot: DetailTabOrder.slot(root.extra_tabs, root.episodes_visible, root.tracking_visible, root.selected);
     private property <float> underline-slot: root.selected-slot;
     animate underline-slot { duration: Anim.transition_fade; easing: ease-out; }
     Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.current.border_overlay; }
     HorizontalLayout {
         spacing: root.gap;
         alignment: start;
-        for tab in root.episodes_visible ? (root.tracking_visible ? [0, 3, 4] : [0, 3]) : (root.tracking_visible ? [0, 4] : [0]): Rectangle {
+        for tab in root.order: Rectangle {
             width: root.tab-width;
             height: 48px;
             border-radius: 4px;
             border-width: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab) ? 2px : 0px;
             border-color: Theme.current.focus_ring;
             accessible-role: button;
-            accessible-label: tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : @tr("Tracking");
+            accessible-label: DetailTabOrder.label(tab);
             forward-focus: tab_focus;
             Text {
-                text: tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : @tr("Tracking");
+                text: DetailTabOrder.label(tab);
                 color: root.selected == tab ? Theme.current.text_bright : Theme.current.text_detail_tab;
-                font-weight: root.selected == tab ? 600 : 400;
-                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 18px);
+                font-weight: root.selected == tab ? 700 : 500;
+                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 17px);
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 width: 100%;
@@ -153,9 +180,9 @@ component DetailTabs inherits Rectangle {
     // never shifts the tab content or its keyboard focus targets.
     tab_underline := Rectangle {
         x: (Anim.enabled && Anim.transitions ? root.underline-slot : root.selected-slot) * (root.tab-width + root.gap);
-        y: parent.height - 4px;
-        width: root.tab-width; height: 4px; border-radius: 2px;
-        background: Theme.current.accent_vivid;
+        y: parent.height - 3px;
+        width: root.tab-width; height: 3px; border-radius: 2px;
+        background: Theme.current.accent;
     }
 }
 
@@ -225,6 +252,8 @@ export component DetailPage {
     in-out property <[string]> selected_genre_list: [];
     // Content tabs: 0 = Overview, 3 = Episodes. Tracking is a separate page.
     in-out property <int> detail_tab: 0;
+    // Wide phone/desktop layouts give Cast & crew and More like this own tabs.
+    property <bool> extra_tabs: !root.narrow && !InterfaceStyle.tv;
     body_fade := ContentEntrance { revision: root.detail_tab; }
     in-out property <string> episode_filter: "";
     in-out property <bool> in_library: false;
@@ -452,7 +481,7 @@ export component DetailPage {
         } else if (root.kb_zone == 2) {
             root.hero_library_focused = false;
         } else if (root.kb_zone == 1) {
-            root.kb_tab = root.is_movie ? (root.in_library && root.kb_tab == 0 ? 4 : 0) : (root.kb_tab == 0 ? (root.in_library ? 4 : 3) : root.kb_tab == 4 ? 3 : 0);
+            root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, -1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
             root.kb_cycle_season(-1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 1) {
@@ -473,7 +502,7 @@ export component DetailPage {
         } else if (root.kb_zone == 2) {
             root.hero_library_focused = true;
         } else if (root.kb_zone == 1) {
-            root.kb_tab = root.is_movie ? (root.in_library && root.kb_tab == 0 ? 4 : 0) : (root.kb_tab == 0 ? 3 : root.kb_tab == 3 && root.in_library ? 4 : 0);
+            root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, 1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
             root.kb_cycle_season(1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 1) {
@@ -894,7 +923,7 @@ export component DetailPage {
                 y: 0px;
                 width: 100%;
                 height: root.backdrop_height + 60px;
-                source: Theme.detail_bottom_scrim;
+                source: NovaTheme.detail_bottom_scrim;
                 image-fit: fill;
             }
             if !root.narrow: Image {
@@ -902,7 +931,7 @@ export component DetailPage {
                 y: 0px;
                 width: 100%;
                 height: root.backdrop_height + 60px;
-                source: Theme.detail_side_scrim;
+                source: NovaTheme.detail_side_scrim;
                 image-fit: fill;
             }
         }
@@ -1230,14 +1259,18 @@ export component DetailPage {
                                 }
                                 HorizontalLayout {
                                     spacing: 12px;
+                                    // One solid primary; on wide screens it keeps its natural width.
+                                    alignment: root.narrow || InterfaceStyle.tv ? stretch : start;
                                     watch_action_button := Rectangle {
                                         horizontal-stretch: 1;
                                         min-width: 0px;
-                                        height: root.narrow ? 56px : 62px;
-                                        border-radius: root.narrow ? 22px : 26px;
-                                        background: watch_hero.has-hover ? Theme.current.primary_button_hover : Theme.current.primary_button;
-                                        border-width: 1px;
-                                        border-color: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused ? Theme.current.text_bright : Theme.current.primary_button_border;
+                                        max-width: root.narrow || InterfaceStyle.tv ? 100000px : 360px;
+                                        preferred-width: root.narrow || InterfaceStyle.tv ? 100000px : 300px;
+                                        height: InterfaceStyle.tv ? 62px : (root.narrow ? 52px : 52px);
+                                        border-radius: InterfaceStyle.tv ? 26px : NovaTheme.r-md;
+                                        background: watch_hero.pressed ? Theme.current.accent_pressed : watch_hero.has-hover ? Theme.current.primary_button_hover : Theme.current.primary_button;
+                                        border-width: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused ? 2px : 0px;
+                                        border-color: Theme.current.focus_ring;
                                         accessible-role: button;
                                         accessible-label: root.watch_label;
                                         HorizontalLayout {
@@ -1255,8 +1288,8 @@ export component DetailPage {
                                             Text {
                                                 text: root.watch_label;
                                                 color: Theme.current.on_accent;
-                                                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 18px);
-                                                font-weight: 600;
+                                                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 15px : 17px);
+                                                font-weight: 700;
                                                 min-width: 0px; horizontal-stretch: 1;
                                                 wrap: word-wrap; max-lines: 2; overflow: elide;
                                                 horizontal-alignment: center;
@@ -1269,12 +1302,12 @@ export component DetailPage {
                                         }
                                     }
                                     library_state_button := Rectangle {
-                                        width: root.narrow ? 56px : 62px;
+                                        width: InterfaceStyle.tv ? 62px : 52px;
                                         height: self.width;
                                         border-radius: self.width / 2;
-                                        background: library_hero.has-hover ? Theme.current.hero_library_hover : Theme.current.hero_library;
-                                        border-width: 1px;
-                                        border-color: root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.accent_vivid : Theme.current.border_overlay;
+                                        background: library_hero.has-hover ? NovaTheme.hover-wash : Theme.current.hero_control;
+                                        border-width: root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? 2px : 1px;
+                                        border-color: root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
                                         accessible-role: button;
                                         accessible-label: root.in_library ? @tr("Remove from library") : @tr("Add to library");
                                         library_feedback := LibrarySaveFeedback {
@@ -1315,6 +1348,7 @@ export component DetailPage {
 
                     DetailTabs {
                         narrow: root.narrow;
+                        extra_tabs: root.extra_tabs;
                         episodes_visible: !root.is_movie;
                         tracking_visible: root.in_library;
                         selected: root.detail_tab;
@@ -1459,7 +1493,8 @@ export component DetailPage {
 
                             }
 
-                            if root.detail_tab == 0: extras_content := DetailExtrasPanel {
+                            if root.detail_tab == 0 || root.detail_tab == 5 || root.detail_tab == 6: extras_content := DetailExtrasPanel {
+                                section: !root.extra_tabs ? 0 : root.detail_tab == 5 ? 2 : root.detail_tab == 6 ? 3 : 1;
                                 info: root.selected_details;
                                 narrow: root.narrow;
                                 is_movie: root.is_movie;

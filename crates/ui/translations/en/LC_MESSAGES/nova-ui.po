@@ -2105,3 +2105,15 @@ msgstr "Mark as new episodes"
 
 msgid "Add subtitle file…"
 msgstr "Add subtitle file…"
+
+msgid "Cast & crew"
+msgstr "Cast & crew"
+
+msgid "More like this"
+msgstr "More like this"
+
+msgid "No cast or crew listed for this title."
+msgstr "No cast or crew listed for this title."
+
+msgid "No similar titles found yet."
+msgstr "No similar titles found yet."
