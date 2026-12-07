@@ -201,7 +201,7 @@ export component SettingsPage {
     // Look and feel (Settings → Look and feel): master + per-category switches.
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
-    in-out property <int> accent_color: 0;
+    in-out property <int> accent_color: 6;
     in-out property <float> card_corner_radius: 10;
     property <int> radius_preset_index: root.card_corner_radius == 0 ? 0 : root.card_corner_radius == 4 ? 1 : root.card_corner_radius == 10 ? 2 : root.card_corner_radius == 16 ? 3 : root.card_corner_radius == 24 ? 4 : -1;
     in-out property <float> button_corner_radius: 8;
@@ -417,7 +417,7 @@ export component SettingsPage {
         // complete reset, including when a field has a device-local override.
         root.true_black = false;
         root.background_style_index = 0;
-        root.accent_color = 0;
+        root.accent_color = 6;
         root.card_corner_radius = 10;
         root.button_corner_radius = 8;
         root.card_spacing = 8;
