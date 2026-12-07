@@ -3958,6 +3958,7 @@ impl Bridge {
             return;
         }
         if self.party_playback_guard().is_err() {
+            self.party_retry_stream_pick(index);
             return;
         }
         let browser_url = {
