@@ -3,6 +3,42 @@
 These are planned improvements; they are not implemented by this document
 update.
 
+## Cinema redesign: remaining pages
+
+Status: the design language (Cinema palette in `crates/ui/src/cinema.rs`,
+`NovaTheme` tokens, `crates/ui/nv-controls.slint`), Home's resume hero, Detail's
+buttons and wide tabs, the labelled rail, the five-tab phone bar, Library cards,
+the More index and the profile tiles are built on `ui/redesign`. The reference
+is the approved HTML preview (`index.html`, `tokens.css`, `DESIGN.md`).
+
+Still to bring across, in this order:
+
+- **Streams**: a bottom sheet on phones and a 560px side panel over the dimmed
+  Detail page on desktop, rows led by a quality badge (4K as the light pill),
+  one meta line (size · seeders · audio/HDR), Recommended / Last used as row
+  badges and download visible on the row. Today it is still the full page,
+  recoloured.
+- **Search and Discover**: the search field first (48px), type/genre/sort/source
+  as one chip row instead of four dropdowns, posters without card chrome.
+- **Settings / More**: grouped panels with 56px rows and values on the right;
+  the phone More page's tool shortcuts row (Calendar, Queue, Bookmarks, Party).
+- **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
+  centred, a 6px timeline with chapter ticks and a thumbnail preview, a
+  labelled Next episode button and Skip intro as the one filled button.
+- **Calendar**: a week strip with an agenda by default on phones; on desktop
+  posters inside month cells and the agenda beside the grid.
+- **Downloads**: transfers first, then Ready to watch grouped by title, one
+  round action per row. The phone bar's Downloads tab opens the page as a More
+  child without the bar; it should keep the bar with Downloads selected.
+- **Onboarding**: the poster collage and the plain column with Add add-on /
+  Add Cinemeta side by side.
+- **Defaults not changed yet**: card/button radius stay 10/8 and card spacing 8
+  (the preview uses 12); `transparent_navbar` still defaults on (the preview's
+  bar is solid). Both are user settings with presets and tests, so changing
+  their defaults needs the preset tables and descriptions moved together.
+- **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
+  `NvFocusRing` and the profile tiles.
+
 ## Android screenshot subtitle backgrounds in HW and SW
 
 Status: deferred at the user's request on 2026-10-13; current capture behavior
