@@ -172,8 +172,12 @@ pub fn tr(english: &str) -> &str {
         "The folder can't be written to, so Nova can't update itself here." => {
             "U mapu se ne može pisati, pa se Nova ovdje ne može sama ažurirati."
         }
-        "Not enough free storage for the update." => "Nema dovoljno slobodne pohrane za ažuriranje.",
-        "Not enough free disk space for the update." => "Nema dovoljno slobodnog prostora na disku za ažuriranje.",
+        "Not enough free storage for the update." => {
+            "Nema dovoljno slobodne pohrane za ažuriranje."
+        }
+        "Not enough free disk space for the update." => {
+            "Nema dovoljno slobodnog prostora na disku za ažuriranje."
+        }
         "Nova was updated. Restart to use the new version." => {
             "Nova je ažurirana. Ponovno pokrenite za novu verziju."
         }

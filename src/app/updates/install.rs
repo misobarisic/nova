@@ -102,7 +102,14 @@ fn download_and_verify(
     if let Some(expected) = &choice.sha256 {
         let mut file = std::fs::File::open(&part).map_err(|_| cleanup("download"))?;
         let mut hasher = Sha256::new();
-        std::io::copy(&mut file, &mut hasher).map_err(|_| cleanup("download"))?;
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match std::io::Read::read(&mut file, &mut buffer) {
+                Ok(0) => break,
+                Ok(n) => hasher.update(&buffer[..n]),
+                Err(_) => return Err(cleanup("download")),
+            }
+        }
         let actual: String = hasher
             .finalize()
             .iter()
@@ -195,7 +202,9 @@ impl Controller {
         let state = self.state.borrow();
         let release = state.release.as_ref()?;
         let Some(choice) = platform::choose(release) else {
-            return Some(text::tr("This release has no file for Nova's in-app updater."));
+            return Some(text::tr(
+                "This release has no file for Nova's in-app updater.",
+            ));
         };
         platform::preflight(&choice).err()
     }

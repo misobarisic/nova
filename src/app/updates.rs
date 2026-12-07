@@ -14,7 +14,10 @@ const DAY: u64 = 24 * 60 * 60;
 
 /// One downloadable file of a release (only the APKs are kept).
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[cfg_attr(not(any(target_os = "android", windows, target_os = "linux", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "android", windows, target_os = "linux", test)),
+    allow(dead_code)
+)]
 struct Asset {
     name: String,
     // GitHub says `browser_download_url`; the cached copy uses `url`.
@@ -176,7 +179,7 @@ impl Controller {
         }
     }
 
-    fn notice(&self, now: u64, manual: bool) {
+    fn notice(self: &Rc<Self>, now: u64, manual: bool) {
         let Some(app) = self.app.upgrade() else {
             return;
         };
@@ -260,7 +263,7 @@ impl Controller {
         });
     }
 
-    fn complete(&self) {
+    fn complete(self: &Rc<Self>) {
         let result = {
             let pending = self.pending.borrow();
             let Some((rx, manual)) = pending.as_ref() else {

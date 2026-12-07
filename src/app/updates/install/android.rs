@@ -112,9 +112,8 @@ pub(super) fn preflight(choice: &Choice) -> Result<(), &'static str> {
 
 /// Android 8+ gates installs per app ("install unknown apps").
 pub(super) fn missing_permission() -> Option<&'static str> {
-    (!can_install()).then(|| {
-        text::tr("Allow Nova to install apps in Android settings, then come back.")
-    })
+    (!can_install())
+        .then(|| text::tr("Allow Nova to install apps in Android settings, then come back."))
 }
 
 pub(super) fn request_permission() -> bool {

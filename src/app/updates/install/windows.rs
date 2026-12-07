@@ -30,9 +30,8 @@ pub(super) fn work_dir(release: &Release) -> Option<PathBuf> {
 /// zip plus its unpacked copy.
 pub(super) fn preflight(choice: &Choice) -> Result<(), &'static str> {
     let install = install_dir().ok_or(text::tr("Nova can't update itself here."))?;
-    super::preflight::check_dir(&install, choice.size, 3).map_err(|r| {
-        r.message(text::tr("Not enough free disk space for the update."))
-    })
+    super::preflight::check_dir(&install, choice.size, 3)
+        .map_err(|r| r.message(text::tr("Not enough free disk space for the update.")))
 }
 
 pub(super) fn missing_permission() -> Option<&'static str> {

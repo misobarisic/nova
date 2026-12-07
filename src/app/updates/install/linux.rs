@@ -85,7 +85,9 @@ pub(super) fn finish(choice: &Choice, dir: &Path) -> Result<(), &'static str> {
 }
 
 pub(super) fn handoff(_choice: &Choice, _dir: &Path) -> Handoff {
-    Handoff::Restart(text::tr("Nova was updated. Restart to use the new version."))
+    Handoff::Restart(text::tr(
+        "Nova was updated. Restart to use the new version.",
+    ))
 }
 
 /// Start the (now new) AppImage with the same arguments and quit this one.
@@ -136,7 +138,10 @@ mod tests {
         std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(mode)).unwrap();
         std::fs::rename(&staged, &target).unwrap();
         assert_eq!(std::fs::read(&target).unwrap(), b"new");
-        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o751);
+        assert_eq!(
+            std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o751
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
