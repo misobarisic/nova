@@ -14,6 +14,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod android;
 #[cfg(target_os = "android")]
 use android as platform;
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+mod linux;
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+use linux as platform;
+mod preflight;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -23,9 +28,14 @@ use windows as platform;
 enum Handoff {
     /// The installer (or the restarting helper) has it.
     Started(&'static str),
-    /// Waiting for the user to allow installs; polled until granted.
-    NeedsPermission(&'static str),
+    /// The new version is in place; offer a restart (AppImage).
+    Restart(&'static str),
     Failed(&'static str),
+}
+
+/// Can this install update itself (Linux: only as an AppImage)?
+pub(super) fn available() -> bool {
+    platform::available()
 }
 
 const NOTES_LIMIT: usize = 1200;
@@ -50,17 +60,6 @@ pub(super) struct State {
     ready: RefCell<Option<(Choice, PathBuf)>>,
     phase: Cell<i32>,
     timer: slint::Timer,
-}
-
-fn clear_dir(dir: &std::path::Path) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let path = entry.path();
-        let _ = if path.is_dir() {
-            std::fs::remove_dir_all(&path)
-        } else {
-            std::fs::remove_file(&path)
-        };
-    }
 }
 
 /// Worker: download, then check size and (when published) SHA-256.
@@ -142,7 +141,12 @@ impl Controller {
                 .unwrap_or_default();
             app.set_update_dialog_notes(notes.into());
             app.set_update_progress(0.0);
-            self.set_phase(0, String::new());
+            // Look before offering: no file for this device, a folder that
+            // can't be written or too little space means no Update button.
+            match self.blocked() {
+                Some(reason) => self.set_phase(5, reason.into()),
+                None => self.set_phase(0, String::new()),
+            }
         }
         app.set_update_notice_visible(false);
         app.set_update_dialog_visible(true);
@@ -171,43 +175,79 @@ impl Controller {
                 self.close();
             }
             (2, 0) => {
-                platform::open_permission_settings();
+                platform::request_permission();
             }
             (3, 0) => self.handoff(),
+            (5, 0) => {
+                self.open_release_page();
+                self.close();
+            }
+            (6, 0) => {
+                platform::restart();
+                self.close();
+            }
             _ => self.close(),
         }
     }
 
+    /// Why this device can't take the update itself, if it can't.
+    fn blocked(&self) -> Option<&'static str> {
+        let state = self.state.borrow();
+        let release = state.release.as_ref()?;
+        let Some(choice) = platform::choose(release) else {
+            return Some(text::tr("This release has no file for Nova's in-app updater."));
+        };
+        platform::preflight(&choice).err()
+    }
+
+    fn open_release_page(&self) {
+        let url = self.state.borrow().release.as_ref().and_then(Release::url);
+        if let Some(url) = url
+            && let Err(error) = crate::player::open_browser(&url)
+        {
+            eprintln!("nova: could not open release: {error}");
+        }
+    }
+
     fn start(self: &Rc<Self>) {
-        let (choice, dir, fallback_url) = {
+        if let Some(reason) = self.blocked() {
+            self.set_phase(5, reason.into());
+            return;
+        }
+        if let Some(message) = platform::missing_permission() {
+            // Explain, send the user to the settings page, continue on return.
+            platform::request_permission();
+            self.set_phase(2, message.into());
+            let weak = Rc::downgrade(self);
+            self.install.timer.start(
+                slint::TimerMode::Repeated,
+                Duration::from_millis(500),
+                move || {
+                    if let Some(controller) = weak.upgrade() {
+                        controller.poll();
+                    }
+                },
+            );
+            return;
+        }
+        let (choice, dir) = {
             let state = self.state.borrow();
             let Some(release) = state.release.as_ref() else {
                 return;
             };
-            (
-                platform::choose(release),
-                platform::work_dir(release),
-                release.url(),
-            )
+            (platform::choose(release), platform::work_dir(release))
         };
-        let (Some(choice), Some(dir)) = (choice, dir) else {
-            // No file for this device, or no place to put it: the release page.
-            if let Some(url) = fallback_url
-                && let Err(error) = crate::player::open_browser(&url)
-            {
-                eprintln!("nova: could not open release: {error}");
-            }
-            self.set_phase(
-                4,
-                text::tr("Nova can't update itself here. The release page was opened.").into(),
-            );
+        let (Some(mut choice), Some(dir)) = (choice, dir) else {
+            self.set_phase(5, text::tr("Nova can't update itself here.").into());
             return;
         };
         if assets::safe_file_name(&choice.name).is_none() {
             self.set_phase(4, text::tr("The update could not be downloaded.").into());
             return;
         }
-        clear_dir(&dir);
+        // Where the download lands may differ from the release's name.
+        choice.name = platform::stage_name(&choice.name);
+        platform::clean(&dir);
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         *self.install.job.borrow_mut() = Some(Job {
@@ -242,8 +282,13 @@ impl Controller {
     fn poll(self: &Rc<Self>) {
         if self.install.phase.get() == 2 {
             // Back from the "install unknown apps" screen with the switch on.
-            if platform::permission_granted() {
-                self.handoff();
+            if platform::missing_permission().is_none() {
+                self.install.timer.stop();
+                if self.install.ready.borrow().is_some() {
+                    self.handoff();
+                } else {
+                    self.start();
+                }
             }
             return;
         }
@@ -309,25 +354,13 @@ impl Controller {
             return;
         };
         match platform::handoff(&choice, &dir) {
-            Handoff::NeedsPermission(message) => {
-                self.set_phase(2, message.into());
-                // Keep polling: returning with the switch on resumes the install.
-                if !self.install.timer.running() {
-                    let weak = Rc::downgrade(self);
-                    self.install.timer.start(
-                        slint::TimerMode::Repeated,
-                        Duration::from_millis(500),
-                        move || {
-                            if let Some(controller) = weak.upgrade() {
-                                controller.poll();
-                            }
-                        },
-                    );
-                }
-            }
             Handoff::Started(message) => {
                 self.install.timer.stop();
                 self.set_phase(3, message.into());
+            }
+            Handoff::Restart(message) => {
+                self.install.timer.stop();
+                self.set_phase(6, message.into());
             }
             Handoff::Failed(message) => {
                 self.install.timer.stop();

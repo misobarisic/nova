@@ -72,6 +72,24 @@ pub(super) fn choose_windows_zip(assets: &[Asset]) -> Option<Choice> {
     })
 }
 
+/// The AppImage for this CPU, `Nova-Linux-<arch>-<version>.AppImage`.
+pub(super) fn choose_appimage(assets: &[Asset], arch: &str) -> Option<Choice> {
+    let prefix = format!("Nova-Linux-{arch}-");
+    let asset = assets.iter().find(|a| {
+        a.name.starts_with(&prefix)
+            && a.name.ends_with(".AppImage")
+            && a.url.starts_with(DOWNLOAD_PREFIX)
+            && a.size > 0
+            && a.size <= MAX_APK_BYTES
+    })?;
+    Some(Choice {
+        name: asset.name.clone(),
+        url: asset.url.clone(),
+        size: asset.size,
+        sha256: parse_digest(asset.digest.as_deref()),
+    })
+}
+
 /// Cache file name for a chosen asset: the release name, never a path.
 pub(super) fn safe_file_name(name: &str) -> Option<&str> {
     ((name.ends_with(".apk") || name.ends_with(".zip"))
@@ -201,6 +219,18 @@ mod tests {
         );
         assets[5].url = "https://evil.example/Nova-Windows-x86_64-1.0.0.zip".into();
         assert!(choose_windows_zip(&assets).is_none());
+    }
+
+    #[test]
+    fn the_appimage_matches_the_cpu() {
+        let mut assets = release_assets();
+        assets.push(asset("Nova-Linux-x86_64-1.0.0.AppImage"));
+        assert_eq!(
+            choose_appimage(&assets, "x86_64").unwrap().name,
+            "Nova-Linux-x86_64-1.0.0.AppImage"
+        );
+        assert!(choose_appimage(&assets, "aarch64").is_none());
+        assert!(choose_appimage(&release_assets(), "x86_64").is_none());
     }
 
     #[test]

@@ -103,29 +103,49 @@ pub(super) fn work_dir(_release: &Release) -> Option<PathBuf> {
     updates_dir()
 }
 
+/// The cache directory must have room for the APK.
+pub(super) fn preflight(choice: &Choice) -> Result<(), &'static str> {
+    let dir = updates_dir().ok_or(text::tr("Nova can't update itself here."))?;
+    super::preflight::check_dir(&dir, choice.size, 1)
+        .map_err(|r| r.message(text::tr("Not enough free storage for the update.")))
+}
+
+/// Android 8+ gates installs per app ("install unknown apps").
+pub(super) fn missing_permission() -> Option<&'static str> {
+    (!can_install()).then(|| {
+        text::tr("Allow Nova to install apps in Android settings, then come back.")
+    })
+}
+
+pub(super) fn request_permission() -> bool {
+    open_install_settings()
+}
+
+pub(super) fn stage_name(name: &str) -> String {
+    name.to_string()
+}
+
+pub(super) fn clean(dir: &std::path::Path) {
+    super::preflight::clear_dir(dir);
+}
+
+pub(super) fn available() -> bool {
+    true
+}
+
 /// Nothing to unpack: a verified APK is ready as downloaded.
 pub(super) fn finish(_choice: &Choice, _dir: &std::path::Path) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn open_permission_settings() -> bool {
-    open_install_settings()
-}
-
-/// Back from "install unknown apps" with the switch on?
-pub(super) fn permission_granted() -> bool {
-    can_install()
-}
+pub(super) fn restart() {}
 
 pub(super) fn handoff(choice: &Choice, _dir: &std::path::Path) -> Handoff {
     if !can_install() {
-        return if open_install_settings() {
-            Handoff::NeedsPermission(text::tr(
-                "Allow Nova to install apps in Android settings, then come back.",
-            ))
-        } else {
-            Handoff::Failed(text::tr("Could not open the Android settings."))
-        };
+        request_permission();
+        return Handoff::Failed(text::tr(
+            "Allow Nova to install apps in Android settings, then come back.",
+        ));
     }
     if start_installer(&choice.name) {
         Handoff::Started(text::tr(

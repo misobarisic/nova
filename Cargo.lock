@@ -5788,6 +5788,7 @@ dependencies = [
  "image",
  "iroh",
  "jni 0.21.1",
+ "libc",
  "ndk-context",
  "nova-android",
  "nova-backup",

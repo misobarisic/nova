@@ -450,6 +450,12 @@ msgstr "Try again"
 msgid "Skip this version"
 msgstr "Skip this version"
 
+msgid "Open release page"
+msgstr "Open release page"
+
+msgid "Restart now"
+msgstr "Restart now"
+
 msgid "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 msgstr "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 

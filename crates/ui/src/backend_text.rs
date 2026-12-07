@@ -165,6 +165,18 @@ pub fn tr(english: &str) -> &str {
         "Could not start the update. Try again." => {
             "Nije moguće pokrenuti ažuriranje. Pokušajte ponovno."
         }
+        "This release has no file for Nova's in-app updater." => {
+            "Ovo izdanje nema datoteku za Novin ugrađeni alat za ažuriranje."
+        }
+        "Nova can't update itself here." => "Nova se ovdje ne može sama ažurirati.",
+        "The folder can't be written to, so Nova can't update itself here." => {
+            "U mapu se ne može pisati, pa se Nova ovdje ne može sama ažurirati."
+        }
+        "Not enough free storage for the update." => "Nema dovoljno slobodne pohrane za ažuriranje.",
+        "Not enough free disk space for the update." => "Nema dovoljno slobodnog prostora na disku za ažuriranje.",
+        "Nova was updated. Restart to use the new version." => {
+            "Nova je ažurirana. Ponovno pokrenite za novu verziju."
+        }
         "Check resume position" => "Provjeri položaj nastavka",
         "Loading playback history…" => "Učitavanje povijesti gledanja…",
         "No recorded playback date" => "Nema zabilježenog datuma gledanja",

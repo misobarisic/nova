@@ -16,8 +16,8 @@ pub(super) fn choose(release: &Release) -> Option<Choice> {
     assets::choose_windows_zip(&release.assets)
 }
 
-/// `<install>\.update-<tag>`, created now (which proves the folder is writable)
-/// after sweeping leftovers of earlier attempts.
+/// `<install>\.update-<tag>`, created now after sweeping leftovers of earlier
+/// attempts.
 pub(super) fn work_dir(release: &Release) -> Option<PathBuf> {
     let install = install_dir()?;
     crate::self_update::cleanup(&install);
@@ -25,6 +25,37 @@ pub(super) fn work_dir(release: &Release) -> Option<PathBuf> {
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }
+
+/// The install folder must take new files (Program Files doesn't) and hold the
+/// zip plus its unpacked copy.
+pub(super) fn preflight(choice: &Choice) -> Result<(), &'static str> {
+    let install = install_dir().ok_or(text::tr("Nova can't update itself here."))?;
+    super::preflight::check_dir(&install, choice.size, 3).map_err(|r| {
+        r.message(text::tr("Not enough free disk space for the update."))
+    })
+}
+
+pub(super) fn missing_permission() -> Option<&'static str> {
+    None
+}
+
+pub(super) fn request_permission() -> bool {
+    false
+}
+
+pub(super) fn stage_name(name: &str) -> String {
+    name.to_string()
+}
+
+pub(super) fn clean(dir: &std::path::Path) {
+    super::preflight::clear_dir(dir);
+}
+
+pub(super) fn available() -> bool {
+    true
+}
+
+pub(super) fn restart() {}
 
 /// Unpack the verified zip next to itself and drop the archive.
 pub(super) fn finish(choice: &Choice, dir: &std::path::Path) -> Result<(), &'static str> {
@@ -35,14 +66,6 @@ pub(super) fn finish(choice: &Choice, dir: &std::path::Path) -> Result<(), &'sta
         eprintln!("nova: update unpack failed: {error}");
         "verify"
     })
-}
-
-pub(super) fn permission_granted() -> bool {
-    false
-}
-
-pub(super) fn open_permission_settings() -> bool {
-    false
 }
 
 /// Start the new nova.exe as the swap helper, then quit so it can proceed.

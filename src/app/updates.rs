@@ -4,9 +4,9 @@ use super::*;
 use nova_media::net::updates::{self as transport, Response};
 use std::cell::{Cell, RefCell};
 
-#[cfg(any(target_os = "android", windows, test))]
+#[cfg(any(target_os = "android", windows, target_os = "linux", test))]
 mod assets;
-#[cfg(any(target_os = "android", windows))]
+#[cfg(any(target_os = "android", windows, target_os = "linux"))]
 mod install;
 
 const KEY: &str = "updates:v1";
@@ -14,7 +14,7 @@ const DAY: u64 = 24 * 60 * 60;
 
 /// One downloadable file of a release (only the APKs are kept).
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[cfg_attr(not(any(target_os = "android", windows, test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", windows, target_os = "linux", test)), allow(dead_code))]
 struct Asset {
     name: String,
     // GitHub says `browser_download_url`; the cached copy uses `url`.
@@ -61,7 +61,7 @@ impl Release {
     /// Keeps the cached copy small: APK assets and a bounded body only.
     fn trimmed(mut self) -> Self {
         self.assets.retain(|a| {
-            (a.name.ends_with(".apk") || a.name.ends_with(".zip"))
+            (a.name.ends_with(".apk") || a.name.ends_with(".zip") || a.name.ends_with(".AppImage"))
                 && a.name.len() <= 128
                 && a.url.len() <= 512
         });
@@ -138,7 +138,7 @@ struct Controller {
     /// claim "up to date".
     verified: Cell<bool>,
     pending: RefCell<Option<(std::sync::mpsc::Receiver<CheckResult>, bool)>>,
-    #[cfg(any(target_os = "android", windows))]
+    #[cfg(any(target_os = "android", windows, target_os = "linux"))]
     install: install::State,
 }
 
@@ -191,7 +191,7 @@ impl Controller {
             state.notice_after = now.saturating_add(DAY);
             drop(state);
             self.save();
-            #[cfg(any(target_os = "android", windows))]
+            #[cfg(any(target_os = "android", windows, target_os = "linux"))]
             if app.get_update_in_app() {
                 // Android offers the update itself: straight to the dialog.
                 self.open_dialog();
@@ -320,11 +320,11 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
         checking: Cell::new(false),
         verified: Cell::new(false),
         pending: RefCell::new(None),
-        #[cfg(any(target_os = "android", windows))]
+        #[cfg(any(target_os = "android", windows, target_os = "linux"))]
         install: Default::default(),
     });
-    #[cfg(any(target_os = "android", windows))]
-    app.set_update_in_app(true);
+    #[cfg(any(target_os = "android", windows, target_os = "linux"))]
+    app.set_update_in_app(install::available());
     app.set_update_checks_enabled(true);
     app.set_update_is_development(!crate::version::is_release());
     app.set_update_automatic(controller.state.borrow().automatic());
@@ -347,12 +347,13 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
     });
     let c = controller.clone();
     app.on_update_release_requested(move || {
-        #[cfg(any(target_os = "android", windows))]
-        if c.state
-            .borrow()
-            .release
-            .as_ref()
-            .is_some_and(|r| r.newer_than(crate::version::BASE))
+        #[cfg(any(target_os = "android", windows, target_os = "linux"))]
+        if c.app.upgrade().is_some_and(|app| app.get_update_in_app())
+            && c.state
+                .borrow()
+                .release
+                .as_ref()
+                .is_some_and(|r| r.newer_than(crate::version::BASE))
         {
             c.open_dialog();
             return;
@@ -373,7 +374,7 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
             }
         }
     });
-    #[cfg(any(target_os = "android", windows))]
+    #[cfg(any(target_os = "android", windows, target_os = "linux"))]
     {
         let c = controller.clone();
         app.on_update_dialog_action(move |index| c.dialog_action(index));

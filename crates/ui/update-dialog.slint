@@ -4,7 +4,8 @@ import { PillButton } from "settings-controls.slint";
 // Android's in-app updater. Phase 0 asks (Update / Later / Skip this version),
 // 1 downloads (Cancel), 2 waits for "install unknown apps" (Open settings /
 // Cancel), 3 has handed the APK to the system installer (Install again /
-// Close), 4 failed (Try again / Close). `action(index)` reports the pressed
+// Close), 4 failed (Try again / Close), 5 cannot update here (Open release page / Close),
+// 6 updated in place (Restart now / Later). `action(index)` reports the pressed
 // button by position; src/app/updates/install.rs maps it per phase. The notes
 // are cut to fit, so the whole dialog is reachable with a D-pad alone.
 export component UpdateDialog inherits Rectangle {
@@ -20,8 +21,9 @@ export component UpdateDialog inherits Rectangle {
     private property <int> count: root.phase == 0 ? 3 : root.phase == 1 ? 1 : 2;
     private property <int> selected: 0;
     private property <string> label0: root.phase == 0 ? @tr("Update") : root.phase == 1 ? @tr("Cancel")
-        : root.phase == 2 ? @tr("Open settings") : root.phase == 3 ? @tr("Install") : @tr("Try again");
-    private property <string> label1: root.phase == 0 ? @tr("Later") : @tr("Close");
+        : root.phase == 2 ? @tr("Open settings") : root.phase == 3 ? @tr("Install")
+        : root.phase == 5 ? @tr("Open release page") : root.phase == 6 ? @tr("Restart now") : @tr("Try again");
+    private property <string> label1: root.phase == 0 || root.phase == 6 ? @tr("Later") : @tr("Close");
     private property <string> label2: @tr("Skip this version");
     private property <bool> keys: SettingsStyle.keyboard-mode;
     background: Theme.current.artwork_canvas;
