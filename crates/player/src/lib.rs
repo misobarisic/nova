@@ -93,6 +93,17 @@ fn configure_desktop_decoder(mpv: &Mpv) -> libmpv2::Result<()> {
     mpv.set_property("hwdec", "auto")
 }
 
+/// mpv's default packet cache (150 MiB ahead + 50 MiB behind) is sized for
+/// desktops. 32-bit Android TV boxes commonly have 1-2 GiB of RAM shared with
+/// the GPU, a 3 GiB address space and the torrent RAM buffer on top, so a
+/// high-bitrate stream filling the default cache invites low-memory kills and
+/// failed allocations inside mpv (which abort). 64-bit builds keep mpv's
+/// defaults.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn packet_cache_limits(pointer_bits: u32) -> Option<(i64, i64)> {
+    (pointer_bits < 64).then_some((64 * 1024 * 1024, 16 * 1024 * 1024))
+}
+
 /// Slint owns the window's presentation clock. mpv must not wait for a video
 /// deadline inside BeforeRendering, or every UI animation inherits video FPS.
 /// Zero offset schedules the video update at its actual deadline, avoiding the
@@ -1560,6 +1571,10 @@ impl Player {
                 #[cfg(target_os = "android")]
                 {
                     let _ = mpv.set_property("ao", "opensles");
+                    if let Some((forward, back)) = packet_cache_limits(usize::BITS) {
+                        let _ = mpv.set_property("demuxer-max-bytes", forward);
+                        let _ = mpv.set_property("demuxer-max-back-bytes", back);
+                    }
                     let _ = mpv.set_property("config", "no");
                     let _ = mpv.set_property("load-scripts", "no");
                     let _ = mpv.set_property("tls-verify", true);
@@ -1843,6 +1858,24 @@ impl Player {
                                     android_gl::lookup(name)
                                 })
                             };
+                            // Low-end TV SoCs (Mali-400/450 and similar) may
+                            // offer only GLES 2.0, where the state guard's ES3
+                            // bindings are unimplemented. One line per process
+                            // tells a device log which driver it came from.
+                            #[cfg(target_os = "android")]
+                            {
+                                static LOGGED: AtomicBool = AtomicBool::new(false);
+                                if !LOGGED.swap(true, Ordering::Relaxed) {
+                                    use glow::HasContext;
+                                    alog(&format!(
+                                        "GL driver: version={:?} renderer={:?} max_texture={} pointer_bits={}",
+                                        gl.get_parameter_string(glow::VERSION),
+                                        gl.get_parameter_string(glow::RENDERER),
+                                        gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE),
+                                        usize::BITS,
+                                    ));
+                                }
+                            }
                             *notifier_state.underlay.lock().unwrap() = Some(MpvGlUnderlay {
                                 render_ctx,
                                 app_weak_ptr,
@@ -4921,6 +4954,31 @@ mod tests {
         assert!(
             !progress.recent(now + Duration::from_secs(62)),
             "no-progress startup must eventually fail"
+        );
+    }
+
+    #[test]
+    fn packet_cache_is_bounded_only_on_32_bit_builds() {
+        assert_eq!(packet_cache_limits(64), None);
+        let (forward, back) = packet_cache_limits(32).unwrap();
+        // Both stay well under mpv's defaults and fit a 32-bit address space.
+        assert!(forward < 150 * 1024 * 1024 && back < 50 * 1024 * 1024);
+        assert!(forward + back <= i64::from(u32::MAX) / 16);
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_property("config", false)?;
+            init.set_property("vo", "null")?;
+            init.set_property("ao", "null")
+        })
+        .unwrap();
+        mpv.set_property("demuxer-max-bytes", forward).unwrap();
+        mpv.set_property("demuxer-max-back-bytes", back).unwrap();
+        assert_eq!(
+            mpv.get_property::<i64>("demuxer-max-bytes").unwrap(),
+            forward
+        );
+        assert_eq!(
+            mpv.get_property::<i64>("demuxer-max-back-bytes").unwrap(),
+            back
         );
     }
 
