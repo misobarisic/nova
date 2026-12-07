@@ -1211,29 +1211,30 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     bridge.torrent_settings_to_ui();
 
-    #[cfg(not(feature = "desktop"))]
-    let sync_settings = nova_sync::read_settings();
-    #[cfg(target_os = "android")]
-    crate::app::android_bg::set_periodic_sync(
-        sync_settings.enabled && sync_settings.background_enabled,
-    );
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(all(not(feature = "desktop"), not(target_os = "android")))]
     {
-        #[cfg(not(target_os = "android"))]
+        let sync_settings = nova_sync::read_settings();
         sync_torrent_engine(&active_torrent_settings());
         bridge.downloads.start();
-        #[cfg(not(target_os = "android"))]
         if sync_settings.enabled {
             bridge.start_sync();
         }
     }
+    // Android: like desktop, nothing here is needed to draw Home. The download
+    // queue (which may resume work and start the foreground service) and the
+    // JobScheduler binder call wait for the first frame with torrent and sync.
     #[cfg(all(target_os = "android", not(feature = "desktop")))]
     {
         let b = bridge.clone();
         *after_first_frame.borrow_mut() = Some(Box::new(move || {
             let _t = startup_trace::section("deferred_services");
+            let sync_settings = nova_sync::read_settings();
+            crate::app::android_bg::set_periodic_sync(
+                sync_settings.enabled && sync_settings.background_enabled,
+            );
             b.start_torrent_after_first_frame();
-            if nova_sync::read_settings().enabled {
+            b.downloads.start();
+            if sync_settings.enabled {
                 b.start_sync();
             }
         }));
