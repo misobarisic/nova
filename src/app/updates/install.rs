@@ -1,17 +1,33 @@
-//! Android in-app update: dialog actions, APK download, handoff to the system
-//! installer. The dialog phase (`update_dialog_phase`): 0 asks, 1 downloads,
-//! 2 waits for "install unknown apps", 3 has handed over, 4 failed. Workers
-//! only send messages; every UI touch is on the event loop (timer poll).
-use super::apk::{self, Choice};
+//! In-app update flow shared by Android and Windows: dialog actions, download,
+//! verification, handoff. The dialog phase (`update_dialog_phase`): 0 asks,
+//! 1 downloads, 2 waits for a permission the platform needs (Android's "install
+//! unknown apps"), 3 has handed over, 4 failed. Workers only send messages;
+//! every UI touch is on the event loop (timer poll). Platform parts:
+//! `android.rs` (JNI, system installer) and `windows.rs` (zip, helper swap).
+use super::assets::{self, Choice};
 use super::*;
-use jni::objects::{GlobalRef, JObject, JObjectArray, JString, JValue};
 use nova_ui::backend_text as text;
 use sha2::{Digest, Sha256};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const CLASS_NAME: &str = "dev.misob.nova.NovaUpdateInstaller";
-static CLASS: OnceLock<GlobalRef> = OnceLock::new();
+#[cfg(target_os = "android")]
+mod android;
+#[cfg(target_os = "android")]
+use android as platform;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use windows as platform;
+
+/// What giving the verified download to the system came to.
+enum Handoff {
+    /// The installer (or the restarting helper) has it.
+    Started(&'static str),
+    /// Waiting for the user to allow installs; polled until granted.
+    NeedsPermission(&'static str),
+    Failed(&'static str),
+}
+
 const NOTES_LIMIT: usize = 1200;
 
 enum Msg {
@@ -23,104 +39,27 @@ enum Msg {
 struct Job {
     rx: std::sync::mpsc::Receiver<Msg>,
     cancel: Arc<AtomicBool>,
-    name: String,
+    choice: Choice,
+    dir: PathBuf,
 }
 
 #[derive(Default)]
 pub(super) struct State {
     job: RefCell<Option<Job>>,
-    /// A verified APK in the cache, waiting for the installer.
-    ready: RefCell<Option<String>>,
+    /// The verified download and its directory, waiting for the handoff.
+    ready: RefCell<Option<(Choice, PathBuf)>>,
     phase: Cell<i32>,
     timer: slint::Timer,
 }
 
-fn java<R>(
-    f: impl FnOnce(&mut jni::JNIEnv, &JObject, &jni::objects::JClass) -> jni::errors::Result<R>,
-) -> Option<R> {
-    android_bg::with_app_context(|env, raw| {
-        let context = unsafe { JObject::from_raw(raw) };
-        let class = android_bg::app_class(env, &context, CLASS_NAME, &CLASS)?;
-        f(env, &context, &class)
-    })
-}
-
-fn device_abis() -> Vec<String> {
-    java(|env, _, class| {
-        let array: JObjectArray = env
-            .call_static_method(class, "abis", "()[Ljava/lang/String;", &[])?
-            .l()?
-            .into();
-        let mut abis = Vec::new();
-        for i in 0..env.get_array_length(&array)? {
-            let item: JString = env.get_object_array_element(&array, i)?.into();
-            abis.push(env.get_string(&item)?.into());
-        }
-        Ok(abis)
-    })
-    .unwrap_or_default()
-}
-
-fn can_install() -> bool {
-    java(|env, context, class| {
-        env.call_static_method(
-            class,
-            "canInstall",
-            "(Landroid/content/Context;)Z",
-            &[JValue::Object(context)],
-        )?
-        .z()
-    })
-    .unwrap_or(false)
-}
-
-fn open_install_settings() -> bool {
-    java(|env, context, class| {
-        env.call_static_method(
-            class,
-            "openInstallSettings",
-            "(Landroid/content/Context;)Z",
-            &[JValue::Object(context)],
-        )?
-        .z()
-    })
-    .unwrap_or(false)
-}
-
-fn start_installer(name: &str) -> bool {
-    java(|env, context, class| {
-        let name = env.new_string(name)?;
-        env.call_static_method(
-            class,
-            "install",
-            "(Landroid/content/Context;Ljava/lang/String;)Z",
-            &[JValue::Object(context), JValue::Object(&name)],
-        )?
-        .z()
-    })
-    .unwrap_or(false)
-}
-
-/// `cache/updates`, the one directory `NovaUpdateProvider` serves.
-fn updates_dir() -> Option<PathBuf> {
-    let base = java(|env, context, _| {
-        let file = env
-            .call_method(context, "getCacheDir", "()Ljava/io/File;", &[])?
-            .l()?;
-        let path: JString = env
-            .call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[])?
-            .l()?
-            .into();
-        Ok(String::from(env.get_string(&path)?))
-    })?;
-    let dir = PathBuf::from(base).join("updates");
-    std::fs::create_dir_all(&dir).ok()?;
-    Some(dir)
-}
-
 fn clear_dir(dir: &std::path::Path) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let _ = std::fs::remove_file(entry.path());
+        let path = entry.path();
+        let _ = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
     }
 }
 
@@ -136,7 +75,7 @@ fn download_and_verify(
     let result = transport::download(
         &choice.url,
         &part,
-        apk::MAX_APK_BYTES,
+        assets::MAX_APK_BYTES,
         crate::version::BASE,
         cancel,
         |done, total| {
@@ -174,11 +113,8 @@ fn download_and_verify(
             return Err(cleanup("verify"));
         }
     }
-    std::fs::rename(&part, dir.join(&choice.name)).map_err(|_| cleanup("download"))
-}
-
-fn megabytes(bytes: u64) -> u64 {
-    bytes / (1024 * 1024)
+    std::fs::rename(&part, dir.join(&choice.name)).map_err(|_| cleanup("download"))?;
+    platform::finish(choice, dir)
 }
 
 impl Controller {
@@ -202,7 +138,7 @@ impl Controller {
                 .release
                 .as_ref()
                 .and_then(|r| r.body.as_deref())
-                .map(|b| apk::plain_notes(b, NOTES_LIMIT))
+                .map(|b| assets::plain_notes(b, NOTES_LIMIT))
                 .unwrap_or_default();
             app.set_update_dialog_notes(notes.into());
             app.set_update_progress(0.0);
@@ -235,7 +171,7 @@ impl Controller {
                 self.close();
             }
             (2, 0) => {
-                open_install_settings();
+                platform::open_permission_settings();
             }
             (3, 0) => self.handoff(),
             _ => self.close(),
@@ -243,27 +179,31 @@ impl Controller {
     }
 
     fn start(self: &Rc<Self>) {
-        let (choice, fallback_url) = {
+        let (choice, dir, fallback_url) = {
             let state = self.state.borrow();
             let Some(release) = state.release.as_ref() else {
                 return;
             };
             (
-                apk::choose_asset(&release.assets, &device_abis()),
+                platform::choose(release),
+                platform::work_dir(release),
                 release.url(),
             )
         };
-        let (Some(choice), Some(dir)) = (choice, updates_dir()) else {
-            // No APK for this device in the release (or no cache): the page.
+        let (Some(choice), Some(dir)) = (choice, dir) else {
+            // No file for this device, or no place to put it: the release page.
             if let Some(url) = fallback_url
                 && let Err(error) = crate::player::open_browser(&url)
             {
                 eprintln!("nova: could not open release: {error}");
             }
-            self.close();
+            self.set_phase(
+                4,
+                text::tr("Nova can't update itself here. The release page was opened.").into(),
+            );
             return;
         };
-        if apk::safe_file_name(&choice.name).is_none() {
+        if assets::safe_file_name(&choice.name).is_none() {
             self.set_phase(4, text::tr("The update could not be downloaded.").into());
             return;
         }
@@ -273,7 +213,8 @@ impl Controller {
         *self.install.job.borrow_mut() = Some(Job {
             rx,
             cancel: cancel.clone(),
-            name: choice.name.clone(),
+            choice: choice.clone(),
+            dir: dir.clone(),
         });
         if let Some(app) = self.app.upgrade() {
             app.set_update_progress(0.0);
@@ -301,7 +242,7 @@ impl Controller {
     fn poll(self: &Rc<Self>) {
         if self.install.phase.get() == 2 {
             // Back from the "install unknown apps" screen with the switch on.
-            if can_install() {
+            if platform::permission_granted() {
                 self.handoff();
             }
             return;
@@ -328,16 +269,16 @@ impl Controller {
                         }
                     }
                     other => {
-                        finished = Some((other, job.name.clone()));
+                        finished = Some((other, (job.choice.clone(), job.dir.clone())));
                         break;
                     }
                 }
             }
         }
         match finished {
-            Some((Msg::Done, name)) => {
+            Some((Msg::Done, ready)) => {
                 self.install.job.borrow_mut().take();
-                *self.install.ready.borrow_mut() = Some(name);
+                *self.install.ready.borrow_mut() = Some(ready);
                 self.handoff();
             }
             Some((Msg::Failed(kind), _)) => {
@@ -359,46 +300,39 @@ impl Controller {
         }
     }
 
-    /// Verified file in hand: ask for the install permission if needed, then
-    /// give it to the system installer, which shows its own confirmation.
+    /// Verified download in hand: let the platform take it (Android asks for
+    /// the install permission first and shows its own confirmation; Windows
+    /// restarts into the helper that swaps the files).
     fn handoff(self: &Rc<Self>) {
-        let Some(name) = self.install.ready.borrow().clone() else {
+        let Some((choice, dir)) = self.install.ready.borrow().clone() else {
             self.close();
             return;
         };
-        if !can_install() {
-            self.set_phase(
-                2,
-                text::tr("Allow Nova to install apps in Android settings, then come back.").into(),
-            );
-            if !open_install_settings() {
-                self.set_phase(4, text::tr("Could not open the Android settings.").into());
+        match platform::handoff(&choice, &dir) {
+            Handoff::NeedsPermission(message) => {
+                self.set_phase(2, message.into());
+                // Keep polling: returning with the switch on resumes the install.
+                if !self.install.timer.running() {
+                    let weak = Rc::downgrade(self);
+                    self.install.timer.start(
+                        slint::TimerMode::Repeated,
+                        Duration::from_millis(500),
+                        move || {
+                            if let Some(controller) = weak.upgrade() {
+                                controller.poll();
+                            }
+                        },
+                    );
+                }
+            }
+            Handoff::Started(message) => {
                 self.install.timer.stop();
-                return;
+                self.set_phase(3, message.into());
             }
-            // Keep polling: returning with the switch on resumes the install.
-            if !self.install.timer.running() {
-                let weak = Rc::downgrade(self);
-                self.install.timer.start(
-                    slint::TimerMode::Repeated,
-                    Duration::from_millis(500),
-                    move || {
-                        if let Some(controller) = weak.upgrade() {
-                            controller.poll();
-                        }
-                    },
-                );
+            Handoff::Failed(message) => {
+                self.install.timer.stop();
+                self.set_phase(4, message.into());
             }
-            return;
-        }
-        self.install.timer.stop();
-        if start_installer(&name) {
-            self.set_phase(
-                3,
-                text::tr("Android's installer is ready. Confirm there to finish updating.").into(),
-            );
-        } else {
-            self.set_phase(4, text::tr("Could not start Android's installer.").into());
         }
     }
 }

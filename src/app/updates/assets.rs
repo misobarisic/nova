@@ -1,5 +1,6 @@
-//! Pure choices of the Android in-app updater: which release asset fits the
-//! device, which URLs may be downloaded, what a published digest looks like.
+//! Pure choices of the in-app updaters (Android APK, Windows zip): which release
+#![allow(dead_code)] // each platform uses its own subset of the choices
+//! asset fits the device, which URLs may be downloaded, what a published digest looks like.
 //! Platform independent so the rules are unit-tested on desktop.
 use super::{Asset, Deserialize, Serialize};
 
@@ -53,9 +54,27 @@ pub(super) fn choose_asset(assets: &[Asset], abis: &[String]) -> Option<Choice> 
     })
 }
 
+/// The portable Windows bundle, `Nova-Windows-x86_64-<version>.zip`
+/// (`.github/scripts/package-windows.sh`).
+pub(super) fn choose_windows_zip(assets: &[Asset]) -> Option<Choice> {
+    let asset = assets.iter().find(|a| {
+        a.name.starts_with("Nova-Windows-x86_64-")
+            && a.name.ends_with(".zip")
+            && a.url.starts_with(DOWNLOAD_PREFIX)
+            && a.size > 0
+            && a.size <= MAX_APK_BYTES
+    })?;
+    Some(Choice {
+        name: asset.name.clone(),
+        url: asset.url.clone(),
+        size: asset.size,
+        sha256: parse_digest(asset.digest.as_deref()),
+    })
+}
+
 /// Cache file name for a chosen asset: the release name, never a path.
 pub(super) fn safe_file_name(name: &str) -> Option<&str> {
-    (name.ends_with(".apk")
+    ((name.ends_with(".apk") || name.ends_with(".zip"))
         && !name.starts_with('.')
         && name
             .bytes()
@@ -169,6 +188,19 @@ mod tests {
             .cloned()
             .collect();
         assert!(choose_asset(&only_abi, &abis(&["riscv64"])).is_none());
+    }
+
+    #[test]
+    fn the_windows_zip_is_picked_by_name_and_url() {
+        let mut assets = release_assets();
+        assert!(choose_windows_zip(&assets).is_none());
+        assets.push(asset("Nova-Windows-x86_64-1.0.0.zip"));
+        assert_eq!(
+            choose_windows_zip(&assets).unwrap().name,
+            "Nova-Windows-x86_64-1.0.0.zip"
+        );
+        assets[5].url = "https://evil.example/Nova-Windows-x86_64-1.0.0.zip".into();
+        assert!(choose_windows_zip(&assets).is_none());
     }
 
     #[test]

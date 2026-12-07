@@ -433,3 +433,13 @@ attaches APKs and GitHub-generated notes.
 - Release notes are shown as truncated plain text; a scrolling or full
   markdown view could follow.
 - A verified APK is not reused after "Cancel"; the next Update downloads again.
+
+## Windows in-app updater follow-ons
+
+- Untested on Windows hardware: the helper start, the wait for the old exe, the
+  swap under antivirus/SmartScreen, and the relaunch (only host unit tests and
+  the Windows GNU `cargo check`).
+- The swap helper has no UI; a failed update is only visible as
+  `update-error.log` beside `nova.exe`.
+- No per-user (`%LOCALAPPDATA%`) staging: an unwritable install folder falls back
+  to the release page.

@@ -156,6 +156,15 @@ pub fn tr(english: &str) -> &str {
         "Could not start Android's installer." => {
             "Nije moguće pokrenuti instalacijski program sustava Android."
         }
+        "Nova can't update itself here. The release page was opened." => {
+            "Nova se ovdje ne može sama ažurirati. Otvorena je stranica izdanja."
+        }
+        "Restarting Nova to finish the update…" => {
+            "Ponovno pokretanje aplikacije Nova radi dovršetka ažuriranja…"
+        }
+        "Could not start the update. Try again." => {
+            "Nije moguće pokrenuti ažuriranje. Pokušajte ponovno."
+        }
         "Check resume position" => "Provjeri položaj nastavka",
         "Loading playback history…" => "Učitavanje povijesti gledanja…",
         "No recorded playback date" => "Nema zabilježenog datuma gledanja",

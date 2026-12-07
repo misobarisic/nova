@@ -4,9 +4,9 @@ use super::*;
 use nova_media::net::updates::{self as transport, Response};
 use std::cell::{Cell, RefCell};
 
-#[cfg(any(target_os = "android", test))]
-mod apk;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", windows, test))]
+mod assets;
+#[cfg(any(target_os = "android", windows))]
 mod install;
 
 const KEY: &str = "updates:v1";
@@ -14,7 +14,7 @@ const DAY: u64 = 24 * 60 * 60;
 
 /// One downloadable file of a release (only the APKs are kept).
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "android", windows, test)), allow(dead_code))]
 struct Asset {
     name: String,
     // GitHub says `browser_download_url`; the cached copy uses `url`.
@@ -60,8 +60,11 @@ impl Release {
 
     /// Keeps the cached copy small: APK assets and a bounded body only.
     fn trimmed(mut self) -> Self {
-        self.assets
-            .retain(|a| a.name.ends_with(".apk") && a.name.len() <= 128 && a.url.len() <= 512);
+        self.assets.retain(|a| {
+            (a.name.ends_with(".apk") || a.name.ends_with(".zip"))
+                && a.name.len() <= 128
+                && a.url.len() <= 512
+        });
         self.assets.truncate(8);
         if let Some(body) = &mut self.body {
             if body.len() > 8 * 1024 {
@@ -135,7 +138,7 @@ struct Controller {
     /// claim "up to date".
     verified: Cell<bool>,
     pending: RefCell<Option<(std::sync::mpsc::Receiver<CheckResult>, bool)>>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", windows))]
     install: install::State,
 }
 
@@ -188,7 +191,7 @@ impl Controller {
             state.notice_after = now.saturating_add(DAY);
             drop(state);
             self.save();
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", windows))]
             if app.get_update_in_app() {
                 // Android offers the update itself: straight to the dialog.
                 self.open_dialog();
@@ -317,10 +320,10 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
         checking: Cell::new(false),
         verified: Cell::new(false),
         pending: RefCell::new(None),
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", windows))]
         install: Default::default(),
     });
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", windows))]
     app.set_update_in_app(true);
     app.set_update_checks_enabled(true);
     app.set_update_is_development(!crate::version::is_release());
@@ -344,7 +347,7 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
     });
     let c = controller.clone();
     app.on_update_release_requested(move || {
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", windows))]
         if c.state
             .borrow()
             .release
@@ -370,10 +373,24 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
             }
         }
     });
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", windows))]
     {
         let c = controller.clone();
         app.on_update_dialog_action(move |index| c.dialog_action(index));
+    }
+    #[cfg(windows)]
+    {
+        // Leftovers of a finished update (`*.old`, the staging folder); the
+        // swap helper may still be exiting, so wait a moment.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(10));
+            if let Some(dir) = std::env::current_exe()
+                .ok()
+                .and_then(|e| e.parent().map(PathBuf::from))
+            {
+                crate::self_update::cleanup(&dir);
+            }
+        });
     }
     let timer = slint::Timer::default();
     // This timer is owned by run(), never Android's headless sync service.
