@@ -373,14 +373,22 @@ fn compact_rows_keep_letters_readable_and_management_nested() {
             let row = button(&app, &format!("Use profile: {name}"));
             let size = row.size();
             let position = row.absolute_position();
+            // TV keeps list rows; phones use 96px face tiles with a label.
             assert!(
-                (size.height - if tv { 104.0 } else { 84.0 }).abs() < 0.5,
-                "compact row at {width}px: {size:?}"
+                (size.height - if tv { 104.0 } else { 136.0 }).abs() < 0.5,
+                "profile choice at {width}px: {size:?}"
             );
             assert!(position.x >= 0.0 && position.x + size.width <= width as f32 + 0.5);
         }
-        let letters = ElementHandle::find_by_element_id(&app, "ProfileAvatar::avatar_letter")
-            .collect::<Vec<_>>();
+        let letters = ElementHandle::find_by_element_id(
+            &app,
+            if tv {
+                "ProfileAvatar::avatar_letter"
+            } else {
+                "ProfileTile::tile_letter"
+            },
+        )
+        .collect::<Vec<_>>();
         assert_eq!(letters.len(), 3);
         for letter in letters {
             assert_eq!(letter.size().width, letter.size().height);
@@ -841,7 +849,8 @@ fn profile_selection_indicator_crossfades_and_master_off_is_instant() {
     app.global::<nova::Anim>().set_transitions(false);
     app.global::<nova::Anim>().set_hover(false);
     let check = || {
-        ElementHandle::find_by_element_id(&app, "ProfileChoiceRow::selection_check")
+        // Phone/desktop pickers use face tiles (Cinema redesign).
+        ElementHandle::find_by_element_id(&app, "ProfileTile::selection_check")
             .next()
             .unwrap()
     };
