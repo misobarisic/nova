@@ -3003,3 +3003,31 @@ fn early_footer_next_uses_the_same_host_and_shared_guest_transaction() {
         },
     );
 }
+
+#[test]
+fn choosing_media_from_the_more_hosted_party_page_opens_the_catalog() {
+    isolated(
+        concat!(
+            module_path!(),
+            "::choosing_media_from_the_more_hosted_party_page_opens_the_catalog"
+        ),
+        |Fixture { app, bridge }| {
+            // More → Watch party, as on a desktop with no video loaded.
+            app.set_more_open(true);
+            app.set_party_page_open(true);
+            slint::platform::update_timers_and_animations();
+            assert!(app.invoke_party_page_in_more());
+            let _service = install_room(&bridge, &app, PartyRole::Host);
+
+            bridge.party_prepare_media_change(true);
+            slint::platform::update_timers_and_animations();
+
+            // Not the More index, whose wide right pane is blank.
+            assert!(!app.get_party_page_open());
+            assert!(!app.invoke_party_page_in_more());
+            assert!(!app.get_more_open());
+            assert!(!app.get_show_home() && !app.get_show_library());
+            assert!(app.get_party_active());
+        },
+    );
+}

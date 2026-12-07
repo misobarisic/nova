@@ -1610,7 +1610,13 @@ impl Bridge {
             let _ = self.execute_playback_action(PlaybackAction::Stop);
         }
         if let Some(app) = self.app() {
+            // From More there is no catalog page underneath: closing the party
+            // would leave the More index with a blank pane on wide layouts.
+            let from_more = app.invoke_party_page_in_more();
             app.set_party_page_open(false);
+            if title.is_none() && from_more {
+                app.invoke_navigate_section(1);
+            }
             if title.is_some() {
                 app.set_modal_visible(false);
                 app.set_stream_selector_open(false);

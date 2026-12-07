@@ -130,6 +130,9 @@ export component AppWindow inherits Window {
     public function party_bridge_leave() { root.party_leave(); }
     callback party_choose_media();
     public function party_bridge_choose_media() { root.party_choose_media(); }
+    // Watch party opened from More: closing it lands on the More index, whose
+    // wide two-pane layout leaves the right side blank until a row is picked.
+    public function party_page_in_more() -> bool { return root.party_page_open && root.more_service_route == 9; }
     callback party_reveal_spoilers();
     public function party_bridge_reveal_spoilers() { root.party_reveal_spoilers(); }
     callback party_choose_stream();
