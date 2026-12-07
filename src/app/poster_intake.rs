@@ -746,6 +746,12 @@ impl Bridge {
         let Some(app) = self.app() else {
             return;
         };
+        if matches!(
+            key.surface,
+            Surface::HomeCatalog | Surface::Continue | Surface::New
+        ) {
+            crate::startup_trace::mark("home.first_poster_published");
+        }
         match key.surface {
             Surface::Catalog => {
                 app.invoke_set_card_poster(key.index as i32, Image::from_rgba8(pixels))

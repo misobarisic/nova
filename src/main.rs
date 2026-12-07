@@ -14,5 +14,6 @@
 static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    nova::startup_trace::begin("main");
     nova::app::run()
 }

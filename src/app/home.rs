@@ -769,6 +769,10 @@ impl Bridge {
                     bridge.install_home_showcase(
                         bridge.project_home_showcase_cache(&cached, &sources),
                     );
+                    crate::startup_trace::mark_with(
+                        "home.cached_showcase_installed",
+                        format_args!("{} cached catalogs", cached.catalogs.len()),
+                    );
                 }
                 let finish = bridge.clone();
                 home_catalog_fetch::fetch(
@@ -864,7 +868,12 @@ impl Bridge {
                 }
                 if restore || sources.is_empty() {
                     let groups = bridge.project_home_row_cache(&cached, &sources, &installed);
+                    let rows = groups.len();
                     bridge.install_prepared_home_catalog_rows(groups);
+                    crate::startup_trace::mark_with(
+                        "home.cached_rows_installed",
+                        format_args!("{rows} rows from cache, {} catalog requests", targets.len()),
+                    );
                 }
                 let finish = bridge.clone();
                 home_catalog_fetch::fetch(
@@ -923,9 +932,12 @@ impl Bridge {
             read_json::<HomeShowcaseCache>(HOME_CATALOG_ROWS_CACHE_KEY).unwrap_or_default();
         cached.update_with_limit(&selected, batches, HOME_RAW_CANDIDATES_PER_CATALOG);
         write_json(HOME_CATALOG_ROWS_CACHE_KEY, &cached);
-        self.install_prepared_home_catalog_rows(
-            self.project_home_row_cache(&cached, &sources, &installed),
+        let groups = self.project_home_row_cache(&cached, &sources, &installed);
+        crate::startup_trace::mark_with(
+            "home.network_rows_all",
+            format_args!("{} rows", groups.len()),
         );
+        self.install_prepared_home_catalog_rows(groups);
         self.request_progress_projection();
     }
 
@@ -1181,6 +1193,7 @@ impl Bridge {
             read_json::<HomeShowcaseCache>(HOME_SHOWCASE_CACHE_KEY).unwrap_or_default();
         cached.update(&selected, batches);
         write_json(HOME_SHOWCASE_CACHE_KEY, &cached);
+        crate::startup_trace::mark("home.network_showcase_done");
         let previews = self.project_home_showcase_cache(&cached, &sources);
         if self.shared.lock().unwrap().home_showcase.is_empty() {
             self.install_home_showcase(previews);

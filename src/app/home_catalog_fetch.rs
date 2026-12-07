@@ -281,6 +281,7 @@ fn request<F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static>(
             .cursor
             .decide(job.mode, job.supports_skip, job.desired, visible);
         let _ = profiles::invoke_from_event_loop(move || {
+            crate::startup_trace::mark("home.first_catalog_response");
             if !job.current() {
                 // Only this source's addon changed (replaced package, became
                 // unavailable): finish the join with a failed batch so the
