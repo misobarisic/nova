@@ -78,17 +78,18 @@ component SideItem inherits Rectangle {
     accessible-role: button;
     accessible-label: root.kind == 0 ? @tr("Home") : root.kind == 1 ? @tr("Discover") : root.kind == 2 ? @tr("Library") : root.kind == 3 ? @tr("More") : root.kind == 4 ? @tr("Calendar") : @tr("Downloads");
 
-    height: InterfaceStyle.tv ? 72px : 56px;
+    // Phone/desktop: a 76px labelled rail, icon over a 12px label (Cinema).
+    height: InterfaceStyle.tv ? 72px : 64px;
 
     // Only the hover fill and keyboard ring live here; SideNav owns the
     // shared highlight. The entire item slot remains clickable.
     Rectangle {
-        width: InterfaceStyle.tv ? parent.width - 16px : 48px;
-        height: InterfaceStyle.tv ? 64px : 48px;
+        width: InterfaceStyle.tv ? parent.width - 16px : parent.width - 12px;
+        height: InterfaceStyle.tv ? 64px : 56px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         background: (root.active || root.kb_focused || item_focus.has-focus) ? transparent : (item_touch.has-hover ? Theme.current.control_hover : transparent);
-        border-radius: 24px;
+        border-radius: InterfaceStyle.tv ? 24px : 12px;
         border-width: root.kb_focused || item_focus.has-focus ? 2px : 0px;
         border-color: Theme.current.text_bright;
 
@@ -96,51 +97,58 @@ component SideItem inherits Rectangle {
             source: @image-url("../../assets/icons/navigation/house.svg");
             image-fit: contain;
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
         }
         if root.kind == 1: icon_discover := Image {
             source: @image-url("../../assets/icons/navigation/compass.svg");
             image-fit: contain;
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
         }
         if root.kind == 2: icon_library := Image {
             source: @image-url("../../assets/icons/navigation/library-big.svg");
             image-fit: contain;
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
         }
         if root.kind == 3: icon_more := Image {
             source: @image-url("../../assets/icons/navigation/ellipsis.svg");
             image-fit: contain;
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
         }
         if root.kind == 4: icon_calendar := IcCalendar {
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            fill: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            fill: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
         }
         if root.kind == 5: icon_download := IcDownload {
             x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
             height: self.width;
-            fill: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            fill: root.active ? (InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.accent_soft) : Theme.current.text_muted;
+        }
+        if !InterfaceStyle.tv: side_label := Text {
+            x: 0px; y: 32px; width: parent.width; height: 18px;
+            text: root.accessible-label;
+            font-size: 12px; font-weight: root.active ? 700 : 500;
+            color: root.active ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
+            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
         }
         if InterfaceStyle.tv: Text {
             x: 48px; y: 0px; width: parent.width - 54px; height: 100%;
@@ -210,13 +218,13 @@ export component SideNav inherits Rectangle {
     rail_scroll := ScrollView {
         x: 0px; y: 0px; width: 100%; height: 100%;
         content-width: self.visible-width;
-        content-height: Math.max(self.visible-height, (InterfaceStyle.tv ? 448px : 352px) + root.safe-top + root.safe-bottom);
+        content-height: Math.max(self.visible-height, (InterfaceStyle.tv ? 448px : 400px) + root.safe-top + root.safe-bottom);
         mouse-drag-pan-enabled: true;
     panel := Rectangle {
         x: root.safe-left;
         y: root.safe-top;
-        width: root.width - root.safe-left - 8px;
-        height: Math.max(root.height - root.safe-top - root.safe-bottom, InterfaceStyle.tv ? 448px : 352px);
+        width: root.width - root.safe-left - (InterfaceStyle.tv ? 8px : 0px);
+        height: Math.max(root.height - root.safe-top - root.safe-bottom, InterfaceStyle.tv ? 448px : 400px);
         background: root.panel-background;
         border-width: 0px;
 
@@ -227,11 +235,12 @@ export component SideNav inherits Rectangle {
             x: InterfaceStyle.tv ? 8px : (parent.width - self.width) / 2;
             // Centred inside the item slot, like the item's own 48px ring:
             // the 4px is half of the 8px the 48px circle leaves in a 56px item.
-            y: 8px + ((InterfaceStyle.tv ? 72px : 56px) - self.height) / 2 + (root.active == 3 ? 5 : root.active >= 4 ? root.active - 1 : root.active) * (InterfaceStyle.tv ? 72px : 56px);
-            width: InterfaceStyle.tv ? parent.width - 16px : 48px;
-            height: InterfaceStyle.tv ? 64px : 48px;
-            border-radius: 24px;
-            background: Theme.current.accent;
+            y: 8px + ((InterfaceStyle.tv ? 72px : 64px) - self.height) / 2 + (root.active == 3 ? 5 : root.active >= 4 ? root.active - 1 : root.active) * (InterfaceStyle.tv ? 72px : 64px);
+            width: InterfaceStyle.tv ? parent.width - 16px : parent.width - 12px;
+            height: InterfaceStyle.tv ? 64px : 56px;
+            border-radius: InterfaceStyle.tv ? 24px : 12px;
+            // TV keeps a solid pill; phone/desktop use the accent wash.
+            background: InterfaceStyle.tv ? Theme.current.accent : Theme.current.nav_selected;
         }
 
         VerticalLayout {

@@ -41,17 +41,25 @@ fn centres(
     out
 }
 
-/// The rail lives in the left 64px column; the bottom bar in the last 100px.
-const RAIL: fn(f32, f32) -> bool = |cx, cy| cx < 70.0 && cy < 408.0;
+/// The rail lives in the left 76px column; the bottom bar in the last 100px.
+const RAIL: fn(f32, f32) -> bool = |cx, cy| cx < 82.0 && cy < 420.0;
 
+/// The labelled rail puts the icon above its label, so the marker centres on
+/// the whole item (icon and label) rather than on the icon.
 fn rail_icons(app: &nova::AppWindow) -> Vec<(f32, f32)> {
-    let mut icons = centres(app, 24.0, 24.0, RAIL);
-    icons.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
-    icons
+    let mut items: Vec<(f32, f32)> = ElementHandle::find_by_element_type_name(app, "SideItem")
+        .map(|e| {
+            let p = e.absolute_position();
+            let s = e.size();
+            (p.x + s.width / 2.0, p.y + s.height / 2.0)
+        })
+        .collect();
+    items.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    items
 }
 
 fn rail_dots(app: &nova::AppWindow) -> Vec<(f32, f32)> {
-    centres(app, 48.0, 48.0, RAIL)
+    centres(app, 64.0, 56.0, RAIL)
 }
 
 fn bar_icons(app: &nova::AppWindow, height: f32) -> Vec<(f32, f32)> {
@@ -64,7 +72,7 @@ fn bar_labels(app: &nova::AppWindow, height: f32) -> Vec<(f32, f32)> {
             .next()
             .is_none()
     );
-    ["home", "discover", "library", "more"]
+    ["home", "discover", "library", "downloads", "more"]
         .into_iter()
         .filter_map(|name| {
             let e = ElementHandle::find_by_element_id(app, &format!("BottomNav::label_{name}"))
@@ -87,7 +95,7 @@ fn check_marker(
     vertical: bool,
     failures: &Rc<RefCell<Vec<String>>>,
 ) {
-    let expected = if vertical { 6 } else { 4 };
+    let expected = if vertical { 6 } else { 5 };
     if icons.len() != expected {
         failures.borrow_mut().push(format!(
             "{label}: expected {expected} nav icons, found {}",
@@ -120,7 +128,7 @@ fn check_marker(
         let a = axis(*dot);
         if !slots.iter().any(|s| (a - s).abs() < 1.0) {
             failures.borrow_mut().push(format!(
-                "{label}: a 48px marker sits at {a:.1}, off the item slots {slots:?}"
+                "{label}: a rail marker sits at {a:.1}, off the item slots {slots:?}"
             ));
         }
     }
