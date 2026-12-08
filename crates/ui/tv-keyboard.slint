@@ -5,6 +5,7 @@
 // grid of the results and moves the focus between the two.
 import { Theme, TvText, MediaCard, NovaTheme } from "@NovaUiShared";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { Spinner } from "std-widgets.slint";
 
 component TvKey inherits Rectangle {
     in property <string> label;
@@ -213,6 +214,21 @@ export component TvSearchPanel inherits Rectangle {
     callback picked(string, int);
     // Results the backend should load posters for (first, last).
     callback visible-range(int, int);
+    // Pagination: the next page loads as the D-pad nears the last row, as
+    // the phone/desktop results grid does when scrolled near its end.
+    in property <bool> can-load-more;
+    in property <bool> loading-more;
+    callback load-more();
+    function maybe-load-more() {
+        if (root.on-results && root.can-load-more && !root.loading-more && root.results.length > 0
+            && root.focus-row + 2 >= Math.ceil(root.results.length / root.cols)) {
+            root.load-more();
+        }
+    }
+    changed focus-row => { root.maybe-load-more(); }
+    changed on-results => { root.maybe-load-more(); }
+    changed loading-more => { root.maybe-load-more(); }
+    changed can-load-more => { root.maybe-load-more(); }
     // Mounted with the page; `open` focuses the keys each time it shows.
     in property <bool> open;
     // Focus after the page has mounted: a page switch focuses its shell
@@ -247,6 +263,7 @@ export component TvSearchPanel inherits Rectangle {
         root.ri = Math.max(0, Math.min(root.ri, root.results.length - 1));
         if (root.results.length == 0 && root.on-results) { root.focus_keys(); }
         root.report-range();
+        root.maybe-load-more();
     }
     changed first-row => { root.report-range(); }
     function report-range() {
@@ -380,5 +397,12 @@ export component TvSearchPanel inherits Rectangle {
             }
             TouchArea { clicked => { root.picked(card.id, i); } }
         }
+    }
+    // The next page is on its way (bottom of the results column).
+    if root.loading-more && root.results.length > 0: Spinner {
+        x: root.results-x + (root.results-w - self.width) / 2;
+        y: root.height - root.bottom-inset - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
     }
 }

@@ -2020,6 +2020,11 @@ export component DiscoverPage {
         history: root.search_history;
         results: root.search_results;
         loading: root.search_loading;
+        // Same gate as the results grid: `load_more` pages search only while
+        // the results are open (otherwise it would page the browse catalog).
+        can-load-more: root.search_results_open && root.search_can_load_more;
+        loading-more: root.search_loading_more;
+        load-more => { root.load_more(); }
         edited(t) => {
             root.search_scroll_y = 0px;
             root.search_edited(t);
