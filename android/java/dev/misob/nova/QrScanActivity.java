@@ -49,6 +49,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Launched from Rust (`android_qr::start_scan`), never exported.
  */
 public class QrScanActivity extends Activity {
+    // NativeActivity loads libnova through its own loader, which does not
+    // bind Java `native` methods. If a low-memory TV kills the process while
+    // the scanner is on top, Android recreates this Activity first and
+    // nativeOnFrame would throw UnsatisfiedLinkError on the camera thread.
+    static { System.loadLibrary("nova"); }
     private static final String TAG = "NovaQrScan";
     private static final int REQUEST_CAMERA = 0x51;
     /** Analyse at most one frame per interval; a decode is a few ms of CPU. */

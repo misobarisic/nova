@@ -67,7 +67,8 @@ fn find_landing_card(app: &nova::AppWindow) -> Option<ElementHandle> {
 
 fn setup() -> nova::AppWindow {
     let app = nova::AppWindow::new().unwrap();
-    app.window().set_size(slint::PhysicalSize::new(360, 800));
+    // Tall enough for the resume hero, Continue and Upcoming on one screen.
+    app.window().set_size(slint::PhysicalSize::new(360, 1200));
     app.window().show().unwrap();
     app.set_show_home(true);
     app.set_home_view(0);
@@ -236,7 +237,7 @@ fn fast_flicks_do_not_jump_and_upcoming_coasts_too() {
     let upcoming = ElementHandle::find_by_element_type_name(&app, "UpcomingCard")
         .find(|c| {
             let p = c.absolute_position();
-            p.x >= 10.0 && p.y > 40.0 && p.y < 700.0
+            p.x >= 10.0 && p.y > 40.0 && p.y < 1100.0
         })
         .expect("landing Upcoming card");
     let from = center(&upcoming);

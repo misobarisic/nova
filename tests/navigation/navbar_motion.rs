@@ -41,7 +41,8 @@ fn center(item: &ElementHandle) -> LogicalPosition {
 fn check_marker_shape(item: &ElementHandle, wide: bool) {
     let size = item.size();
     if wide {
-        assert_eq!(size, slint::LogicalSize::new(48.0, 48.0));
+        // The labelled Cinema rail: a 64x56 tile behind icon and label.
+        assert_eq!(size, slint::LogicalSize::new(64.0, 56.0));
     } else {
         assert!((24.0..=26.0).contains(&size.width));
         assert_eq!(size.height, size.width);
@@ -349,7 +350,7 @@ fn nav_icons_pop_while_highlights_snap() {
         }
     }
     // Exercise the phone boundary and wide sizes in both directions on every
-    // host. The left rail stays compact and icon-only even on large windows.
+    // host. The left rail stays a fixed 76px labelled column even on large windows.
     for width in [699, 700, 1199, 1200, 1600, 1199, 699] {
         app.window().set_size(slint::PhysicalSize::new(width, 900));
         for scroll_page in [false, true] {
@@ -357,8 +358,8 @@ fn nav_icons_pop_while_highlights_snap() {
             for page in 0..6 {
                 switch(&app, page);
                 i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
-                let labels =
-                    ElementHandle::find_by_element_id(&app, "SideItem::label").collect::<Vec<_>>();
+                let labels = ElementHandle::find_by_element_id(&app, "SideItem::side_label")
+                    .collect::<Vec<_>>();
                 if width < 700 {
                     assert!(labels.is_empty());
                     assert!(
@@ -384,9 +385,10 @@ fn nav_icons_pop_while_highlights_snap() {
                     .next()
                     .unwrap();
                 assert_eq!(panel.absolute_position(), LogicalPosition::new(12.0, 28.0));
-                assert_eq!(panel.size().width, 56.0);
+                // The Cinema rail: 76px, labelled, a 64x56 accent-wash tile.
+                assert_eq!(panel.size().width, 76.0);
                 let highlight = marker(&app, true);
-                assert_eq!(highlight.size(), slint::LogicalSize::new(48.0, 48.0));
+                assert_eq!(highlight.size(), slint::LogicalSize::new(64.0, 56.0));
                 assert!(highlight.absolute_position().x >= panel.absolute_position().x);
                 assert!(
                     highlight.absolute_position().x + highlight.size().width
@@ -405,7 +407,7 @@ fn nav_icons_pop_while_highlights_snap() {
                     .nth(active_slot)
                     .unwrap();
                 assert!((center(&highlight).y - center(&item).y).abs() < 0.5);
-                assert!(labels.is_empty());
+                assert_eq!(labels.len(), 6, "the rail labels every destination");
             }
         }
         if width >= 700 {

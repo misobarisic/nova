@@ -74,18 +74,18 @@ i-slint-compiler = { path = "vendor/i-slint-compiler" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "f19f77e38562e7e373bc58bbbb20b68e58c71fef" }
 
 [workspace.dependencies]
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
 # Shared kit crates; local development aliases opt into the sibling checkout.
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-addons = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462", default-features = false }
-nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "49ba0c7d26df22d83a43c2b069e344d633bbc462" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+addons = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec", default-features = false }
+nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "b7f38f4a81e65c8fc7c5b672f184c4294cf9dcec" }
 
 # Slint GUI toolkit: single source of truth for the version. Crates opt into
 # backend/renderer features through the root package; avoid Slint's default
@@ -99,7 +99,7 @@ tracing = "0.1"
 
 [package]
 name = "nova"
-version = "0.0.67"
+version = "0.0.68"
 edition = "2024"
 license.workspace = true
 
@@ -181,7 +181,11 @@ tikv-jemallocator = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Query smart-download network cost/power directly, without a shell process.
-windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_System_Power", "Win32_System_WinRT"] }
+windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_System_Power", "Win32_System_WinRT", "Win32_Storage_FileSystem"] }
+
+# Free disk space for the in-app updater's preflight.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 femtovg = { version = "=0.27.0", default-features = false, features = ["colrv1"], optional = true }
@@ -333,6 +337,15 @@ permission = "android.permission.BIND_JOB_SERVICE"
 name = ".NovaReleaseDismissReceiver"
 exported = false
 
+# Serves the downloaded update APK to the system installer (in-app updater).
+# Never exported: the installer reads it through a per-intent URI grant.
+# android/cargo-apk2-providers.patch adds the <provider> metadata.
+[[package.metadata.android.application.provider]]
+name = ".NovaUpdateProvider"
+authorities = "dev.misob.nova.updates"
+exported = false
+grant_uri_permissions = true
+
 # The dev, release, dev-release, and cd-release profiles use the same public debug key
 # so APKs stay update-compatible across build profiles. Do not publish with it:
 # configure a private keystore with CARGO_APK_<PROFILE>_KEYSTORE and its
@@ -397,6 +410,10 @@ name = "android.permission.POST_NOTIFICATIONS"
 # Periodic sync jobs survive reboot via JobInfo.setPersisted(true).
 [[package.metadata.android.uses_permission]]
 name = "android.permission.RECEIVE_BOOT_COMPLETED"
+
+# In-app updater: hands the downloaded release APK to the system installer.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.REQUEST_INSTALL_PACKAGES"
 
 # Camera QR scanner (QrScanActivity): requested at runtime; the activity is
 # unreachable if denied. Declared optional so the app still installs on

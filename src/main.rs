@@ -14,5 +14,12 @@
 static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The updater's swap helper is a copy of the new nova.exe: it applies the
+    // update and exits without ever creating a window.
+    #[cfg(all(windows, feature = "update-check"))]
+    if let Some(code) = nova::self_update::helper_main() {
+        std::process::exit(code);
+    }
+    nova::startup_trace::begin("main");
     nova::app::run()
 }

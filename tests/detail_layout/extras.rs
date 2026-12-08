@@ -36,7 +36,7 @@ fn uncached_related_cards_stagger_once_but_cached_entry_and_poster_updates_are_i
     let app = nova::AppWindow::new().unwrap();
     app.window().set_size(slint::PhysicalSize::new(900, 2000));
     app.set_show_home(false);
-    app.set_detail_tab(0);
+    app.set_detail_tab(6); // More like this: the related cards on every width
     let info = || nova::DetailInfo {
         related: Rc::new(VecModel::from(vec![
             nova::DetailActionRow {
@@ -120,12 +120,12 @@ fn uncached_related_cards_stagger_once_but_cached_entry_and_poster_updates_are_i
     );
     app.set_detail_tab(3);
     tick(100);
-    app.set_detail_tab(0);
+    app.set_detail_tab(6);
     tick(1);
     assert_eq!(
         positions(),
         settled,
-        "returning to Overview does not replay a prior request"
+        "returning to the related cards does not replay a prior request"
     );
     app.set_selected_details(Default::default());
     tick(50);
@@ -198,6 +198,7 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
     });
     app.show().unwrap();
     for (width, height) in [(360, 800), (760, 390), (1280, 900)] {
+        app.set_detail_tab(0);
         app.window().set_size(slint::PhysicalSize::new(width, 5000));
         for _ in 0..10 {
             i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
@@ -243,6 +244,13 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
                     .is_some()
             );
         }
+        // Wide layouts keep similar titles on their own tab.
+        let own_tab = ElementHandle::find_by_accessible_label(&app, "Cast & crew")
+            .next()
+            .is_some();
+        if own_tab {
+            app.set_detail_tab(6);
+        }
         app.window()
             .set_size(slint::PhysicalSize::new(width, height));
         (*app)
@@ -268,7 +276,8 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
         let related_size = related.size();
         let content = (*app).global::<nova_ui_shared::DetailContent>();
         let offset = content.invoke_scroll_y();
-        assert!(offset < 0.0);
+        // On its own tab a single related card may fit without scrolling.
+        assert!(offset < 0.0 || (own_tab && offset <= 0.0));
         content.invoke_scroll_list_to_top(-100_000.0);
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
         assert!(content.invoke_scroll_y().abs() < 1.0);
@@ -286,8 +295,14 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
             related.type_name()
         );
         tap(&app, "Related title with a long descriptive name");
-        assert_eq!(*called.borrow(), Some((2, "related".into())));
+        assert_eq!(
+            *called.borrow(),
+            Some((2, "related".into())),
+            "related tap at {width}: {:?} {related_size:?}",
+            related.absolute_position()
+        );
     }
+    app.set_detail_tab(0);
     app.window().set_size(slint::PhysicalSize::new(360, 5000));
     (*app)
         .global::<nova_ui_shared::DetailContent>()
@@ -404,7 +419,7 @@ fn tmdb_credit_follows_nonempty_related_cards_and_stays_below_them() {
     app.global::<nova::Anim>().set_enabled(false);
     app.set_show_home(false);
     app.set_modal_visible(true);
-    app.set_detail_tab(0);
+    app.set_detail_tab(6); // More like this: the related cards on every width
     app.set_detail_is_movie(true);
     app.set_selected_title("Arrival".into());
     app.show().unwrap();

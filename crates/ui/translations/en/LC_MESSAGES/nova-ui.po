@@ -438,6 +438,24 @@ msgstr "Installed version"
 msgid "Later"
 msgstr "Later"
 
+msgid "Update"
+msgstr "Update"
+
+msgid "Open settings"
+msgstr "Open settings"
+
+msgid "Try again"
+msgstr "Try again"
+
+msgid "Skip this version"
+msgstr "Skip this version"
+
+msgid "Open release page"
+msgstr "Open release page"
+
+msgid "Restart now"
+msgstr "Restart now"
+
 msgid "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 msgstr "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 
@@ -2105,3 +2123,15 @@ msgstr "Mark as new episodes"
 
 msgid "Add subtitle file…"
 msgstr "Add subtitle file…"
+
+msgid "Cast & crew"
+msgstr "Cast & crew"
+
+msgid "More like this"
+msgstr "More like this"
+
+msgid "No cast or crew listed for this title."
+msgstr "No cast or crew listed for this title."
+
+msgid "No similar titles found yet."
+msgstr "No similar titles found yet."

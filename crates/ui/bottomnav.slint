@@ -1,4 +1,5 @@
-import { Theme } from "@NovaUiShared";
+import { Theme, NavState } from "@NovaUiShared";
+import { IcDownload } from "icons.slint";
 
 import { NavFeedback } from "sidenav.slint";
 
@@ -8,7 +9,7 @@ import { NavFeedback } from "sidenav.slint";
 // insets are bled out by the panel so its geometry stays identical on each
 // page, while the labels and touch targets respect the window's safe area.
 export component BottomNav inherits Rectangle {
-    // 0 Home, 1 Discover, 2 Library, 3 More.
+    // 0 Home, 1 Discover, 2 Library, 3 More, 5 Downloads.
     in property <int> active: 0;
     in property <bool> more_open: false;
     private property <int> selected: root.more_open ? 3 : root.active;
@@ -40,10 +41,12 @@ export component BottomNav inherits Rectangle {
         y: Theme.transparent_navbar ? -self.height : 0px;
         width: root.width + root.page-inset-left + root.page-inset-right;
         height: root.bar-height + (Theme.transparent_navbar ? 32px : 0px);
-        background: Theme.transparent_navbar ? @linear-gradient(180deg, #00000000 0%, #000000b3 40%, #000000ed 100%) : Theme.current.nav_bottom;
+        background: Theme.transparent_navbar ? @linear-gradient(180deg, Theme.current.nav_bottom.with-alpha(0) 0%, Theme.current.nav_bottom.with-alpha(0.72) 40%, Theme.current.nav_bottom.with-alpha(0.95) 100%) : Theme.current.nav_bottom;
         // Square corners keep the full-width bar flush against screen edges.
         border-radius: 0px;
         border-width: 0px;
+        // A hairline separates the solid bar from the page.
+        if !Theme.transparent_navbar: Rectangle { y: 0px; height: 1px; width: 100%; background: Theme.current.border_card; }
         // The optional fade extends above the controls without consuming taps.
 
         // Gaps and the system-bar safe zone also absorb taps, preventing
@@ -63,15 +66,15 @@ export component BottomNav inherits Rectangle {
             height: 60px;
 
             Rectangle {
-                width: tabs.width / 4;
+                width: tabs.width / 5;
                 height: 100%;
 
                 Rectangle {
-                    x: 4px; y: 0px;
-                    width: parent.width - 8px; height: 60px;
-                    border-radius: 28px;
+                    x: 4px; y: 4px;
+                    width: parent.width - 8px; height: 52px;
+                    border-radius: 12px;
                     border-width: root.kb_active && root.kb_zone == 0 && root.kb_nav == 0 ? 2px : 0px;
-                    border-color: Theme.current.text_bright;
+                    border-color: Theme.current.focus_ring;
                     background: transparent;
                 }
 
@@ -85,11 +88,11 @@ export component BottomNav inherits Rectangle {
                     colorize: root.selected == 0 ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
                 }
                 label_home := Text {
-                    x: 4px; y: 36px;
-                    width: parent.width - 8px; height: 17px;
+                    x: 2px; y: 36px;
+                    width: parent.width - 4px; height: 17px;
                     text: @tr("Home");
                     font-size: 12px;
-                    font-weight: root.selected == 0 ? 600 : 400;
+                    font-weight: root.selected == 0 ? 700 : 500;
                     color: root.selected == 0 ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -103,15 +106,15 @@ export component BottomNav inherits Rectangle {
             }
 
             Rectangle {
-                width: tabs.width / 4;
+                width: tabs.width / 5;
                 height: 100%;
 
                 Rectangle {
-                    x: 4px; y: 0px;
-                    width: parent.width - 8px; height: 60px;
-                    border-radius: 28px;
+                    x: 4px; y: 4px;
+                    width: parent.width - 8px; height: 52px;
+                    border-radius: 12px;
                     border-width: root.kb_active && root.kb_zone == 0 && root.kb_nav == 1 ? 2px : 0px;
-                    border-color: Theme.current.text_bright;
+                    border-color: Theme.current.focus_ring;
                     background: transparent;
                 }
 
@@ -125,11 +128,11 @@ export component BottomNav inherits Rectangle {
                     colorize: root.selected == 1 ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
                 }
                 label_discover := Text {
-                    x: 4px; y: 36px;
-                    width: parent.width - 8px; height: 17px;
+                    x: 2px; y: 36px;
+                    width: parent.width - 4px; height: 17px;
                     text: @tr("Discover");
                     font-size: 12px;
-                    font-weight: root.selected == 1 ? 600 : 400;
+                    font-weight: root.selected == 1 ? 700 : 500;
                     color: root.selected == 1 ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -143,15 +146,15 @@ export component BottomNav inherits Rectangle {
             }
 
             Rectangle {
-                width: tabs.width / 4;
+                width: tabs.width / 5;
                 height: 100%;
 
                 Rectangle {
-                    x: 4px; y: 0px;
-                    width: parent.width - 8px; height: 60px;
-                    border-radius: 28px;
+                    x: 4px; y: 4px;
+                    width: parent.width - 8px; height: 52px;
+                    border-radius: 12px;
                     border-width: root.kb_active && root.kb_zone == 0 && root.kb_nav == 2 ? 2px : 0px;
-                    border-color: Theme.current.text_bright;
+                    border-color: Theme.current.focus_ring;
                     background: transparent;
                 }
 
@@ -165,11 +168,11 @@ export component BottomNav inherits Rectangle {
                     colorize: root.selected == 2 ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
                 }
                 label_library := Text {
-                    x: 4px; y: 36px;
-                    width: parent.width - 8px; height: 17px;
+                    x: 2px; y: 36px;
+                    width: parent.width - 4px; height: 17px;
                     text: @tr("Library");
                     font-size: 12px;
-                    font-weight: root.selected == 2 ? 600 : 400;
+                    font-weight: root.selected == 2 ? 700 : 500;
                     color: root.selected == 2 ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -183,15 +186,53 @@ export component BottomNav inherits Rectangle {
             }
 
             Rectangle {
-                width: tabs.width / 4;
+                width: tabs.width / 5;
                 height: 100%;
 
                 Rectangle {
-                    x: 4px; y: 0px;
-                    width: parent.width - 8px; height: 60px;
-                    border-radius: 28px;
+                    x: 4px; y: 4px;
+                    width: parent.width - 8px; height: 52px;
+                    border-radius: 12px;
+                    border-width: root.kb_active && root.kb_zone == 0 && root.kb_nav == 5 ? 2px : 0px;
+                    border-color: Theme.current.focus_ring;
+                    background: transparent;
+                }
+
+                icon_downloads := IcDownload {
+                    x: (parent.width - self.width) / 2;
+                    y: 19px - self.height / 2;
+                    width: 24px + (root.selected == 5 ? motion.pulse * 2px : 0px);
+                    height: self.width;
+                    fill: root.selected == 5 ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
+                }
+                label_downloads := Text {
+                    x: 2px; y: 36px;
+                    width: parent.width - 4px; height: 17px;
+                    text: @tr("Downloads");
+                    font-size: 12px;
+                    font-weight: root.selected == 5 ? 700 : 500;
+                    color: root.selected == 5 ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                tab_downloads := TouchArea {
+                    width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { root.kb_active = false; NavState.downloads_picked(); }
+                }
+            }
+
+            Rectangle {
+                width: tabs.width / 5;
+                height: 100%;
+
+                Rectangle {
+                    x: 4px; y: 4px;
+                    width: parent.width - 8px; height: 52px;
+                    border-radius: 12px;
                     border-width: root.kb_active && root.kb_zone == 0 && root.kb_nav == 3 ? 2px : 0px;
-                    border-color: Theme.current.text_bright;
+                    border-color: Theme.current.focus_ring;
                     background: transparent;
                 }
 
@@ -205,11 +246,11 @@ export component BottomNav inherits Rectangle {
                     colorize: root.selected == 3 ? Theme.current.accent_soft : Theme.current.nav_icon_inactive;
                 }
                 label_more := Text {
-                    x: 4px; y: 36px;
-                    width: parent.width - 8px; height: 17px;
+                    x: 2px; y: 36px;
+                    width: parent.width - 4px; height: 17px;
                     text: @tr("More");
                     font-size: 12px;
-                    font-weight: root.selected == 3 ? 600 : 400;
+                    font-weight: root.selected == 3 ? 700 : 500;
                     color: root.selected == 3 ? Theme.current.accent_soft : Theme.current.nav_label_inactive;
                     horizontal-alignment: center;
                     vertical-alignment: center;

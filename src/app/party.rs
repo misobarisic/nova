@@ -415,6 +415,8 @@ struct Selection {
     request_id: String,
     accepted: bool,
     download: Option<String>,
+    /// A stream row picked while this proposal was still awaiting the room.
+    stream: Option<usize>,
     next: Option<NextSelection>,
 }
 
@@ -1140,6 +1142,7 @@ impl Bridge {
             request_id: media.identity.episode_id.clone(),
             accepted: matching,
             download: None,
+            stream: None,
             next: None,
         });
         party.followed_generation = Some(room.generation);
@@ -1260,6 +1263,14 @@ impl Bridge {
     }
 
     pub(super) fn party_playback_guard(&self) -> Result<Option<PlaybackGuard>, ()> {
+        let guard = self.party_current_guard();
+        if guard.is_err() {
+            self.party_selection_error(true);
+        }
+        guard
+    }
+
+    fn party_current_guard(&self) -> Result<Option<PlaybackGuard>, ()> {
         let state = self.shared.lock().unwrap();
         if !state.party.active() {
             return Ok(None);
@@ -1276,13 +1287,44 @@ impl Bridge {
                             && selection.request_id == modal.request_id
                     })
         });
-        let guard = selection.map(|selection| selection.guard.clone());
-        drop(state);
-        if let Some(guard) = guard {
-            Ok(Some(guard))
-        } else {
-            self.party_selection_error(true);
-            Err(())
+        selection
+            .map(|selection| Some(selection.guard.clone()))
+            .ok_or(())
+    }
+
+    /// A stream row was picked against a stale selection. The usual case: the
+    /// host left the player with Back, which returns the room to its lobby,
+    /// and then picked again in the source list that stayed open underneath.
+    /// Propose the open picker's episode again and play the row once the room
+    /// accepts it, instead of refusing every later pick in that list.
+    pub(super) fn party_retry_stream_pick(&self, index: usize) {
+        if !self.party_active() || self.app().is_none_or(|app| app.get_party_busy()) {
+            // A media change is still in flight; its reply settles the room.
+            return;
+        }
+        self.party_prepare_stream_selection();
+        if self.party_current_guard().is_ok() {
+            if let Some(app) = self.app() {
+                app.set_party_error("".into());
+            }
+            self.stream_picked(index);
+            return;
+        }
+        let mut state = self.shared.lock().unwrap();
+        let token = state.modal_item.as_ref().map(|m| m.open_token.clone());
+        let Some(selection) = state.party.selection.as_mut() else {
+            return;
+        };
+        if !selection.accepted
+            && token
+                .zip(selection.owner.as_ref())
+                .is_some_and(|(token, owner)| Arc::ptr_eq(&token, owner))
+        {
+            selection.stream = Some(index);
+            drop(state);
+            if let Some(app) = self.app() {
+                app.set_party_error("".into());
+            }
         }
     }
 
@@ -1426,6 +1468,7 @@ impl Bridge {
             let mut state = self.shared.lock().unwrap();
             if let Some(selection) = state.party.selection.as_mut() {
                 selection.download = None;
+                selection.stream = None;
                 selection.next.take().is_some()
             } else {
                 false
@@ -1610,7 +1653,13 @@ impl Bridge {
             let _ = self.execute_playback_action(PlaybackAction::Stop);
         }
         if let Some(app) = self.app() {
+            // From More there is no catalog page underneath: closing the party
+            // would leave the More index with a blank pane on wide layouts.
+            let from_more = app.invoke_party_page_in_more();
             app.set_party_page_open(false);
+            if title.is_none() && from_more {
+                app.invoke_navigate_section(1);
+            }
             if title.is_some() {
                 app.set_modal_visible(false);
                 app.set_stream_selector_open(false);
@@ -2236,6 +2285,7 @@ impl Bridge {
                 let current_media = b.current_playback_identity();
                 let reopen_room;
                 let mut download = None;
+                let mut stream = None;
                 let mut next = None;
                 let mut retired_media = false;
                 let mut ui_busy = None;
@@ -2298,6 +2348,7 @@ impl Bridge {
                                 room,
                                 operation_media_generation.unwrap(),
                             );
+                            stream = p.selection.as_mut().and_then(|s| s.stream.take());
                         } else if preparing_media {
                             p.reject_prepared_selection();
                             p.choosing_media = false;
@@ -2393,6 +2444,11 @@ impl Bridge {
                 }
                 if let Some(id) = download {
                     b.play_download(&id);
+                }
+                if let Some(index) = stream
+                    && b.party_current_guard().is_ok()
+                {
+                    b.stream_picked(index);
                 }
                 if let Some((choice, guard)) = next {
                     b.party_complete_next(choice, guard);

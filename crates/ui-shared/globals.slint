@@ -1,5 +1,6 @@
 // Shared state and pure helpers, without page visual trees.
 import { SettingSyncInfo, SettingsDestination } from "../ui/types.slint";
+import { Theme } from "../ui/theme.slint";
 
 // Presentation is independent of platform: TV can also be previewed on desktop.
 export global InterfaceStyle {
@@ -41,7 +42,8 @@ export global TvText {
 export global NavMetrics {
     // TV keeps a slim icon rail; labels appear over the page only while the
     // rail is focused (see SideNav), so the content inset never changes.
-    out property <length> rail-width: InterfaceStyle.tv ? 104px : 64px;
+    // Phone/desktop: the Cinema 76px labelled rail.
+    out property <length> rail-width: InterfaceStyle.tv ? 104px : 76px;
 
     public pure function width-for(viewport-width: length) -> length {
         return root.rail-width;
@@ -52,7 +54,12 @@ export global NavState {
     // Section IDs are shared with backend routing and the narrow bottom bar.
     // Only the wide rail places Calendar and Downloads before More.
     public pure function step(section: int, direction: int, narrow: bool) -> int {
-        if (narrow) { return Math.mod(Math.min(3, Math.max(0, section)) + direction + 4, 4); }
+        // The phone bar: Home, Discover, Library, Downloads (5), More (3).
+        if (narrow) {
+            let slot = section == 5 ? 3 : section == 3 ? 4 : Math.min(2, Math.max(0, section));
+            let next = Math.mod(slot + direction + 5, 5);
+            return next == 3 ? 5 : next == 4 ? 3 : next;
+        }
         let slot = section == 3 ? 5 : section >= 4 ? section - 1 : section;
         let next = Math.mod(slot + direction + 6, 6);
         return next == 5 ? 3 : next >= 3 ? next + 1 : next;
@@ -171,4 +178,87 @@ export global OfflineBridge {
     callback profile_toggle(string);
     callback refresh(); callback open_requested(); callback closed(); callback detail_toggle(); callback device_toggle();
     callback charging_toggle(); callback budget(int); callback action(string,int);
+}
+
+// Nova's design-language tokens (Cinema). Colours live in `Theme.current`
+// (Nova derives its palette from the kit's standard one in Rust); this global
+// holds what the kit palette has no role for: type scale, spacing, focus
+// geometry, status colours and Nova's warm artwork fades. TV values follow
+// `InterfaceStyle.tv`. Reference: the redesign preview's tokens.css / DESIGN.md.
+export global NovaTheme {
+    // Type: Roboto, 12px floor (badges/labels 600-700), 13px for metadata.
+    out property <length> fs-caption: InterfaceStyle.tv ? 20px : 12px;
+    out property <length> fs-meta: InterfaceStyle.tv ? 20px : 13px;
+    out property <length> fs-body: InterfaceStyle.tv ? 24px : 14px;
+    out property <length> fs-title: InterfaceStyle.tv ? 28px : 17px;
+    out property <length> fs-section: InterfaceStyle.tv ? 32px : 20px;
+    out property <length> fs-page: InterfaceStyle.tv ? 40px : 24px;
+    out property <length> fs-display-s: InterfaceStyle.tv ? 48px : 29px;
+    out property <length> fs-display: InterfaceStyle.tv ? 56px : 35px;
+    out property <length> fs-hero: InterfaceStyle.tv ? 72px : 56px;
+    out property <int> title-weight: 800;
+    out property <int> label-weight: 700;
+
+    // Spacing on a 4px grid.
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 12px;
+    out property <length> sp-4: 16px;
+    out property <length> sp-5: 24px;
+    out property <length> sp-6: 32px;
+    out property <length> sp-8: 48px;
+    out property <length> gutter-phone: 16px;
+    out property <length> gutter-desktop: 48px;
+    out property <length> row-gap: InterfaceStyle.tv ? 48px : 32px;
+    out property <length> touch: 48px;
+    out property <length> rail-width: InterfaceStyle.tv ? 240px : 76px;
+    out property <length> bottom-bar-height: 64px;
+
+    // Shape.
+    out property <length> r-xs: 6px;
+    out property <length> r-sm: 8px;
+    out property <length> r-md: 12px;
+    out property <length> r-lg: 16px;
+    out property <length> r-xl: 24px;
+
+    // Buttons: primary = solid accent fill, one per view; heights per form.
+    out property <length> button-height: InterfaceStyle.tv ? 64px : 48px;
+    out property <length> button-height-dense: InterfaceStyle.tv ? 64px : 44px;
+    out property <length> chip-height: InterfaceStyle.tv ? 56px : 40px;
+
+    // Focus: white ring outside a canvas-coloured gap (TV: 4px ring + scale).
+    out property <length> focus-width: InterfaceStyle.tv ? 4px : 2px;
+    out property <length> focus-gap: InterfaceStyle.tv ? 3px : 2px;
+    out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
+
+    // State washes: hover = +6% white, pressed = +10% black and scale .98.
+    out property <color> hover-wash: #ffffff0f;
+    out property <color> press-wash: #0000001a;
+    out property <float> press-scale: 0.98;
+
+    // Text roles beyond the kit palette.
+    out property <color> text-meta: #b8afa4;
+    out property <color> line: Theme.true_black ? #ffffff24 : #ffffff12;
+    out property <color> line-strong: Theme.true_black ? #ffffff40 : #ffffff2e;
+
+    // Library status pills: fill + ink, always with the label.
+    out property <color> st-watching: #2e7a3d;
+    out property <color> st-watching-ink: #ffffff;
+    out property <color> st-completed: #2d4277;
+    out property <color> st-completed-ink: #ffffff;
+    out property <color> st-plan: #5f5a55;
+    out property <color> st-plan-ink: #ffffff;
+    out property <color> st-hold: #d4a72c;
+    out property <color> st-hold-ink: #1a1206;
+    out property <color> st-dropped: #842e2f;
+    out property <color> st-dropped-ink: #ffffff;
+    out property <color> quality-4k: #f4efe8;
+    out property <color> quality-4k-ink: #12100e;
+
+    // Warm artwork fades on the Cinema canvas; true black and the
+    // accent-tinted style keep the kit's own fades.
+    out property <image> home_bottom_scrim: Theme.true_black || Theme.accent_tinted ? Theme.home_bottom_scrim : @image-url("assets/cinema/home-bottom-scrim.svg");
+    out property <image> home_side_scrim: Theme.true_black || Theme.accent_tinted ? Theme.home_side_scrim : @image-url("assets/cinema/home-side-scrim.svg");
+    out property <image> detail_bottom_scrim: Theme.true_black || Theme.accent_tinted ? Theme.detail_bottom_scrim : @image-url("assets/cinema/detail-bottom-scrim.svg");
+    out property <image> detail_side_scrim: Theme.true_black || Theme.accent_tinted ? Theme.detail_side_scrim : @image-url("assets/cinema/detail-side-scrim.svg");
 }

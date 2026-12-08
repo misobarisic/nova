@@ -3120,14 +3120,16 @@ impl Bridge {
         if app.get_tracking_open() {
             self.tracking_close();
         }
-        let tab = if tab == 3 && !app.get_detail_is_movie() {
-            3
-        } else {
-            0
+        // 5 (Cast & crew) and 6 (More like this) are the wide layouts' split
+        // of the Overview extras.
+        let tab = match tab {
+            3 if !app.get_detail_is_movie() => 3,
+            5 | 6 => tab,
+            _ => 0,
         };
         app.set_detail_tab(tab);
-        app.set_detail_kb_tab(if tab == 3 { 3 } else { 0 });
-        if tab == 0 {
+        app.set_detail_kb_tab(tab);
+        if tab == 0 || tab == 6 {
             self.load_detail_similar();
         }
     }
@@ -3967,6 +3969,7 @@ impl Bridge {
             return;
         }
         if self.party_playback_guard().is_err() {
+            self.party_retry_stream_pick(index);
             return;
         }
         let browser_url = {

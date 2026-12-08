@@ -38,3 +38,44 @@ the lightweight shell. It rejects an SDK containing an NDK/emulator and uses the
 actual tools to align, sign and verify a compiled-manifest fixture with the public
 debug key. Python packaging regressions independently cover ABI merging, native
 layout, manifest extraction policy, certificates and version validation.
+
+## Android in-app updates and the signing key
+
+With the `update-check` feature, the Android build can download the matching
+release APK (`Nova-Android-<abi|universal>-<version>.apk`, chosen by the
+device's `Build.SUPPORTED_ABIS` order) and hand it to the system installer.
+Android installs an update over an existing app only when it is signed with the
+same key, so every published release must keep using the key the installed
+copies were signed with (see AGENTS.md on `android/keystore`); a release signed
+differently makes the installer refuse the update and users must reinstall.
+The updater verifies the asset size and, when GitHub reports a `digest`
+(`sha256:…`) for the asset, its SHA-256; the release workflow publishes no
+separate checksum file. Packagers building without `update-check` get none of
+this (the install permission and the provider stay in the manifest, unused).
+
+## Windows in-app updates (portable zip)
+
+The same dialog (Update / Later / Skip this version, notes, progress) updates the
+portable Windows build; there is no installer. Flow, all inside `update-check`:
+
+1. The release's `Nova-Windows-x86_64-<tag>.zip` is downloaded to
+   `<install>\.update-<tag>\`; its size and, when GitHub reports a `digest`, its
+   SHA-256 are checked, then it is unpacked there (entries that would escape the
+   folder are refused) and must contain `nova.exe` and `libmpv-2.dll`.
+2. The new `nova.exe` inside the staging folder starts as
+   `--apply-update <staging> <install> <pid> <old version>` and Nova quits. The
+   helper waits until the old `nova.exe` can be written (the process is gone, so
+   loaded DLLs are free), renames each installed file to `<name>.old`, copies the
+   new one in, and on any failed step restores every `.old` file. It then starts
+   the installed `nova.exe --after-update <old version>`; after a rollback it
+   starts the old Nova and leaves `update-error.log` beside it.
+3. Nova deletes `*.old` and `.update-*` on the next start (ten seconds in, then
+   again at the next update), so a still-exiting helper does not block it.
+
+A folder Nova cannot write to (for example Program Files) cannot self-update:
+the dialog says so and opens the release page. `src/self_update.rs` holds the
+swap, rollback and unpack code (host-tested); `src/app/updates/install/windows.rs`
+the dialog side. The zip layout comes from `.github/scripts/package-windows.sh`;
+keep `nova.exe` and `libmpv-2.dll` in its root or the updater refuses the bundle.
+Windows builds are not code-signed at the moment, so SmartScreen behaviour for the
+relaunched helper is untested.

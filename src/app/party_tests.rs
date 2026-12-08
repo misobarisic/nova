@@ -3003,3 +3003,81 @@ fn early_footer_next_uses_the_same_host_and_shared_guest_transaction() {
         },
     );
 }
+
+#[test]
+fn choosing_media_from_the_more_hosted_party_page_opens_the_catalog() {
+    isolated(
+        concat!(
+            module_path!(),
+            "::choosing_media_from_the_more_hosted_party_page_opens_the_catalog"
+        ),
+        |Fixture { app, bridge }| {
+            // More → Watch party, as on a desktop with no video loaded.
+            app.set_more_open(true);
+            app.set_party_page_open(true);
+            slint::platform::update_timers_and_animations();
+            assert!(app.invoke_party_page_in_more());
+            let _service = install_room(&bridge, &app, PartyRole::Host);
+
+            bridge.party_prepare_media_change(true);
+            slint::platform::update_timers_and_animations();
+
+            // Not the More index, whose wide right pane is blank.
+            assert!(!app.get_party_page_open());
+            assert!(!app.invoke_party_page_in_more());
+            assert!(!app.get_more_open());
+            assert!(!app.get_show_home() && !app.get_show_library());
+            assert!(app.get_party_active());
+        },
+    );
+}
+
+#[test]
+fn host_pick_after_back_reproposes_then_plays_the_row_once_accepted() {
+    isolated(
+        concat!(
+            module_path!(),
+            "::host_pick_after_back_reproposes_then_plays_the_row_once_accepted"
+        ),
+        |Fixture { app, bridge }| {
+            let _service = install_room(&bridge, &app, PartyRole::Host);
+            let media = room(PartyRole::Host).media.unwrap();
+            select_local_media(&bridge, &media);
+            assert!(bridge.party_playback_guard().unwrap().is_some());
+
+            // Back from the player: the room returned to its lobby while the
+            // source list for the same movie stayed open.
+            {
+                let mut state = bridge.shared.lock().unwrap();
+                let mut lobby = state.party.snapshot.clone().unwrap();
+                lobby.generation = 2;
+                lobby.media = None;
+                state.party.snapshot = Some(lobby);
+                state.party.pending.clear();
+            }
+            assert!(bridge.party_playback_guard().is_err());
+
+            bridge.party_retry_stream_pick(3);
+
+            assert_eq!(app.get_party_error(), "");
+            let mut state = bridge.shared.lock().unwrap();
+            let proposed = match state.party.pending.pop_front() {
+                Some(Operation::PrepareMedia(2, _, proposed)) => proposed,
+                _ => panic!("the pick must propose the open episode again"),
+            };
+            let selection = state.party.selection.as_ref().unwrap();
+            assert!(!selection.accepted);
+            assert_eq!(selection.stream, Some(3));
+
+            let mut accepted = state.party.snapshot.clone().unwrap();
+            accepted.generation = 3;
+            accepted.pending_media = Some(proposed);
+            let _ = state.party.accept_prepared_selection(&accepted, 2);
+            state.party.snapshot = Some(accepted);
+            let replay = state.party.selection.as_mut().unwrap().stream.take();
+            drop(state);
+            assert_eq!(replay, Some(3));
+            assert!(bridge.party_current_guard().unwrap().is_some());
+        },
+    );
+}

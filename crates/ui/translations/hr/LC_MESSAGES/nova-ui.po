@@ -3203,6 +3203,24 @@ msgstr "Instalirana verzija"
 msgid "Later"
 msgstr "Kasnije"
 
+msgid "Update"
+msgstr "Ažuriraj"
+
+msgid "Open settings"
+msgstr "Otvori postavke"
+
+msgid "Try again"
+msgstr "Pokušaj ponovno"
+
+msgid "Skip this version"
+msgstr "Preskoči ovu verziju"
+
+msgid "Open release page"
+msgstr "Otvori stranicu izdanja"
+
+msgid "Restart now"
+msgstr "Ponovno pokreni sada"
+
 msgid "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 msgstr "HW koristi hardversko dekodiranje uz kopiranje u radnu memoriju i po potrebi softversko dekodiranje. SW koristi softversko dekodiranje."
 
@@ -5938,3 +5956,15 @@ msgstr "Kao vaš zadnji izbor"
 
 msgid "Space"
 msgstr "Razmak"
+
+msgid "Cast & crew"
+msgstr "Glumci i ekipa"
+
+msgid "More like this"
+msgstr "Slično ovome"
+
+msgid "No cast or crew listed for this title."
+msgstr "Za ovaj naslov nisu navedeni glumci ni ekipa."
+
+msgid "No similar titles found yet."
+msgstr "Još nema sličnih naslova."

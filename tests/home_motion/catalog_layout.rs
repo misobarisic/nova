@@ -511,7 +511,8 @@ fn home_catalogs_keep_full_height_when_reordered_and_hidden() {
     );
     app.window().show().unwrap();
     for width in [1400, 390] {
-        app.window().set_size(slint::PhysicalSize::new(width, 1000));
+        // Tall enough to keep every section visible below the resume hero.
+        app.window().set_size(slint::PhysicalSize::new(width, 2200));
         app.set_home_catalog_order(Rc::new(VecModel::from(vec![-1, -2, 0])).into());
         app.set_home_catalog_positions(Rc::new(VecModel::from(vec![0, 1, 2])).into());
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(100));

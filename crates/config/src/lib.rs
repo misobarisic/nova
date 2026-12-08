@@ -229,13 +229,15 @@ impl BackdropSize {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccentColor {
-    #[default]
+    // Index 0 stays Purple for stored indices; new installs default to the
+    // Cinema theme's amber.
     Purple,
     Orange,
     Blue,
     Teal,
     Rose,
     Cyan,
+    #[default]
     Amber,
     Lime,
 }
@@ -249,8 +251,9 @@ impl AccentColor {
             4 => Self::Rose,
             5 => Self::Cyan,
             6 => Self::Amber,
+            0 => Self::Purple,
             7 => Self::Lime,
-            _ => Self::Purple,
+            _ => Self::Amber,
         }
     }
 
@@ -1080,7 +1083,8 @@ cache_settings_type! {
     #[serde(default)]
     pub background_style: BackgroundStyle,
     /// Main interface accent (Settings → Theme), synced unless overridden.
-    #[serde(default)]
+    /// Settings saved before accents existed were violet: keep them violet.
+    #[serde(default = "legacy_accent_color")]
     pub accent_color: AccentColor,
     /// Corner radius in logical pixels for shared buttons and controls.
     /// Synced unless overridden; individual controls cap it at half their size.
@@ -1143,6 +1147,10 @@ impl<'de> Deserialize<'de> for CacheSettings {
         settings.normalize_image_cache_policy();
         Ok(settings)
     }
+}
+
+const fn legacy_accent_color() -> AccentColor {
+    AccentColor::Purple
 }
 
 const fn default_card_corner_radius() -> u32 {
@@ -1252,7 +1260,9 @@ impl Default for CacheSettings {
             card_corner_radius: default_card_corner_radius(),
             card_spacing: default_card_spacing(),
             status_bar_gradient: default_status_bar_gradient(),
-            transparent_navbar: true,
+            // Cinema's phone bar is solid; settings saved without the
+            // field keep the old overlay (`default_true`).
+            transparent_navbar: false,
             home_backdrop_size: BackdropSize::default(),
             detail_backdrop_size: BackdropSize::default(),
             hero_title_alignment: HeroTitleAlignment::default(),
@@ -2208,7 +2218,7 @@ mod tests {
         assert_eq!(settings.card_corner_radius, 10);
         assert_eq!(settings.card_spacing, 8);
         assert!(settings.transparent_navbar);
-        assert!(CacheSettings::default().transparent_navbar);
+        assert!(!CacheSettings::default().transparent_navbar);
         settings.card_corner_radius = 0;
         settings.card_spacing = 0;
         settings.transparent_navbar = false;
@@ -2236,8 +2246,9 @@ mod tests {
         legacy.as_object_mut().unwrap().remove("accent_color");
         let settings: CacheSettings = serde_json::from_value(legacy).unwrap();
         assert_eq!(settings.accent_color, AccentColor::Purple);
-        assert_eq!(AccentColor::from_index(-1), AccentColor::Purple);
-        assert_eq!(AccentColor::from_index(8), AccentColor::Purple);
+        assert_eq!(CacheSettings::default().accent_color, AccentColor::Amber);
+        assert_eq!(AccentColor::from_index(-1), AccentColor::Amber);
+        assert_eq!(AccentColor::from_index(8), AccentColor::Amber);
         for index in 0..8 {
             let mut settings = settings.clone();
             settings.accent_color = AccentColor::from_index(index);
