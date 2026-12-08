@@ -4241,3 +4241,9 @@ pub fn last_time_partial(episode: &str, fraction: f32) -> String {
         format!("In progress: {episode} · {percent}%")
     }
 }
+
+/// A release's local air time on a Calendar agenda row (24-hour clock in
+/// both languages, as the preview draws it).
+pub fn release_time(hour: u32, minute: u32) -> String {
+    format!("{hour:02}:{minute:02}")
+}
