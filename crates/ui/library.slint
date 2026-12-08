@@ -49,7 +49,7 @@ export component LibraryPage {
     changed view_loading => {
         root.results_alpha = root.view_loading ? 0 : 1;
         root.results_offset = root.view_loading ? 12px : 0px;
-        if root.view_loading { lib_scroll.stop(); root.close_menu(); }
+        if root.view_loading { lib_scroll.stop(); glide_timer.running = false; root.close_menu(); }
     }
     in-out property <[CategoryRow]> category_rows: [];
     in-out property <string> library_filter_category: "";
@@ -437,14 +437,14 @@ export component LibraryPage {
         }
     }
     changed list_view => {
-        lib_scroll.stop();
+        lib_scroll.stop(); glide_timer.running = false;
         if !root.restoring_viewport {
             lib_scroll.content-y = 0px;
             root.kb_follow();
         }
     }
-    changed query => { lib_scroll.stop(); }
-    changed sort_index => { lib_scroll.stop(); }
+    changed query => { lib_scroll.stop(); glide_timer.running = false; }
+    changed sort_index => { lib_scroll.stop(); glide_timer.running = false; }
     // The grid has actually measured: `cols`/`item-width` are the divisors of
     // every row calculation below, so a scroll adjustment must not run while
     // they are still 0 — it would compute a nonsense row and jump the listing.
@@ -468,13 +468,43 @@ export component LibraryPage {
         }
         let top = root.grid-top + Math.floor(root.kb_idx / root.cols) * root.row_stride;
         let bot = top + root.row_stride;
-        let vy = lib_scroll.content-y;
+        // Mid-glide, measure from where the glide lands, so a held D-pad
+        // never leaves the focused row below the fold.
+        let vy = glide_timer.running ? root.glide_target : lib_scroll.content-y;
         let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
         let min_y = Math.min(0px, vh - lib_scroll.content-height);
         if (top < root.header_cover - vy) {
-            lib_scroll.content-y = root.header_cover - top;
+            root.glide_scroll_y(root.header_cover - top);
         } else if (bot > vh - vy) {
-            lib_scroll.content-y = Math.max(min_y, vh - bot);
+            root.glide_scroll_y(Math.max(min_y, vh - bot));
+        }
+    }
+    // TV D-pad glide (NovaTheme.anim-scroll, as on Home's rails). The kit's
+    // LibraryScroll pins its native offset to 0 ms animations, so a short
+    // frame timer eases the offset instead; it runs only during the 240 ms
+    // glide and never with motion off.
+    private property <length> glide_from;
+    private property <length> glide_target;
+    private property <duration> glide_start;
+    function glide_scroll_y(y: length) {
+        if !InterfaceStyle.tv || NovaTheme.anim-scroll <= 0ms {
+            glide_timer.running = false;
+            lib_scroll.content-y = y;
+            return;
+        }
+        root.glide_from = lib_scroll.content-y;
+        root.glide_target = y;
+        root.glide_start = animation-tick();
+        glide_timer.running = true;
+    }
+    glide_timer := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            let t = Math.min(1, Math.max(0, (animation-tick() - root.glide_start) / NovaTheme.anim-scroll));
+            let e = 1 - (1 - t) * (1 - t) * (1 - t);
+            lib_scroll.content-y = root.glide_from + (root.glide_target - root.glide_from) * e;
+            if t >= 1 { self.running = false; }
         }
     }
 
@@ -528,7 +558,7 @@ export component LibraryPage {
         }
     }
     changed library_filter_category => {
-        lib_scroll.stop();
+        lib_scroll.stop(); glide_timer.running = false;
         if (root.library_filter_category == "") {
             root.kb_f = -1;
         }
