@@ -5977,3 +5977,18 @@ msgstr "Nema rezultata"
 
 msgid "Results for “{}”"
 msgstr "Rezultati za „{}”"
+
+msgid "Download"
+msgstr "Preuzmite"
+
+msgid "Card shape"
+msgstr "Oblik kartica"
+
+msgid "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+msgstr "Prikaži Nastavak gledanja, Nove epizode i Uskoro kao uspravne postere ili široke položene sličice."
+
+msgid "Portrait"
+msgstr "Uspravno"
+
+msgid "Landscape"
+msgstr "Položeno"

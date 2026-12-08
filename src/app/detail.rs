@@ -3720,6 +3720,7 @@ impl Bridge {
                 };
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
+                let facts = super::streams::stream_row_facts(&row.card);
                 StreamRow {
                     id: SharedString::from(&row.id),
                     reveal_new: false,
@@ -3749,6 +3750,11 @@ impl Bridge {
                         .as_ref()
                         .map(DownloadCoordinator::action_kind)
                         .unwrap_or(0),
+                    quality: facts.quality.into(),
+                    addon: facts.addon.into(),
+                    meta: facts.meta.into(),
+                    downloadable: row.download.is_none()
+                        && super::downloads::stream_source_downloadable(&row.source),
                 }
             })
             .collect();

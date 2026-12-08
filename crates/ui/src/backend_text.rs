@@ -1916,6 +1916,15 @@ pub fn downloading_files(pending: usize) -> String {
     }
 }
 
+/// `"1.2k seeders"` on a stream row's meta line (the count as the addon wrote it).
+pub fn seeders(count: &str) -> String {
+    if croatian() {
+        format!("{count} seedera")
+    } else {
+        format!("{count} seeders")
+    }
+}
+
 /// `"Searching 3 add-ons for streams…"`.
 pub fn searching_streams(addons: usize) -> String {
     if croatian() {

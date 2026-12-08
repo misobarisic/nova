@@ -2135,3 +2135,18 @@ msgstr "No cast or crew listed for this title."
 
 msgid "No similar titles found yet."
 msgstr "No similar titles found yet."
+
+msgid "Download"
+msgstr "Download"
+
+msgid "Card shape"
+msgstr "Card shape"
+
+msgid "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+msgstr "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+
+msgid "Portrait"
+msgstr "Portrait"
+
+msgid "Landscape"
+msgstr "Landscape"
