@@ -11,6 +11,7 @@ import { BottomNav } from "bottomnav.slint";
 import { Dropdown } from "dropdown.slint";
 import { SearchField } from "searchfield.slint";
 import { NvFocusRing } from "nv-controls.slint";
+import { LibraryFilterChip } from "filter-chip.slint";
 
 
 import { IcChevronLeft, IcChevronRight, IcDelete, IcSearch, IcImage, IcExtension } from "icons.slint";
@@ -41,7 +42,8 @@ component DiscoverFilters inherits Flickable {
     vertical-stretch: 0;
     height: InterfaceStyle.tv ? 56px : 44px;
     // Every form shows the filters as one row of outlined chips sized to
-    // their values (TV too, per tv.html; it once kept fixed-width fills).
+    // their values. TV browse uses `DiscoverTvChipRow`s instead; TV keeps
+    // this rail only for search filters.
     property <bool> chips: true;
     interactive: true;
     content-width: filter_row.width;
@@ -61,30 +63,7 @@ component DiscoverFilters inherits Flickable {
         spacing: 8px;
         alignment: start;
 
-        if root.addon_names.length > 0: Dropdown {
-            // Cinema: a chip sized to its value, outlined, transparent.
-            width: root.chips ? Math.min(self.preferred-width, 220px) : 180px;
-            horizontal-stretch: 0;
-            roomy: true;
-            prominent: true;
-            height: root.chips ? NovaTheme.chip-height : 56px;
-            // Outlined chip on every form; the remote's chip gets the accent
-            // wash and the ring (tv.html).
-            background: self.kb_focused ? Theme.current.selection_wash : transparent;
-            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
-            rail-gesture: true;
-            accessible-role: button;
-            accessible-label: root.search_controls ? @tr("Search addon") : @tr("Addon");
-            property <bool> kb_focused: root.kb_enabled && root.kb_active && root.kb_zone == 1;
-            changed kb_focused => {
-                if (self.kb_focused) { root.reveal_control(self.x, self.width); }
-            }
-            model: root.addon_names;
-            current-index <=> root.addon_combo_idx;
-            selected(v) => { root.picked(0, root.addon_combo_idx); }
-            pan_hint => { root.filters_panned(); }
-            pan_release => { root.filters_pan_released(); }
-        }
+        // The preview's chip order: type, genre, catalog, then source.
         Dropdown {
             // Cinema: a chip sized to its value, outlined, transparent.
             width: root.chips ? Math.min(self.preferred-width, 160px) : 110px;
@@ -106,6 +85,30 @@ component DiscoverFilters inherits Flickable {
             model: root.type_names;
             current-index <=> root.type_combo_idx;
             selected(v) => { root.picked(1, root.type_combo_idx); }
+            pan_hint => { root.filters_panned(); }
+            pan_release => { root.filters_pan_released(); }
+        }
+        if root.genre_names.length > 1: Dropdown {
+            // Cinema: a chip sized to its value, outlined, transparent.
+            width: root.chips ? Math.min(self.preferred-width, 200px) : 140px;
+            horizontal-stretch: 0;
+            roomy: true;
+            prominent: true;
+            height: root.chips ? NovaTheme.chip-height : 56px;
+            // Outlined chip on every form; the remote's chip gets the accent
+            // wash and the ring (tv.html).
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
+            rail-gesture: true;
+            accessible-role: button;
+            accessible-label: root.search_controls ? @tr("Search genre") : @tr("Genre");
+            property <bool> kb_focused: root.kb_enabled && root.kb_active && root.kb_zone == 2 && root.kb_ctl == 2;
+            changed kb_focused => {
+                if (self.kb_focused) { root.reveal_control(self.x, self.width); }
+            }
+            model: root.genre_names;
+            current-index <=> root.genre_combo_idx;
+            selected(v) => { root.picked(3, root.genre_combo_idx); }
             pan_hint => { root.filters_panned(); }
             pan_release => { root.filters_pan_released(); }
         }
@@ -134,9 +137,9 @@ component DiscoverFilters inherits Flickable {
             pan_hint => { root.filters_panned(); }
             pan_release => { root.filters_pan_released(); }
         }
-        if root.genre_names.length > 1: Dropdown {
+        if root.addon_names.length > 0: Dropdown {
             // Cinema: a chip sized to its value, outlined, transparent.
-            width: root.chips ? Math.min(self.preferred-width, 200px) : 140px;
+            width: root.chips ? Math.min(self.preferred-width, 220px) : 180px;
             horizontal-stretch: 0;
             roomy: true;
             prominent: true;
@@ -147,16 +150,64 @@ component DiscoverFilters inherits Flickable {
             border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             rail-gesture: true;
             accessible-role: button;
-            accessible-label: root.search_controls ? @tr("Search genre") : @tr("Genre");
-            property <bool> kb_focused: root.kb_enabled && root.kb_active && root.kb_zone == 2 && root.kb_ctl == 2;
+            accessible-label: root.search_controls ? @tr("Search addon") : @tr("Addon");
+            property <bool> kb_focused: root.kb_enabled && root.kb_active && root.kb_zone == 1;
             changed kb_focused => {
                 if (self.kb_focused) { root.reveal_control(self.x, self.width); }
             }
-            model: root.genre_names;
-            current-index <=> root.genre_combo_idx;
-            selected(v) => { root.picked(3, root.genre_combo_idx); }
+            model: root.addon_names;
+            current-index <=> root.addon_combo_idx;
+            selected(v) => { root.picked(0, root.addon_combo_idx); }
             pan_hint => { root.filters_panned(); }
             pan_release => { root.filters_pan_released(); }
+        }
+    }
+}
+
+// TV (tv.html Discover): one row per filter listing every option as its own
+// chip, instead of a dropdown per filter. The page owns the D-pad: Left/Right
+// walk `focused-index` along the row and OK applies it; the selected chip
+// takes the accent wash and a check, the remote's chip turns white
+// (Nova's LibraryFilterChip). Rows scroll sideways to keep that chip in view.
+component DiscoverTvChipRow inherits Flickable {
+    in property <[string]> names;
+    // Shown instead of `names` where present (catalog labels).
+    in property <[string]> labels: [];
+    in property <int> selected-index;
+    // -1 when the remote is elsewhere.
+    in property <int> focused-index: -1;
+    callback picked(int);
+
+    width: 100%;
+    vertical-stretch: 0;
+    // Room above, below and before the first chip for the 1.06 focus scale.
+    height: 64px;
+    interactive: true;
+    content-width: chip_row.preferred-width;
+    content-height: self.height;
+    function reveal(left: length, w: length) {
+        let min_x = Math.min(0px, self.width - self.content-width);
+        if (left + self.content-x < 0px) {
+            self.content-x = Math.min(0px, -left + 4px);
+        } else if (left + w + self.content-x > self.width) {
+            self.content-x = Math.max(min_x, self.width - left - w - 8px);
+        }
+    }
+    chip_row := HorizontalLayout {
+        width: self.preferred-width;
+        height: parent.height;
+        padding: 4px;
+        spacing: 14px;
+        alignment: start;
+        for name[i] in root.names: LibraryFilterChip {
+            tonal: true;
+            label: i < root.labels.length && root.labels[i] != "" ? root.labels[i] : name;
+            selected: root.selected-index == i;
+            property <bool> tv-focus: root.focused-index == i;
+            focused: self.tv-focus;
+            changed tv-focus => { if self.tv-focus { root.reveal(self.x, self.width); } }
+            picked => { root.picked(i); }
+            reveal(left, w) => { root.reveal(left, w); }
         }
     }
 }
@@ -171,7 +222,10 @@ component DiscoverHeader {
     changed focus_request => { if root.searchable { search_line.focus(); } }
     // Only the browse hero collapses. Search Back/input/filter/history
     // controls remain available throughout the search session.
-    out property <length> hero_height: root.search_mode ? 0px : context_heading.height + 12px;
+    // TV browse: the chip rows are tall (one per filter, tv.html), so the
+    // whole header scrolls away with the grid instead of pinning; the D-pad
+    // scrolls back to the top when it returns to a row.
+    out property <length> hero_height: root.search_mode ? 0px : (InterfaceStyle.tv ? root.height : context_heading.height + 12px);
 
     in property <[string]> addon_names;
     in property <[string]> type_names;
@@ -221,6 +275,23 @@ component DiscoverHeader {
     // remains even when the marker has zero width).
     property <bool> search_mark_on: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 3;
     property <length> search_mark_gap: root.search_mark_on ? 8px : 0px;
+    // TV browse chip rows: the focused chip within the focused row (the page
+    // owns both). Rows: 0 type, 1 catalog, 2 genre (zone 2, kb_ctl 0/1/2;
+    // any other kb_ctl reads as the type row) and 3 source (zone 1).
+    in property <int> tv_chip: 0;
+    property <int> tv_row: !root.kb_active ? -1
+        : root.kb_zone == 1 ? 3
+        : root.kb_zone == 2 ? (root.kb_ctl == 1 || root.kb_ctl == 2 ? root.kb_ctl : 0)
+        : -1;
+    pure function join_meta(a: string, b: string) -> string {
+        return a == "" ? b : (b == "" ? a : a + " · " + b);
+    }
+    // tv.html's page subtitle: "Movies · Popular · All genres".
+    property <string> tv_subtitle: root.join_meta(root.join_meta(
+        root.type_combo_idx >= 0 && root.type_combo_idx < root.type_names.length ? root.type_names[root.type_combo_idx] : "",
+        root.catalog_combo_idx >= 0 && root.catalog_combo_idx < root.catalog_names.length
+            ? (root.catalog_combo_idx < root.catalog_labels.length ? root.catalog_labels[root.catalog_combo_idx] : root.catalog_names[root.catalog_combo_idx]) : ""),
+        root.genre_names.length > 1 && root.genre_combo_idx >= 0 && root.genre_combo_idx < root.genre_names.length ? root.genre_names[root.genre_combo_idx] : "");
 
     callback addon_picked(string);
     callback type_picked(string);
@@ -311,7 +382,8 @@ component DiscoverHeader {
                 animate opacity { duration: Anim.transition_fade; easing: ease-out; }
                 hero_title := Text {
                     x: 0px; y: 0px;
-                    width: 100%;
+                    // TV: the title is followed by the filter subtitle.
+                    width: InterfaceStyle.tv ? Math.min(self.preferred-width, parent.width) : 100%;
                     height: Math.max(44px, self.preferred-height);
                     text: @tr("Discover");
                     font-size: InterfaceStyle.tv ? 42px : (root.narrow ? 28px : 32px);
@@ -320,17 +392,36 @@ component DiscoverHeader {
                     vertical-alignment: center;
                     wrap: word-wrap;
                 }
+                if InterfaceStyle.tv: Text {
+                    x: hero_title.width + 16px; y: 0px;
+                    width: Math.max(0px, parent.width - self.x);
+                    height: hero_title.height;
+                    text: root.tv_subtitle;
+                    font-size: NovaTheme.fs-meta;
+                    color: NovaTheme.text-meta;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
             }
         }
 
         // Both widths use the same field. Replacing a touch-focused input on
         // rotation loses the window's Back capture chain (and its keyboard).
+        // TV browse has no field (tv.html: Search is on the rail); it
+        // returns with the search results. Hidden and clipped to nothing
+        // rather than removed: `focus_request` reaches the field by id.
+        Rectangle {
+            property <bool> shown: !InterfaceStyle.tv || root.search_mode;
+            visible: self.shown;
+            clip: true;
+            vertical-stretch: 0;
+            height: !self.shown ? 0px : InterfaceStyle.tv ? 58px : 48px;
         HorizontalLayout {
             width: 100%;
+            height: InterfaceStyle.tv ? 58px : 48px;
             vertical-stretch: 0;
             spacing: root.search_mark_gap;
             // Cinema: search first, a 48px field (desktop caps its width).
-            height: InterfaceStyle.tv ? 58px : 48px;
 
             KbMark { on: root.search_mark_on; active: root.kb_active; }
             search_line := SearchField {
@@ -366,6 +457,7 @@ component DiscoverHeader {
                 triggered => { search_line.focus(); }
             }
 
+        }
         }
 
         if root.search_mode: Dropdown {
@@ -553,7 +645,42 @@ component DiscoverHeader {
             }
         }
 
-        if !root.search_mode: filter_flick := DiscoverFilters {
+        // TV browse (tv.html): every type, catalog and genre is its own chip,
+        // one row per filter; the source row follows them (source last, as
+        // in the phone/desktop chip order).
+        if !root.search_mode && InterfaceStyle.tv: VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 4px;
+            opacity: root.context_revealed ? 1.0 : 0.0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+            if root.type_names.length > 0: DiscoverTvChipRow {
+                names: root.type_names;
+                selected-index: root.type_combo_idx;
+                focused-index: root.tv_row == 0 ? root.tv_chip : -1;
+                picked(i) => { root.type_combo_idx = i; root.type_picked(root.type_names[i]); }
+            }
+            if root.catalog_names.length > 0: DiscoverTvChipRow {
+                names: root.catalog_names;
+                labels: root.catalog_labels;
+                selected-index: root.catalog_combo_idx;
+                focused-index: root.tv_row == 1 ? root.tv_chip : -1;
+                picked(i) => { root.catalog_combo_idx = i; root.catalog_picked(root.catalog_names[i]); }
+            }
+            if root.genre_names.length > 1: DiscoverTvChipRow {
+                names: root.genre_names;
+                selected-index: root.genre_combo_idx;
+                focused-index: root.tv_row == 2 ? root.tv_chip : -1;
+                picked(i) => { root.genre_combo_idx = i; root.genre_picked(root.genre_names[i]); }
+            }
+            if root.addon_names.length > 0: DiscoverTvChipRow {
+                names: root.addon_names;
+                selected-index: root.addon_combo_idx;
+                focused-index: root.tv_row == 3 ? root.tv_chip : -1;
+                picked(i) => { root.addon_combo_idx = i; root.addon_picked(root.addon_names[i]); }
+            }
+        }
+
+        if !root.search_mode && !InterfaceStyle.tv: filter_flick := DiscoverFilters {
             opacity: root.context_revealed ? 1.0 : 0.0;
             animate opacity { duration: Anim.transition_fade; easing: ease-out; }
             addon_names: root.addon_names;
@@ -984,7 +1111,10 @@ export component DiscoverPage {
 
     // ---- 6-button keyboard nav (arrows + Enter + Backspace) ----
     // Zones: 0 page-nav (Home, Discover, Library, More, Calendar, Downloads),
-    // 1 addon combo, 2 type/catalog/search row, 3 grid.
+    // 1 source filter, 2 search field and type/catalog/genre filters (by
+    // kb_ctl), 3 grid, 4 pagination footer. Each filter is its own Up/Down
+    // stop in header order (see `stop_of`); TV browse walks chip rows
+    // instead (see `tv_row`).
     // Left/Right moves within a row (combos cycle options in place);
     // Up/Down moves between zones; Enter activates; Backspace returns to
     // Home. Text entry uses edit mode: Enter on the search
@@ -1032,6 +1162,11 @@ export component DiscoverPage {
         // Content shrinks while entering an empty search session. Its clamp
         // must not overwrite the browse offset that Back will restore.
         root.view_reset_pending = true;
+        // Back from TV search results lands on a chip row: point its chip
+        // at the row's selection (the index was the results' own).
+        if root.tv_rows && (root.kb_zone == 1 || root.kb_zone == 2) {
+            root.tv_chip = Math.max(0, Math.min(root.tv_row_len(root.tv_row()) - 1, root.tv_row_sel(root.tv_row())));
+        }
         root.context_revealed = !root.context_motion;
         if (root.context_motion) { context_reveal_t.stop(); context_reveal_t.start(); }
     }
@@ -1126,6 +1261,16 @@ export component DiscoverPage {
         if (names.length == 0 || (kind == 3 && names.length <= 1)) { return; }
         let v = root.kb_cycle(current, d, names.length);
         if (v == current) { return; }
+        root.apply_filter(kind, v);
+    }
+    // Select option `v` of filter `kind` (0 source, 1 type, 2 catalog,
+    // 3 genre) on the browse or search rail, as a dropdown pick would.
+    function apply_filter(kind: int, v: int) {
+        let names = kind == 0 ? (root.search_mode ? root.search_addon_names : root.addon_names)
+            : kind == 1 ? (root.search_mode ? root.search_type_names : root.type_names)
+            : kind == 2 ? (root.search_mode ? root.search_catalog_names : root.catalog_names)
+            : (root.search_mode ? root.search_genre_names : root.genre_names);
+        if (v < 0 || v >= names.length) { return; }
         if (root.search_mode) {
             if (kind == 0) { root.search_addon_combo_idx = v; }
             else if (kind == 1) { root.search_type_combo_idx = v; }
@@ -1153,36 +1298,128 @@ export component DiscoverPage {
     function kb_cycle_catalog(d: int) { root.kb_cycle_filter(2, d); }
     function kb_cycle_genre(d: int) { root.kb_cycle_filter(3, d); }
 
+    // ---- Filter stops (phones and desktop, and TV search results) ----
+    // Each control is its own Up/Down stop, in the order the header shows
+    // them (the preview's chip order): 0 search field (kb_ctl 3, scope 4 to
+    // its right), 1 type (kb_ctl 0), 2 genre (kb_ctl 2), 3 catalog (kb_ctl 1),
+    // 4 source (zone 1). Left/Right cycle the focused filter in place.
+    function stop_of() -> int {
+        if root.kb_zone == 1 { return 4; }
+        return root.kb_ctl == 0 ? 1 : root.kb_ctl == 2 ? 2 : root.kb_ctl == 1 ? 3 : 0;
+    }
+    function stop_on(i: int) -> bool {
+        if i == 0 { return true; }
+        if i < 0 || i > 4 { return false; }
+        if root.search_mode && !(root.search_filters_open && root.search_scope <= 1) { return false; }
+        let types = root.search_mode ? root.search_type_names : root.type_names;
+        let genres = root.search_mode ? root.search_genre_names : root.genre_names;
+        let catalogs = root.search_mode ? root.search_catalog_names : root.catalog_names;
+        if i == 1 { return types.length > 0; }
+        if i == 2 { return genres.length > 1; }
+        if i == 3 { return catalogs.length > 0; }
+        return root.kb_addon_on();
+    }
+    // First available stop from `from` stepping by `d`, or -1.
+    function next_stop(from: int, d: int) -> int {
+        if root.stop_on(from) { return from; }
+        if root.stop_on(from + d) { return from + d; }
+        if root.stop_on(from + 2 * d) { return from + 2 * d; }
+        if root.stop_on(from + 3 * d) { return from + 3 * d; }
+        if root.stop_on(from + 4 * d) { return from + 4 * d; }
+        return -1;
+    }
+    function go_stop(i: int) {
+        if i == 4 { root.kb_zone = 1; return; }
+        root.kb_zone = 2;
+        root.kb_ctl = i == 1 ? 0 : i == 2 ? 2 : i == 3 ? 1 : 3;
+    }
+    function to_grid() {
+        if (!root.view_reset_pending && root.display_catalog.length > 0) {
+            root.kb_zone = 3;
+            root.kb_clamp_idx();
+        }
+    }
+
+    // ---- TV browse chip rows (tv.html Discover) ----
+    // Rows top to bottom: 0 type, 1 catalog, 2 genre, 3 source. Rows 0-2 are
+    // zone 2 with kb_ctl 0/1/2 and the source row is zone 1, so Rust's zone
+    // numbers keep their meaning. Up/Down step between rows and the grid;
+    // Left/Right walk `tv_chip` along a row (Left at its first chip opens the
+    // rail, Right from the rail comes back where it left) and OK applies it.
+    private property <bool> tv_rows: InterfaceStyle.tv && !root.search_mode;
+    private property <int> tv_chip: 0;
+    // Where Right from the rail returns: a row, or -1 for the grid.
+    private property <int> tv_rail_row: 0;
+    function tv_row() -> int {
+        return root.kb_zone == 1 ? 3 : (root.kb_ctl == 1 || root.kb_ctl == 2 ? root.kb_ctl : 0);
+    }
+    function tv_row_len(r: int) -> int {
+        return r == 0 ? root.type_names.length
+            : r == 1 ? root.catalog_names.length
+            : r == 2 ? (root.genre_names.length > 1 ? root.genre_names.length : 0)
+            : r == 3 ? root.addon_names.length : 0;
+    }
+    function tv_row_sel(r: int) -> int {
+        return r == 0 ? root.type_combo_idx : r == 1 ? root.catalog_combo_idx : r == 2 ? root.genre_combo_idx : root.addon_combo_idx;
+    }
+    // First row with chips from `from` stepping by `d`, or -1.
+    function tv_next_row(from: int, d: int) -> int {
+        if from >= 0 && from <= 3 && root.tv_row_len(from) > 0 { return from; }
+        if from + d >= 0 && from + d <= 3 && root.tv_row_len(from + d) > 0 { return from + d; }
+        if from + 2 * d >= 0 && from + 2 * d <= 3 && root.tv_row_len(from + 2 * d) > 0 { return from + 2 * d; }
+        if from + 3 * d >= 0 && from + 3 * d <= 3 && root.tv_row_len(from + 3 * d) > 0 { return from + 3 * d; }
+        return -1;
+    }
+    // Focus row `r` at its selected chip; the rows scroll away with the
+    // grid, so bring the header back.
+    function tv_enter_row(r: int) {
+        if r == 3 { root.kb_zone = 1; } else { root.kb_zone = 2; root.kb_ctl = r; }
+        root.tv_chip = Math.max(0, Math.min(root.tv_row_len(r) - 1, root.tv_row_sel(r)));
+        if root.display_scroll_y < 0px { root.glide_scroll_y(0px); }
+    }
+    function tv_enter_from(r: int, d: int) {
+        let n = root.tv_next_row(r, d);
+        if n >= 0 { root.tv_enter_row(n); } else if d > 0 { root.to_grid(); }
+    }
+
     // TV: the rail is vertical. In zone 0 Up/Down step it and Right enters
     // the page; Left at the first grid column opens it.
     function kb_up() {
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow); return; }
-        if root.kb_zone == 4 { root.kb_zone = 3; }
-        else if (root.kb_zone == 3) {
+        if root.kb_zone == 4 { root.kb_zone = 3; return; }
+        if root.tv_rows {
+            if root.kb_zone == 3 {
+                if root.kb_idx >= root.cols { root.kb_idx -= root.cols; } else { root.tv_enter_from(3, -1); }
+            } else if root.kb_zone == 1 || root.kb_zone == 2 {
+                root.tv_enter_from(root.tv_row() - 1, -1);
+            }
+            return;
+        }
+        if (root.kb_zone == 3) {
             if (root.kb_idx >= root.cols) {
                 root.kb_idx -= root.cols;
             } else {
-                root.kb_zone = 2;
+                let s = root.next_stop(4, -1);
+                if s >= 0 { root.go_stop(s); }
             }
-        } else if (root.kb_zone == 2) {
-            root.kb_zone = root.kb_addon_on() ? 1 : 0;
-        } else if (root.kb_zone == 1) {
-            root.kb_zone = 0;
+        } else if (root.kb_zone == 1 || root.kb_zone == 2) {
+            let s = root.next_stop(root.stop_of() - 1, -1);
+            if s >= 0 { root.go_stop(s); } else { root.kb_zone = 0; }
         }
     }
 
     function kb_down() {
         if root.kb_zone == 4 { return; }
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow); return; }
+        if root.tv_rows && (root.kb_zone == 1 || root.kb_zone == 2) {
+            root.tv_enter_from(root.tv_row() + 1, 1);
+            return;
+        }
         if (root.kb_zone == 0) {
-            root.kb_zone = root.kb_addon_on() ? 1 : 2;
-        } else if (root.kb_zone == 1) {
-            root.kb_zone = 2;
-        } else if (root.kb_zone == 2) {
-            if (!root.view_reset_pending && root.display_catalog.length > 0) {
-                root.kb_zone = 3;
-                root.kb_clamp_idx();
-            }
+            root.go_stop(0);
+        } else if (root.kb_zone == 1 || root.kb_zone == 2) {
+            let s = root.next_stop(root.stop_of() + 1, 1);
+            if s >= 0 { root.go_stop(s); } else { root.to_grid(); }
         } else {
             if (root.kb_idx + root.cols < root.display_catalog.length) {
                 root.kb_idx += root.cols;
@@ -1195,9 +1432,22 @@ export component DiscoverPage {
 
     function kb_left() {
         if root.kb_zone == 4 { return; }
-        if InterfaceStyle.tv && root.kb_zone == 3 && Math.mod(root.kb_idx, root.cols) == 0 { root.kb_zone = 0; return; }
+        if InterfaceStyle.tv && root.kb_zone == 3 && Math.mod(root.kb_idx, root.cols) == 0 {
+            root.tv_rail_row = -1;
+            root.kb_zone = 0;
+            return;
+        }
         // TV rail model: Left does not step the vertical rail.
         if InterfaceStyle.tv && root.kb_zone == 0 { return; }
+        if root.tv_rows && (root.kb_zone == 1 || root.kb_zone == 2) {
+            if root.tv_chip > 0 {
+                root.tv_chip -= 1;
+            } else {
+                root.tv_rail_row = root.tv_row();
+                root.kb_zone = 0;
+            }
+            return;
+        }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1211,8 +1461,9 @@ export component DiscoverPage {
                 root.kb_cycle_catalog(-1);
             } else if (root.kb_ctl == 2) {
                 root.kb_cycle_genre(-1);
-            } else {
-                root.kb_ctl -= 1;
+            } else if InterfaceStyle.tv {
+                // TV search results: the field is the left edge.
+                root.kb_zone = 0;
             }
         } else {
             if (root.kb_idx > 0) {
@@ -1224,7 +1475,19 @@ export component DiscoverPage {
     function kb_right() {
         if root.kb_zone == 4 { return; }
         if InterfaceStyle.tv && root.kb_zone == 0 && root.tv_keyboard_open { tv_search.focus_keys(); return; }
-        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_zone = root.kb_addon_on() ? 1 : 2; return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 && root.tv_rows {
+            if root.tv_rail_row < 0 && !root.view_reset_pending && root.display_catalog.length > 0 {
+                root.to_grid();
+            } else {
+                root.tv_enter_from(Math.max(0, root.tv_rail_row), 1);
+            }
+            return;
+        }
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.go_stop(0); return; }
+        if root.tv_rows && (root.kb_zone == 1 || root.kb_zone == 2) {
+            if root.tv_chip + 1 < root.tv_row_len(root.tv_row()) { root.tv_chip += 1; }
+            return;
+        }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1251,6 +1514,15 @@ export component DiscoverPage {
 
     function kb_enter() {
         if root.kb_zone == 4 { if root.display_pagination_paused && !root.display_loading_more { root.continue_pagination(); } return; }
+        if root.tv_rows && (root.kb_zone == 1 || root.kb_zone == 2) {
+            let r = root.tv_row();
+            if root.tv_chip != root.tv_row_sel(r) && root.tv_chip < root.tv_row_len(r) {
+                // tv.html: a new filter starts its grid at the first poster.
+                root.kb_idx = 0;
+                root.apply_filter(r == 3 ? 0 : r + 1, root.tv_chip);
+            }
+            return;
+        }
         if (root.kb_zone == 0) {
             if (root.kb_nav == 0) {
                 root.home_picked();
@@ -1679,6 +1951,7 @@ export component DiscoverPage {
                     kb_zone: root.kb_zone;
                     kb_nav: root.kb_nav;
                     kb_ctl: root.kb_ctl;
+                    tv_chip: root.tv_chip;
                     kb_active <=> root.kb_active;
                     kb_edit <=> root.kb_edit;
 
@@ -1926,6 +2199,7 @@ export component DiscoverPage {
                 kb_zone: root.kb_zone;
                 kb_nav: root.kb_nav;
                 kb_ctl: root.kb_ctl;
+                tv_chip: root.tv_chip;
                 kb_active <=> root.kb_active;
                 kb_edit <=> root.kb_edit;
 

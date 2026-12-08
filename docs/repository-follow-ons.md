@@ -54,6 +54,9 @@ What still differs from the preview:
   to picture) plus Android system notifications. The party still needs the
   title's detail page open on that device (no metadata fetch of its own).
   Detail's own episode list keeps its separate `show_unwatched_thumbs`.
+- **Episode artwork elsewhere**: release reminders, party and next-episode
+  carry no artwork. Detail's own episode list keeps its separate
+  `show_unwatched_thumbs`.
 - **Design critique leftovers** (`docs/design-critique-cinema.md`): the kit's
   menu sheet closes as slowly as it opens (kit change); the arrival curve is
   written inline because Slint cannot share an `easing` property across the
@@ -570,6 +573,10 @@ gated on `InterfaceStyle.tv`:
   preview's Mark as watched / Not interested are not built.
 - **Search**: no voice button (decided out); recent searches show only when
   the keyboard column has room (1080p, not 720p).
+- **Detail**: the Overview extras below the episodes (cast, More like this)
+  are still pointer-only, not D-pad zones; the season picker is the card wall
+  rather than tv.html's chips; episode cards have no 1.1 focus scale.
+- **Search**: no voice button (decided out).
 - **Streams**: the filter chips are the shared `NvChip` (ring on focus, no
   check mark or white fill); they carry no counts (the page only holds the
   filtered rows); the Best match card has no "why" line (no reason in
@@ -595,6 +602,8 @@ gated on `InterfaceStyle.tv`:
   kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
   than tv.html's white fill). Discover keeps one dropdown chip per filter
   instead of tv.html's rows listing every type, catalog and genre.
+- **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
+  wide cards plus a Later row.
 - **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
   `TvFocusRing` remains in Library and Discover posters, Detail's two hero
   buttons and the player's two round controls.
