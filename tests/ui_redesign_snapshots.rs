@@ -278,79 +278,134 @@ fn populate_streams(app: &nova::AppWindow) {
     app.set_episode_context(s("S1 E3 · The Crossing"));
     app.set_stream_episode_number(s("S1 E3"));
     app.set_stream_episode_title(s("The Crossing"));
-    app.set_stream_addons(Rc::new(VecModel::from(vec![s("Torrentio"), s("MediaFusion")])).into());
+    app.set_stream_addons(
+        Rc::new(VecModel::from(vec![s("Torrentio"), s("MediaFusion")])).into(),
+    );
     app.set_stream_loading(Rc::new(VecModel::from(vec![false, false])).into());
     let rows = [
-        (
-            "4K",
-            "Torrentio",
-            "Harbor.Lights.S01E03.2160p.WEB-DL.DV.HDR.DDP5.1",
-            "14.2 GB · 1.2k seeders · Dolby Vision · HDR10 · 5.1",
-            true,
-            false,
-            false,
-        ),
-        (
-            "1080p",
-            "Torrentio",
-            "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264",
-            "3.1 GB · 842 seeders · 5.1 · H.264",
-            false,
-            true,
-            false,
-        ),
-        (
-            "1080p",
-            "Torrentio",
-            "Harbor Lights 1x03 1080p HEVC",
-            "1.4 GB · 391 seeders · HEVC · AAC 2.0",
-            false,
-            false,
-            false,
-        ),
-        (
-            "720p",
-            "MediaFusion",
-            "Harbor.Lights.S01E03.720p.WEB.x264",
-            "860 MB · 210 seeders · AAC 2.0",
-            false,
-            false,
-            false,
-        ),
-        (
-            "",
-            "MediaFusion",
-            "Direct · English",
-            "Instant · no download",
-            false,
-            false,
-            true,
-        ),
+        ("4K", "Torrentio", "Harbor.Lights.S01E03.2160p.WEB-DL.DV.HDR.DDP5.1", "14.2 GB · 1.2k seeders · Dolby Vision · HDR10 · 5.1", true, false, false),
+        ("1080p", "Torrentio", "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264", "3.1 GB · 842 seeders · 5.1 · H.264", false, true, false),
+        ("1080p", "Torrentio", "Harbor Lights 1x03 1080p HEVC", "1.4 GB · 391 seeders · HEVC · AAC 2.0", false, false, false),
+        ("720p", "MediaFusion", "Harbor.Lights.S01E03.720p.WEB.x264", "860 MB · 210 seeders · AAC 2.0", false, false, false),
+        ("", "MediaFusion", "Direct · English", "Instant · no download", false, false, true),
     ];
+    // Real addons send long, multi-line text: a long release name, the source,
+    // language flags and extra name lines (Torrentio / MediaFusion / Comet).
+    let extras = [
+        "4k DV | HDR\n⚙️ ThePirateBay\n🇬🇧 / 🇭🇷 / 🇩🇪 · Multi Subs",
+        "",
+        "🇬🇧 English · Dual audio\n⚙️ 1337x",
+        "",
+        "",
+    ];
+    let long_title = "Harbor.Lights.S01E03.The.Crossing.2160p.AMZN.WEB-DL.DDP5.1.Atmos.DV.HDR10Plus.H.265.MULTi-GROUPNAME[rartv]";
     let rows: Vec<nova::StreamRow> = rows
         .iter()
         .enumerate()
-        .map(
-            |(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
-                id: s(&format!("st{i}")),
-                text: s(title),
-                title: s(title),
-                metadata: s(&format!("{addon}\n{q}")),
-                meta: s(meta),
-                quality: s(q),
-                addon: s(addon),
-                recommended: *rec,
-                last_used: *last,
-                external_link: *ext,
-                downloadable: !*ext,
-                lines: 3,
-                ..Default::default()
-            },
-        )
+        .map(|(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
+            id: s(&format!("st{i}")),
+            text: s(title),
+            title: s(if i == 0 { long_title } else { title }),
+            metadata: s(&format!("{addon}\n{q}")),
+            meta: s(meta),
+            extra: s(extras[i]),
+            quality: s(q),
+            addon: s(if i == 3 { "MediaFusion | ElfHosted [RD+] Comet 4K Multi-Source Aggregator" } else { addon }),
+            recommended: *rec,
+            last_used: *last,
+            external_link: *ext,
+            downloadable: !*ext,
+            lines: 3,
+            ..Default::default()
+        })
         .collect();
     app.set_stream_total(rows.len() as i32);
     app.set_stream_page_count(1);
     app.set_streams(Rc::new(VecModel::from(rows)).into());
+}
+
+fn strings(items: &[&str]) -> slint::ModelRc<SharedString> {
+    Rc::new(VecModel::from(items.iter().map(|t| s(t)).collect::<Vec<_>>())).into()
+}
+
+fn populate_discover(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    let names = ["Signal Fires", "Blue Meridian", "Wild Orchard", "The Cartographer", "Quiet Harbour", "Red Lanterns", "Northbound", "Paper Moons", "Salt and Ember", "Glass Garden", "Copperline", "Night Ferry", "Low Orbit", "Tidewater", "Afterglow", "The Relay"];
+    let cards: Vec<nova::MediaCard> = (0..16)
+        .map(|i| nova::MediaCard {
+            id: s(&format!("d{i}")),
+            title: s(names[i]),
+            year: s(&format!("{}", 2016 + i % 8)),
+            poster_path: s(&format!("dp{i}")),
+            poster: poster(i + 3),
+            is_loaded: true,
+            media_type: s(if i % 3 == 0 { "series" } else { "movie" }),
+            ..Default::default()
+        })
+        .collect();
+    app.set_catalog(Rc::new(VecModel::from(cards)).into());
+    app.set_addon_names(strings(&["Cinemeta", "Anime Kitsu"]));
+    app.set_type_names(strings(&["Movies", "Series"]));
+    app.set_catalog_names(strings(&["Popular", "New", "Featured"]));
+    app.set_genre_names(strings(&["All genres", "Drama", "Comedy"]));
+}
+
+fn populate_downloads(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_show_downloads(true);
+    let transfer = |id: &str, title: &str, details: &str, progress: f32, kind: i32| nova::DownloadEpisode {
+        id: s(id),
+        title: s(title),
+        badge: s("↓"),
+        details: s(details),
+        state: 1,
+        progress,
+        action_label: s(if kind == 1 { "Pause download" } else { "Resume download" }),
+        action_kind: kind,
+        ..Default::default()
+    };
+    app.set_downloads_page_transfers(
+        Rc::new(VecModel::from(vec![
+            transfer("t1", "Salt and Ember · S1 E3", "64% · 1.9 GB of 3.1 GB · 6.2 MB/s", 0.64, 1),
+            transfer("t2", "Signal Fires", "Paused · 1.7 GB of 14.2 GB", 0.12, 2),
+        ]))
+        .into(),
+    );
+    let group = |id: &str, title: &str, subtitle: &str, i: usize, episodes: Vec<nova::DownloadEpisode>| nova::DownloadGroup {
+        id: s(id),
+        title: s(title),
+        subtitle: s(subtitle),
+        artwork: poster(i),
+        artwork_identity: s(id),
+        collapsed: episodes.is_empty(),
+        episodes: Rc::new(VecModel::from(episodes)).into(),
+        ..Default::default()
+    };
+    let episode = |id: &str, title: &str, badge: &str, state: i32, still: Option<usize>| nova::DownloadEpisode {
+        id: s(id),
+        title: s(title),
+        badge: s(badge),
+        details: s("1.2 GB"),
+        state,
+        action_label: s("Play"),
+        action_kind: 4,
+        artwork: still.map(|i| art(320, 180, [40 + 30 * i as u8, 60, 90], [10, 12, 20])).unwrap_or_default(),
+        artwork_identity: s(if still.is_some() { id } else { "" }),
+        ..Default::default()
+    };
+    app.set_downloads_page_groups(
+        Rc::new(VecModel::from(vec![
+            group("g1", "The Long Winter", "Season 1 · 2 episodes · 2.4 GB", 0, vec![
+                episode("e1", "Pilot", "S1 E1", 2, None),
+                episode("e2", "The Thaw", "S1 E2", 0, Some(2)),
+            ]),
+            group("g2", "Copperline", "Movie · 1 item · 2.4 GB", 4, vec![]),
+            group("g3", "Quiet Harbour", "Season 2 · 2 episodes · 1.8 GB", 8, vec![]),
+        ]))
+        .into(),
+    );
+    app.set_downloads_page_summary(s("12 downloads · 3 series · 18.4 GB"));
+    app.set_downloads_page_counts(Rc::new(VecModel::from(vec![12, 5, 2, 5])).into());
 }
 
 fn shoot(width: u32, height: u32, form: &str) {
@@ -380,6 +435,20 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("streams-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_discover(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("discover-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_downloads(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("downloads-{form}"));
     app.hide().unwrap();
 
     let app = new_app(width, height);

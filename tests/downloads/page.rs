@@ -84,6 +84,7 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
                 progress: 0.42,
                 action_label: "Resume".into(),
                 action_kind: 4,
+                ..Default::default()
             }]))
             .into(),
             ..Default::default()

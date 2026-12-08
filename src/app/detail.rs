@@ -3753,6 +3753,7 @@ impl Bridge {
                     quality: facts.quality.into(),
                     addon: facts.addon.into(),
                     meta: facts.meta.into(),
+                    extra: facts.extra.into(),
                     downloadable: row.download.is_none()
                         && super::downloads::stream_source_downloadable(&row.source),
                 }

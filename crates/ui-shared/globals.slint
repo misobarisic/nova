@@ -246,6 +246,12 @@ export global NovaTheme {
     out property <duration> anim-focus: Anim.hover_fast;
     out property <duration> anim-scroll: (Anim.enabled && Anim.transitions) ? 240ms : 0ms;
 
+    // Motion: arrivals (page push, reveals, sheets) decelerate as in the
+    // preview with `easing: cubic-bezier(0.2, 0.7, 0.2, 1)`, paired with an
+    // `Anim` duration so the motion switch covers them. Slint cannot share an
+    // easing property across the UI libraries, so the curve is written at
+    // each use (grep for it).
+
     // State washes: hover = +6% white, pressed = +10% black and scale .98.
     out property <color> hover-wash: #ffffff0f;
     out property <color> press-wash: #0000001a;
@@ -263,8 +269,9 @@ export global NovaTheme {
     out property <color> st-completed-ink: #ffffff;
     out property <color> st-plan: #5f5a55;
     out property <color> st-plan-ink: #ffffff;
-    out property <color> st-hold: #d4a72c;
-    out property <color> st-hold-ink: #1a1206;
+    // On Hold is a slate teal, apart from the amber accent and the warm reds.
+    out property <color> st-hold: #2f6f73;
+    out property <color> st-hold-ink: #ffffff;
     out property <color> st-dropped: #842e2f;
     out property <color> st-dropped-ink: #ffffff;
     out property <color> quality-4k: #f4efe8;

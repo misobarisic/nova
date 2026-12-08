@@ -1,6 +1,7 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
+import { NvFocusRing } from "nv-controls.slint";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
@@ -159,7 +160,9 @@ component DetailTabs inherits Rectangle {
             y: InterfaceStyle.tv ? 2px : 0px;
             border-radius: InterfaceStyle.tv ? NovaTheme.r-xs : 4px;
             background: self.tv_focused ? NovaTheme.hover-wash : transparent;
-            border-width: !InterfaceStyle.tv && (tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab)) ? 2px : 0px;
+            // TV wears its focus ring; phones and desktop use the shared ring.
+            property <bool> tab-focused: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab);
+            border-width: 0px;
             border-color: Theme.current.focus_ring;
             if InterfaceStyle.tv: TvFocusRing { x: -NovaTheme.focus-width - NovaTheme.focus-gap; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; radius: NovaTheme.r-xs; shown: parent.tv_focused; }
             transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
@@ -183,6 +186,7 @@ component DetailTabs inherits Rectangle {
                 }
             }
             TouchArea { mouse-cursor: pointer; clicked => { root.picked(tab); } }
+            if !InterfaceStyle.tv: NvFocusRing { visible-focus: parent.tab-focused; radius: 4px; target-width: parent.width; target-height: parent.height; }
         }
     }
     // Only selection moves. Resizing recalculates geometry immediately and
@@ -264,6 +268,14 @@ export component DetailPage {
     in-out property <int> detail_tab: 0;
     // Wide phone/desktop layouts give Cast & crew and More like this own tabs.
     property <bool> extra_tabs: !root.narrow && !InterfaceStyle.tv;
+    // Wide layouts lead with Episodes: a series opened on Overview (the
+    // default the app sets) starts on the first tab of that order instead.
+    property <string> opened: root.selected_title + (root.is_movie ? "|m" : "|s");
+    function lead_with_episodes() {
+        if (root.extra_tabs && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+    }
+    changed opened => { root.lead_with_episodes(); }
+    init => { root.lead_with_episodes(); }
     body_fade := ContentEntrance { revision: root.detail_tab; }
     in-out property <string> episode_filter: "";
     in-out property <bool> in_library: false;
@@ -966,6 +978,10 @@ export component DetailPage {
         property <bool> entered: false;
         opacity: self.entered ? 1.0 : 0.0;
         animate opacity { duration: Anim.transition_fade; }
+        // Phones and desktop also rise 16px into place (spatial, so it
+        // follows the transitions switch; TV keeps the plain fade).
+        y: self.entered || InterfaceStyle.tv ? 0px : 16px;
+        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
 
         enter_t := Timer {
             interval: 40ms;

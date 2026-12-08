@@ -1,5 +1,5 @@
 import { CastButton } from "casting.slint";
-import { CastBridge, NovaTheme } from "@NovaUiShared";
+import { CastBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
 import { NvButton, NvIconButton, NvChip, NvStatusPill, NvSectionHeader, NvOverline, NvFocusRing } from "nv-controls.slint";
 import { RemotePlayingSection } from "remote-controls.slint";
 import { InterfaceStyle, TvHero, SettingsBridge, RemoteBridge, Theme, ContinueRow, UpcomingRow, HomeCatalogSection, HomeCatalogCard, CalCell, SheetItem, NavMetrics, NavState, Anim } from "@NovaUiShared";
@@ -43,7 +43,7 @@ component LastTimeChip inherits Rectangle {
 
         chip_lbl := Text {
             text: @tr("Last time");
-            font-size: InterfaceStyle.tv ? 20px : 11px;
+            font-size: InterfaceStyle.tv ? 20px : 12px;
             font-weight: 700;
             color: Theme.current.text_bright;
             width: Math.max(0px, parent.width - 20px);
@@ -64,7 +64,7 @@ component NextUpBadge inherits Rectangle {
 
     badge_lbl := Text {
         text: @tr("Next up");
-        font-size: InterfaceStyle.tv ? 20px : 11px;
+        font-size: InterfaceStyle.tv ? 20px : 12px;
         font-weight: 700;
         color: Theme.current.text_bright;
         width: Math.max(0px, root.width - 16px);
@@ -85,7 +85,7 @@ component NewEpisodeBadge inherits Rectangle {
 
     badge_lbl := Text {
         text: @tr("New Episode");
-        font-size: InterfaceStyle.tv ? 20px : 11px;
+        font-size: InterfaceStyle.tv ? 20px : 12px;
         font-weight: 700;
         color: Theme.current.text_bright;
         width: Math.max(0px, root.width - 16px);
@@ -105,7 +105,7 @@ component HomeEpisodeBadge inherits Rectangle {
     background: Theme.current.home_badge;
     badge_label := Text {
         x: 7px; width: Math.max(0px, parent.width - 14px); height: 100%;
-        text: root.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 10px; font-weight: 700;
+        text: root.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 12px; font-weight: 700;
         vertical-alignment: center; overflow: elide;
     }
 }
@@ -115,6 +115,10 @@ component HomeEpisodeBadge inherits Rectangle {
 // on the landing (`reveal` stays true) only the hover lift animates.
 component ContinueCard inherits Rectangle {
     in property <ContinueRow> entry;
+    // The progress fill grows to a new position (after playback saves it),
+    // but the first paint lands in place: the motion arms after mounting.
+    property <bool> progress-live: false;
+    Timer { interval: 400ms; running: !root.progress-live && Anim.enabled && Anim.transitions; triggered => { root.progress-live = true; } }
     in property <length> card-width;
     in property <bool> focused: false;
     in property <bool> reveal: true;
@@ -302,7 +306,8 @@ component ContinueCard inherits Rectangle {
                 clip: true;
                 background: Theme.current.home_artwork_placeholder;
                 if root.entry.is_loaded: Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
-                if !root.entry.is_loaded: Text { text: "🎬"; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
+                // Unloaded art: a plain surface with a hairline (no glyph).
+                if !root.entry.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
                 // Landscape still: a scrim from the bottom carries the resume
                 // affordance and the progress bar along the image's edge.
                 if root.wide: Rectangle {
@@ -321,6 +326,7 @@ component ContinueCard inherits Rectangle {
                     Rectangle {
                         x: 0px; width: parent.width * Math.max(0, Math.min(1, root.entry.progress)); height: 100%;
                         background: Theme.current.progress_fill;
+                        animate width { duration: root.progress-live ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
                     }
                 }
                 if !root.wide && root.entry.ep_no != "": HomeEpisodeBadge {
@@ -361,12 +367,13 @@ component ContinueCard inherits Rectangle {
                             Rectangle {
                                 x: 0px; width: parent.width * Math.max(0, Math.min(1, root.entry.progress)); height: 100%;
                                 border-radius: 2.5px; background: Theme.current.progress_fill;
+                                animate width { duration: root.progress-live ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
                             }
                         }
                     }
                     Text {
                         text: @tr("{}%", Math.round(Math.max(0, Math.min(1, root.entry.progress)) * 100));
-                        color: Theme.current.text_home_badge; font-size: InterfaceStyle.tv ? 20px : 10px; vertical-alignment: center;
+                        color: Theme.current.text_home_badge; font-size: InterfaceStyle.tv ? 20px : 12px; vertical-alignment: center;
                     }
                 }
                 continue_title := Text {
@@ -396,7 +403,7 @@ component ContinueCard inherits Rectangle {
                             + (root.entry.remaining != "" ? " · " + root.entry.remaining : "")
                             : root.entry.remaining != "" ? root.entry.remaining : root.entry.subtitle;
                     color: root.wide ? NovaTheme.text-meta : Theme.current.text_home_date;
-                    font-size: root.wide ? NovaTheme.fs-meta : InterfaceStyle.tv ? 18px : 10px;
+                    font-size: root.wide ? NovaTheme.fs-meta : InterfaceStyle.tv ? 18px : 12px;
                     vertical-alignment: center; overflow: elide;
                 }
             }
@@ -531,7 +538,8 @@ component UpcomingCard inherits Rectangle {
                     height: root.card-width * (root.wide ? 9 / 16 : 3 / 2);
                     border-radius: Theme.card_corner_radius; clip: true; background: Theme.current.home_artwork_placeholder;
                     if root.entry.is_loaded: Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
-                    if !root.entry.is_loaded: Text { text: "🎬"; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
+                    // Unloaded art: a plain surface with a hairline (no glyph).
+                if !root.entry.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
                     if root.entry.ep_no != "": HomeEpisodeBadge {
                         label: root.entry.ep_no;
                         available-width: Math.max(0px, parent.width - 12px);
@@ -550,11 +558,11 @@ component UpcomingCard inherits Rectangle {
                     Text {
                         x: 8px; y: InterfaceStyle.tv ? 62px : 46px; width: parent.width - 16px; height: InterfaceStyle.tv ? 24px : 14px;
                         text: root.entry.episode_title != "" ? root.entry.episode_title : root.entry.subtitle;
-                        color: Theme.current.text_home_metadata; font-size: InterfaceStyle.tv ? 20px : 10px; overflow: elide;
+                        color: Theme.current.text_home_metadata; font-size: InterfaceStyle.tv ? 20px : 13px; overflow: elide;
                     }
                     upcoming_date := Text {
                         x: 8px; y: parent.height - (InterfaceStyle.tv ? 28px : 22px); width: parent.width - 16px; height: InterfaceStyle.tv ? 24px : 14px;
-                        text: root.entry.date; color: Theme.current.text_home_date; font-size: InterfaceStyle.tv ? 20px : 10px;
+                        text: root.entry.date; color: Theme.current.text_home_date; font-size: InterfaceStyle.tv ? 20px : 13px;
                         vertical-alignment: center; overflow: elide;
                     }
                 }
@@ -626,12 +634,7 @@ component HomeCatalogPosterCard inherits Rectangle {
                         width: 100%;
                         height: 100%;
                     }
-                    if !root.entry.is_loaded: Text {
-                        text: "🎬";
-                        font-size: 34px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    if !root.entry.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
                     // History shares catalog geometry so the same rail/grid
                     // navigation and footer remain stable for mixed sections.
                     if root.entry.history_action != "": history_action_badge := HomeEpisodeBadge {
@@ -682,13 +685,13 @@ component HomeCatalogPosterCard inherits Rectangle {
                         height: InterfaceStyle.tv ? 24px : 14px;
                         text: root.entry.year;
                         color: Theme.current.text_home_date;
-                        font-size: InterfaceStyle.tv ? 20px : 10px;
+                        font-size: InterfaceStyle.tv ? 20px : 12px;
                         vertical-alignment: center;
                         overflow: elide;
                     }
                     if root.entry.history_date != "": Text {
                         x: 8px; y: InterfaceStyle.tv ? 82px : 51px; width: parent.width - 16px; height: InterfaceStyle.tv ? 24px : 14px;
-                        text: root.entry.history_date; font-size: InterfaceStyle.tv ? 20px : 10px;
+                        text: root.entry.history_date; font-size: InterfaceStyle.tv ? 20px : 13px;
                         color: Theme.current.text_home_date; overflow: elide;
                     }
                 }
@@ -811,6 +814,11 @@ component SectionHeader inherits Rectangle {
     border-radius: 8px;
     background: header_touch.has-hover ? Theme.current.hover_subtle : transparent;
     animate background { duration: Anim.hover_fast; }
+    // A real control: Tab/keyboard focus, Enter/Space, and a screen-reader
+    // button ("Continue Watching, See all").
+    accessible-role: button;
+    accessible-label: root.title + ", " + @tr("See all");
+    accessible-action-default => { root.open_all(); }
 
     header_layout := HorizontalLayout {
         width: 100%;
@@ -858,6 +866,14 @@ component SectionHeader inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.open_all(); }
     }
+    header_focus := FocusScope {
+        width: 100%; height: 100%;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.open_all(); return accept; }
+            reject
+        }
+    }
+    NvFocusRing { visible-focus: header_focus.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
 // Upcoming calendar day cell: one of the 42 month-grid squares. Days with
@@ -1278,7 +1294,9 @@ component FeaturedShowcase inherits Rectangle {
             : Math.min(480px, Math.max(340px, root.width * 1.05)))
         : (Theme.home_backdrop_size == 0 ? Math.min(480px, Math.max(320px, root.width * 0.30))
             : Theme.home_backdrop_size == 2 ? Math.min(840px, Math.max(540px, root.width * 0.55))
-            : Math.min(640px, Math.max(420px, root.width * 0.42)));
+            // Desktop Medium leaves one full Continue row (art + title) above
+            // the fold at 1440×900; TV keeps its height.
+            : Math.min(640px, Math.max(420px, root.width * (InterfaceStyle.tv ? 0.42 : 0.32))));
     height: Math.max(root.artwork_height + root.safe-top,
         Math.max(current_caption.height, root.fading ? previous_caption.height : 0px)
             + root.controls_height + 110px + root.safe-top);
@@ -3247,7 +3265,7 @@ export component HomePage {
                                             }
                                             if section.tmdb_attribution && section.card_count > 0: Text {
                                                 width: 100%;
-                                                text: @tr("Powered by TMDB"); font-size: InterfaceStyle.tv ? 20px : 11px;
+                                                text: @tr("Powered by TMDB"); font-size: InterfaceStyle.tv ? 20px : 12px;
                                                 color: Theme.current.text_hint; horizontal-alignment: right;
                                             }
                                         }
@@ -3428,7 +3446,7 @@ export component HomePage {
                                                     touch_menus: root.touch_menus;
                                                     focused: root.kb_active && root.kb_idx == i;
                                                     reveal: root.sub_revealed;
-                                                    reveal-delay: root.stagger ? i * 30ms : 0ms;
+                                                    reveal-delay: root.stagger ? Math.min(i, 8) * 30ms : 0ms;
                                                     pointer_pressed => { root.kb_active = false; }
                                                     picked => {
                                                         root.kb_active = false;
@@ -3477,7 +3495,7 @@ export component HomePage {
                                                     touch_menus: root.touch_menus;
                                                     focused: root.kb_active && root.kb_zone == 1 && root.kb_idx == i;
                                                     reveal: root.sub_revealed;
-                                                    reveal-delay: root.stagger ? i * 30ms : 0ms;
+                                                    reveal-delay: root.stagger ? Math.min(i, 8) * 30ms : 0ms;
                                                     pointer_pressed => { root.kb_active = false; }
                                                     menu_requested => { root.open_upcoming_menu(i); }
                                                     picked => {
@@ -3511,7 +3529,7 @@ export component HomePage {
                                                 touch_menus: root.touch_menus;
                                                 focused: root.kb_active && root.kb_zone == 1 && root.kb_idx == i;
                                                 reveal: root.sub_revealed;
-                                                reveal-delay: root.stagger ? i * 30ms : 0ms;
+                                                reveal-delay: root.stagger ? Math.min(i, 8) * 30ms : 0ms;
                                                 pointer_pressed => { root.kb_active = false; }
                                                 picked => {
                                                     root.kb_active = false;
@@ -3528,7 +3546,7 @@ export component HomePage {
                                         width: 100%; alignment: center;
                                         Text {
                                             width: root.grid_cols * (root.grid_item_width + root.item-gap) - root.item-gap;
-                                            text: @tr("Powered by TMDB"); font-size: InterfaceStyle.tv ? 20px : 11px;
+                                            text: @tr("Powered by TMDB"); font-size: InterfaceStyle.tv ? 20px : 12px;
                                             color: Theme.current.text_hint; horizontal-alignment: right;
                                         }
                                     }
@@ -3544,7 +3562,7 @@ export component HomePage {
                                                 touch_menus: root.touch_menus;
                                                 focused: root.kb_active && root.kb_zone == 1 && root.kb_idx == i;
                                                 reveal: root.sub_revealed;
-                                                reveal-delay: root.stagger ? i * 30ms : 0ms;
+                                                reveal-delay: root.stagger ? Math.min(i, 8) * 30ms : 0ms;
                                                 pointer_pressed => { root.kb_active = false; }
                                                 picked => { root.kb_active = false; root.history_action(entry.media_type, entry.id, 0); }
                                                 menu_requested => { root.open_history_menu(entry); }
@@ -3649,7 +3667,7 @@ export component HomePage {
 
                                             for wd in [@tr("Mon"), @tr("Tue"), @tr("Wed"), @tr("Thu"), @tr("Fri"), @tr("Sat"), @tr("Sun")]: Text {
                                                 text: wd;
-                                                font-size: InterfaceStyle.tv ? 20px : 11px;
+                                                font-size: InterfaceStyle.tv ? 20px : 12px;
                                                 font-weight: 600;
                                                 color: Theme.current.text_hint;
                                                 horizontal-alignment: center;

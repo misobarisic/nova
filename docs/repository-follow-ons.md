@@ -45,7 +45,18 @@ Still to bring across:
   episode thumbnail with no setting (full screen, titled); release reminders,
   party and next-episode carry no artwork. Detail's own episode list keeps its
   separate `show_unwatched_thumbs`.
-- **Tests not yet run on the branch** (expectations likely to change):
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
+  hero Resume and the stream filter chips are still hand-built rather than
+  `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
+  that status; the kit's menu sheet closes as slowly as it opens (kit change,
+  shared with nova-reader); the Advanced row is focusable by Tab but not in the
+  settings keyboard zones; the arrival curve is written inline because Slint
+  cannot share an `easing` property across the UI libraries; the TV items
+  (M1-M4) belong to the TV branch.
+- **Tests not yet run on the branch** (expectations likely to change; Detail
+  tabs, Library pills, Download buttons and calendar rows now draw the shared
+  outside focus ring instead of a 2px border on phones and desktop, Detail
+  opens wide series on Episodes, More has no Back on phones):
   `tests/streams_layout/card_layout.rs` (size pill/label, last-used label and
   menu position moved into the new row), the theme preset and restore tests in
   `src/app/settings.rs` and `tests/settings_controls/theme.rs` (free radii and

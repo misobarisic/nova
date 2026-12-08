@@ -111,6 +111,8 @@ export component NvIconButton inherits Rectangle {
     in property <bool> focused: false;
     in property <bool> enabled: true;
     callback clicked();
+    public function focus_control() { key_focus.focus(); }
+    out property <bool> keyboard-focused: root.enabled && (root.focused || (key_focus.has-focus && SettingsStyle.keyboard-mode));
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -121,9 +123,17 @@ export component NvIconButton inherits Rectangle {
     border-width: root.glass ? 0px : 1px;
     border-color: NovaTheme.line-strong;
     opacity: root.enabled ? 1 : 0.45;
+    animate background { duration: Anim.hover_fast; }
     @children
     touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
-    NvFocusRing { visible-focus: root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+    key_focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    NvFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
 // Filter chip: outlined; selected = accent wash + accent text (+ check).
@@ -158,20 +168,37 @@ export component NvChip inherits Rectangle {
 
 // Library status pill (Watching, Completed…): label always shown; colour is a
 // second cue. `status`: 0 watching, 1 completed, 2 plan, 3 on hold, 4 dropped.
+// Phones and desktop draw it quietly over artwork (a dark translucent pill,
+// a 6px colour dot and white text) so the poster leads; TV keeps the fill.
+// `max-width-cap` elides long labels.
 export component NvStatusPill inherits Rectangle {
     in property <string> label;
     in property <int> status;
+    in property <length> max-width-cap: 1000px;
+    property <int> index: Math.max(0, Math.min(4, root.status));
+    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped][root.index];
+    property <bool> quiet: !InterfaceStyle.tv;
+    property <length> lead: root.quiet ? 20px : (InterfaceStyle.tv ? 10px : 7px);
     height: InterfaceStyle.tv ? 32px : 22px;
-    width: lbl.preferred-width + (InterfaceStyle.tv ? 20px : 14px);
+    width: Math.min(root.max-width-cap, lbl.preferred-width + root.lead + (InterfaceStyle.tv ? 10px : 8px));
     border-radius: NovaTheme.r-xs;
-    background: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped][Math.max(0, Math.min(4, root.status))];
+    background: root.quiet ? #000000a8 : root.hue;
+    accessible-role: text;
+    accessible-label: root.label;
+    if root.quiet: Rectangle {
+        x: 8px; y: (parent.height - self.height) / 2;
+        width: 6px; height: 6px; border-radius: 3px;
+        background: root.hue.brighter(0.35);
+    }
     lbl := Text {
+        x: root.lead;
+        width: Math.max(1px, parent.width - root.lead - (InterfaceStyle.tv ? 10px : 8px));
         text: root.label;
         font-size: NovaTheme.fs-caption;
-        font-weight: 700;
-        horizontal-alignment: center;
+        font-weight: root.quiet ? 600 : 700;
         vertical-alignment: center;
-        color: [NovaTheme.st-watching-ink, NovaTheme.st-completed-ink, NovaTheme.st-plan-ink, NovaTheme.st-hold-ink, NovaTheme.st-dropped-ink][Math.max(0, Math.min(4, root.status))];
+        overflow: elide;
+        color: root.quiet ? #ffffff : [NovaTheme.st-watching-ink, NovaTheme.st-completed-ink, NovaTheme.st-plan-ink, NovaTheme.st-hold-ink, NovaTheme.st-dropped-ink][root.index];
     }
 }
 
@@ -190,10 +217,10 @@ export component NvSectionHeader inherits HorizontalLayout {
         horizontal-stretch: 1;
         overflow: elide;
     }
-    if root.action != "": Rectangle {
-        width: see.preferred-width + 16px;
-        see := Text { text: root.action; font-size: NovaTheme.fs-meta; font-weight: 600; color: Theme.current.text_secondary; }
-        TouchArea { mouse-cursor: pointer; clicked => { root.action-clicked(); } }
+    if root.action != "": NvButton {
+        kind: 2; dense: true;
+        label: root.action;
+        clicked => { root.action-clicked(); }
     }
 }
 

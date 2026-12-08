@@ -6040,3 +6040,21 @@ msgstr "Prikaži slike objavljenih epizoda u Kalendaru. Nadolazeće epizode i on
 
 msgid "Ready to watch"
 msgstr "Spremno za gledanje"
+
+msgid "Storage limits, formats and compression"
+msgstr "Ograničenja pohrane, formati i kompresija"
+
+msgid "Grid columns, grouping and catalog names"
+msgstr "Stupci mreže, grupiranje i nazivi kataloga"
+
+msgid "Decoder, buffers, recovery and stream filters"
+msgstr "Dekoder, međuspremnici, oporavak i filtri streamova"
+
+msgid "Each motion effect on its own"
+msgstr "Svaki efekt pokreta zasebno"
+
+msgid "Backdrop sizes, fades and title alignment"
+msgstr "Veličine pozadine, prijelazi i poravnanje naslova"
+
+msgid "No profile"
+msgstr "Nema profila"

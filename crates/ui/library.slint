@@ -5,6 +5,7 @@ import { LibraryScroll } from "library-scroll.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { SmartCollectionsRail } from "smart-collections.slint";
 import { PillButton } from "settings-controls.slint";
+import { NvFocusRing, NvStatusPill } from "nv-controls.slint";
 import { Spinner } from "std-widgets.slint";
 
 import { KbMark } from "kbnav.slint";
@@ -764,14 +765,20 @@ export component LibraryPage {
                                 transform-scale: self.shown ? TvFocus.card-scale : 1.0;
                                 animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
                             }
+                            if !InterfaceStyle.tv: NvFocusRing {
+                                visible-focus: root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
+                                radius: Theme.card_corner_radius;
+                                target-width: library_lift.width; target-height: library_lift.height;
+                            }
                             library_lift := Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 // Grid posters carry no card chrome (Cinema); list rows keep the card.
                                 background: root.list_view || InterfaceStyle.tv ? Theme.current.card : transparent;
                                 border-radius: Theme.card_corner_radius;
-                                border-width: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? 2px : (root.list_view || InterfaceStyle.tv ? 1px : 0px);
-                                border-color: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? Theme.current.focus_ring : Theme.current.border_card;
+                                // Phones and desktop focus with the shared outside ring (below); TV scales with its ring.
+                                border-width: root.list_view || InterfaceStyle.tv ? 1px : 0px;
+                                border-color: Theme.current.border_card;
                                 transform-scale: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? TvFocus.card-scale : 1.0;
                                 animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
                                 clip: true;
@@ -790,12 +797,8 @@ export component LibraryPage {
                                         image-fit: cover;
                                         width: 100%; height: 100%;
                                     }
-                                    if !card.is_loaded: Text {
-                                        text: "🎬";
-                                        font-size: 34px;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
+                                    // Unloaded art: a plain surface with a hairline.
+                                    if !card.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
                                     // Artwork fades into the caption, leaving the
                                     // progress rail readable over a dark surface.
                                     if !root.list_view: Rectangle {
@@ -805,33 +808,16 @@ export component LibraryPage {
                                     }
                                 }
 
-                                if card.status != "" && (root.list_view || root.item-width > 100px): library_status := Rectangle {
+                                // The shared quiet pill (dark fill, colour dot); TV keeps the fill.
+                                if card.status != "" && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
                                     // Category colors must not depend on translated captions.
-                                    property <color> status_color: card.status_key == "Watching" ? NovaTheme.st-watching
-                                        : card.status_key == "Completed" ? NovaTheme.st-completed
-                                        : card.status_key == "Plan to Watch" ? NovaTheme.st-plan
-                                        : card.status_key == "On Hold" ? NovaTheme.st-hold
-                                        : card.status_key == "Dropped" ? NovaTheme.st-dropped
-                                        : Theme.current.episode_number_badge;
-                                    // On Hold's light fill takes dark ink (8.4:1).
-                                    property <color> status_ink: card.status_key == "On Hold" ? NovaTheme.st-hold-ink : Theme.current.text_bright;
+                                    status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
+                                        : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
+                                        : card.status_key == "Dropped" ? 4 : 2;
+                                    label: card.status;
                                     x: root.list_view ? 104px : 8px;
                                     y: root.list_view ? 10px : 8px;
-                                    width: Math.min(status_text.preferred-width + 18px, root.list_view ? parent.width - 152px : parent.width - 54px);
-                                    height: InterfaceStyle.tv ? 26px : 22px;
-                                    border-radius: InterfaceStyle.tv ? 13px : NovaTheme.r-xs;
-                                    border-width: 0px;
-                                    background: self.status_color;
-                                    status_text := Text {
-                                        x: 9px;
-                                        width: Math.max(1px, parent.width - 18px);
-                                        text: card.status;
-                                        color: library_status.status_ink;
-                                        font-size: InterfaceStyle.tv ? 20px : 12px;
-                                        font-weight: 700;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
+                                    max-width-cap: root.list_view ? parent.width - 152px : parent.width - 54px;
                                 }
 
                                 if card.watched_count > 0 && card.episode_count > 0: library_progress := HorizontalLayout {
@@ -898,7 +884,7 @@ export component LibraryPage {
                                     if card.badge != "": library_resume := Text {
                                         text: card.badge;
                                         color: Theme.current.text_download;
-                                        font-size: InterfaceStyle.tv ? 20px : 11px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         font-weight: 600;
                                         overflow: elide;
                                         min-width: 0px;

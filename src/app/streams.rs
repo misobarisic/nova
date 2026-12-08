@@ -312,15 +312,15 @@ pub(crate) struct StreamRowFacts {
     pub quality: String,
     pub addon: String,
     pub meta: String,
+    /// The addon's remaining lines, verbatim and newline-separated.
+    pub extra: String,
 }
 
 pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
-    let mut lines = card
-        .metadata
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty());
+    let mut lines = card.metadata.lines().map(str::trim).filter(|l| !l.is_empty());
     let addon = lines.next().unwrap_or_default().to_owned();
+    // Every other addon line ("4k DV | HDR", "[RD+]") stays visible as written.
+    let mut extra: Vec<String> = lines.map(str::to_owned).collect();
     let quality = std::iter::once(card.metadata.as_str())
         .chain(std::iter::once(card.title.as_str()))
         .find_map(stream_quality)
@@ -329,33 +329,64 @@ pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
     if !card.size.is_empty() {
         parts.push(card.size.clone());
     }
-    for line in card
-        .description
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-    {
-        if line.contains('👤') || line.contains('💾') || line.contains('⚙') {
+    for line in card.description.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if line.contains('👤') || line.contains('💾') {
             if let Some(seeders) = line
                 .split('👤')
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
-                .filter(|n| {
-                    n.chars()
-                        .all(|c| c.is_ascii_digit() || c == '.' || c == 'k')
-                })
+                .filter(|n| n.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'))
             {
                 parts.push(text::seeders(seeders));
             }
+            // Only what the meta line now carries is dropped; the source
+            // ("⚙️ ThePirateBay"), flags and anything else stay.
+            let rest = stream_line_residual(line, !card.size.is_empty());
+            if !rest.is_empty() {
+                extra.push(rest);
+            }
         } else {
-            parts.push(line.to_owned());
+            extra.push(line.to_owned());
         }
     }
     StreamRowFacts {
         quality,
         addon,
         meta: parts.join(" · "),
+        extra: extra.join("\n"),
     }
+}
+
+/// A Torrentio-style "👤 42 💾 1.1 GB ⚙ NyaaSi" line without the seeders
+/// and (when the size is already known) the size, which the meta line shows.
+fn stream_line_residual(line: &str, size_known: bool) -> String {
+    // "1.1", "GB", "313.13MB": a number, a unit, or both glued.
+    let unit = |t: &str| {
+        let t = t.trim_matches(|c: char| c == ',' || c == '|').to_ascii_lowercase();
+        let digits = t.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+        let suffix = &t[digits.len()..];
+        !t.is_empty()
+            && digits.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+            && ["", "b", "kb", "mb", "gb", "tb", "kib", "mib", "gib", "tib"].contains(&suffix)
+    };
+    let mut kept: Vec<&str> = Vec::new();
+    let mut tokens = line.split_whitespace().peekable();
+    while let Some(token) = tokens.next() {
+        if let Some(rest) = token.strip_prefix('👤') {
+            if rest.is_empty() {
+                tokens.next_if(|t| t.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'));
+            }
+            continue;
+        }
+        if size_known && let Some(rest) = token.strip_prefix('💾') {
+            if rest.is_empty() || unit(rest) {
+                while tokens.next_if(|t| unit(t)).is_some() {}
+            }
+            continue;
+        }
+        kept.push(token);
+    }
+    kept.join(" ")
 }
 
 /// "4K", "1080p", "720p", "480p" from a label or release name.
