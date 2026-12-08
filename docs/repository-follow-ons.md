@@ -35,8 +35,6 @@ What still differs from the preview:
 - **Player OSD**: no seek thumbnails (the backend has no preview frames;
   decided out); the top bar has no More button (the gear stays in the bottom
   row).
-- **Onboarding**: the collage is plain 2:3 tiles (no artwork exists before
-  the first add-on); the preview's "Pair with it" link is not built.
 - **Episode cards**: the still sits above the text everywhere (the brief's
   choice; the phone/desktop preview shows the still beside the text).
 - **Settings landing**: the groups keep today's IA (Your watching / Together /
@@ -566,9 +564,6 @@ gated on `InterfaceStyle.tv`:
   progress is in the library); adding skips the duplicate-title prompt that
   Detail shows. Hold OK on a catalog card offers Open / Add to library; the
   preview's Mark as watched / Not interested are not built.
-- **Detail**: the Overview extras below the episodes (cast, More like this)
-  are still pointer-only, not D-pad zones; the season picker is the card wall
-  rather than tv.html's chips; episode cards have no 1.1 focus scale.
 - **Search**: no voice button (decided out); recent searches show only when
   the keyboard column has room (1080p, not 720p).
 - **Streams**: the filter chips are the shared `NvChip` (ring on focus, no
@@ -585,9 +580,6 @@ gated on `InterfaceStyle.tv`:
   instead of tv.html's rows listing every type, catalog and genre.
 - **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
   wide cards plus a Later row.
-- **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
-  `TvFocusRing` remains in Library and Discover posters, Detail's two hero
-  buttons and the player's two round controls.
 - **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
   catalog card (the TvHero stand-in is not reached); check on a device.
 - **Device checks**: overscan on real TVs (the Screen margins default), the
