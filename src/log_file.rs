@@ -113,12 +113,18 @@ pub fn start() {
                 }
                 Err(error) => {
                     sink.state = State::Disabled;
-                    // stderr only: a tracing event here would re-enter the sink.
-                    eprintln!("nova: log file unavailable in {}: {error}", dir.display());
+                    // Not tracing (it would re-enter the sink) and not fd 2
+                    // directly: see `console_line`.
+                    console_line(&format!(
+                        "nova: log file unavailable in {}: {error}",
+                        dir.display()
+                    ));
                     return;
                 }
             }
         }
+        // eprintln! and native libraries write to fd 2, not to tracing.
+        stderr::capture();
         // Quiet stretches still reach the file within a couple of seconds.
         let _ = std::thread::Builder::new()
             .name("nova-log-flush".into())
@@ -217,26 +223,30 @@ impl Write for Event {
 
 impl Drop for Event {
     fn drop(&mut self) {
-        if self.bytes.is_empty() {
-            return;
+        if !self.bytes.is_empty() {
+            append(&String::from_utf8_lossy(&self.bytes), self.urgent);
         }
-        let text = String::from_utf8_lossy(&self.bytes);
-        let text = redact(&text);
-        let mut sink = sink();
-        match sink.state {
-            State::Disabled => {}
-            State::Pending => {
-                if sink.buf.len() + text.len() <= PENDING_CAP {
-                    sink.buf.extend_from_slice(text.as_bytes());
-                }
-            }
-            State::Open => {
+    }
+}
+
+/// Redact `text` (one or more whole lines) and buffer it for the file.
+/// `urgent` writes it out at once.
+fn append(text: &str, urgent: bool) {
+    let text = redact(text);
+    let mut sink = sink();
+    match sink.state {
+        State::Disabled => {}
+        State::Pending => {
+            if sink.buf.len() + text.len() <= PENDING_CAP {
                 sink.buf.extend_from_slice(text.as_bytes());
-                // Warnings and errors go out at once: they are what a
-                // shared log is for, and the process may be about to die.
-                if self.urgent || sink.buf.len() >= FLUSH_BYTES {
-                    sink.flush_locked();
-                }
+            }
+        }
+        State::Open => {
+            sink.buf.extend_from_slice(text.as_bytes());
+            // Warnings and errors go out at once: they are what a
+            // shared log is for, and the process may be about to die.
+            if urgent || sink.buf.len() >= FLUSH_BYTES {
+                sink.flush_locked();
             }
         }
     }
@@ -293,7 +303,9 @@ impl Sink {
         self.state = State::Disabled;
         self.file = None;
         self.buf = Vec::new();
-        eprintln!("nova: log file disabled: {error}");
+        // Called with the sink locked: fd 2 may be the capture pipe, whose
+        // reader waits for this lock, so never write there.
+        console_line(&format!("nova: log file disabled: {error}"));
     }
 }
 
@@ -437,6 +449,280 @@ fn redact_bearer(text: &mut String) {
     }
 }
 
+/// The tracing console writer on desktop (see `diagnostics::init`): the
+/// process's original stderr. Once fd 2 is captured that is the saved copy,
+/// so console events never loop back into the file (it has its own layer).
+/// Android's console is logcat instead.
+#[cfg(not(target_os = "android"))]
+pub(crate) struct Console;
+
+#[cfg(not(target_os = "android"))]
+pub(crate) struct ConsoleWriter;
+
+#[cfg(not(target_os = "android"))]
+impl<'a> MakeWriter<'a> for Console {
+    type Writer = ConsoleWriter;
+    fn make_writer(&'a self) -> ConsoleWriter {
+        ConsoleWriter
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+impl Write for ConsoleWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        stderr::write_original(bytes)?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// One diagnostic line from the sink itself, straight to the original stderr.
+fn console_line(message: &str) {
+    let _ = stderr::write_original(format!("{message}\n").as_bytes());
+}
+
+/// A captured stderr line as a log line: a UTC time like tracing's, `STDERR`
+/// where tracing puts the level, the text and a newline.
+fn stderr_line(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    format!(
+        "{} STDERR {}\n",
+        chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.6fZ"),
+        text.trim_end_matches('\r')
+    )
+}
+
+/// Captured lines longer than this are cut.
+const LINE_CAP: usize = 8 * 1024;
+
+/// Bytes read from the capture pipe: passed through to the original stderr,
+/// then split into lines for the file. A panic message is written out at
+/// once (the process may be ending).
+struct LineSplitter {
+    line: Vec<u8>,
+}
+
+impl LineSplitter {
+    fn feed(&mut self, bytes: &[u8]) {
+        let _ = stderr::write_original(bytes);
+        for &byte in bytes {
+            if byte == b'\n' {
+                self.emit();
+            } else if self.line.len() < LINE_CAP {
+                self.line.push(byte);
+            }
+        }
+    }
+    fn emit(&mut self) {
+        if !self.line.is_empty() {
+            let urgent = self.line.windows(8).any(|w| w == b"panicked");
+            append(&stderr_line(&self.line), urgent);
+            self.line.clear();
+        }
+    }
+}
+
+/// Unix and Android: fd 2 goes through a pipe whose reader thread passes
+/// everything to the original stderr (on Android that is /dev/null, as
+/// before) and copies each line into the saved log. Any setup failure
+/// leaves stderr untouched.
+#[cfg(unix)]
+mod stderr {
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::mem::ManuallyDrop;
+    use std::os::fd::FromRawFd;
+    use std::sync::atomic::{AtomicI32, Ordering};
+
+    /// The saved original fd 2 once captured, else -1.
+    static ORIGINAL: AtomicI32 = AtomicI32::new(-1);
+
+    pub(super) fn write_original(bytes: &[u8]) -> io::Result<()> {
+        let fd = ORIGINAL.load(Ordering::Acquire);
+        if fd < 0 {
+            return io::stderr().write_all(bytes);
+        }
+        // SAFETY: a published fd is never closed; ManuallyDrop keeps this
+        // borrow from closing it.
+        let mut file = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+        file.write_all(bytes)
+    }
+
+    pub(super) fn capture() {
+        // SAFETY: plain fd syscalls on fds this function owns. fd 2 is
+        // replaced (atomically, by dup2) only once the reader and the saved
+        // original exist, so no write is lost or sent to a closed fd.
+        unsafe {
+            let mut fds: [libc::c_int; 2] = [0; 2];
+            if libc::pipe(fds.as_mut_ptr()) != 0 {
+                return;
+            }
+            let (read_end, write_end) = (fds[0], fds[1]);
+            let original = libc::dup(2);
+            if original < 0 {
+                libc::close(read_end);
+                libc::close(write_end);
+                return;
+            }
+            // Child processes (xdg-open, wl-copy) inherit fd 2 by design,
+            // but not the reader or the saved original.
+            libc::fcntl(read_end, libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(original, libc::F_SETFD, libc::FD_CLOEXEC);
+            let reader = std::thread::Builder::new()
+                .name("nova-stderr".into())
+                .spawn(move || read_loop(read_end, original));
+            if reader.is_err() {
+                libc::close(read_end);
+                libc::close(write_end);
+                libc::close(original);
+                return;
+            }
+            ORIGINAL.store(original, Ordering::Release);
+            // On failure fd 2 is unchanged; closing the write end below
+            // gives the reader EOF and it exits.
+            libc::dup2(write_end, 2);
+            libc::close(write_end);
+        }
+    }
+
+    fn read_loop(read_end: libc::c_int, original: libc::c_int) {
+        // SAFETY: the reader owns the pipe's read end.
+        let mut pipe = unsafe { File::from_raw_fd(read_end) };
+        let mut splitter = super::LineSplitter { line: Vec::new() };
+        let mut buf = [0u8; 8192];
+        loop {
+            match pipe.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => splitter.feed(&buf[..n]),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        splitter.emit();
+        // Without a reader, writes to fd 2 would fail (or raise SIGPIPE
+        // where it is not ignored, as in Android's process): hand fd 2 back.
+        // SAFETY: `original` stays open; dup2 is atomic.
+        unsafe {
+            libc::dup2(original, 2);
+        }
+    }
+}
+
+/// Windows: the same through `CreatePipe` + `SetStdHandle`. Rust's std looks
+/// the stderr handle up on every write, so `eprintln!` follows the switch;
+/// the C runtime's fd 2 (native libraries such as mpv) is not redirected.
+/// GUI-subsystem builds have no original stderr: lines go to the file only.
+#[cfg(windows)]
+mod stderr {
+    use std::ffi::c_void;
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::mem::ManuallyDrop;
+    use std::os::windows::io::FromRawHandle;
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+
+    type Handle = *mut c_void;
+    /// `STD_ERROR_HANDLE`, `(DWORD)-12`.
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const INVALID_HANDLE_VALUE: isize = -1;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreatePipe(
+            read: *mut Handle,
+            write: *mut Handle,
+            attributes: *const c_void,
+            size: u32,
+        ) -> i32;
+        fn GetStdHandle(id: u32) -> Handle;
+        fn SetStdHandle(id: u32, handle: Handle) -> i32;
+        fn CloseHandle(handle: Handle) -> i32;
+    }
+
+    static CAPTURED: AtomicBool = AtomicBool::new(false);
+    /// The original stderr handle (0 or -1 when there was none).
+    static ORIGINAL: AtomicIsize = AtomicIsize::new(0);
+
+    pub(super) fn write_original(bytes: &[u8]) -> io::Result<()> {
+        if !CAPTURED.load(Ordering::Acquire) {
+            return io::stderr().write_all(bytes);
+        }
+        let handle = ORIGINAL.load(Ordering::Acquire);
+        if handle == 0 || handle == INVALID_HANDLE_VALUE {
+            // No console; std's stderr would be the pipe itself.
+            return Ok(());
+        }
+        // SAFETY: the original handle is never closed; ManuallyDrop keeps
+        // this borrow from closing it.
+        let mut file = ManuallyDrop::new(unsafe { File::from_raw_handle(handle as Handle) });
+        file.write_all(bytes)
+    }
+
+    pub(super) fn capture() {
+        // SAFETY: Win32 calls on handles this function owns; the std handle
+        // is switched only after the reader thread exists.
+        unsafe {
+            let original = GetStdHandle(STD_ERROR_HANDLE) as isize;
+            let mut read: Handle = std::ptr::null_mut();
+            let mut write: Handle = std::ptr::null_mut();
+            if CreatePipe(&mut read, &mut write, std::ptr::null(), 64 * 1024) == 0 {
+                return;
+            }
+            let read_handle = read as isize;
+            let reader = std::thread::Builder::new()
+                .name("nova-stderr".into())
+                .spawn(move || read_loop(read_handle, original));
+            if reader.is_err() {
+                CloseHandle(read);
+                CloseHandle(write);
+                return;
+            }
+            ORIGINAL.store(original, Ordering::Release);
+            CAPTURED.store(true, Ordering::Release);
+            if SetStdHandle(STD_ERROR_HANDLE, write) == 0 {
+                CAPTURED.store(false, Ordering::Release);
+                // The reader sees the pipe close and exits.
+                CloseHandle(write);
+            }
+            // On success the write end stays open as the process's stderr.
+        }
+    }
+
+    fn read_loop(read: isize, original: isize) {
+        // SAFETY: the reader owns the pipe's read end.
+        let mut pipe = unsafe { File::from_raw_handle(read as Handle) };
+        let mut splitter = super::LineSplitter { line: Vec::new() };
+        let mut buf = [0u8; 8192];
+        loop {
+            match pipe.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => splitter.feed(&buf[..n]),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        splitter.emit();
+        if CAPTURED.swap(false, Ordering::AcqRel) {
+            // SAFETY: restores the handle that was current before capture.
+            unsafe {
+                SetStdHandle(STD_ERROR_HANDLE, original as Handle);
+            }
+        }
+    }
+}
+
+/// Other targets: tracing only.
+#[cfg(not(any(unix, windows)))]
+mod stderr {
+    use std::io::{self, Write};
+    pub(super) fn write_original(bytes: &[u8]) -> io::Result<()> {
+        io::stderr().write_all(bytes)
+    }
+    pub(super) fn capture() {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -468,6 +754,16 @@ mod tests {
             redact("open https://v3-cinemeta.strem.io/manifest.json"),
             "open https://v3-cinemeta.strem.io/manifest.json"
         );
+    }
+
+    #[test]
+    fn stderr_lines_get_a_timestamp_and_lose_carriage_returns() {
+        let line = stderr_line(b"nova: clipboard: failed\r");
+        assert!(
+            line.ends_with(" STDERR nova: clipboard: failed\n"),
+            "{line}"
+        );
+        assert!(line.starts_with("20"), "{line}");
     }
 
     #[test]

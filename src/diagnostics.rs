@@ -14,8 +14,10 @@ pub(crate) fn init() {
     static INIT: OnceLock<()> = OnceLock::new();
     INIT.get_or_init(|| {
         let value = std::env::var("RUST_LOG").unwrap_or_else(|_| "warn,nova_sync=info".into());
+        // The original stderr even after `log_file` captures fd 2, so these
+        // events do not reach the file twice.
         #[cfg(not(target_os = "android"))]
-        let writer = std::io::stderr;
+        let writer = crate::log_file::Console;
         #[cfg(target_os = "android")]
         let writer = android::Logcat;
         // Rust's default panic hook writes to stderr, which Android discards:
