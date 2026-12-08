@@ -1,7 +1,8 @@
 //! Opt-in phone and desktop screenshots of the Cinema redesign, for design
 //! review against the HTML preview (not an assertion suite).
 //!
-//! Renders Home, Detail, Streams, Library, Settings, More and Profiles at 412x915
+//! Renders Home, Detail, Streams (local and "Play on"), Player, Calendar,
+//! Discover, Downloads, Library, Settings, Onboarding, More and Profiles at 412x915
 //! (phone) and 1440x900 (desktop) with the testing backend's software
 //! renderer and Nova's real theme (`apply_theme`), and writes PNGs to `NOVA_SNAP_DIR` (default
 //! `/tmp/claude-1000/nova-design/impl`). Run with:
@@ -376,6 +377,302 @@ fn populate_streams(app: &nova::AppWindow) {
     app.set_streams(Rc::new(VecModel::from(rows)).into());
 }
 
+/// Inserts zero-width breaks after separators, as
+/// `streams::breakable_release_title` does.
+fn breakable(title: &str) -> String {
+    title
+        .chars()
+        .flat_map(|c| {
+            let brk = matches!(c, '.' | '_' | '-' | '/' | ']' | ')');
+            std::iter::once(c).chain(brk.then_some('\u{200B}'))
+        })
+        .collect()
+}
+
+/// The stream selector with a remote output picked ("Play on"): rows are the
+/// receiver's offers, built as `src/app/remote_playback.rs` does (metadata =
+/// the addon's name lines, text = its description, plus the Cinema facts).
+fn populate_remote_streams(app: &nova::AppWindow) {
+    populate_streams(app);
+    app.set_remote_devices(
+        Rc::new(VecModel::from(vec![nova::RemoteDeviceRow {
+            id: s("living-room"),
+            name: s("Living room TV"),
+            status: s("Ready"),
+            ready: true,
+            ..Default::default()
+        }]))
+        .into(),
+    );
+    app.set_remote_has_ready_devices(true);
+    app.set_remote_target_id(s("living-room"));
+    app.set_remote_target_name(s("Living room TV"));
+    app.set_stream_addons(Rc::new(VecModel::from(vec![s("Torrentio"), s("Comet")])).into());
+    app.set_stream_loading(Rc::new(VecModel::from(Vec::<bool>::new())).into());
+    // (name, release title, description remainder, size, quality, addon, meta, extra)
+    let offers = [
+        (
+            "Torrentio\n4k DV | HDR",
+            "Harbor.Lights.S01E03.The.Crossing.2160p.WEB-DL.DV.HDR.DDP5.1.H.265",
+            "👤 1204 💾 14.2 GB ⚙️ ThePirateBay\n🇬🇧 / 🇭🇷 · Multi Subs",
+            "14.2 GB",
+            "4K",
+            "Torrentio",
+            "14.2 GB · 1204 seeders · Dolby Vision · HDR10",
+            "⚙️ ThePirateBay\n🇬🇧 / 🇭🇷 · Multi Subs",
+        ),
+        (
+            "Torrentio\n1080p",
+            "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264",
+            "👤 842 💾 3.1 GB ⚙️ 1337x",
+            "3.1 GB",
+            "1080p",
+            "Torrentio",
+            "3.1 GB · 842 seeders · 5.1 · H.264",
+            "⚙️ 1337x",
+        ),
+        (
+            "Comet\n[RD+] 1080p",
+            "Harbor Lights 1x03 1080p HEVC",
+            "💾 1.4 GB 🔎 Cached\n🇬🇧 English · Dual audio",
+            "1.4 GB",
+            "1080p",
+            "Comet",
+            "1.4 GB · Cached · HEVC · AAC 2.0",
+            "🇬🇧 English · Dual audio",
+        ),
+        (
+            "Comet\n[RD+] 720p",
+            "Harbor.Lights.S01E03.720p.WEB.x264",
+            "💾 860 MB 🔎 Cached",
+            "860 MB",
+            "720p",
+            "Comet",
+            "860 MB · Cached · AAC 2.0",
+            "",
+        ),
+    ];
+    let rows: Vec<nova::StreamRow> = offers
+        .iter()
+        .enumerate()
+        .map(
+            |(i, (name, title, description, size, quality, addon, meta, extra))| nova::StreamRow {
+                id: s(&format!("offer{i}")),
+                last_used: i == 1,
+                recommended: i == 0,
+                metadata: s(name),
+                text: s(&format!("{title}\n{description}")),
+                title: s(&breakable(title)),
+                description: s(description),
+                size: s(size),
+                lines: 3,
+                quality: s(quality),
+                addon: s(addon),
+                meta: s(meta),
+                extra: s(extra),
+                ..Default::default()
+            },
+        )
+        .collect();
+    app.set_stream_total(rows.len() as i32);
+    app.set_stream_page_count(1);
+    app.set_streams(Rc::new(VecModel::from(rows)).into());
+}
+
+/// Calendar: `view` 0 = month, 1 = week, 2 = agenda (timeline).
+fn populate_calendar(app: &nova::AppWindow, view: i32) {
+    app.set_show_home(false);
+    app.set_show_library(false);
+    app.set_show_settings(false);
+    app.set_show_downloads(false);
+    app.set_show_calendar(true);
+    app.set_calendar_view(view);
+    app.set_calendar_title(s(match view {
+        0 => "October 2026",
+        1 => "Oct 12–18, 2026",
+        _ => "Oct 13–Nov 12, 2026",
+    }));
+    app.set_calendar_day_title(s("October 13, 2026"));
+    app.set_calendar_count(9);
+    let leads = [
+        "Harbor Lights",
+        "Paper Moons",
+        "Northbound",
+        "Glass Garden",
+        "Signal Fires",
+        "Night Ferry",
+    ];
+    // 42 cells from Mon Sep 28; October runs from cell 3 to 33; today (and
+    // the selected day) is Tue Oct 13, cell 15.
+    let cells: Vec<nova::CalendarDay> = (0..42)
+        .map(|i: i32| {
+            let count = match i {
+                15 => 2,
+                17 | 19 | 22 | 26 => 1,
+                24 => 3,
+                _ => 0,
+            };
+            let lead = if count > 0 {
+                leads[(i as usize) % leads.len()]
+            } else {
+                ""
+            };
+            nova::CalendarDay {
+                cell: nova::CalCell {
+                    epoch: 20_000 + i,
+                    day: if i < 3 { 28 + i } else { (i - 3) % 31 + 1 },
+                    in_month: (3..34).contains(&i),
+                    count,
+                    selected: i == 15,
+                    today: i == 15,
+                },
+                preview: s(if i == 15 {
+                    "Harbor Lights\nPaper Moons"
+                } else {
+                    lead
+                }),
+                weekday: s(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i as usize % 7]),
+                lead: s(lead),
+                poster: if count > 0 {
+                    poster(i as usize)
+                } else {
+                    Image::default()
+                },
+                artwork_identity: s(if count > 0 { lead } else { "" }),
+            }
+        })
+        .collect();
+    app.set_calendar_week(Rc::new(VecModel::from(cells[14..21].to_vec())).into());
+    app.set_calendar_cells(Rc::new(VecModel::from(cells)).into());
+    let release =
+        |i: usize, title: &str, subtitle: &str, date: &str, group: &str| nova::CalendarRelease {
+            key: s(&format!("release-{i}")),
+            artwork_identity: s(&format!("release-{i}")),
+            title: s(title),
+            subtitle: s(subtitle),
+            date: s(date),
+            group: s(group),
+            poster: poster(i),
+            is_loaded: true,
+            episode_art: false,
+        };
+    let rows = if view == 0 {
+        vec![
+            release(0, "Harbor Lights", "S2 E4 · The Drift", "21:00", ""),
+            release(1, "Paper Moons", "S1 E7 · Low Tide", "22:00", ""),
+        ]
+    } else {
+        vec![
+            release(
+                0,
+                "Harbor Lights",
+                "S2 E4 · The Drift",
+                "Tue",
+                "Today · October 13",
+            ),
+            release(1, "Paper Moons", "S1 E7 · Low Tide", "Tue", ""),
+            release(
+                2,
+                "Northbound",
+                "S3 E1 · Departure",
+                "Thu",
+                "Thursday · October 15",
+            ),
+            release(
+                3,
+                "Glass Garden",
+                "S1 E2 · Seedlings",
+                "Sat",
+                "Saturday · October 17",
+            ),
+            release(
+                4,
+                "Signal Fires",
+                "S4 E9 · Beacon",
+                "Tue",
+                "Tuesday · October 20",
+            ),
+            release(
+                5,
+                "Night Ferry",
+                "S2 E1 · Crossing Over",
+                "Thu",
+                "Thursday · October 22",
+            ),
+        ]
+    };
+    app.set_calendar_rows(Rc::new(VecModel::from(rows)).into());
+    app.set_calendar_later(
+        Rc::new(VecModel::from(vec![
+            release(2, "Northbound", "S3 E1 · Departure", "Oct 15", ""),
+            release(3, "Glass Garden", "S1 E2 · Seedlings", "Oct 17", ""),
+            release(4, "Signal Fires", "S4 E9 · Beacon", "Oct 20", ""),
+        ]))
+        .into(),
+    );
+}
+
+/// The player with its controls up: chapters, Next episode and Skip intro.
+fn populate_player(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_player_open(true);
+    app.set_playback_started(true);
+    app.set_is_paused(false);
+    app.set_player_title(s("Harbor Lights"));
+    app.set_player_show_title(s("Harbor Lights"));
+    app.set_player_episode_title(s("S1 E3 · The Crossing"));
+    app.set_position(1610.0);
+    app.set_duration(2890.0);
+    app.set_player_chapters(
+        Rc::new(VecModel::from(vec![
+            nova::ChapterRow {
+                position: 0.0,
+                title: s("Opening"),
+            },
+            nova::ChapterRow {
+                position: 95.0,
+                title: s("Intro"),
+            },
+            nova::ChapterRow {
+                position: 820.0,
+                title: s("The storm"),
+            },
+            nova::ChapterRow {
+                position: 1840.0,
+                title: s("The lighthouse"),
+            },
+            nova::ChapterRow {
+                position: 2700.0,
+                title: s("Credits"),
+            },
+        ]))
+        .into(),
+    );
+    app.set_next_episode_button_available(true);
+    app.set_next_episode_button_token(s("snap:next"));
+    app.set_skip_segment_kind(1);
+    app.on_format_time(|value| nova::player::format_time(value as f64).into());
+}
+
+fn profile_rows() -> slint::ModelRc<nova::ProfileRow> {
+    let profiles: Vec<nova::ProfileRow> = [
+        ("Ana", "A", true, (120, 72, 40), (255, 214, 170)),
+        ("Marko", "M", false, (34, 80, 110), (190, 226, 255)),
+        ("Kids", "K", false, (60, 100, 60), (210, 245, 200)),
+    ]
+    .into_iter()
+    .map(|(name, initial, active, bg, fg)| nova::ProfileRow {
+        id: s(&name.to_lowercase()),
+        name: s(name),
+        active,
+        initial: s(initial),
+        avatar_background: slint::Color::from_rgb_u8(bg.0, bg.1, bg.2),
+        avatar_foreground: slint::Color::from_rgb_u8(fg.0, fg.1, fg.2),
+    })
+    .collect();
+    Rc::new(VecModel::from(profiles)).into()
+}
+
 fn strings(items: &[&str]) -> slint::ModelRc<SharedString> {
     Rc::new(VecModel::from(
         items.iter().map(|t| s(t)).collect::<Vec<_>>(),
@@ -522,6 +819,16 @@ fn shoot(width: u32, height: u32, form: &str) {
     save(&app, &format!("home-landscape-{form}"));
     app.hide().unwrap();
 
+    // Featured on top with the Continue watching row scrolled into view
+    // (the page applies `home_scroll_y` when it mounts).
+    let app = new_app(width, height);
+    populate_home(&app);
+    app.set_home_scroll_y(-(height as f32) * 0.5);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("home-continue-{form}"));
+    app.hide().unwrap();
+
     let app = new_app(width, height);
     populate_detail(&app);
     app.show().unwrap();
@@ -537,6 +844,29 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("streams-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_remote_streams(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("streams-playon-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_player(&app);
+    app.show().unwrap();
+    app.set_osd_visible(true);
+    settle(800);
+    save(&app, &format!("player-{form}"));
+    app.hide().unwrap();
+
+    // Phone: the week strip above the agenda; desktop: month grid + agenda.
+    let app = new_app(width, height);
+    populate_calendar(&app, if form == "phone" { 2 } else { 0 });
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("calendar-{form}"));
     app.hide().unwrap();
 
     let app = new_app(width, height);
@@ -570,6 +900,35 @@ fn shoot(width: u32, height: u32, form: &str) {
     save(&app, &format!("settings-{form}"));
     app.hide().unwrap();
 
+    // The landing (defaults: the list on phones, the default page beside it
+    // on desktop) and one page opened from it.
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_show_settings(true);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("settings-landing-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_show_settings(true);
+    app.set_settings_selected_id(3);
+    app.set_settings_detail_open(true);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("settings-page-{form}"));
+    app.hide().unwrap();
+
+    // First-run onboarding, first step.
+    let app = new_app(width, height);
+    app.set_onboarding_visible(true);
+    app.set_onboarding_step(0);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("onboarding-{form}"));
+    app.hide().unwrap();
+
     let app = new_app(width, height);
     app.set_show_home(false);
     app.set_more_open(true);
@@ -582,22 +941,7 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.set_show_home(false);
     app.set_more_open(true);
     app.set_profiles_open(true);
-    let profiles: Vec<nova::ProfileRow> = [
-        ("Ana", "A", true, (120, 72, 40), (255, 214, 170)),
-        ("Marko", "M", false, (34, 80, 110), (190, 226, 255)),
-        ("Kids", "K", false, (60, 100, 60), (210, 245, 200)),
-    ]
-    .into_iter()
-    .map(|(name, initial, active, bg, fg)| nova::ProfileRow {
-        id: s(&name.to_lowercase()),
-        name: s(name),
-        active,
-        initial: s(initial),
-        avatar_background: slint::Color::from_rgb_u8(bg.0, bg.1, bg.2),
-        avatar_foreground: slint::Color::from_rgb_u8(fg.0, fg.1, fg.2),
-    })
-    .collect();
-    app.set_profiles(Rc::new(VecModel::from(profiles)).into());
+    app.set_profiles(profile_rows());
     app.show().unwrap();
     settle(800);
     save(&app, &format!("profiles-{form}"));
