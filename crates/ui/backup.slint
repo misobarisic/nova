@@ -159,7 +159,7 @@ export component BackupPanel inherits Rectangle {
                     for row[index] in BackupBridge.preview_rows: SettingsRow {
                         row-desc:row;full-width-text:true;
                         accessible-role:text;accessible-label:row;
-                        property <bool> focused:root.choice==root.preview_start+index;
+                        focused:root.choice==root.preview_start+index;
                         property <length> review-position:self.absolute-position.y - body.absolute-position.y;
                         changed review-position=>{if self.focused {root.review-offset=self.review-position;}}
                         changed height=>{if self.focused {root.review-height=self.height;}}
@@ -186,7 +186,7 @@ export component BackupPanel inherits Rectangle {
                         for row[index] in BackupBridge.recovery_rows: SettingsRow {
                             row-desc:row;full-width-text:true;
                             accessible-role:text;accessible-label:row;
-                            property <bool> focused:root.choice==index+1;
+                            focused:root.choice==index+1;
                             property <length> review-position:self.absolute-position.y - body.absolute-position.y;
                             changed review-position=>{if self.focused {root.review-offset=self.review-position;}}
                             changed height=>{if self.focused {root.review-height=self.height;}}
