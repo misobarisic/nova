@@ -1,7 +1,8 @@
 //! Opt-in TV-mode screenshots for design review (not an assertion suite).
 //!
 //! Renders Home, Detail and the stream list in TV interface mode at 1920x1080
-//! with the testing backend's built-in software renderer and writes PNGs to
+//! (or `NOVA_TV_SNAP_SIZE`, e.g. `1280x720`) with the testing backend's
+//! built-in software renderer and writes PNGs to
 //! `NOVA_TV_SNAP_DIR` (default `/tmp/claude-1000/nova-tv`), each file name
 //! prefixed with `NOVA_TV_SNAP_TAG` (default `after`). Run with:
 //!
@@ -60,7 +61,8 @@ fn save(app: &nova::AppWindow, name: &str) {
     std::fs::create_dir_all(&dir).unwrap();
     app.window().request_redraw();
     let shot = app.window().take_snapshot().expect("software snapshot");
-    let path = format!("{dir}/{tag}-{name}.png");
+    let (w, _) = snap_size();
+    let path = format!("{dir}/{tag}-{w}-{name}.png");
     image::save_buffer(
         &path,
         shot.as_bytes(),
@@ -82,22 +84,52 @@ fn key(app: &nova::AppWindow, text: &str) {
 }
 
 fn down(app: &nova::AppWindow) {
-    key(app, &slint::platform::Key::DownArrow.to_string());
+    key(app, &SharedString::from(slint::platform::Key::DownArrow));
 }
 
 fn right(app: &nova::AppWindow) {
-    key(app, &slint::platform::Key::RightArrow.to_string());
+    key(app, &SharedString::from(slint::platform::Key::RightArrow));
 }
 
 fn new_app() -> nova::AppWindow {
     let app = nova::AppWindow::new().unwrap();
     nova_ui::initialize_fonts(app.window());
     app.global::<nova::InterfaceStyle>().set_tv(true);
-    app.window().set_size(slint::PhysicalSize::new(1920, 1080));
+    let (w, h) = snap_size();
+    app.window().set_size(slint::PhysicalSize::new(w, h));
     app
 }
 
+/// `NOVA_TV_SNAP_SIZE` as `WIDTHxHEIGHT` (default 1920x1080).
+fn snap_size() -> (u32, u32) {
+    std::env::var("NOVA_TV_SNAP_SIZE")
+        .ok()
+        .and_then(|size| {
+            let (w, h) = size.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((1920, 1080))
+}
+
 fn populate_home(app: &nova::AppWindow) {
+    // Stand in for the backend's TvHero resolver (src/app/tv_hero.rs).
+    let weak = app.as_weak();
+    app.global::<nova::TvHero>().on_focused(move |kind, index| {
+        let Some(app) = weak.upgrade() else { return };
+        use slint::Model;
+        let (key, title) = match kind {
+            1 => {
+                let row = app.get_home_continue().row_data(index as usize).unwrap();
+                (format!("{}/{}", row.media_type, row.id), row.title.to_string())
+            }
+            3 => {
+                let card = app.get_home_catalog_cards().row_data(index as usize).unwrap();
+                (format!("{}/{}", card.media_type, card.id), card.title.to_string())
+            }
+            _ => return,
+        };
+        publish_hero(&app, &key, &title, index as usize);
+    });
     app.set_show_home(true);
     app.set_home_view(0);
     let titles = ["The Long Night", "Harbor Lights", "Ashfall", "Tidewater", "Northern Line", "Paper Moons", "Glass City", "Quiet Hours"];
@@ -236,18 +268,16 @@ fn tv_mode_screenshots() {
     app.set_home_kb_zone(1);
     app.set_home_kb_idx(0);
     right(&app);
-    publish_hero(&app, "series/tt1", "Harbor Lights", 1);
     settle(400);
     save(&app, "home-row1");
     down(&app);
     right(&app);
     right(&app);
-    publish_hero(&app, "movie/c2", "Lanterns", 2);
     settle(800);
     save(&app, "home-row2");
     // The rail, opened from the first card of a row.
     app.set_home_kb_idx(app.get_home_kb_idx() - 2);
-    key(&app, &slint::platform::Key::LeftArrow.to_string());
+    key(&app, &SharedString::from(slint::platform::Key::LeftArrow));
     settle(300);
     save(&app, "home-rail");
     app.hide().unwrap();
@@ -282,9 +312,69 @@ fn tv_mode_screenshots() {
     app.set_kb_active(true);
     settle(800);
     save(&app, "player");
-    key(&app, &slint::platform::Key::UpArrow.to_string());
+    key(&app, &SharedString::from(slint::platform::Key::UpArrow));
     settle(300);
     save(&app, "player-timeline");
+    app.hide().unwrap();
+
+    // Search: the on-screen keyboard beside live results.
+    // Opened as the rail's Search does (src/app/run.rs): route to Discover
+    // and open the page in the same tick, then type without waiting.
+    let app = new_app();
+    app.set_discover_search_history(
+        Rc::new(VecModel::from(vec![s("harbor"), s("night train"), s("paper moons")])).into(),
+    );
+    app.show().unwrap();
+    settle(300);
+    app.invoke_navigate_section(1);
+    app.set_discover_tv_search_open(true);
+    settle(16);
+    // "h" from the A key: right ×1 and down ×1 lands on H.
+    right(&app);
+    down(&app);
+    key(&app, &SharedString::from(slint::platform::Key::Return));
+    assert_eq!(app.get_search_text().as_str(), "h", "the keyboard holds the focus");
+    app.set_search_text(SharedString::new());
+    settle(400);
+    save(&app, "search-empty");
+    app.set_search_text(s("har"));
+    let found: Vec<nova::MediaCard> = ["Harbor Lights", "Cold Harbor", "The Orchard"]
+        .iter()
+        .enumerate()
+        .map(|(i, title)| nova::MediaCard {
+            id: s(&format!("r{i}")),
+            title: s(title),
+            year: s(["2021", "2017", "2019"][i]),
+            media_type: s(if i == 2 { "movie" } else { "series" }),
+            poster: poster(i + 1),
+            is_loaded: true,
+            ..Default::default()
+        })
+        .collect();
+    app.set_search_results(Rc::new(VecModel::from(found)).into());
+    settle(300);
+    // Walk right across the keyboard into the first result.
+    for _ in 0..6 {
+        right(&app);
+    }
+    settle(300);
+    save(&app, "search");
+    // Back returns from the results to the keys, then closes the page.
+    key(&app, &SharedString::from(slint::platform::Key::Escape));
+    key(&app, &SharedString::from(slint::platform::Key::Escape));
+    assert!(!app.get_discover_tv_search_open());
+    app.hide().unwrap();
+
+    // Settings: the two-pane list.
+    let app = new_app();
+    app.set_show_home(false);
+    app.set_show_settings(true);
+    app.show().unwrap();
+    settle(800);
+    save(&app, "settings");
+    app.set_settings_selected_id(3);
+    settle(600);
+    save(&app, "settings-display");
     app.hide().unwrap();
 }
 
