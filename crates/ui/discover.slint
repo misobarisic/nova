@@ -1,5 +1,5 @@
 import { TvSearchPanel } from "tv-keyboard.slint";
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus } from "tv-focus.slint";
 import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
 import { PillButton } from "settings-controls.slint";
@@ -670,7 +670,7 @@ component DiscoverGrid {
                     property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 3 && root.kb_idx == i;
                     transform-scale: self.tv_focused ? TvFocus.card-scale : 1.0;
                     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                    if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px; shown: reveal_layer.tv_focused; }
+                    if InterfaceStyle.tv: NvFocusRing { y: self.x + lift.y; visible-focus: reveal_layer.tv_focused; radius: Theme.card_corner_radius; target-width: lift.width; target-height: lift.height; }
                     opacity: !root.stagger || card_slot.item_revealed ? 1.0 : 0.0;
                     y: !root.stagger || card_slot.item_revealed ? 0px : 12px;
                     animate opacity { duration: Anim.transition_fade; delay: root.stagger ? card_slot.item_reveal_delay : 0ms; }

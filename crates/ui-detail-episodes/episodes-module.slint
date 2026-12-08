@@ -4,6 +4,48 @@ import { PillButton } from "../ui/settings-controls.slint";
 import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
 import { IcCheck, IcSearch, IcClose } from "../ui/icons.slint";
+import { TvFocus } from "../ui/tv-focus.slint";
+
+// TV season picker (tv.html `.chip`): one row of fixed-width chips instead
+// of the art wall. The selected season wears the accent wash and a check;
+// D-pad focus turns the chip white with the shared ring. Fixed widths let
+// the row scroll to the selected chip without measuring each label.
+component TvSeasonChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    height: 56px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: root.focused ? Theme.current.text_bright : root.selected ? Theme.current.selection_wash : transparent;
+    border-width: root.focused || root.selected ? 0px : 2px;
+    border-color: NovaTheme.line-strong;
+    transform-scale: root.focused ? TvFocus.control-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    HorizontalLayout {
+        padding-left: 22px; padding-right: 22px; spacing: 10px;
+        alignment: center;
+        if root.selected: VerticalLayout {
+            alignment: center;
+            IcCheck { width: 22px; height: 22px; fill: root.focused ? Theme.current.artwork_canvas : Theme.current.text_selected; }
+        }
+        Text {
+            text: root.label;
+            font-size: 22px;
+            font-weight: 600;
+            color: root.focused ? Theme.current.artwork_canvas : root.selected ? Theme.current.text_selected : Theme.current.text_secondary;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: 0px;
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    NvFocusRing { visible-focus: root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
 
 export component DetailEpisodesModule inherits Window {
     background: transparent; default-font-family: "Roboto";
@@ -177,7 +219,46 @@ export component DetailEpisodesModule inherits Window {
             // No label row above the wall: its emoji
             // measured narrower than it painted on
             // Android and let the page wiggle sideways.
-            season_picker := Rectangle {
+            // TV: tv.html's season chips. The keyboard zone is the wall's
+            // (kb_ci == 0, Left/Right switches season), so focus sits on
+            // the selected chip; the row slides to keep it in view.
+            if InterfaceStyle.tv && DetailBridge.season_cards.length > 0: season_chips := Rectangle {
+                width: 100%;
+                height: 72px;
+                clip: true;
+                property <length> chip_w: 220px;
+                property <length> chip_gap: 14px;
+                property <length> row_w: DetailBridge.season_cards.length * (self.chip_w + self.chip_gap) - self.chip_gap;
+                property <length> sel_right: (Math.max(0, DetailBridge.season_combo_idx) + 1) * (self.chip_w + self.chip_gap) - self.chip_gap;
+                // Keep a peek of the next chip; never scroll past the start.
+                // The 10px inset keeps the focus ring inside the clip.
+                property <length> view_w: self.width - 20px;
+                property <length> offset: Math.min(0px, Math.max(self.view_w - self.row_w, self.view_w - self.sel_right - self.chip_w / 2));
+                Rectangle {
+                    x: 10px + season_chips.offset;
+                    y: 8px;
+                    width: season_chips.row_w;
+                    height: 56px;
+                    animate x { duration: NovaTheme.anim-scroll; easing: ease-out; }
+                    HorizontalLayout {
+                    spacing: season_chips.chip_gap;
+                    for s[i] in DetailBridge.season_cards: TvSeasonChip {
+                        width: season_chips.chip_w;
+                        label: s.name;
+                        selected: DetailBridge.season_combo_idx == i;
+                        focused: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i;
+                        clicked => {
+                            DetailBridge.kb_active = false;
+                            DetailBridge.kb_zone = 3;
+                            DetailBridge.kb_ci = 0;
+                            DetailBridge.season_picked(i);
+                        }
+                    }
+                    }
+                }
+            }
+
+            if !InterfaceStyle.tv: season_picker := Rectangle {
                 width: 100%;
                 height: DetailBridge.season_cards.length == 0 ? 0px : (DetailBridge.narrow ? root.season_card_w * 9 / 16 : Math.ceil(DetailBridge.season_cards.length / root.season_cols) * (root.season_card_w * 9 / 16 + root.card-gap) - root.card-gap);
                 property <int> selected_index: DetailBridge.season_combo_idx;
@@ -586,6 +667,10 @@ export component DetailEpisodesModule inherits Window {
                     episode_still := Rectangle {
                         x: 0px; y: 0px;
                         width: parent.width; height: ep_card.still_h;
+                        // TV: the focused still grows like Home's cards
+                        // (TvFocus.card-scale is 1.0 under Reduce effects).
+                        transform-scale: InterfaceStyle.tv && ep_card.kb_focused ? TvFocus.card-scale : 1.0;
+                        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
                         Rectangle {
                             width: 100%; height: 100%;
                             clip: true;

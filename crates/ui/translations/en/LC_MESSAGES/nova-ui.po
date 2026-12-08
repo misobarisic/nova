@@ -2325,3 +2325,8 @@ msgstr "Search online…"
 
 msgid "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
 msgstr "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
+msgid "Already use Nova on another device?"
+msgstr "Already use Nova on another device?"
+
+msgid "Pair with it"
+msgstr "Pair with it"

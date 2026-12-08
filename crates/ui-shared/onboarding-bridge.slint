@@ -38,4 +38,9 @@ export global OnboardingBridge {
     callback language_edited(string, int, bool);
     callback finished();
     callback background_requested();
+    // Welcome collage artwork (src/app/onboarding.rs: Cinemeta's top
+    // catalogs, fetched without installing it). Empty keeps the plain tiles.
+    in-out property <[image]> collage_posters;
+    // "Pair with it": finish setup and open Settings → Sync's pairing.
+    callback pair_device();
 }

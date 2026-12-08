@@ -98,17 +98,24 @@ export component Onboarding inherits Rectangle {
     callback language_edited(string, int, bool);
     callback finished();
     callback background_requested();
+    // Collage artwork; tiles past the end (or all of them offline) stay plain.
+    in property <[image]> posters;
+    callback pair_device();
     public function back() {
         if root.step > 0 { root.step -= 1; } else { root.background_requested(); }
     }
+    // Step 0 stops: 0 URL, 1 Add add-on, 2 Add Cinemeta, 3 Pair with it,
+    // 4 Skip for now, 5 Continue. Step 1: 0 language, 1 Back, 2 Continue.
+    // Step 2: 0/1 language pickers, 2 appearance, 3 Back, 4 Start.
     property <int> tv-index: -1;
     function tv_move(direction: int) {
         SettingsStyle.keyboard-mode = true;
-        root.tv-index = Math.clamp(root.tv-index + direction, 0, root.step == 1 ? 2 : 4);
+        root.tv-index = Math.clamp(root.tv-index + direction, 0, root.step == 1 ? 2 : root.step == 0 ? 5 : 4);
         if root.step == 0 {
             if root.tv-index == 1 && (root.busy || root.addon_url == "") { root.tv-index = 2; }
-            if root.tv-index == 4 && !root.addon_ready { root.tv-index = 3; }
-            if root.tv-index == 3 { wizard_back.focus_control(); }
+            if root.tv-index == 3 && root.busy { root.tv-index = direction > 0 ? 4 : 2; }
+            if root.tv-index == 5 && !root.addon_ready { root.tv-index = 4; }
+            if root.tv-index == 4 { wizard_back.focus_control(); }
         } else if root.step == 1 {
             if root.tv-index == 0 { onboarding_scope.focus(); }
             else if root.tv-index == 1 { wizard_back.focus_control(); }
@@ -161,8 +168,9 @@ export component Onboarding inherits Rectangle {
     TouchArea { width: 100%; height: 100%; }
 
     // Cinema welcome: a poster collage sets the mood behind a plain column
-    // (no card). Nothing is installed yet on first launch, so there is no
-    // artwork to show: the "posters" are quiet 2:3 tiles in the canvas
+    // (no card). Nothing is installed yet on first launch, so the artwork
+    // comes from Cinemeta's top catalogs fetched for this screen alone
+    // (`posters`); offline the tiles stay quiet 2:3 fills in the canvas
     // family, staggered by column. Plain fills and one gradient scrim, a
     // fixed small tile count, no rotation, blur or opacity layers (cheap on
     // TV boxes). Phones put it above the column, wide layouts on the left.
@@ -182,6 +190,14 @@ export component Onboarding inherits Rectangle {
             background: @linear-gradient(160deg,
                 [Theme.current.card, Theme.current.settings_control, Theme.current.episode_placeholder, Theme.current.hero_control][Math.mod(i * 7, 4)],
                 Theme.current.canvas);
+            // Real posters once they arrive (one per tile, in order), drawn
+            // into the same rounded tile; no fade-in layer.
+            clip: i < root.posters.length;
+            if i < root.posters.length: Image {
+                width: 100%; height: 100%;
+                source: root.posters[i];
+                image-fit: cover;
+            }
         }
         // Fade the wall into the canvas toward the column.
         Rectangle {
@@ -294,6 +310,26 @@ export component Onboarding inherits Rectangle {
                             }
                         }
                         Text { text: @tr("Cinemeta supplies movie and series catalogs and metadata. It does not provide streams."); wrap: word-wrap; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; }
+                        // Another device already set up: pairing brings its
+                        // add-ons and settings, so this skips the wizard.
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 4px;
+                            VerticalLayout {
+                                alignment: center;
+                                Text { text: @tr("Already use Nova on another device?"); wrap: word-wrap; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; }
+                            }
+                            pair_link := NvButton {
+                                property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 3;
+                                changed tv-current => { if self.tv-current { self.focus_control(); } }
+                                kind: 2;
+                                dense: true;
+                                focused: self.tv-current;
+                                label: @tr("Pair with it");
+                                enabled: !root.busy;
+                                clicked => { root.pair_device(); }
+                            }
+                        }
                         if root.addon_ready: Text { text: @tr("Add-on ready. Continue, or add another URL."); wrap: word-wrap; color: Theme.current.text_secondary; }
                     }
                     if root.step == 1 && root.narrow: VerticalLayout {
@@ -369,7 +405,7 @@ export component Onboarding inherits Rectangle {
                 }
                 Rectangle { horizontal-stretch: 1; }
                 if root.step > 0 || root.addon_ready: wizard_continue := NvButton {
-                    property <bool> tv-current: InterfaceStyle.tv && root.tv-index == (root.step == 0 ? 4 : root.step == 1 ? 2 : 4);
+                    property <bool> tv-current: InterfaceStyle.tv && root.tv-index == (root.step == 0 ? 5 : root.step == 1 ? 2 : 4);
                     changed tv-current => { if self.tv-current { self.focus_control(); } }
                     init => { if self.tv-current { self.focus_control(); } }
                     kind: 0;

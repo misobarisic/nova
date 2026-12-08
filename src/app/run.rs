@@ -927,6 +927,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.on_onboarding_addon_added(move |url| b.add_addon(&url));
     let b = bridge.clone();
     app.on_onboarding_finished(move || b.finish_onboarding());
+    // Onboarding's "Pair with it" and its poster collage (src/app/onboarding.rs).
+    let b = bridge.clone();
+    app.global::<crate::OnboardingBridge>()
+        .on_pair_device(move || b.onboarding_pair_device());
+    if onboarding_visible {
+        let b = bridge.clone();
+        // After the first frame: the collage is decoration.
+        let _ = profiles::invoke_from_event_loop(move || b.load_onboarding_collage());
+    }
 
     let b = bridge.clone();
     app.on_clear_cache(move || b.clear_image_cache());
