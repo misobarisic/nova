@@ -27,6 +27,11 @@ export component DetailStreamsModule inherits Window {
             hint: DetailBridge.season_download_active ? DetailBridge.season_download_status : DetailBridge.streams_hint;
             addons: DetailBridge.stream_addons;
             loading: DetailBridge.stream_loading;
+            addon_counts: DetailBridge.stream_addon_counts;
+            episode_overview: DetailBridge.stream_episode_overview;
+            still: DetailBridge.stream_episode_still;
+            description: DetailBridge.selected_description;
+            rules_line: DetailBridge.stream_rules_line;
             searching: DetailBridge.streams_searching;
             refresh_enabled: DetailBridge.stream_refresh_enabled;
             refresh_requested => { DetailBridge.stream_refresh_requested(); }

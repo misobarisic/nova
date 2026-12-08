@@ -6155,3 +6155,47 @@ msgstr "Već koristite Novu na drugom uređaju?"
 
 msgid "Pair with it"
 msgstr "Uparite uređaje"
+msgid "Actions"
+msgstr "Radnje"
+
+msgid "Apply"
+msgstr "Primijenite"
+
+msgid "Apply filter"
+msgstr "Primijenite filtar"
+
+msgid "Expand or collapse"
+msgstr "Proširite ili sažmite"
+
+msgid "Filter"
+msgstr "Filtrirajte"
+
+msgid "Keyboard"
+msgstr "Tipkovnica"
+
+msgid "Mark as watched"
+msgstr "Označite kao pogledano"
+
+msgid "Not interested"
+msgstr "Ne zanima me"
+
+msgid "Open season"
+msgstr "Otvorite sezonu"
+
+msgid "Play episode"
+msgstr "Reproducirajte epizodu"
+
+msgid "Results"
+msgstr "Rezultati"
+
+msgid "Show day"
+msgstr "Prikažite dan"
+
+msgid "Titles"
+msgstr "Naslovi"
+
+msgid "Watched, status, remove"
+msgstr "Pogledano, status, uklanjanje"
+
+msgid "Press key"
+msgstr "Pritisnite tipku"

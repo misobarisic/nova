@@ -577,14 +577,30 @@ impl Bridge {
             2 => false,
             _ => return,
         };
+        match self.mark_title_watched(&entry.type_, &entry.id, target) {
+            // No cached episode list means nothing can be marked; say so
+            // instead of leaving the menu action looking broken.
+            Some(false) if entry.type_ != "movie" && target => self.set_library_notice(
+                "Episode details for this title haven't loaded yet — open it once, then try again.",
+            ),
+            Some(true) => self.set_library_notice(""),
+            _ => {}
+        }
+    }
+
+    /// Mark a whole title (the movie, or every released episode in the
+    /// title's progress scope) watched or unwatched. Shared by Library's
+    /// menu and Home's TV Hold OK sheet, which may offer titles that are not
+    /// saved. `Some(false)`: no cached episode list, nothing marked; `None`:
+    /// persistence is busy.
+    pub(super) fn mark_title_watched(&self, type_: &str, id: &str, target: bool) -> Option<bool> {
         let today = today_days();
         let (series_id, episode_ids) = {
-            let e = entry;
-            let episodes = read_episodes_cache_for(&e.type_, &e.id).unwrap_or_default();
-            let ids = if e.type_ == "movie" {
-                vec![e.id.clone()]
+            let episodes = read_episodes_cache_for(type_, id).unwrap_or_default();
+            let ids = if type_ == "movie" {
+                vec![id.to_owned()]
             } else if target {
-                let policy = nova_config::progress::active_progress_policy(&e.id);
+                let policy = nova_config::progress::active_progress_policy(id);
                 episodes
                     .iter()
                     .filter(|v| episode_is_out(v, today) && policy.includes(&v.id, v.season))
@@ -593,22 +609,12 @@ impl Bridge {
             } else {
                 episodes.iter().map(|v| v.id.clone()).collect::<Vec<_>>()
             };
-            (e.id.clone(), ids)
+            (id.to_owned(), ids)
         };
         if episode_ids.is_empty() {
-            // No cached episode list means nothing can be marked; say so
-            // instead of leaving the menu action looking broken.
-            if entry.type_ != "movie" && target {
-                self.set_library_notice(
-                    "Episode details for this title haven't loaded yet — open it once, then try again.",
-                );
-            }
-            return;
+            return Some(false);
         }
-        let Some(_reservation) = persistence::reserve(1) else {
-            return;
-        };
-        self.set_library_notice("");
+        let _reservation = persistence::reserve(1)?;
         {
             let mut state = self.shared.lock().unwrap();
             for id in &episode_ids {
@@ -621,6 +627,7 @@ impl Bridge {
             self.auto_delete_watched_downloads(&series_id, &episode_ids);
         }
         self.persist_and_refresh_progress();
+        Some(true)
     }
 
     fn set_library_notice(&self, notice: &str) {

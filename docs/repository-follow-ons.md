@@ -564,9 +564,6 @@ gated on `InterfaceStyle.tv`:
   an additive focused/TV variant in the kit (its text colours are fixed) plus
   a `focused` binding on each row in the submenu modules. Kit-internal
   switches (cache and sync controls) keep the kit's 56px switch.
-- **Rail**: the profile avatar opens More's profile picker only once More is
-  open; from a More child page (Settings, About) mid-return it lands on the
-  More index instead. The remote legend is on Home only.
 - **Home**: the hero "+" is on the featured rotation only (the title in
   progress is in the library); adding skips the duplicate-title prompt that
   Detail shows. Hold OK on a catalog card offers Open / Add to library; the
@@ -581,6 +578,19 @@ gated on `InterfaceStyle.tv`:
 - **Player**: the Up Next card is 640px (tv.html's 560px) to fit Choose
   streams beside Play now and Keep watching; Second subtitles still opens
   the Playback panel page.
+  progress is already in the library); adding skips the duplicate-title
+  prompt that Detail shows. Hold OK → Mark as watched on a series whose
+  episode list was never fetched opens its Detail instead of marking blind.
+- **Detail**: the Overview extras below the episodes (cast, More like this)
+  are still pointer-only, not D-pad zones; the season picker is the card wall
+  rather than tv.html's chips; episode cards have no 1.1 focus scale.
+- **Search**: no voice button (decided out); recent searches show only when
+  the keyboard column has room (1080p, not 720p).
+- **Streams**: the right-hand panel's still is the episode thumbnail only
+  when Detail's episode page already decoded it.
+- **Player**: the Up Next card has no episode artwork or countdown (none
+  exists); the sheet has no "Search online" row; subtitle style/delay stay in
+  the Playback panel's pages.
 - **Library, Discover, Downloads**: chips select with the accent wash (the
   kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
   than tv.html's white fill). Discover keeps one dropdown chip per filter

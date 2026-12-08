@@ -121,6 +121,11 @@ impl Bridge {
     /// Stable typed identities keep an open menu attached to its original title
     /// even if playback or sync reorders the Home models underneath it.
     pub(super) fn watch_history_action(&self, type_: &str, id: &str, action: i32) {
+        // 4: TV Home's Hold OK "Mark as watched" on any catalog card (home.rs).
+        if action == 4 {
+            self.home_mark_title_watched(type_, id);
+            return;
+        }
         if self.recommendation_action(type_, id, action) {
             return;
         }

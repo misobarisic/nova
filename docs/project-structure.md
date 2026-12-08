@@ -633,7 +633,8 @@ Focus on TV is the shared `NvFocusRing` (`nv-controls.slint`; the
 element) plus `crates/ui/tv-focus.slint`: the legacy `TvFocusRing` (unused),
 `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale) and `TvLegend`
 (the OK / Hold OK / Back remote legend, `TvLegendKey` rows; Home shows it top
-right). `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
+right, Detail, Streams, Library, Discover, Calendar, Downloads and the Search
+panel bottom right, each with its own focused-zone keys). `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
 solid right-edge panel (no scrim, shadow or blur) that slides in by `x`. Motion
 uses `NovaTheme.anim-focus` (focus scale, `Anim.hover_fast`) and
 `NovaTheme.anim-scroll` (240ms D-pad glide of Home's rails and rows), both zeroed
@@ -660,7 +661,13 @@ catalog rows through `TvHero.remember/recall`). Left at a row's first card opens
 the rail; Up/Down step it, Right or Back returns. Back first returns to the start
 of the first row, then leaves the app. The featured rotation's hero adds a "+"
 (control 2; Previous/Next are 3/4) and Hold OK on a plain catalog card offers
-Open / Add to library: both call `HomeBridge.add_to_library(kind, index)`,
+Open / Add to library / Mark as watched / Not interested. Mark as watched and
+Not interested reuse `HomeBridge.history_action` (actions 4 and 3):
+`watch_history_actions.rs` routes 4 to `home.rs::home_mark_title_watched` →
+`library.rs::mark_title_watched` (Library's whole-title mark; a series without
+cached episodes opens Detail instead), and 3 adds the title to the synced
+`home_recommendations_hidden` set, which `install_prepared_home_catalog_rows`
+filters out of every catalog row. Add to library and the "+" call `HomeBridge.add_to_library(kind, index)`,
 handled directly in `src/app/run.rs` → `home_add_to_library`
 (`src/app/home.rs`) → `add_preview_to_library` (`src/app/library.rs`, idempotent,
 no duplicate prompt); `HomeBridge.featured_in_library` (set in
@@ -683,13 +690,27 @@ section 7 at the top: `NavState.profile-initial/name/background/foreground`
 are published with the profile list (`publish_prepared_profiles` in
 `src/app/profile_actions.rs`; no avatar and no stop until then), and
 `NavState.profile_picked` → AppWindow `tv_open_profiles()` opens More's profile
-picker. Every rail page follows the same TV model: Up/Down step the rail, Right
+picker from any page; from a More child page (Settings, About) it waits for
+More's animated return (`tv_profiles_pending`, read in `changed more_open`). Every rail page follows the same TV model: Up/Down step the rail, Right
 enters the page, Left never steps it.
 
 TV Streams (`stream-selector.slint`, `root.tv` only): the addon pills are the
-shared `NvChip` (the existing filters, no counts); each row is a 124px raised card led by a 120×76
+shared `NvChip` with `tv-style` (check on the selected chip, white focus fill);
+every chip shows its row count (`DetailBridge.stream_addon_counts`, [All, addon
+1, …], counted from all resolved rows in `detail.rs::apply_stream_filter_with_focus`).
+Each row is a 124px raised card led by a 120×76
 quality block ("4K"/"HD"/"SD" over the resolution, from `StreamRow.quality`),
-and the recommended row is the Best match card (accent-washed fill and edge).
+and the recommended row is the Best match card (accent-washed fill and edge)
+with `StreamRow.reason` under the title (`compute_stream_view`: watch party,
+last used, or `StreamPreference::recommendation_reason`). Download and ⋯ sit
+outside the card as separate D-pad stops (`StreamList.kb_action`; Right/Left
+move across a row). The artwork column becomes a right-hand panel: the episode
+still (`DetailBridge.stream_episode_still`, Detail's decoded episode thumbnail,
+else the backdrop), title and synopsis (`stream_episode_overview`, else
+`selected_description`), set in `episodes.rs::apply_stream_episode_context` and
+cleared for spoiler-hidden episodes. Under it, `DetailBridge.stream_rules_line` is the
+active Universal filter rules as one line (`backend_text::stream_rules_line`,
+published from `compute_stream_view`; empty when rules are off or unset).
 
 TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
 with the focus ring, an outlined library button and pill tabs. Stream rows and
