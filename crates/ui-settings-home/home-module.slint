@@ -185,8 +185,12 @@ export component SettingsHomeModule inherits Window {
                 Segmented {
                     labels: [@tr("Portrait"), @tr("Landscape")];
                     current_index: SettingsBridge.home_landscape_cards ? 1 : 0;
+                    // Keyboard row between Episode artwork and devices, in
+                    // visual order (see `kb_home_activate` in settings.slint).
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
                     picked(i) => {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 2;
                         SettingsBridge.home_landscape_cards = i == 1;
                         SettingsContent.schedule_setting("home_landscape_cards");
                     }
@@ -199,10 +203,10 @@ export component SettingsHomeModule inherits Window {
                 ToggleSwitch {
                     name: @tr("Playing on your devices");
                     checked <=> SettingsBridge.home_devices_enabled;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
                     toggled => {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 2;
+                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 3;
                         SettingsContent.schedule_setting("home_devices_enabled");
                     }
                 }
@@ -223,10 +227,10 @@ export component SettingsHomeModule inherits Window {
                 Segmented {
                     labels: [@tr("Featured catalogs"), @tr("Title in progress")];
                     current_index: SettingsBridge.home_resume_hero ? 1 : 0;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
                     picked(i) => {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 3;
+                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 4;
                         SettingsBridge.home_resume_hero = i == 1;
                         SettingsContent.schedule_setting("home_resume_hero");
                     }
@@ -278,11 +282,11 @@ export component SettingsHomeModule inherits Window {
                             caption: @tr("Remove"); icon: @image-url("../../assets/icons/player/trash.svg");
                             destructive: true;
                             roomy: true;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 4 && SettingsBridge.kb_active;
+                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 5 && SettingsBridge.kb_active;
                             clicked => {
                                 SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                                 SettingsBridge.kb_zone = 16;
-                                SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + i + 4;
+                                SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + i + 5;
                                 root.tip_label = "";
                                 SettingsBridge.home_catalog_removed(i);
                             }
@@ -295,11 +299,11 @@ export component SettingsHomeModule inherits Window {
                 label: @tr("Add catalog");
                 primary: true;
                 roomy: true;
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4 && SettingsBridge.kb_active;
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5 && SettingsBridge.kb_active;
                 clicked => {
                     SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                     SettingsBridge.kb_zone = 16;
-                    SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4;
+                    SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5;
                     SettingsBridge.home_catalog_add_requested();
                 }
             }
@@ -314,11 +318,11 @@ export component SettingsHomeModule inherits Window {
                 ToggleSwitch {
                     name: @tr("Episode artwork in Calendar");
                     checked <=> SettingsBridge.calendar_episode_artwork;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
                     toggled => {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                         SettingsBridge.kb_zone = 16;
-                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5;
+                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6;
                         SettingsContent.schedule_setting("calendar_episode_artwork");
                     }
                 }

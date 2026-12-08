@@ -973,7 +973,9 @@ export component SettingsPage {
 
     // Four actions per Home catalog, followed by add, artwork, devices, Top of
     // Home, the featured catalogs (remove each, then add) and Calendar artwork.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 6; }
+    // Rows after the catalog rows: Add, Episode artwork, Card shape, devices,
+    // Top of Home, featured catalogs, Add catalog, Calendar artwork.
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 7; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -989,15 +991,19 @@ export component SettingsPage {
             root.home_episode_artwork = !root.home_episode_artwork;
             root.schedule_setting("home_episode_artwork");
         } else if (root.kb_home == rows_end + 2) {
+            // Card shape: a two-way choice that Enter flips, like Top of Home.
+            root.home_landscape_cards = !root.home_landscape_cards;
+            root.schedule_setting("home_landscape_cards");
+        } else if (root.kb_home == rows_end + 3) {
             root.home_devices_enabled = !root.home_devices_enabled;
             root.schedule_setting("home_devices_enabled");
-        } else if (root.kb_home == rows_end + 3) {
+        } else if (root.kb_home == rows_end + 4) {
             // Two-way choice: Enter flips it (Left/Right move between rows here).
             root.home_resume_hero = !root.home_resume_hero;
             root.schedule_setting("home_resume_hero");
-        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 4) {
-            root.home_catalog_removed(root.kb_home - rows_end - 4);
-        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 4) {
+        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 5) {
+            root.home_catalog_removed(root.kb_home - rows_end - 5);
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 5) {
             root.home_catalog_add_requested();
         } else {
             root.calendar_episode_artwork = !root.calendar_episode_artwork;
