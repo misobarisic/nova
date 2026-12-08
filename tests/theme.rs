@@ -322,7 +322,7 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
         assert_ne!(pair[0], pair[1]);
     }
     app.set_background_style_index(0);
-    app.set_accent_color(6);
+    app.set_accent_color(0);
     nova_ui::apply_theme(&app, false);
     assert_eq!(app.global::<nova::Theme>().get_current(), cinema);
 }

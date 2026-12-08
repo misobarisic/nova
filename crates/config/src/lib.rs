@@ -229,15 +229,14 @@ impl BackdropSize {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccentColor {
-    // Index 0 stays Purple for stored indices; new installs default to the
-    // Cinema theme's amber.
+    // Violet stays the default; Amber (the Cinema preview's accent) is a choice.
+    #[default]
     Purple,
     Orange,
     Blue,
     Teal,
     Rose,
     Cyan,
-    #[default]
     Amber,
     Lime,
 }
@@ -251,9 +250,8 @@ impl AccentColor {
             4 => Self::Rose,
             5 => Self::Cyan,
             6 => Self::Amber,
-            0 => Self::Purple,
             7 => Self::Lime,
-            _ => Self::Amber,
+            _ => Self::Purple,
         }
     }
 
@@ -2397,9 +2395,9 @@ mod tests {
         legacy.as_object_mut().unwrap().remove("accent_color");
         let settings: CacheSettings = serde_json::from_value(legacy).unwrap();
         assert_eq!(settings.accent_color, AccentColor::Purple);
-        assert_eq!(CacheSettings::default().accent_color, AccentColor::Amber);
-        assert_eq!(AccentColor::from_index(-1), AccentColor::Amber);
-        assert_eq!(AccentColor::from_index(8), AccentColor::Amber);
+        assert_eq!(CacheSettings::default().accent_color, AccentColor::Purple);
+        assert_eq!(AccentColor::from_index(-1), AccentColor::Purple);
+        assert_eq!(AccentColor::from_index(8), AccentColor::Purple);
         for index in 0..8 {
             let mut settings = settings.clone();
             settings.accent_color = AccentColor::from_index(index);

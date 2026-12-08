@@ -204,7 +204,7 @@ export component SettingsPage {
     // Look and feel (Settings → Look and feel): master + per-category switches.
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
-    in-out property <int> accent_color: 6;
+    in-out property <int> accent_color: 0;
     // Appearance styles (Card style, Button style, Compact) and the radii /
     // spacing derived from them, which the theme reads.
     in-out property <int> card_style_index: 0;
@@ -429,7 +429,7 @@ export component SettingsPage {
         // complete reset, including when a field has a device-local override.
         root.true_black = false;
         root.background_style_index = 0;
-        root.accent_color = 6;
+        root.accent_color = 0;
         root.card_style_index = 0;
         root.button_style_index = 0;
         root.compact_cards = false;

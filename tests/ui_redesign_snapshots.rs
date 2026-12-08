@@ -84,7 +84,6 @@ fn new_app(width: u32, height: u32) -> nova::AppWindow {
     let app = nova::AppWindow::new().unwrap();
     nova_ui::initialize_fonts(app.window());
     app.global::<nova::Anim>().set_enabled(false);
-    app.set_accent_color(6);
     nova_ui::apply_theme(&app, false);
     app.window()
         .set_size(slint::PhysicalSize::new(width, height));

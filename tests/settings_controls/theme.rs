@@ -183,18 +183,17 @@ fn theme_search_toggle_resize_and_android_back() {
     for _ in 0..4 {
         key(&app, slint::platform::Key::UpArrow.into());
     }
-    // Amber (6) is the Cinema default; one step right is Lime.
     key(&app, slint::platform::Key::RightArrow.into());
-    assert_eq!(app.get_accent_color(), 7);
+    assert_eq!(app.get_accent_color(), 1);
     assert_eq!(
         app.global::<nova::Theme>().get_current().accent,
-        slint::Color::from_rgb_u8(163, 230, 53)
+        slint::Color::from_rgb_u8(255, 139, 53)
     );
-    let lime = ElementHandle::find_by_accessible_label(&app, "Lime")
+    let orange = ElementHandle::find_by_accessible_label(&app, "Orange")
         .last()
         .expect("keyboard selection reveals the accent row");
-    assert_eq!(lime.accessible_checked(), Some(true));
-    assert!(lime.absolute_position().y >= 0.0);
+    assert_eq!(orange.accessible_checked(), Some(true));
+    assert!(orange.absolute_position().y >= 0.0);
     for _ in 0..9 {
         key(&app, slint::platform::Key::DownArrow.into());
     }
@@ -267,9 +266,10 @@ fn theme_search_toggle_resize_and_android_back() {
     assert!(!app.global::<nova::Theme>().get_transparent_navbar());
     assert!(!app.get_true_black());
     assert!(!app.global::<nova::Theme>().get_true_black());
-    assert_eq!(app.get_accent_color(), 6);
-    assert_eq!(app.get_card_corner_radius(), 10.0);
-    assert_eq!(app.get_button_corner_radius(), 8.0);
+    assert_eq!(app.get_accent_color(), 0);
+    // Card style Rounded (12px) and Button style Pill are the defaults.
+    assert_eq!(app.get_card_corner_radius(), 12.0);
+    assert_eq!(app.get_button_corner_radius(), 100.0);
     assert_eq!(app.get_card_spacing(), 8.0);
     assert_eq!(app.get_hero_title_alignment(), 1);
     assert_eq!(app.global::<nova::Theme>().get_card_corner_radius(), 10.0);
