@@ -2,6 +2,7 @@
 import { SettingSyncInfo, SettingsDestination } from "../ui/types.slint";
 import { Theme } from "../ui/theme.slint";
 import { Anim } from "../ui/anim.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
 // Presentation is independent of platform: TV can also be previewed on desktop.
 export global InterfaceStyle {
@@ -197,48 +198,48 @@ export global OfflineBridge {
 // `InterfaceStyle.tv`. Reference: the redesign preview's tokens.css / DESIGN.md.
 export global NovaTheme {
     // Type: Roboto, 12px floor (badges/labels 600-700), 13px for metadata.
-    out property <length> fs-caption: InterfaceStyle.tv ? 20px : 12px;
-    out property <length> fs-meta: InterfaceStyle.tv ? 20px : 13px;
-    out property <length> fs-body: InterfaceStyle.tv ? 24px : 14px;
-    out property <length> fs-title: InterfaceStyle.tv ? 28px : 17px;
-    out property <length> fs-section: InterfaceStyle.tv ? 32px : 20px;
-    out property <length> fs-page: InterfaceStyle.tv ? 40px : 24px;
-    out property <length> fs-display-s: InterfaceStyle.tv ? 48px : 29px;
-    out property <length> fs-display: InterfaceStyle.tv ? 56px : 35px;
-    out property <length> fs-hero: InterfaceStyle.tv ? 72px : 56px;
-    out property <int> title-weight: 800;
-    out property <int> label-weight: 700;
+    out property <length> fs-caption: InterfaceStyle.tv ? 20px : Cinema.fs-caption;
+    out property <length> fs-meta: InterfaceStyle.tv ? 20px : Cinema.fs-meta;
+    out property <length> fs-body: InterfaceStyle.tv ? 24px : Cinema.fs-body;
+    out property <length> fs-title: InterfaceStyle.tv ? 28px : Cinema.fs-title;
+    out property <length> fs-section: InterfaceStyle.tv ? 32px : Cinema.fs-section;
+    out property <length> fs-page: InterfaceStyle.tv ? 40px : Cinema.fs-page;
+    out property <length> fs-display-s: InterfaceStyle.tv ? 48px : Cinema.fs-display-s;
+    out property <length> fs-display: InterfaceStyle.tv ? 56px : Cinema.fs-display;
+    out property <length> fs-hero: InterfaceStyle.tv ? 72px : Cinema.fs-hero;
+    out property <int> title-weight: Cinema.title-weight;
+    out property <int> label-weight: Cinema.label-weight;
 
     // Spacing on a 4px grid.
-    out property <length> sp-1: 4px;
-    out property <length> sp-2: 8px;
-    out property <length> sp-3: 12px;
-    out property <length> sp-4: 16px;
-    out property <length> sp-5: 24px;
-    out property <length> sp-6: 32px;
-    out property <length> sp-8: 48px;
-    out property <length> gutter-phone: 16px;
-    out property <length> gutter-desktop: 48px;
-    out property <length> row-gap: InterfaceStyle.tv ? 48px : 32px;
-    out property <length> touch: 48px;
-    out property <length> rail-width: InterfaceStyle.tv ? 240px : 76px;
-    out property <length> bottom-bar-height: 64px;
+    out property <length> sp-1: Cinema.sp-1;
+    out property <length> sp-2: Cinema.sp-2;
+    out property <length> sp-3: Cinema.sp-3;
+    out property <length> sp-4: Cinema.sp-4;
+    out property <length> sp-5: Cinema.sp-5;
+    out property <length> sp-6: Cinema.sp-6;
+    out property <length> sp-8: Cinema.sp-8;
+    out property <length> gutter-phone: Cinema.gutter-phone;
+    out property <length> gutter-desktop: Cinema.gutter-desktop;
+    out property <length> row-gap: InterfaceStyle.tv ? 48px : Cinema.row-gap;
+    out property <length> touch: Cinema.touch;
+    out property <length> rail-width: InterfaceStyle.tv ? 240px : Cinema.rail-width;
+    out property <length> bottom-bar-height: Cinema.bottom-bar-height;
 
     // Shape.
-    out property <length> r-xs: 6px;
-    out property <length> r-sm: 8px;
-    out property <length> r-md: 12px;
-    out property <length> r-lg: 16px;
-    out property <length> r-xl: 24px;
+    out property <length> r-xs: Cinema.r-xs;
+    out property <length> r-sm: Cinema.r-sm;
+    out property <length> r-md: Cinema.r-md;
+    out property <length> r-lg: Cinema.r-lg;
+    out property <length> r-xl: Cinema.r-xl;
 
     // Buttons: primary = solid accent fill, one per view; heights per form.
-    out property <length> button-height: InterfaceStyle.tv ? 64px : 48px;
-    out property <length> button-height-dense: InterfaceStyle.tv ? 64px : 44px;
-    out property <length> chip-height: InterfaceStyle.tv ? 56px : 40px;
+    out property <length> button-height: InterfaceStyle.tv ? 64px : Cinema.button-height;
+    out property <length> button-height-dense: InterfaceStyle.tv ? 64px : Cinema.button-height-dense;
+    out property <length> chip-height: InterfaceStyle.tv ? 56px : Cinema.chip-height;
 
     // Focus: white ring outside a canvas-coloured gap (TV: 4px ring + scale).
-    out property <length> focus-width: InterfaceStyle.tv ? 4px : 2px;
-    out property <length> focus-gap: InterfaceStyle.tv ? 3px : 2px;
+    out property <length> focus-width: InterfaceStyle.tv ? 4px : Cinema.focus-width;
+    out property <length> focus-gap: InterfaceStyle.tv ? 3px : Cinema.focus-gap;
     out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
     // Motion tokens on top of the kit's Anim (the motion switch zeroes them):
     // TV focus scale/ring (instant with motion off) and the D-pad glide of
@@ -253,34 +254,34 @@ export global NovaTheme {
     // each use (grep for it).
 
     // State washes: hover = +6% white, pressed = +10% black and scale .98.
-    out property <color> hover-wash: #ffffff0f;
-    out property <color> press-wash: #0000001a;
-    out property <float> press-scale: 0.98;
+    out property <color> hover-wash: Cinema.hover-wash;
+    out property <color> press-wash: Cinema.press-wash;
+    out property <float> press-scale: Cinema.press-scale;
 
     // Text roles beyond the kit palette.
-    out property <color> text-meta: #b8afa4;
-    out property <color> line: Theme.true_black ? #ffffff24 : #ffffff12;
-    out property <color> line-strong: Theme.true_black ? #ffffff40 : #ffffff2e;
+    out property <color> text-meta: Cinema.text-meta;
+    out property <color> line: Cinema.line;
+    out property <color> line-strong: Cinema.line-strong;
 
     // Library status pills: fill + ink, always with the label.
-    out property <color> st-watching: #2e7a3d;
-    out property <color> st-watching-ink: #ffffff;
-    out property <color> st-completed: #2d4277;
-    out property <color> st-completed-ink: #ffffff;
-    out property <color> st-plan: #5f5a55;
-    out property <color> st-plan-ink: #ffffff;
+    out property <color> st-watching: Cinema.st-active;
+    out property <color> st-watching-ink: Cinema.st-active-ink;
+    out property <color> st-completed: Cinema.st-completed;
+    out property <color> st-completed-ink: Cinema.st-completed-ink;
+    out property <color> st-plan: Cinema.st-plan;
+    out property <color> st-plan-ink: Cinema.st-plan-ink;
     // On Hold is a slate teal, apart from the amber accent and the warm reds.
-    out property <color> st-hold: #2f6f73;
-    out property <color> st-hold-ink: #ffffff;
-    out property <color> st-dropped: #842e2f;
-    out property <color> st-dropped-ink: #ffffff;
+    out property <color> st-hold: Cinema.st-hold;
+    out property <color> st-hold-ink: Cinema.st-hold-ink;
+    out property <color> st-dropped: Cinema.st-dropped;
+    out property <color> st-dropped-ink: Cinema.st-dropped-ink;
     out property <color> quality-4k: #f4efe8;
     out property <color> quality-4k-ink: #12100e;
 
-    // Warm artwork fades on the Cinema canvas; true black and the
-    // accent-tinted style keep the kit's own fades.
-    out property <image> home_bottom_scrim: Theme.true_black || Theme.accent_tinted ? Theme.home_bottom_scrim : @image-url("assets/cinema/home-bottom-scrim.svg");
-    out property <image> home_side_scrim: Theme.true_black || Theme.accent_tinted ? Theme.home_side_scrim : @image-url("assets/cinema/home-side-scrim.svg");
-    out property <image> detail_bottom_scrim: Theme.true_black || Theme.accent_tinted ? Theme.detail_bottom_scrim : @image-url("assets/cinema/detail-bottom-scrim.svg");
-    out property <image> detail_side_scrim: Theme.true_black || Theme.accent_tinted ? Theme.detail_side_scrim : @image-url("assets/cinema/detail-side-scrim.svg");
+    // Artwork fades: the kit's own, which fade to the Cinema canvas (kept
+    // here so pages keep one import).
+    out property <image> home_bottom_scrim: Theme.home_bottom_scrim;
+    out property <image> home_side_scrim: Theme.home_side_scrim;
+    out property <image> detail_bottom_scrim: Theme.detail_bottom_scrim;
+    out property <image> detail_side_scrim: Theme.detail_side_scrim;
 }
