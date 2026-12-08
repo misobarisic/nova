@@ -41,7 +41,8 @@ fn center(item: &ElementHandle) -> LogicalPosition {
 fn check_marker_shape(item: &ElementHandle, wide: bool) {
     let size = item.size();
     if wide {
-        assert_eq!(size, slint::LogicalSize::new(48.0, 48.0));
+        // The labelled Cinema rail: a 64x56 tile behind icon and label.
+        assert_eq!(size, slint::LogicalSize::new(64.0, 56.0));
     } else {
         assert!((24.0..=26.0).contains(&size.width));
         assert_eq!(size.height, size.width);

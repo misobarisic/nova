@@ -95,7 +95,9 @@ fn optional_reminder_and_replay_confirmation_fit_phone_desktop_and_tv() {
         .into(),
     );
     app.show().unwrap();
-    for (width, height, tv) in [(320, 760, false), (1280, 900, false), (1920, 1080, true)] {
+    // Phone and desktop lead Home with the resume hero; the windows are tall
+    // enough to keep the Continue card below it on screen.
+    for (width, height, tv) in [(320, 1100, false), (1280, 1300, false), (1920, 1080, true)] {
         app.window()
             .set_size(slint::PhysicalSize::new(width, height));
         app.global::<nova::InterfaceStyle>().set_tv(tv);

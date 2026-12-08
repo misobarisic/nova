@@ -82,13 +82,14 @@ fn home_entry_scopes_and_typed_result_actions_work_across_viewports() {
         app.set_home_view(0);
         app.set_home_featured_count(0);
         app.set_home_scroll_y(0.0);
-        app.set_home_continue(
-            Rc::new(VecModel::from(vec![nova::ContinueRow {
+        // An Upcoming row gives Home a section action without a hero: a title
+        // in progress would lead Home with the resume hero instead.
+        app.set_home_upcoming(
+            Rc::new(VecModel::from(vec![nova::UpcomingRow {
                 id: "blue-horizon".into(),
                 title: "Blue Horizon".into(),
-                episode_id: "blue-horizon:1:7".into(),
-                ep_no: "S1 E7".into(),
-                remaining: "27 min left".into(),
+                subtitle: "S1 E7".into(),
+                date: "in 3 days".into(),
                 ..Default::default()
             }]))
             .into(),
