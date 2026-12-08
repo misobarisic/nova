@@ -271,8 +271,11 @@ export component DetailPage {
     // Wide layouts lead with Episodes: a series opened on Overview (the
     // default the app sets) starts on the first tab of that order instead.
     property <string> opened: root.selected_title + (root.is_movie ? "|m" : "|s");
+    // TV is one scrolling page (tv.html): no tabs; a series shows its
+    // seasons and episodes, then the Overview extras below them.
     function lead_with_episodes() {
-        if (root.extra_tabs && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+        root.hero_trailer_focused = false;
+        if ((root.extra_tabs || InterfaceStyle.tv) && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
     }
     changed opened => { root.lead_with_episodes(); }
     init => { root.lead_with_episodes(); }
@@ -322,6 +325,14 @@ export component DetailPage {
     in property <string> stream_episode_number;
     in property <string> stream_episode_title;
     in property <string> watch_label: @tr("Start");
+    // TV: "S1 E3 · 24 min left" for the primary action's episode when it has
+    // a resume position (empty otherwise), shown under the hero buttons.
+    in property <string> resume_line: "";
+    // TV: tv.html's Trailer button beside Resume, for the first of the
+    // addon's trailers (the same target the Overview's trailer tiles open).
+    // Hidden when the title has no trailer.
+    property <bool> tv_trailer: InterfaceStyle.tv && root.selected_details.trailers.length > 0;
+    private property <bool> hero_trailer_focused: false;
     // Set by AppWindow when the streams view was entered directly (Home
     // Continue deep-link) without visiting the episode list — see kb_back.
     in property <bool> deep_stream: false;
@@ -445,7 +456,8 @@ export component DetailPage {
     function det_zone_down() {
         let old_zone = root.kb_zone;
         if (root.kb_zone == 0) {
-            root.kb_zone = 1;
+            // TV has no tab row (single scrolling page).
+            root.kb_zone = InterfaceStyle.tv ? 2 : 1;
         } else if (root.kb_zone == 1) {
             root.kb_zone = 2;
         } else if (root.kb_zone == 2) {
@@ -490,7 +502,7 @@ export component DetailPage {
                 root.kb_zone = 2;
             }
         } else if (root.kb_zone == 2) {
-            root.kb_zone = 1;
+            root.kb_zone = InterfaceStyle.tv ? 0 : 1;
         } else if (root.kb_zone == 1) {
             root.kb_zone = 0;
         }
@@ -501,7 +513,12 @@ export component DetailPage {
         if (root.kb_zone == 0) {
             root.det_top_left();
         } else if (root.kb_zone == 2) {
-            root.hero_library_focused = false;
+            if (root.hero_library_focused) {
+                root.hero_library_focused = false;
+                root.hero_trailer_focused = root.tv_trailer;
+            } else {
+                root.hero_trailer_focused = false;
+            }
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, -1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
@@ -522,7 +539,12 @@ export component DetailPage {
         if (root.kb_zone == 0) {
             root.det_top_right();
         } else if (root.kb_zone == 2) {
-            root.hero_library_focused = true;
+            if (root.tv_trailer && !root.hero_library_focused && !root.hero_trailer_focused) {
+                root.hero_trailer_focused = true;
+            } else {
+                root.hero_trailer_focused = false;
+                root.hero_library_focused = true;
+            }
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, 1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
@@ -567,6 +589,7 @@ export component DetailPage {
             else { root.detail_tab_picked(root.kb_tab); }
         } else if (root.kb_zone == 2) {
             if (root.hero_library_focused) { root.add_to_library(); }
+            else if (root.hero_trailer_focused && root.tv_trailer) { root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
             else { root.watch_now(); }
         } else {
             if (root.det_content() == 2) {
@@ -695,6 +718,9 @@ export component DetailPage {
         root.kb_ep = 0;
         root.kb_ci = 2;
         root.kb_tab = root.detail_tab;
+        // TV has no tabs: a series sent back to Overview (e.g. leaving the
+        // streams page) keeps its single page with the episodes.
+        if (InterfaceStyle.tv) { root.lead_with_episodes(); }
         if (root.detail_tab != 3) { root.leave_episode_search(); }
     }
     changed episode_rows => {
@@ -1296,7 +1322,7 @@ export component DetailPage {
                                     watch_action_button := NvButton {
                                         kind: 0;
                                         label: root.watch_label;
-                                        focused: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused;
+                                        focused: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused && !(root.hero_trailer_focused && root.tv_trailer);
                                         stretch: root.narrow;
                                         horizontal-stretch: InterfaceStyle.tv ? 0 : root.narrow ? 1 : 0;
                                         min-width: InterfaceStyle.tv ? 340px : 0px;
@@ -1306,6 +1332,16 @@ export component DetailPage {
                                         VerticalLayout {
                                             alignment: center;
                                             IcPlay { width: InterfaceStyle.tv ? 28px : 20px; height: self.width; fill: Theme.current.on_accent; }
+                                        }
+                                    }
+                                    if root.tv_trailer: hero_trailer := NvButton {
+                                        kind: 1;
+                                        label: @tr("Trailer");
+                                        focused: root.kb_active && root.kb_zone == 2 && root.hero_trailer_focused;
+                                        clicked => { root.kb_active = false; root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IcPlay { width: 26px; height: 26px; fill: Theme.current.text_primary; }
                                         }
                                     }
                                     library_state_button := Rectangle {
@@ -1352,12 +1388,18 @@ export component DetailPage {
                                         }
                                     }
                                 }
+                                if InterfaceStyle.tv && root.resume_line != "": hero_resume_line := Text {
+                                    text: root.resume_line;
+                                    color: Theme.current.text_secondary;
+                                    font-size: NovaTheme.fs-meta;
+                                    overflow: elide;
+                                }
                             }
                             if !root.narrow: Rectangle { horizontal-stretch: 1; }
                         }
                     }
 
-                    DetailTabs {
+                    if !InterfaceStyle.tv: DetailTabs {
                         narrow: root.narrow;
                         extra_tabs: root.extra_tabs;
                         episodes_visible: !root.is_movie;
@@ -1539,6 +1581,27 @@ export component DetailPage {
                                     x: 0px; y: 0px;
                                     width: 100%; height: 100%;
                                     component-factory: DetailContent.episodes_factory;
+                                }
+                            }
+
+                            // TV single page: the Overview's offline rule and
+                            // extras (facts, trailers, cast, More like this)
+                            // follow the episodes instead of sitting on a tab.
+                            if InterfaceStyle.tv && root.detail_tab == 3: VerticalLayout {
+                                spacing: 24px;
+                                alignment: start;
+                                padding-top: 32px;
+                                HorizontalLayout {
+                                    TrackingButton { text: OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline"); selected: OfflineBridge.detail_enabled; clicked => { OfflineBridge.detail_toggle(); } }
+                                    Rectangle { horizontal-stretch: 1; }
+                                }
+                                tv_extras := DetailExtrasPanel {
+                                    section: 0;
+                                    info: root.selected_details;
+                                    narrow: root.narrow;
+                                    is_movie: root.is_movie;
+                                    available-width: root.episode_content_w;
+                                    picked(kind, target) => { root.detail_extra_picked(kind, target); }
                                 }
                             }
                         }

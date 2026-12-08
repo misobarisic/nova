@@ -1916,6 +1916,8 @@ export component AppWindow inherits Window {
     in-out property <string> stream_episode_number: "";
     in-out property <string> stream_episode_title: "";
     in-out property <string> detail_watch_label: @tr("Start");
+    // TV Detail resume line (ui/finish-detail), set with the watch label.
+    in-out property <string> detail_resume_line: "";
     // True while the streams view was entered directly (Home Continue
     // deep-link) without visiting the episode list: system back then closes
     // the modal instead of revealing the skipped list.
@@ -2898,6 +2900,7 @@ export component AppWindow inherits Window {
         stream_episode_number: root.stream_episode_number;
         stream_episode_title: root.stream_episode_title;
         watch_label: root.detail_watch_label;
+        resume_line: root.detail_resume_line;
         deep_stream: root.detail_deep_stream;
         system_back_request: root.page_back_request;
         popup_open: root.categories_modal || root.library_duplicates_open;
