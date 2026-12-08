@@ -22,8 +22,9 @@ const DAY: u64 = 24 * 60 * 60;
 )]
 struct Asset {
     name: String,
-    // GitHub says `browser_download_url`; the cached copy uses `url`.
-    #[serde(alias = "browser_download_url")]
+    /// The download URL. GitHub's API sends it as `browser_download_url`
+    /// next to its own API `url`, so the response is read through
+    /// [`GithubRelease`]; this struct is the cached form only.
     url: String,
     #[serde(default)]
     size: u64,
@@ -44,6 +45,56 @@ struct Release {
     body: Option<String>,
     #[serde(default)]
     assets: Vec<Asset>,
+}
+
+/// GitHub's release JSON as sent. Kept apart from the cached [`Release`]:
+/// every real asset carries both `url` (the API URL) and
+/// `browser_download_url`, and mapping both onto one field (an alias) makes
+/// serde reject each response as a duplicate field, which failed every
+/// update check in 0.0.68 to 0.0.71.
+#[derive(Deserialize)]
+struct GithubRelease {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<GithubAsset>,
+}
+
+#[derive(Deserialize)]
+struct GithubAsset {
+    name: String,
+    browser_download_url: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+impl GithubRelease {
+    fn parse(body: &[u8]) -> serde_json::Result<Release> {
+        let release: Self = serde_json::from_slice(body)?;
+        Ok(Release {
+            tag_name: release.tag_name,
+            draft: release.draft,
+            prerelease: release.prerelease,
+            body: release.body,
+            assets: release
+                .assets
+                .into_iter()
+                .map(|asset| Asset {
+                    name: asset.name,
+                    url: asset.browser_download_url,
+                    size: asset.size,
+                    digest: asset.digest,
+                })
+                .collect(),
+        })
+    }
 }
 
 impl Release {
@@ -246,8 +297,8 @@ impl Controller {
                 |response| match response {
                     Response::Unchanged => Ok(None),
                     Response::Release { body, etag } => {
-                        let release: Release =
-                            serde_json::from_slice(&body).map_err(|e| transport::Error {
+                        let release =
+                            GithubRelease::parse(&body).map_err(|e| transport::Error {
                                 message: e.to_string(),
                                 retry_at: None,
                             })?;
@@ -459,18 +510,66 @@ mod tests {
 
     #[test]
     fn github_release_json_parses_and_trims_to_apks() {
+        // Real assets carry the API `url` beside `browser_download_url`.
         let json = r#"{"tag_name":"v0.0.68","draft":false,"prerelease":false,"body":null,
-            "assets":[{"name":"Nova-Android-universal-0.0.68.apk","size":5,
+            "assets":[{"url":"https://api.github.com/repos/misobarisic/nova/releases/assets/1",
+              "name":"Nova-Android-universal-0.0.68.apk","size":5,
               "browser_download_url":"https://github.com/misobarisic/nova/releases/download/v0.0.68/Nova-Android-universal-0.0.68.apk",
               "digest":"sha256:00"},
-              {"name":"Nova.deb","size":1,"browser_download_url":"https://x/y"}]}"#;
-        let release: Release = serde_json::from_str(json).unwrap();
-        let release = release.trimmed();
+              {"url":"https://api.github.com/repos/misobarisic/nova/releases/assets/2",
+               "name":"Nova.deb","size":1,"browser_download_url":"https://x/y"}]}"#;
+        let release = GithubRelease::parse(json.as_bytes()).unwrap().trimmed();
         assert_eq!(release.assets.len(), 1);
+        assert!(release.assets[0].url.starts_with("https://github.com/"));
         // The cached form round-trips through the `url` name.
         let again: Release =
             serde_json::from_str(&serde_json::to_string(&release).unwrap()).unwrap();
         assert_eq!(again.assets[0].url, release.assets[0].url);
+    }
+
+    #[test]
+    fn the_published_v0_0_71_release_parses_with_every_asset() {
+        // GitHub's own response for v0.0.71 (notes and uploader shortened).
+        let body = include_bytes!("updates/testdata/release-v0.0.71.json");
+        let release = GithubRelease::parse(body).unwrap();
+        assert_eq!(release.version(), Some(semver::Version::new(0, 0, 71)));
+        assert!(release.newer_than("0.0.69"));
+        let release = release.trimmed();
+        // Four APKs, the Windows zip and the AppImage; the .deb is dropped.
+        assert_eq!(release.assets.len(), 6);
+        for asset in &release.assets {
+            assert!(
+                asset
+                    .url
+                    .starts_with("https://github.com/misobarisic/nova/releases/download/v0.0.71/")
+            );
+            assert!(asset.size > 0);
+            assert!(
+                asset
+                    .digest
+                    .as_deref()
+                    .is_some_and(|d| d.starts_with("sha256:") && d.len() == 71)
+            );
+        }
+    }
+
+    #[test]
+    fn the_published_v0_0_71_release_offers_a_file_for_every_platform() {
+        let body = include_bytes!("updates/testdata/release-v0.0.71.json");
+        let assets = GithubRelease::parse(body).unwrap().trimmed().assets;
+        let abis = |list: &[&str]| list.iter().map(|abi| abi.to_string()).collect::<Vec<_>>();
+        let phone = assets::choose_asset(&assets, &abis(&["arm64-v8a", "armeabi-v7a"])).unwrap();
+        assert_eq!(phone.name, "Nova-Android-arm64-v8a-0.0.71.apk");
+        assert!(phone.sha256.is_some());
+        let tv = assets::choose_asset(&assets, &abis(&["armeabi-v7a", "armeabi"])).unwrap();
+        assert_eq!(tv.name, "Nova-Android-armeabi-v7a-0.0.71.apk");
+        let other = assets::choose_asset(&assets, &abis(&["mips"])).unwrap();
+        assert_eq!(other.name, "Nova-Android-universal-0.0.71.apk");
+        let zip = assets::choose_windows_zip(&assets).unwrap();
+        assert_eq!(zip.name, "Nova-Windows-x86_64-0.0.71.zip");
+        assert!(zip.sha256.is_some());
+        let appimage = assets::choose_appimage(&assets, "x86_64").unwrap();
+        assert_eq!(appimage.name, "Nova-Linux-x86_64-0.0.71.AppImage");
     }
 
     #[test]
