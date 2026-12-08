@@ -98,6 +98,8 @@ export component SettingsPage {
     in-out property <bool> home_upcoming_enabled: true;
     in-out property <bool> home_episode_artwork: false;
     in-out property <bool> home_landscape_cards: false;
+    in-out property <bool> calendar_episode_artwork: false;
+    in-out property <bool> downloads_episode_artwork: false;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];
@@ -965,7 +967,7 @@ export component SettingsPage {
     function kb_torrent_n() -> int { return root.torrent_enabled ? 7 : 1; }
 
     // Four actions per Home catalog, followed by add, artwork, devices, and featured.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 4; }
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 5; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -985,8 +987,11 @@ export component SettingsPage {
             root.schedule_setting("home_devices_enabled");
         } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 3) {
             root.home_catalog_removed(root.kb_home - rows_end - 3);
-        } else {
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 3) {
             root.home_catalog_add_requested();
+        } else {
+            root.calendar_episode_artwork = !root.calendar_episode_artwork;
+            root.schedule_setting("calendar_episode_artwork");
         }
     }
 
@@ -1011,9 +1016,9 @@ export component SettingsPage {
         if (root.kb_tr >= root.kb_torrent_n()) {
             root.kb_tr = root.kb_torrent_n() - 1;
         }
-        // Downloads subpage: 2 rows (delete-after-watched, episodes).
-        if (root.kb_dl > 1) {
-            root.kb_dl = 1;
+        // Downloads subpage: 3 rows (delete-after-watched, episode artwork, episodes).
+        if (root.kb_dl > 2) {
+            root.kb_dl = 2;
         }
         if (root.kb_dlr >= root.downloads_rows.length) {
             root.kb_dlr = Math.max(0, root.downloads_rows.length - 1);
@@ -1339,7 +1344,7 @@ export component SettingsPage {
                 root.kb_nudge(-50px);
             }
         } else if (root.kb_zone == 12) {
-            if (root.kb_dl < 1) {
+            if (root.kb_dl < 2) {
                 root.kb_dl += 1;
             }
             root.kb_nudge(-50px);
@@ -2130,6 +2135,9 @@ export component SettingsPage {
             if (root.kb_dl == 0) {
                 root.download_auto_delete_watched = !root.download_auto_delete_watched;
                 root.download_auto_delete_watched_changed(root.download_auto_delete_watched);
+            } else if (root.kb_dl == 2) {
+                root.downloads_episode_artwork = !root.downloads_episode_artwork;
+                root.schedule_setting("downloads_episode_artwork");
             } else {
                 root.open_page(9);
             }

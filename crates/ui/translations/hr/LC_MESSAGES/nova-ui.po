@@ -5992,3 +5992,15 @@ msgstr "Unutrašnjost playera, predmemorije i fino podešavanje"
 
 msgid "Search titles, people, episodes"
 msgstr "Pretražite naslove, osobe, epizode"
+
+msgid "Episode artwork in Downloads"
+msgstr "Slike epizoda u Preuzimanjima"
+
+msgid "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+msgstr "Prikaži slike epizoda na prijenosima i preuzetim epizodama. Isključite za postere serija."
+
+msgid "Episode artwork in Calendar"
+msgstr "Slike epizoda u Kalendaru"
+
+msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+msgstr "Prikaži slike objavljenih epizoda u Kalendaru. Nadolazeće epizode i one zaštićene od spojlera zadržavaju poster serije."

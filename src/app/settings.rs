@@ -466,6 +466,8 @@ impl Bridge {
             app.set_home_upcoming_enabled(settings.home_row_enabled(&HomeRowSource::Upcoming));
             app.set_home_episode_artwork(settings.home_episode_artwork);
             app.set_home_landscape_cards(settings.home_landscape_cards);
+            app.set_calendar_episode_artwork(settings.calendar_episode_artwork);
+            app.set_downloads_episode_artwork(settings.downloads_episode_artwork);
             app.set_home_devices_enabled(settings.home_devices_enabled);
             app.set_remote_control_enabled(settings.remote_control_enabled);
             app.set_completion_rating_prompts_enabled(settings.completion_rating_prompts_enabled);
@@ -774,6 +776,8 @@ impl Bridge {
                 home_upcoming_enabled: app.get_home_upcoming_enabled(),
                 home_episode_artwork: app.get_home_episode_artwork(),
                 home_landscape_cards: app.get_home_landscape_cards(),
+                calendar_episode_artwork: app.get_calendar_episode_artwork(),
+                downloads_episode_artwork: app.get_downloads_episode_artwork(),
                 home_devices_enabled: app.get_home_devices_enabled(),
                 remote_control_enabled: app.get_remote_control_enabled(),
                 completion_rating_prompts_enabled: app.get_completion_rating_prompts_enabled(),
@@ -857,6 +861,10 @@ impl Bridge {
                     app.get_button_style_index(),
                 )),
                 compact_cards: app.get_compact_cards(),
+                // Legacy radii: kept as read, never written (skip_serializing).
+                button_corner_radius: state.cache_settings.button_corner_radius,
+                card_corner_radius: state.cache_settings.card_corner_radius,
+                card_spacing: state.cache_settings.card_spacing,
                 status_bar_gradient: app.get_status_bar_gradient().round().clamp(0.0, 100.0) as u32,
                 transparent_navbar: app.get_transparent_navbar(),
                 home_backdrop_size: BackdropSize::from_index(app.get_home_backdrop_size()),

@@ -94,9 +94,11 @@ component ReleaseCard inherits Rectangle {
     HorizontalLayout {
         padding: 8px; spacing: 12px;
         // Match Home's 2:3 show posters without cropping them to the row's shape.
+        // Settings → Calendar episode artwork: a 16:9 still beside the
+        // series name (kept as the title so the row stays recognisable).
         Rectangle {
-            height: root.height - 16px;
-            width: self.height * 2 / 3;
+            height: root.release.episode_art ? (InterfaceStyle.tv ? 90px : 72px) : root.height - 16px;
+            width: root.release.episode_art ? self.height * 16 / 9 : self.height * 2 / 3;
             background: Theme.current.control_hover;
             border-radius: 6px;
             clip: true;

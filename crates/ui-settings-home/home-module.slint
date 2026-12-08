@@ -284,6 +284,26 @@ export component SettingsHomeModule inherits Window {
                 }
             }
 
+            // Calendar has no settings page of its own; its artwork choice
+            // sits with Home's (same "series poster or episode image" choice).
+            SectionHeader { label: @tr("Calendar"); }
+            SettingsCard { SettingsRow {
+                setting-key: "calendar_episode_artwork";
+                row-title: @tr("Episode artwork in Calendar");
+                row-desc: @tr("Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster.");
+                ToggleSwitch {
+                    name: @tr("Episode artwork in Calendar");
+                    checked <=> SettingsBridge.calendar_episode_artwork;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4 && SettingsBridge.kb_active;
+                    toggled => {
+                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.kb_zone = 16;
+                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4;
+                        SettingsContent.schedule_setting("calendar_episode_artwork");
+                    }
+                }
+            } }
+
         }
     }
     if root.tip_label != "": Rectangle {

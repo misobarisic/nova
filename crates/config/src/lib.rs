@@ -1045,6 +1045,15 @@ cache_settings_type! {
     /// Independent of the artwork choice above; synced the same way.
     #[serde(default)]
     pub home_landscape_cards: bool,
+    /// Prefer episode stills over series posters on Calendar rows. Upcoming
+    /// and spoiler-protected episodes keep the poster. Synced like
+    /// `home_episode_artwork`; defaults to series posters.
+    #[serde(default)]
+    pub calendar_episode_artwork: bool,
+    /// Prefer episode stills over series posters on Downloads' transfer and
+    /// episode rows (the title card keeps the poster). Synced the same way.
+    #[serde(default)]
+    pub downloads_episode_artwork: bool,
     /// Show paired-device playback on Home; synced with general settings.
     #[serde(default = "default_true")]
     pub home_devices_enabled: bool,
@@ -1323,6 +1332,8 @@ impl Default for CacheSettings {
             home_upcoming_enabled: true,
             home_episode_artwork: false,
             home_landscape_cards: false,
+            calendar_episode_artwork: false,
+            downloads_episode_artwork: false,
             home_devices_enabled: true,
             remote_control_enabled: true,
             completion_rating_prompts_enabled: true,

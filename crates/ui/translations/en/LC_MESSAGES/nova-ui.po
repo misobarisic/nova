@@ -2186,3 +2186,15 @@ msgstr "Player internals, caches and fine tuning"
 
 msgid "Search titles, people, episodes"
 msgstr "Search titles, people, episodes"
+
+msgid "Episode artwork in Downloads"
+msgstr "Episode artwork in Downloads"
+
+msgid "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+msgstr "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+
+msgid "Episode artwork in Calendar"
+msgstr "Episode artwork in Calendar"
+
+msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+msgstr "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
