@@ -44,8 +44,6 @@ What still differs from the preview:
   Sources · Storage and Nova; values exist only where a bridge already
   publishes one. Settings → Sync has no keyboard zone, so its Advanced
   disclosure is reachable by Tab only.
-- **Discover**: the filter chips keep today's order (source, type, catalog,
-  genre) so keyboard zones stay put.
 - **Episode artwork elsewhere**: release reminders, party and next-episode
   carry no artwork. Detail's own episode list keeps its separate
   `show_unwatched_thumbs`.
@@ -569,8 +567,7 @@ gated on `InterfaceStyle.tv`:
 - **Detail**: the Overview extras below the episodes (cast, More like this)
   are still pointer-only, not D-pad zones; the season picker is the card wall
   rather than tv.html's chips; episode cards have no 1.1 focus scale.
-- **Search**: no voice button (decided out); recent searches show only when
-  the keyboard column has room (1080p, not 720p).
+- **Search**: no voice button (decided out).
 - **Streams**: the filter chips are the shared `NvChip` (ring on focus, no
   check mark or white fill); they carry no counts (the page only holds the
   filtered rows); the Best match card has no "why" line (no reason in
@@ -579,10 +576,9 @@ gated on `InterfaceStyle.tv`:
 - **Player**: the Up Next card has no episode artwork or countdown (none
   exists); the sheet has no "Search online" row; subtitle style/delay stay in
   the Playback panel's pages.
-- **Library, Discover, Downloads**: chips select with the accent wash (the
-  kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
-  than tv.html's white fill). Discover keeps one dropdown chip per filter
-  instead of tv.html's rows listing every type, catalog and genre.
+- **Library**: tv.html's second chip row of sort options is not built: sort
+  stays the toolbar's sort menu, which also carries the direction and shares
+  its keyboard zone with the grid/list and search buttons the preview drops.
 - **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
   wide cards plus a Later row.
 - **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
