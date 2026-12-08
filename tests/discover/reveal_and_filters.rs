@@ -85,10 +85,13 @@ fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
         ))
         .into()
     };
-    app.set_addon_names(names(&["All addons", "Cinemeta"]));
+    // Cinema chips are sized to their value (up to 220px), so short values
+    // fit a phone's rail and leave nothing to drag. Realistic addon and
+    // catalog names make the row overflow, as it does in use.
+    app.set_addon_names(names(&["Cinemeta community catalogs", "Cinemeta"]));
     app.set_type_names(names(&["movie", "series"]));
-    app.set_catalog_names(names(&["Popular", "Top rated"]));
-    app.set_genre_names(names(&["All genres", "Action"]));
+    app.set_catalog_names(names(&["Popular this week worldwide", "Top rated"]));
+    app.set_genre_names(names(&["Science Fiction", "Action"]));
     app.set_catalog(Rc::new(VecModel::from((0..20).map(card).collect::<Vec<_>>())).into());
     let failures = Rc::new(RefCell::new(Vec::<String>::new()));
     let app1 = app.as_weak();
