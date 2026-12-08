@@ -1,4 +1,6 @@
 import { Theme, InterfaceStyle, LicenseSource, NavMetrics, NavState, SettingsStyle, Anim } from "@NovaUiShared";
+// Reduced effects (Settings → Display) drop shadows.
+import { Effects } from "@NovaUiShared";
 
 import { ListView } from "std-widgets.slint";
 import { ScrollView } from "scrollview.slint";
@@ -351,7 +353,7 @@ export component AboutPage inherits Rectangle {
                                 Rectangle {
                                     width: 72px; height: 72px; border-radius: 20px;
                                     background: Theme.current.accent;
-                                    drop-shadow-offset-y: 6px; drop-shadow-blur: 18px; drop-shadow-color: Theme.current.accent.transparentize(0.65);
+                                    drop-shadow-offset-y: 6px; drop-shadow-blur: Effects.reduced ? 0px : 18px; drop-shadow-color: Effects.reduced ? transparent : Theme.current.accent.transparentize(0.65);
                                     Path {
                                         x: 20px; y: 20px; width: 32px; height: 32px;
                                         viewbox-width: 24; viewbox-height: 24; fill: Theme.current.on_accent;

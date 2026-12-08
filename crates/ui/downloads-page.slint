@@ -1,4 +1,6 @@
 import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, NovaTheme, SettingsStyle } from "@NovaUiShared";
+// Reduced effects (Settings → Display) drop shadows.
+import { Effects } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
@@ -295,7 +297,7 @@ component DownloadDeleteDialog inherits Rectangle {
         y: root.safe-top + (root.height - root.safe-top - root.safe-bottom - self.height) / 2;
         background: Theme.current.popup;
         border-radius: 14px; border-width: 1px; border-color: Theme.current.border_soft;
-        drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: #00000070;
+        drop-shadow-offset-y: 8px; drop-shadow-blur: Effects.reduced ? 0px : 24px; drop-shadow-color: Effects.reduced ? transparent : #00000070;
         clip: true;
         opacity: root.shown;
         transform-scale: 0.92 + 0.08 * root.shown;

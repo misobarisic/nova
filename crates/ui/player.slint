@@ -1,5 +1,7 @@
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { SettingsBridge } from "@NovaUiShared";
+// Reduced effects (Settings → Display) drop shadows.
+import { Effects } from "@NovaUiShared";
 import { PlayerLoadingArtwork } from "player-loading.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge } from "@NovaUiShared";
@@ -214,8 +216,8 @@ component TrackMenu inherits Rectangle {
     clip: true;
     border-width: 1px;
     border-color: Theme.current.player_menu_border;
-    drop-shadow-blur: 24px;
-    drop-shadow-color: Theme.current.scrim_shadow;
+    drop-shadow-blur: Effects.reduced ? 0px : 24px;
+    drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
 
     // Swallow clicks on the card itself so they don't reach the video.
     TouchArea { width: 100%; height: 100%; }
@@ -577,8 +579,8 @@ component SettingsMenu inherits Rectangle {
         border-radius: root.direct ? 14px : 16px;
         border-width: 1px;
         border-color: Theme.current.player_menu_border;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: Theme.current.scrim_shadow;
+        drop-shadow-blur: Effects.reduced ? 0px : 24px;
+        drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
         opacity: root.open_progress;
         transform-scale: 0.92 + 0.08 * root.open_progress;
         transform-origin: root.anchored
