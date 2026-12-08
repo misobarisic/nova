@@ -9,6 +9,8 @@ import { TitleArtwork } from "title-artwork.slint";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
+import { ArtworkScrim } from "artwork-scrim.slint";
+import { Effects } from "@NovaUiShared";
 
 
 
@@ -940,21 +942,14 @@ export component DetailPage {
                 height: root.backdrop_height;
                 opacity: 1 - page.backdrop_fade;
             }
-            Image {
+            ArtworkScrim {
                 x: 0px;
                 y: 0px;
                 width: 100%;
                 height: root.backdrop_height + 60px;
-                source: NovaTheme.detail_bottom_scrim;
-                image-fit: fill;
-            }
-            if !root.narrow: Image {
-                x: 0px;
-                y: 0px;
-                width: 100%;
-                height: root.backdrop_height + 60px;
-                source: NovaTheme.detail_side_scrim;
-                image-fit: fill;
+                bottom: NovaTheme.detail_bottom_scrim;
+                side: NovaTheme.detail_side_scrim;
+                show-side: !root.narrow;
             }
         }
 
@@ -977,11 +972,13 @@ export component DetailPage {
         // treated as the baseline and not animate.
         property <bool> entered: false;
         opacity: self.entered ? 1.0 : 0.0;
-        animate opacity { duration: Anim.transition_fade; }
+        // Reduced effects: no fade. A fading page is composited through an
+        // offscreen layer, a full-screen blend per frame on a weak TV box.
+        animate opacity { duration: Effects.reduced ? 0ms : Anim.transition_fade; }
         // Phones and desktop also rise 16px into place (spatial, so it
         // follows the transitions switch; TV keeps the plain fade).
         y: self.entered || InterfaceStyle.tv ? 0px : 16px;
-        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
+        animate y { duration: Anim.enabled && Anim.transitions && !Effects.reduced ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
 
         enter_t := Timer {
             interval: 40ms;

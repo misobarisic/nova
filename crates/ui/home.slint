@@ -12,6 +12,8 @@ import { MenuSheet } from "menusheet.slint";
 import { CardMenu, CardMenuAction } from "title-menu.slint";
 import { SideNav } from "sidenav.slint";
 import { BottomNav } from "bottomnav.slint";
+import { ArtworkScrim } from "artwork-scrim.slint";
+import { Effects } from "@NovaUiShared";
 
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch } from "icons.slint";
@@ -1201,7 +1203,9 @@ component FeaturedShowcase inherits Rectangle {
     private property <bool> fading: false;
     private property <bool> advancing: false;
     private property <bool> fade_text: false;
-    private property <bool> motion_enabled: Anim.enabled && Anim.transitions;
+    // Reduced effects swap slides instantly: a crossfade blends two
+    // full-screen images every frame.
+    private property <bool> motion_enabled: Anim.enabled && Anim.transitions && !Effects.reduced;
     private property <float> mix: 1.0;
     animate mix { duration: root.advancing ? Anim.transition_fade : 0ms; easing: ease-in-out; }
 
@@ -1327,17 +1331,12 @@ component FeaturedShowcase inherits Rectangle {
     // Baked palette variants avoid an offscreen GPU colorization pass when
     // this page remounts after Detail. Both ramps reach the canvas colour
     // before the artwork edge to keep rows and the navigation rail seamless.
-    Image {
-        source: NovaTheme.home_bottom_scrim;
-        image-fit: fill;
+    ArtworkScrim {
         width: 100%;
         height: 100%;
-    }
-    if !root.narrow: Image {
-        source: NovaTheme.home_side_scrim;
-        image-fit: fill;
-        width: 100%;
-        height: 100%;
+        bottom: NovaTheme.home_bottom_scrim;
+        side: NovaTheme.home_side_scrim;
+        show-side: !root.narrow;
     }
 
     // Horizontal swipe changes the active title. During a horizontal gesture
@@ -1482,8 +1481,7 @@ component ResumeHero inherits Rectangle {
     background: Theme.current.artwork_canvas;
 
     Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
-    Image { source: NovaTheme.home_bottom_scrim; image-fit: fill; width: 100%; height: 100%; }
-    if !root.narrow: Image { source: NovaTheme.home_side_scrim; image-fit: fill; width: 100%; height: 100%; }
+    ArtworkScrim { width: 100%; height: 100%; bottom: NovaTheme.home_bottom_scrim; side: NovaTheme.home_side_scrim; show-side: !root.narrow; }
     TouchArea { clicked => { root.details(); } }
 
     caption := VerticalLayout {
@@ -1692,7 +1690,7 @@ export component HomePage {
     }
 
     function restart_showcase_rotation() {
-        if (root.view == 0 && (root.featured_count > 1 || root.featured_refresh_pending)) {
+        if (root.view == 0 && !Effects.reduced && (root.featured_count > 1 || root.featured_refresh_pending)) {
             showcase_rotation_t.restart();
         }
     }
@@ -1717,7 +1715,9 @@ export component HomePage {
         interval: 9s;
         // A cached single-slide list also needs a rotation boundary at
         // which the backend can publish a refreshed list without jumping.
-        running: root.view == 0 && (root.featured_count > 1 || root.featured_refresh_pending);
+        // Reduced effects keep a static slide (manual Prev/Next still step):
+        // every rotation decodes and uploads another full-screen backdrop.
+        running: root.view == 0 && !Effects.reduced && (root.featured_count > 1 || root.featured_refresh_pending);
         triggered => { root.step_featured(1); }
     }
 
@@ -2168,8 +2168,15 @@ export component HomePage {
     property <float> tv_hero_fade: 1.0;
     changed tv_hero_art => {
         tv_hero_fade_in.running = false;
-        root.tv_hero_fade = 0.0;
-        tv_hero_fade_in.running = true;
+        if Effects.reduced {
+            // Instant swap; the back layer is hidden (see hero_back).
+            tv_hero_settle.running = false;
+            root.tv_hero_fade = 1.0;
+            root.tv_hero_prev = root.tv_hero_art;
+        } else {
+            root.tv_hero_fade = 0.0;
+            tv_hero_fade_in.running = true;
+        }
     }
     tv_hero_fade_in := Timer {
         interval: 16ms;
@@ -2181,7 +2188,7 @@ export component HomePage {
             tv_hero_settle.running = true;
         }
     }
-    animate tv_hero_fade { duration: Anim.transition_slide; easing: ease-out; }
+    animate tv_hero_fade { duration: Effects.reduced ? 0ms : Anim.transition_slide; easing: ease-out; }
     tv_hero_settle := Timer {
         interval: Anim.transition_slide + 40ms;
         running: false;
@@ -2192,7 +2199,9 @@ export component HomePage {
         if (InterfaceStyle.tv && root.tv_focus_kind > 0) { tv_hero_debounce.restart(); }
     }
     tv_hero_debounce := Timer {
-        interval: 250ms;
+        // Reduced effects wait a little longer for focus to rest, so stepping
+        // through a row does not fetch and decode a backdrop per card.
+        interval: Effects.reduced ? 350ms : 250ms;
         running: false;
         triggered => {
             self.stop();
@@ -2680,6 +2689,8 @@ export component HomePage {
                             // Two layers crossfade: the incoming art fades in over the
                             // outgoing one once focus has rested (the debounce).
                             hero_back := Image {
+                                // Reduced effects swap instantly: no second full-screen layer.
+                                visible: !Effects.reduced;
                                 width: 100%;
                                 height: parent.height * 0.85;
                                 image-fit: cover;
