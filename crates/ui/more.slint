@@ -1,4 +1,4 @@
-import { MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle } from "@NovaUiShared";
+import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle, NovaTheme } from "@NovaUiShared";
 import { SettingsSearch } from "settings-search.slint";
 
 import { ProfilesPage } from "profiles.slint";
@@ -12,7 +12,7 @@ import { SideNav } from "sidenav.slint";
 import { PageHeader } from "page-header.slint";
 import { SearchField } from "searchfield.slint";
 import { PillButton, Segmented } from "settings-controls.slint";
-import { IndexRow, IndexGroupLabel, IndexGroup } from "more-index.slint";
+import { IndexRow, IndexGroupLabel, IndexGroup, IndexTile, IndexValue } from "more-index.slint";
 
 // More is the unified index for the app's tools and Settings. On wide pointer
 // layouts (`two_pane`) it is a fixed-width column beside the section AppWindow
@@ -189,8 +189,9 @@ export component MorePage inherits Rectangle {
         if c == 7 { return root.matches(root.t_about + " " + @tr("Information about Nova")); }
         return false;
     }
-    private property <bool> watching_avail: root.tool_avail(0) || root.tool_avail(1) || root.tool_avail(9) || root.tool_avail(10) || root.tool_avail(8);
-    private property <bool> together_avail: root.tool_avail(5) || root.tool_avail(4) || root.tool_avail(3) || root.tool_avail(2);
+    // Groups count only the rows they draw (shortcut tools leave them).
+    private property <bool> watching_avail: (!root.tiles && (root.tool_avail(0) || root.tool_avail(9) || root.tool_avail(10))) || root.tool_avail(1) || root.tool_avail(8);
+    private property <bool> together_avail: (!root.tiles && root.tool_avail(5)) || root.tool_avail(4) || root.tool_avail(3) || root.tool_avail(2);
     // Settings destinations mirror the Settings overview (`settings.slint`):
     // the same order, platform gates and search rules. Sync is listed with
     // the tools instead of with Settings.
@@ -253,40 +254,46 @@ export component MorePage inherits Rectangle {
         || root.dest_group_avail(0) || root.dest_group_avail(1) || root.dest_group_avail(2) || root.tool_avail(7);
 
     // ---- Keyboard traversal over the visual order -----------------------
-    // Slots: 0 Calendar, 1 Downloads, 2 Watch queue, 3 Bookmarks, 4 Stats,
-    // 5 Watch party, 6 Devices, 7 Sync, 8 Profiles, 9–22 Settings sections,
-    // 23–25 Settings group rows, 26 About.
+    // Phones (not while searching) lead with a row of tool shortcuts:
+    // Calendar, Watch queue, Bookmarks and Watch party, which then leave
+    // their groups. Left/Right walk the shortcuts.
+    private property <bool> tiles: root.narrow && !root.search_active;
+    // Slots: 0 Calendar, 1 Watch queue, 2 Bookmarks, 3 Watch party (shortcut),
+    // 4 Downloads, 5 Stats, 6 Watch party (row), 7 Devices, 8 Sync,
+    // 9 Profiles, 10–23 Settings sections, 24–26 Settings group rows, 27 About.
     pure function slot_choice(s: int) -> int {
         if (s == 0) { return 0; }
-        if (s == 1) { return 1; }
-        if (s == 2) { return 9; }
-        if (s == 3) { return 10; }
-        if (s == 4) { return 8; }
-        if (s == 5) { return 5; }
-        if (s == 6) { return 4; }
-        if (s == 7) { return 3; }
-        if (s == 8) { return 2; }
-        if (s >= 9 && s <= 22) { return 100 + root.dest_at(s - 9); }
-        if (s >= 23 && s <= 25) { return 20 + s - 23; }
+        if (s == 1) { return 9; }
+        if (s == 2) { return 10; }
+        if (s == 3 || s == 6) { return 5; }
+        if (s == 4) { return 1; }
+        if (s == 5) { return 8; }
+        if (s == 7) { return 4; }
+        if (s == 8) { return 3; }
+        if (s == 9) { return 2; }
+        if (s >= 10 && s <= 23) { return 100 + root.dest_at(s - 10); }
+        if (s >= 24 && s <= 26) { return 20 + s - 24; }
         return 7;
     }
     pure function choice_slot(c: int) -> int {
         if (c == 0) { return 0; }
-        if (c == 1) { return 1; }
-        if (c == 9) { return 2; }
-        if (c == 10) { return 3; }
-        if (c == 8) { return 4; }
-        if (c == 5) { return 5; }
-        if (c == 4) { return 6; }
-        if (c == 3) { return 7; }
-        if (c == 2) { return 8; }
-        if (c >= 100) { return 9 + root.dest_index(c - 100); }
-        if (c >= 20 && c <= 22) { return 23 + c - 20; }
-        if (c == 6) { return root.dests_mode ? 9 : 23; }
-        if (c == 7) { return 26; }
-        return 2;
+        if (c == 9) { return 1; }
+        if (c == 10) { return 2; }
+        if (c == 5) { return root.tiles ? 3 : 6; }
+        if (c == 1) { return 4; }
+        if (c == 8) { return 5; }
+        if (c == 4) { return 7; }
+        if (c == 3) { return 8; }
+        if (c == 2) { return 9; }
+        if (c >= 100) { return 10 + root.dest_index(c - 100); }
+        if (c >= 20 && c <= 22) { return 24 + c - 20; }
+        if (c == 6) { return root.dests_mode ? 10 : 24; }
+        if (c == 7) { return 27; }
+        return 1;
     }
     pure function slot_avail(s: int) -> bool {
+        if (s == 3) { return root.tiles && root.tool_avail(5); }
+        if (s == 6) { return !root.tiles && root.tool_avail(5); }
         let c = root.slot_choice(s);
         if (c >= 100) { return root.dest_avail(c - 100); }
         if (c >= 20) { return !root.dests_mode; }
@@ -294,37 +301,38 @@ export component MorePage inherits Rectangle {
     }
     // Next available slot in `dir`, or `s` itself when none remains.
     pure function step_slot(s: int, dir: int) -> int {
-        let s1 = s + dir; if (s1 < 0 || s1 > 26) { return s; } if (root.slot_avail(s1)) { return s1; }
-        let s2 = s1 + dir; if (s2 < 0 || s2 > 26) { return s; } if (root.slot_avail(s2)) { return s2; }
-        let s3 = s2 + dir; if (s3 < 0 || s3 > 26) { return s; } if (root.slot_avail(s3)) { return s3; }
-        let s4 = s3 + dir; if (s4 < 0 || s4 > 26) { return s; } if (root.slot_avail(s4)) { return s4; }
-        let s5 = s4 + dir; if (s5 < 0 || s5 > 26) { return s; } if (root.slot_avail(s5)) { return s5; }
-        let s6 = s5 + dir; if (s6 < 0 || s6 > 26) { return s; } if (root.slot_avail(s6)) { return s6; }
-        let s7 = s6 + dir; if (s7 < 0 || s7 > 26) { return s; } if (root.slot_avail(s7)) { return s7; }
-        let s8 = s7 + dir; if (s8 < 0 || s8 > 26) { return s; } if (root.slot_avail(s8)) { return s8; }
-        let s9 = s8 + dir; if (s9 < 0 || s9 > 26) { return s; } if (root.slot_avail(s9)) { return s9; }
-        let s10 = s9 + dir; if (s10 < 0 || s10 > 26) { return s; } if (root.slot_avail(s10)) { return s10; }
-        let s11 = s10 + dir; if (s11 < 0 || s11 > 26) { return s; } if (root.slot_avail(s11)) { return s11; }
-        let s12 = s11 + dir; if (s12 < 0 || s12 > 26) { return s; } if (root.slot_avail(s12)) { return s12; }
-        let s13 = s12 + dir; if (s13 < 0 || s13 > 26) { return s; } if (root.slot_avail(s13)) { return s13; }
-        let s14 = s13 + dir; if (s14 < 0 || s14 > 26) { return s; } if (root.slot_avail(s14)) { return s14; }
-        let s15 = s14 + dir; if (s15 < 0 || s15 > 26) { return s; } if (root.slot_avail(s15)) { return s15; }
-        let s16 = s15 + dir; if (s16 < 0 || s16 > 26) { return s; } if (root.slot_avail(s16)) { return s16; }
-        let s17 = s16 + dir; if (s17 < 0 || s17 > 26) { return s; } if (root.slot_avail(s17)) { return s17; }
-        let s18 = s17 + dir; if (s18 < 0 || s18 > 26) { return s; } if (root.slot_avail(s18)) { return s18; }
-        let s19 = s18 + dir; if (s19 < 0 || s19 > 26) { return s; } if (root.slot_avail(s19)) { return s19; }
-        let s20 = s19 + dir; if (s20 < 0 || s20 > 26) { return s; } if (root.slot_avail(s20)) { return s20; }
-        let s21 = s20 + dir; if (s21 < 0 || s21 > 26) { return s; } if (root.slot_avail(s21)) { return s21; }
-        let s22 = s21 + dir; if (s22 < 0 || s22 > 26) { return s; } if (root.slot_avail(s22)) { return s22; }
-        let s23 = s22 + dir; if (s23 < 0 || s23 > 26) { return s; } if (root.slot_avail(s23)) { return s23; }
-        let s24 = s23 + dir; if (s24 < 0 || s24 > 26) { return s; } if (root.slot_avail(s24)) { return s24; }
-        let s25 = s24 + dir; if (s25 < 0 || s25 > 26) { return s; } if (root.slot_avail(s25)) { return s25; }
-        let s26 = s25 + dir; if (s26 < 0 || s26 > 26) { return s; } if (root.slot_avail(s26)) { return s26; }
-        let s27 = s26 + dir; if (s27 < 0 || s27 > 26) { return s; } if (root.slot_avail(s27)) { return s27; }
+        let s1 = s + dir; if (s1 < 0 || s1 > 27) { return s; } if (root.slot_avail(s1)) { return s1; }
+        let s2 = s1 + dir; if (s2 < 0 || s2 > 27) { return s; } if (root.slot_avail(s2)) { return s2; }
+        let s3 = s2 + dir; if (s3 < 0 || s3 > 27) { return s; } if (root.slot_avail(s3)) { return s3; }
+        let s4 = s3 + dir; if (s4 < 0 || s4 > 27) { return s; } if (root.slot_avail(s4)) { return s4; }
+        let s5 = s4 + dir; if (s5 < 0 || s5 > 27) { return s; } if (root.slot_avail(s5)) { return s5; }
+        let s6 = s5 + dir; if (s6 < 0 || s6 > 27) { return s; } if (root.slot_avail(s6)) { return s6; }
+        let s7 = s6 + dir; if (s7 < 0 || s7 > 27) { return s; } if (root.slot_avail(s7)) { return s7; }
+        let s8 = s7 + dir; if (s8 < 0 || s8 > 27) { return s; } if (root.slot_avail(s8)) { return s8; }
+        let s9 = s8 + dir; if (s9 < 0 || s9 > 27) { return s; } if (root.slot_avail(s9)) { return s9; }
+        let s10 = s9 + dir; if (s10 < 0 || s10 > 27) { return s; } if (root.slot_avail(s10)) { return s10; }
+        let s11 = s10 + dir; if (s11 < 0 || s11 > 27) { return s; } if (root.slot_avail(s11)) { return s11; }
+        let s12 = s11 + dir; if (s12 < 0 || s12 > 27) { return s; } if (root.slot_avail(s12)) { return s12; }
+        let s13 = s12 + dir; if (s13 < 0 || s13 > 27) { return s; } if (root.slot_avail(s13)) { return s13; }
+        let s14 = s13 + dir; if (s14 < 0 || s14 > 27) { return s; } if (root.slot_avail(s14)) { return s14; }
+        let s15 = s14 + dir; if (s15 < 0 || s15 > 27) { return s; } if (root.slot_avail(s15)) { return s15; }
+        let s16 = s15 + dir; if (s16 < 0 || s16 > 27) { return s; } if (root.slot_avail(s16)) { return s16; }
+        let s17 = s16 + dir; if (s17 < 0 || s17 > 27) { return s; } if (root.slot_avail(s17)) { return s17; }
+        let s18 = s17 + dir; if (s18 < 0 || s18 > 27) { return s; } if (root.slot_avail(s18)) { return s18; }
+        let s19 = s18 + dir; if (s19 < 0 || s19 > 27) { return s; } if (root.slot_avail(s19)) { return s19; }
+        let s20 = s19 + dir; if (s20 < 0 || s20 > 27) { return s; } if (root.slot_avail(s20)) { return s20; }
+        let s21 = s20 + dir; if (s21 < 0 || s21 > 27) { return s; } if (root.slot_avail(s21)) { return s21; }
+        let s22 = s21 + dir; if (s22 < 0 || s22 > 27) { return s; } if (root.slot_avail(s22)) { return s22; }
+        let s23 = s22 + dir; if (s23 < 0 || s23 > 27) { return s; } if (root.slot_avail(s23)) { return s23; }
+        let s24 = s23 + dir; if (s24 < 0 || s24 > 27) { return s; } if (root.slot_avail(s24)) { return s24; }
+        let s25 = s24 + dir; if (s25 < 0 || s25 > 27) { return s; } if (root.slot_avail(s25)) { return s25; }
+        let s26 = s25 + dir; if (s26 < 0 || s26 > 27) { return s; } if (root.slot_avail(s26)) { return s26; }
+        let s27 = s26 + dir; if (s27 < 0 || s27 > 27) { return s; } if (root.slot_avail(s27)) { return s27; }
+        let s28 = s27 + dir; if (s28 < 0 || s28 > 27) { return s; } if (root.slot_avail(s28)) { return s28; }
         return s;
     }
-    pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 2 : f; }
-    pure function last_slot() -> int { let l = root.step_slot(27, -1); return l > 26 ? 26 : l; }
+    pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 1 : f; }
+    pure function last_slot() -> int { let l = root.step_slot(28, -1); return l > 27 ? 27 : l; }
     function move_choice(delta: int) {
         let current = root.choice_slot(root.choice);
         let next = root.slot_avail(current) ? root.step_slot(current, delta) : (delta > 0 ? root.first_slot() : root.last_slot());
@@ -335,6 +343,7 @@ export component MorePage inherits Rectangle {
     }
     changed choice => { root.reveal_request += 1; }
     changed dests_mode => { root.settle_choice(); }
+    changed tiles => { root.settle_choice(); }
     // Keep the keyboard row visible inside the index scroller.
     function reveal_abs(y: length, h: length) {
         if !root.kb_active || root.kb_zone != 1 || !root.landing-active { return; }
@@ -421,12 +430,21 @@ export component MorePage inherits Rectangle {
                 accept
             } else if (e.text == Key.DownArrow || e.text == Key.Tab) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 1 && root.choice_slot(root.choice) != root.last_slot()) { root.move_choice(1); }
+                let cur = root.choice_slot(root.choice);
+                if (root.kb_zone == 1 && cur != root.last_slot()) {
+                    // From any shortcut, Down goes to the first row below them.
+                    if (root.tiles && cur < 3 && root.slot_avail(cur)) { root.choice = root.slot_choice(root.step_slot(3, 1)); }
+                    else { root.move_choice(1); }
+                }
                 else { root.kb_zone = 0; }
                 accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
                 if (root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, root.narrow); }
+                else if (root.tiles && root.choice_slot(root.choice) <= 3) {
+                    let next = root.step_slot(root.choice_slot(root.choice), e.text == Key.LeftArrow ? -1 : 1);
+                    if (next <= 3) { root.choice = root.slot_choice(next); }
+                }
                 accept
             } else if (e.text == Key.Return || e.text == " ") {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
@@ -471,7 +489,7 @@ export component MorePage inherits Rectangle {
             mouse-drag-pan-enabled: true;
             content-width: self.visible-width;
             VerticalLayout {
-                width: 100%; spacing: root.split ? 4px : 12px;
+                width: 100%; spacing: root.split ? 8px : 12px;
                 padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
                 // More is a bottom-bar root on phones: no Back (system Back still goes Home).
                 if !root.split: PageHeader { title: @tr("More"); narrow: root.narrow; show-back: false; back => { if (root.landing-active) { root.home_picked(); } } }
@@ -479,40 +497,70 @@ export component MorePage inherits Rectangle {
                 // Profile card: current profile, sync state and Switch.
                 profile_card := Rectangle {
                     vertical-stretch: 0;
+                    // Cinema: the raised surface without a border, like the groups.
                     background: Theme.current.card; border-radius: Theme.card_corner_radius;
-                    border-width: 1px; border-color: Theme.current.border_soft;
                     HorizontalLayout {
                         // Zero spacing: inactive profiles leave empty slots.
-                        padding: 10px; spacing: 0px; alignment: stretch;
+                        padding-top: 14px; padding-bottom: 14px; padding-left: 16px; padding-right: 16px;
+                        spacing: 0px; alignment: stretch;
                         for profile in MoreBridge.profiles: HorizontalLayout {
                             horizontal-stretch: profile.active ? 1 : 0;
-                            spacing: 10px; padding-right: profile.active ? 10px : 0px;
+                            spacing: 14px; padding-right: profile.active ? 14px : 0px;
                             if profile.active: Rectangle {
-                                width: 36px; height: 100%;
+                                width: 48px; height: 100%;
                                 Rectangle {
-                                    width: 36px; height: 36px; border-radius: 18px;
+                                    width: 48px; height: 48px; border-radius: 24px;
                                     y: (parent.height - self.height) / 2;
                                     background: profile.avatar_background;
-                                    Text { width: 100%; height: 100%; text: profile.initial; color: profile.avatar_foreground; font-size: 15px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    Text { width: 100%; height: 100%; text: profile.initial; color: profile.avatar_foreground; font-size: 20px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                             }
                             if profile.active: VerticalLayout {
                                 spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px;
-                                Text { text: profile.name; font-size: 14px; font-weight: 600; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
-                                Text { text: root.sync_line; font-size: 12px; color: Theme.current.text_muted; overflow: elide; min-width: 0px; }
+                                Text { text: profile.name; font-size: 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
+                                Text { text: root.sync_line; font-size: NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
                             }
                         }
                         // No profiles yet (first run, guest): say so rather than an empty card.
                         if MoreBridge.profiles.length == 0: VerticalLayout {
                             spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px; padding-right: 10px;
-                            Text { text: @tr("No profile"); font-size: 14px; font-weight: 600; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
-                            Text { text: root.sync_line; font-size: 12px; color: Theme.current.text_muted; overflow: elide; min-width: 0px; }
+                            Text { text: @tr("No profile"); font-size: 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
+                            Text { text: root.sync_line; font-size: NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
                         }
                         Rectangle { horizontal-stretch: 1; min-width: 0px; }
                         PillButton {
                             label: @tr("Switch"); compact: true; enabled: root.index_live;
                             clicked => { root.open_profiles(); }
                         }
+                    }
+                }
+
+                // Phone tool shortcuts (the preview's row under the profile).
+                if root.tiles: HorizontalLayout {
+                    vertical-stretch: 0; spacing: 10px;
+                    IndexTile {
+                        destination-id: "more:calendar"; icon: @image-url("../../assets/icons/menus/calendar.svg"); title: root.t_calendar;
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 0; reveal-request: root.reveal_request;
+                        picked => { root.choice = 0; root.kb_zone = 1; root.calendar_picked(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    IndexTile {
+                        destination-id: "more:queue"; icon: @image-url("../../assets/icons/menus/queue.svg"); title: @tr("Queue");
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 9; reveal-request: root.reveal_request;
+                        picked => { root.open_queue(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    IndexTile {
+                        destination-id: "more:bookmarks"; icon: @image-url("../../assets/icons/menus/bookmarks.svg"); title: root.t_bookmarks;
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 10; reveal-request: root.reveal_request;
+                        picked => { root.open_bookmarks(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    IndexTile {
+                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: @tr("Party");
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 5; reveal-request: root.reveal_request;
+                        picked => { root.open_party(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                 }
 
@@ -529,33 +577,32 @@ export component MorePage inherits Rectangle {
 
                 if root.watching_avail: IndexGroupLabel { text: @tr("Your watching"); }
                 if root.watching_avail: IndexGroup {
-                    card: !root.split;
-                    if root.tool_avail(0): IndexRow {
-                        destination-id: "more:calendar"; icon: @image-url("../../assets/icons/menus/calendar.svg"); title: root.t_calendar; chevron: !root.split;
+                    if root.tool_avail(0) && !root.tiles: IndexRow {
+                        destination-id: "more:calendar"; icon: @image-url("../../assets/icons/menus/calendar.svg"); title: root.t_calendar; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 0; reveal-request: root.reveal_request;
                         picked => { root.choice = 0; root.kb_zone = 1; root.calendar_picked(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    if root.tool_avail(1): IndexRow {
-                        destination-id: "more:downloads"; icon: @image-url("../../assets/icons/menus/download.svg"); title: root.t_downloads; chevron: !root.split;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 1; reveal-request: root.reveal_request;
-                        picked => { root.choice = 1; root.kb_zone = 1; root.downloads_picked(); }
-                        reveal(y, h) => { root.reveal_abs(y, h); }
-                    }
-                    if root.tool_avail(9): IndexRow {
-                        destination-id: "more:queue"; icon: @image-url("../../assets/icons/menus/queue.svg"); title: root.t_queue; chevron: !root.split;
+                    if root.tool_avail(9) && !root.tiles: IndexRow {
+                        destination-id: "more:queue"; icon: @image-url("../../assets/icons/menus/queue.svg"); title: root.t_queue; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:queue"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 9; reveal-request: root.reveal_request;
                         picked => { root.open_queue(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    if root.tool_avail(10): IndexRow {
-                        destination-id: "more:bookmarks"; icon: @image-url("../../assets/icons/menus/bookmarks.svg"); title: root.t_bookmarks; chevron: !root.split;
+                    if root.tool_avail(10) && !root.tiles: IndexRow {
+                        destination-id: "more:bookmarks"; icon: @image-url("../../assets/icons/menus/bookmarks.svg"); title: root.t_bookmarks; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:bookmarks"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 10; reveal-request: root.reveal_request;
                         picked => { root.open_bookmarks(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
+                    if root.tool_avail(1): IndexRow {
+                        destination-id: "more:downloads"; icon: @image-url("../../assets/icons/menus/download.svg"); title: root.t_downloads; chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 1; reveal-request: root.reveal_request;
+                        picked => { root.choice = 1; root.kb_zone = 1; root.downloads_picked(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
                     if root.tool_avail(8): IndexRow {
-                        destination-id: "more:journal"; icon: @image-url("../../assets/icons/menus/journal.svg"); title: root.t_journal; chevron: !root.split;
+                        destination-id: "more:journal"; icon: @image-url("../../assets/icons/menus/journal.svg"); title: root.t_journal; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:journal"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 8; reveal-request: root.reveal_request;
                         picked => { root.open_journal(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
@@ -564,28 +611,27 @@ export component MorePage inherits Rectangle {
 
                 if root.together_avail: IndexGroupLabel { text: @tr("Together"); }
                 if root.together_avail: IndexGroup {
-                    card: !root.split;
-                    if root.tool_avail(5): IndexRow {
-                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: root.t_party; chevron: !root.split;
+                    if root.tool_avail(5) && !root.tiles: IndexRow {
+                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: root.t_party; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:party"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 5; reveal-request: root.reveal_request;
                         picked => { root.open_party(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                     if root.tool_avail(4): IndexRow {
-                        destination-id: "more:devices"; icon: @image-url("../../assets/icons/menus/devices.svg"); title: root.t_devices; chevron: !root.split;
+                        destination-id: "more:devices"; icon: @image-url("../../assets/icons/menus/devices.svg"); title: root.t_devices; chevron: !root.split; dense: root.split;
                         trailing: RemoteBridge.devices.length > 0 ? "" + RemoteBridge.devices.length : "";
                         interactive: root.index_live; selected: root.selected == "more:devices"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 4; reveal-request: root.reveal_request;
                         picked => { root.open_devices(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                     if root.tool_avail(3): IndexRow {
-                        destination-id: "more:sync"; icon: @image-url("../../assets/icons/menus/sync.svg"); title: root.t_sync; chevron: !root.split;
+                        destination-id: "more:sync"; icon: @image-url("../../assets/icons/menus/sync.svg"); title: root.t_sync; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:sync"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 3; reveal-request: root.reveal_request;
                         picked => { root.open_sync(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                     if root.tool_avail(2): IndexRow {
-                        destination-id: "more:profiles"; icon: @image-url("../../assets/icons/menus/profiles.svg"); title: root.t_profiles; chevron: !root.split;
+                        destination-id: "more:profiles"; icon: @image-url("../../assets/icons/menus/profiles.svg"); title: root.t_profiles; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:profiles"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 2; reveal-request: root.reveal_request;
                         picked => { root.open_profiles(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
@@ -594,18 +640,17 @@ export component MorePage inherits Rectangle {
 
                 // Settings sections, grouped as on the Settings overview.
                 if root.dests_mode: VerticalLayout {
-                    vertical-stretch: 0; spacing: root.split ? 4px : 12px;
+                    vertical-stretch: 0; spacing: root.split ? 8px : 12px;
                     for group[g] in [@tr("Settings · Experience"), @tr("Settings · Library and services"), @tr("Settings · Storage and network")]: VerticalLayout {
-                        vertical-stretch: 0; spacing: root.split ? 4px : 12px;
+                        vertical-stretch: 0; spacing: root.split ? 8px : 12px;
                         if root.dest_group_avail(g): IndexGroupLabel { text: group; }
                         if root.dest_group_avail(g): IndexGroup {
-                            card: !root.split;
-                            for entry in SettingsDestinations.entries: VerticalLayout {
+                                    for entry in SettingsDestinations.entries: VerticalLayout {
                                 vertical-stretch: 0; spacing: 0px;
                                 if entry.group == g && root.dest_avail(entry.id): IndexRow {
                                     destination-id: entry.stable-id; icon-kind: entry.id;
                                     title: entry.parent < 0 ? entry.title : root.dest_title(entry.parent) + " › " + entry.title;
-                                    trailing: root.dest_hint(entry.id); chevron: !root.split;
+                                    trailing: root.dest_hint(entry.id) != "" ? root.dest_hint(entry.id) : IndexValue.section(entry.id); chevron: !root.split; dense: root.split;
                                     interactive: root.index_live; selected: root.selected == entry.stable-id;
                                     focused: root.kb_active && root.kb_zone == 1 && root.choice == 100 + entry.id; reveal-request: root.reveal_request;
                                     picked => { root.open_destination(entry.id); }
@@ -618,7 +663,6 @@ export component MorePage inherits Rectangle {
                 // Group rows lead to the Settings overview at that group.
                 if !root.dests_mode: IndexGroupLabel { text: @tr("Settings"); }
                 if !root.dests_mode: IndexGroup {
-                    card: true;
                     IndexRow {
                         destination-id: "more:settings-experience"; icon-kind: 13; title: @tr("Experience"); trailing: @tr("Home, Theme…"); chevron: true;
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 20; reveal-request: root.reveal_request;
@@ -641,9 +685,9 @@ export component MorePage inherits Rectangle {
 
                 if root.tool_avail(7): IndexGroupLabel { text: "Nova"; }
                 if root.tool_avail(7): IndexGroup {
-                    card: !root.split;
                     IndexRow {
-                        destination-id: "more:about"; icon: @image-url("../../assets/icons/menus/about.svg"); title: root.t_about; chevron: !root.split;
+                        destination-id: "more:about"; icon: @image-url("../../assets/icons/menus/about.svg"); title: root.t_about; chevron: !root.split; dense: root.split;
+                        trailing: AboutBridge.app_version;
                         interactive: root.index_live; selected: root.selected == "more:about"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 7; reveal-request: root.reveal_request;
                         picked => { root.open_about(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
