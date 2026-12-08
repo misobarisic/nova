@@ -851,6 +851,8 @@ export component AppWindow inherits Window {
     changed more_page_mounted => { if root.more_page_mounted && !root.onboarding_visible { root.preserve_back_focus(); } page_release_timer.start(); }
     private property <bool> about_page_mounted: root.show_about && !root.more_open && !root.player_open && !root.party_page_open && !root.remote_controls_open && !root.remote_devices_open && !root.modal_visible && !root.show_home && !root.show_library && !root.show_settings;
     changed about_page_mounted => { if root.about_page_mounted && !root.onboarding_visible { root.preserve_back_focus(); } page_release_timer.start(); }
+    // Downloads reached from the phone bar rather than from the More index.
+    private property <bool> downloads_bar_tab: root.narrow_ui && root.show_downloads && !root.more_parent;
     private property <bool> downloads_page_mounted: root.show_downloads && !root.player_open && !root.party_page_open && !root.remote_controls_open && !root.remote_devices_open && !root.modal_visible && !root.more_open;
     changed downloads_page_mounted => {
         if !root.downloads_page_mounted { OfflineBridge.visual_retained = false; }
@@ -3091,7 +3093,9 @@ export component AppWindow inherits Window {
         external_navigation: true;
         active: !root.more_return_pending;
         groups: root.downloads_page_groups; transfers: root.downloads_page_transfers; summary: root.downloads_page_summary; counts: root.downloads_page_counts;
-        safe-top: root.ui-inset-top; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right; safe-bottom: root.ui-inset-bottom;
+        safe-top: root.ui-inset-top; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
+        // The phone bar (68px) sits over the page's end; keep rows clear of it.
+        safe-bottom: root.ui-inset-bottom + (root.downloads_bar_tab ? 68px : 0px);
         system_back_request: root.page_back_request;
     }
 
@@ -3124,12 +3128,15 @@ export component AppWindow inherits Window {
         home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); }
         library_picked => { root.navigate_section(2); } more_picked => { root.navigate_section(3); }
     }
-    if !root.profiles_require_selection && (root.more_open || root.more_return_pending) && !root.journal_open && !root.watch_queue_open && !root.bookmarks_open && root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_return_pending) && !root.remote_controls_open && (!root.remote_devices_open || root.more_return_pending) && !root.modal_visible: family_bottom_nav := BottomNav {
+    // Phone bar over More and over Downloads, which the redesign made a bar
+    // tab: opened from the bar (not as a More subpage) it keeps the bar.
+    if !root.profiles_require_selection && (root.more_open || root.more_return_pending || root.downloads_bar_tab) && !root.journal_open && !root.watch_queue_open && !root.bookmarks_open && root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_return_pending) && !root.remote_controls_open && (!root.remote_devices_open || root.more_return_pending) && !root.modal_visible: family_bottom_nav := BottomNav {
         y: root.height - self.height; width: root.width;
-        active: 3; kb_zone: root.more_focus_zone; kb_nav: root.more_open || root.more_return_pending ? root.more_nav_index : root.family_nav_index; kb_active <=> root.kb_active;
+        active: root.downloads_bar_tab && !root.more_open && !root.more_return_pending ? 5 : 3; kb_zone: root.more_focus_zone; kb_nav: root.more_open || root.more_return_pending ? root.more_nav_index : root.family_nav_index; kb_active <=> root.kb_active;
         safe-bottom: root.ui-inset-bottom; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
         page-inset-left: 0px; page-inset-right: 0px;
         home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); } library_picked => { root.navigate_section(2); }
+        more_picked => { if root.downloads_bar_tab { root.open_more(); } }
     }
 
     // ---- Player overlay --------------------------------------------------

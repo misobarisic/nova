@@ -394,7 +394,9 @@ export component MorePage inherits Rectangle {
     }
     restore_scroll := Timer { interval: 1ms; running: false; triggered => { self.stop(); more_scroll.content-y = root.scroll_y; root.restore_pending = false; } }
     changed narrow => {
-        root.kb_nav = Math.min(root.kb_nav, root.narrow ? 3 : 5);
+        // The phone bar has no Calendar (4) or Search (6), but keeps
+        // Downloads (5); the wide rail has no Search outside TV.
+        root.kb_nav = root.narrow ? (root.kb_nav == 4 || root.kb_nav == 6 ? 3 : root.kb_nav) : Math.min(root.kb_nav, 5);
         root.settle_choice();
         // Removed shortcut rows can own native focus during a resize.
         if (root.active) { entry_focus.start(); }
@@ -435,7 +437,8 @@ export component MorePage inherits Rectangle {
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (!root.narrow && root.kb_nav == 4) { NavState.calendar_picked(); }
                     else if (root.kb_nav == 6) { NavState.search_picked(); }
-                    else if (!root.narrow && root.kb_nav == 5) { NavState.downloads_picked(); }
+                    // Downloads is on both the phone bar and the wide rail.
+                    else if (root.kb_nav == 5) { NavState.downloads_picked(); }
                 }
                 accept
             } else { reject }
