@@ -3160,26 +3160,33 @@ impl Bridge {
     // Manual episode edits only need this modal-local label. Rebuilding the
     // offscreen queue/Home surface belongs to the background projection path.
     fn refresh_watch_action_label(&self) {
-        let label = {
+        let (label, resume_line) = {
             let state = self.shared.lock().unwrap();
             let Some(modal) = state.modal_item.as_ref() else {
                 return;
             };
             if !catalog_detail::ready(&state, modal) {
-                text::tr("Choose an episode").into()
+                (text::tr("Choose an episode").into(), String::new())
             } else if modal.type_ == "movie"
                 || (!state.catalog_detail.active()
                     && !modal.episodes_loading
                     && modal.seasons.is_empty())
             {
-                watch_action_label(&modal.id, None, &state.progress)
+                (
+                    watch_action_label(&modal.id, None, &state.progress),
+                    String::new(),
+                )
             } else {
                 let videos = catalog_detail::view_videos(&state, modal);
-                watch_action_label(&modal.id, Some(&videos), &state.progress)
+                (
+                    watch_action_label(&modal.id, Some(&videos), &state.progress),
+                    tv_resume_line(&modal.id, &videos, &state.progress),
+                )
             }
         };
         if let Some(app) = self.app() {
             app.set_detail_watch_label(label.into());
+            app.set_detail_resume_line(resume_line.into());
         }
     }
 
@@ -4563,6 +4570,38 @@ fn source_stream_lookup(
         episode_title: (!video.label().is_empty()).then(|| video.label()),
         released: video.released.clone(),
     })
+}
+
+/// TV Detail's line under the hero buttons, "S1 E3 · 24 min left": the
+/// primary action's episode when it has a partial resume position (the same
+/// remaining-time text Home's Continue cards use). Empty otherwise.
+fn tv_resume_line(
+    series_id: &str,
+    videos: &[Video],
+    map: &HashMap<String, EpisodeProgress>,
+) -> String {
+    let Some(video) = watch_now_episode(series_id, videos, map) else {
+        return String::new();
+    };
+    let Some(record) = map.get(&progress_map_key(series_id, &video.id)) else {
+        return String::new();
+    };
+    if record.watched
+        || !(record.position_secs > 0.0
+            && record.position_secs.is_finite()
+            && record.duration_secs.is_finite()
+            && record.duration_secs > record.position_secs)
+    {
+        return String::new();
+    }
+    let left =
+        text::minutes_left(((record.duration_secs - record.position_secs) / 60.0).ceil() as u64);
+    let episode = episode_se_label(video);
+    if episode.is_empty() {
+        left
+    } else {
+        format!("{episode} · {left}")
+    }
 }
 
 #[cfg(test)]

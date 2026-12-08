@@ -6084,3 +6084,5 @@ msgstr "Nastavi gledati"
 
 msgid "Audio and subtitles"
 msgstr "Zvuk i titlovi"
+msgid "Trailer"
+msgstr "Najava"

@@ -1,4 +1,4 @@
-//! Artwork episode cards keep text inside the card and omit empty playback UI.
+//! Episode cards (still above the text) keep text inside the card and omit empty playback UI.
 
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle, VecModel};
@@ -234,9 +234,10 @@ fn long_date_and_runtime_labels_share_the_episode_footer() {
                 );
             }
             assert!(
-                date.absolute_position().x + date.size().width + 12.0
+                // The " · " separator is part of the runtime text.
+                date.absolute_position().x + date.size().width
                     <= runtime.absolute_position().x + 0.5,
-                "{language} {width}x{height}: date and runtime must retain their gap"
+                "{language} {width}x{height}: date and runtime must not overlap"
             );
         }
     }

@@ -1,4 +1,5 @@
-import { InterfaceStyle, Theme, Anim, SettingsStyle } from "@NovaUiShared";
+import { InterfaceStyle, Theme, Anim, SettingsStyle, NovaTheme } from "@NovaUiShared";
+import { NvButton } from "nv-controls.slint";
 
 
 import { ScrollView } from "scrollview.slint";
@@ -107,13 +108,13 @@ export component Onboarding inherits Rectangle {
         if root.step == 0 {
             if root.tv-index == 1 && (root.busy || root.addon_url == "") { root.tv-index = 2; }
             if root.tv-index == 4 && !root.addon_ready { root.tv-index = 3; }
-            if root.tv-index == 3 { wizard_back.focus(); }
+            if root.tv-index == 3 { wizard_back.focus_control(); }
         } else if root.step == 1 {
             if root.tv-index == 0 { onboarding_scope.focus(); }
-            else if root.tv-index == 1 { wizard_back.focus(); }
+            else if root.tv-index == 1 { wizard_back.focus_control(); }
         } else {
             if root.tv-index == 2 { onboarding_scope.focus(); }
-            else if root.tv-index == 3 { wizard_back.focus(); }
+            else if root.tv-index == 3 { wizard_back.focus_control(); }
         }
     }
     property <bool> narrow: root.width < 600px;
@@ -151,15 +152,51 @@ export component Onboarding inherits Rectangle {
 
     // Eat pointer input in the backdrop as well as inside the panel.
     TouchArea { width: 100%; height: 100%; }
+
+    // Cinema welcome: a poster collage sets the mood behind a plain column
+    // (no card). Nothing is installed yet on first launch, so there is no
+    // artwork to show: the "posters" are quiet 2:3 tiles in the canvas
+    // family, staggered by column. Plain fills and one gradient scrim, a
+    // fixed small tile count, no rotation, blur or opacity layers (cheap on
+    // TV boxes). Phones put it above the column, wide layouts on the left.
+    property <int> collage_cols: root.narrow ? 4 : 5;
+    property <length> collage_w: root.narrow ? root.width : root.width * 0.56;
+    property <length> collage_h: root.narrow ? Math.min(420px, root.height * 0.45) : root.height;
+    property <length> tile_w: (root.collage_w + 40px - (root.collage_cols - 1) * 10px) / root.collage_cols;
+    collage := Rectangle {
+        x: 0px; y: 0px;
+        width: root.collage_w; height: root.collage_h;
+        clip: true;
+        // Just enough rows to fill the area (one spare for the stagger).
+        for i in Math.min(42, root.collage_cols * (Math.ceil(root.collage_h / (root.tile_w * 1.5 + 10px)) + 1)): Rectangle {
+            property <int> tile_col: Math.mod(i, root.collage_cols);
+            property <int> tile_row: Math.floor(i / root.collage_cols);
+            x: -20px + self.tile_col * (root.tile_w + 10px);
+            // Odd columns sit lower, like a tilted wall of posters.
+            y: -root.tile_w * (Math.mod(self.tile_col, 2) == 0 ? 0.6 : 0.15) + self.tile_row * (root.tile_w * 1.5 + 10px);
+            width: root.tile_w; height: root.tile_w * 1.5;
+            border-radius: Theme.card_corner_radius;
+            background: @linear-gradient(160deg,
+                [Theme.current.card, Theme.current.settings_control, Theme.current.episode_placeholder, Theme.current.hero_control][Math.mod(i * 7, 4)],
+                Theme.current.canvas);
+        }
+        // Fade the wall into the canvas toward the column.
+        Rectangle {
+            width: 100%; height: 100%;
+            background: root.narrow
+                ? @linear-gradient(180deg, transparent 0%, Theme.current.canvas.with-alpha(0.4) 45%, Theme.current.canvas 100%)
+                : @linear-gradient(90deg, transparent 0%, Theme.current.canvas.with-alpha(0.6) 60%, Theme.current.canvas 100%);
+        }
+    }
+
+    // The column: phones start it inside the faded lower part of the
+    // collage; wide layouts centre it vertically to the collage's right.
+    property <length> column_w: root.narrow ? root.width - root.safe_left - root.safe_right : Math.min(InterfaceStyle.tv ? 640px : 560px, root.width - root.collage_w * 0.9 - root.safe_right);
     panel := Rectangle {
-        x: root.safe_left + (root.width - root.safe_left - root.safe_right - self.width) / 2;
-        y: root.safe_top + (root.height - root.safe_top - root.safe_bottom - self.height) / 2;
-        width: Math.min(800px, Math.max(1px, root.width - root.safe_left - root.safe_right - (root.narrow ? 20px : 64px)));
-        height: Math.min(610px, Math.max(1px, root.height - root.safe_top - root.safe_bottom - (root.narrow ? 16px : 48px)));
-        border-radius: root.narrow ? 12px : 16px;
-        border-width: 1px;
-        border-color: Theme.current.border_card;
-        background: Theme.current.card;
+        x: root.narrow ? root.safe_left : Math.max(root.collage_w * 0.9, root.width - root.safe_right - self.width - 64px);
+        y: root.narrow ? root.safe_top : root.safe_top + (root.height - root.safe_top - root.safe_bottom - self.height) / 2;
+        width: Math.max(1px, root.column_w);
+        height: root.narrow ? Math.max(1px, root.height - root.safe_top - root.safe_bottom) : Math.min(InterfaceStyle.tv ? 760px : 640px, Math.max(1px, root.height - root.safe_top - root.safe_bottom - 48px));
         VerticalLayout {
             padding: 0px;
             spacing: 0px;
@@ -170,28 +207,33 @@ export component Onboarding inherits Rectangle {
                 VerticalLayout {
                     width: panel.width;
                     min-width: 0px;
-                    padding: root.narrow ? 20px : 40px;
-                    spacing: 20px;
-                    Text { text: "N O V A"; font-size: 20px; color: Theme.current.text_bright; horizontal-alignment: center; }
-                    HorizontalLayout {
-                        alignment: center;
-                        spacing: 8px;
-                        for dot[i] in 3: Rectangle {
-                            width: 10px; height: 10px; border-radius: 5px;
-                            background: root.step == i ? Theme.current.accent : Theme.current.text_muted;
-                            animate background { duration: Anim.hover_fast; }
-                        }
-                    }
-                    Text { text: @tr("{} of 3", root.step + 1); color: Theme.current.text_muted; horizontal-alignment: center; font-size: InterfaceStyle.tv ? 20px : 12px; }
+                    padding: root.narrow ? 20px : 24px;
+                    padding-top: root.narrow ? Math.max(20px, root.collage_h * 0.55 - root.safe_top) : 24px;
+                    spacing: 18px;
+                    Text { text: "NOVA"; font-size: InterfaceStyle.tv ? 28px : 22px; font-weight: 900; letter-spacing: 3px; color: Theme.current.text_bright; }
                     Text {
                         text: root.step == 0 ? @tr("Connect your first add-on") : root.step == 1 ? @tr("Choose your language") : @tr("Make playback yours");
-                        color: Theme.current.text_bright; font-size: root.narrow ? 25px : 32px; font-weight: 700;
-                        horizontal-alignment: center; wrap: word-wrap;
+                        color: Theme.current.text_bright; font-size: root.narrow ? NovaTheme.fs-display : (InterfaceStyle.tv ? 56px : 48px); font-weight: 800;
+                        wrap: word-wrap;
                     }
                     Text {
-                        font-size: InterfaceStyle.tv ? 20px : 14px;
+                        font-size: InterfaceStyle.tv ? 24px : root.narrow ? 15px : 17px;
                         text: root.step == 0 ? @tr("Add an add-on to bring catalogs and streams into Nova.") : root.step == 1 ? @tr("Use Nova in the language that feels right.") : @tr("Choose defaults. You can fine-tune them later.");
-                        color: Theme.current.text_secondary; horizontal-alignment: center; wrap: word-wrap;
+                        color: Theme.current.text_secondary; wrap: word-wrap;
+                    }
+                    // Step: the current one a short accent bar, then "n of 3".
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        for dot[i] in 3: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: root.step == i ? 24px : 8px; height: 6px; border-radius: 3px;
+                                background: root.step == i ? Theme.current.accent : NovaTheme.line-strong;
+                                animate background, width { duration: Anim.hover_fast; }
+                            }
+                        }
+                        Text { text: @tr("{} of 3", root.step + 1); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; vertical-alignment: center; }
                     }
                     if root.step == 0: VerticalLayout {
                         spacing: 16px;
@@ -205,21 +247,52 @@ export component Onboarding inherits Rectangle {
 
                     focus_changed(value) => { if InterfaceStyle.tv && value { root.tv-index = 0; } }
 }
-                        HorizontalLayout { alignment: center;
-                            addon_add := PillButton {
-                    property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 1;
-                    changed tv-current => { if self.tv-current { self.focus(); } }
-                    init => { if self.tv-current { self.focus(); } } label: root.busy ? @tr("Adding…") : @tr("Add add-on"); primary: true; enabled: !root.busy && url.full-text != ""; clicked => { if InterfaceStyle.tv { root.tv-index = 1; } root.add_addon(url.full-text); } }
+                        // Add add-on (filled until an add-on is ready, then
+                        // Continue takes over) and Add Cinemeta (outlined)
+                        // side by side; stacked full width on phones.
+                        if !root.narrow: HorizontalLayout {
+                            alignment: start;
+                            spacing: 12px;
+                            addon_add := NvButton {
+                                property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 1;
+                                changed tv-current => { if self.tv-current { self.focus_control(); } }
+                                init => { if self.tv-current { self.focus_control(); } }
+                                kind: root.addon_ready ? 1 : 0;
+                                focused: self.tv-current;
+                                label: root.busy ? @tr("Adding…") : @tr("Add add-on");
+                                enabled: !root.busy && url.full-text != "";
+                                clicked => { if InterfaceStyle.tv { root.tv-index = 1; } root.add_addon(url.full-text); }
+                            }
+                            addon_cinemeta := NvButton {
+                                property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 2;
+                                changed tv-current => { if self.tv-current { self.focus_control(); } }
+                                init => { if self.tv-current { self.focus_control(); } }
+                                kind: 1;
+                                focused: self.tv-current;
+                                label: @tr("Add Cinemeta");
+                                enabled: !root.busy;
+                                clicked => { if InterfaceStyle.tv { root.tv-index = 2; } root.cinemeta(); }
+                            }
                         }
-                        Rectangle { height: 1px; background: Theme.current.border_subtle; }
-                        Text { text: @tr("Cinemeta supplies movie and series catalogs and metadata. It does not provide streams."); wrap: word-wrap; color: Theme.current.text_secondary; }
-                        HorizontalLayout { alignment: center;
-                            addon_cinemeta := PillButton {
-                    property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 2;
-                    changed tv-current => { if self.tv-current { self.focus(); } }
-                    init => { if self.tv-current { self.focus(); } } label: @tr("Add Cinemeta"); enabled: !root.busy; clicked => { if InterfaceStyle.tv { root.tv-index = 2; } root.cinemeta(); } }
+                        if root.narrow: VerticalLayout {
+                            spacing: 12px;
+                            NvButton {
+                                kind: root.addon_ready ? 1 : 0;
+                                stretch: true;
+                                label: root.busy ? @tr("Adding…") : @tr("Add add-on");
+                                enabled: !root.busy && url.full-text != "";
+                                clicked => { root.add_addon(url.full-text); }
+                            }
+                            NvButton {
+                                kind: 1;
+                                stretch: true;
+                                label: @tr("Add Cinemeta");
+                                enabled: !root.busy;
+                                clicked => { root.cinemeta(); }
+                            }
                         }
-                        if root.addon_ready: Text { text: @tr("Add-on ready. Continue, or add another URL."); wrap: word-wrap; color: Theme.current.text_secondary; horizontal-alignment: center; }
+                        Text { text: @tr("Cinemeta supplies movie and series catalogs and metadata. It does not provide streams."); wrap: word-wrap; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; }
+                        if root.addon_ready: Text { text: @tr("Add-on ready. Continue, or add another URL."); wrap: word-wrap; color: Theme.current.text_secondary; }
                     }
                     if root.step == 1 && root.narrow: VerticalLayout {
                         spacing: 12px;
@@ -277,24 +350,29 @@ export component Onboarding inherits Rectangle {
                             picked(index) => { root.true_black = index == 1; root.setting_edited("true_black"); }
                         }
                     }
-                    if root.step > 0: Text { text: @tr("You can change this any time in Settings."); wrap: word-wrap; color: Theme.current.text_muted; horizontal-alignment: center; }
+                    if root.step > 0: Text { text: @tr("You can change this any time in Settings."); wrap: word-wrap; color: Theme.current.text_muted; }
                     if root.step == 0 && root.error != "": Text { text: root.error; wrap: word-wrap; color: Theme.current.text_error; }
                 }
             }
-            Rectangle { height: 1px; background: Theme.current.border_subtle; }
+            // Footer stays reachable while the body scrolls: Skip/Back as a
+            // text button, Continue as the filled one.
             HorizontalLayout {
                 padding: root.narrow ? 12px : 24px;
+                padding-top: 8px;
                 spacing: 8px;
-                wizard_back := PillButton {
-                    label: root.step == 0 ? @tr("Skip for now") : @tr("Back"); compact: root.narrow;
+                wizard_back := NvButton {
+                    kind: 2;
+                    label: root.step == 0 ? @tr("Skip for now") : @tr("Back");
                     clicked => { if root.step == 0 { root.step = 1; } else { root.back(); } }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                if root.step > 0 || root.addon_ready: wizard_continue := PillButton {
+                if root.step > 0 || root.addon_ready: wizard_continue := NvButton {
                     property <bool> tv-current: InterfaceStyle.tv && root.tv-index == (root.step == 0 ? 4 : root.step == 1 ? 2 : 4);
-                    changed tv-current => { if self.tv-current { self.focus(); } }
-                    init => { if self.tv-current { self.focus(); } }
-                    label: root.step == 2 ? @tr("Start using Nova") : @tr("Continue"); primary: true; compact: root.narrow;
+                    changed tv-current => { if self.tv-current { self.focus_control(); } }
+                    init => { if self.tv-current { self.focus_control(); } }
+                    kind: 0;
+                    focused: self.tv-current;
+                    label: root.step == 2 ? @tr("Start using Nova") : @tr("Continue");
                     clicked => { if root.step == 2 { root.finished(); } else { root.step += 1; } }
                 }
             }

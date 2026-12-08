@@ -2,13 +2,19 @@ import { RemoteTargetMenu } from "remote-controls.slint";
 import { InterfaceStyle, PartyBridge, RemoteBridge, Theme, Anim, StreamRow, SheetItem, NovaTheme } from "@NovaUiShared";
 
 import { Spinner } from "std-widgets.slint";
-import { NvFocusRing } from "nv-controls.slint";
+import { NvFocusRing, NvChip } from "nv-controls.slint";
 import { PillButton } from "settings-controls.slint";
 import { MenuSheet } from "menusheet.slint";
 import { CardMenu } from "title-menu.slint";
 import { IcMoreHoriz, IcChevronLeft, IcDownload } from "icons.slint";
 
-// One filter pill in the horizontal addon bar above the stream list.
+// One filter pill in the horizontal addon bar above the stream list. The
+// visible chip is the shared `NvChip` (outlined; selected = accent wash with
+// accent text; the shared focus ring); this wrapper adds what only the
+// stream bar needs: per-addon fetching feedback, the Refresh glyph with its
+// click lock and tooltip, and reveal-on-focus. Android's sticky hover is
+// handled by NvChip's ControlTouchArea, so `touch_feedback` is no longer
+// read here (kept so callers do not change).
 export component StreamFilterPill inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
@@ -21,7 +27,7 @@ export component StreamFilterPill inherits Rectangle {
     out property <bool> tooltip_visible;
     private property <bool> click_locked: false;
     private property <bool> wants_tooltip: root.refresh_icon && root.activation_ready
-        && ((!root.touch_feedback && pill_touch.has-hover) || root.focused);
+        && (chip.hovered || root.focused);
     changed wants_tooltip => {
         tooltip_delay.stop(); root.tooltip_visible = false;
         if root.wants_tooltip { tooltip_delay.start(); }
@@ -48,26 +54,13 @@ export component StreamFilterPill inherits Rectangle {
     in property <bool> loading;
     callback picked();
     callback reveal_requested(length, length);
-    // Side padding. The pill keeps this intrinsic width whether or not a
-    // query is in flight: while loading the busy dot *replaces* the trailing
-    // padding (same 14px) instead of adding to it, so the bar no longer
-    // reflows as addons answer one by one.
-    property <length> pad: 14px;
 
-    width: root.refresh_icon ? (InterfaceStyle.tv ? 56px : 44px) : content.preferred-width;
+    // The chip's own padding holds the busy dot, so a pill keeps one width
+    // whether or not its query is in flight (the bar never reflows as
+    // addons answer one by one).
+    width: root.refresh_icon ? (InterfaceStyle.tv ? 56px : 44px) : chip.preferred-width;
     height: InterfaceStyle.tv ? 56px : 40px;
     opacity: root.activation_ready ? 1.0 : 0.5;
-    // Off TV the pills are the Cinema chips: outlined, the selected one an
-    // accent wash with accent text; TV keeps its filled pills.
-    property <bool> chip: !InterfaceStyle.tv;
-    border-radius: Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
-    // A released Android touch can retain has-hover without a pointer exit.
-    background: root.chip
-        ? (root.selected ? Theme.current.selection_wash : (root.touch_feedback ? pill_touch.pressed : pill_touch.has-hover) ? NovaTheme.hover-wash : transparent)
-        : root.selected ? Theme.current.primary_button : ((root.touch_feedback ? pill_touch.pressed : pill_touch.has-hover) ? Theme.current.control_hover : Theme.current.hero_control);
-    clip: true;
-    border-width: root.focused ? 2px : (root.chip && root.selected ? 0px : 1px);
-    border-color: root.focused ? (root.chip ? Theme.current.focus_ring : Theme.current.accent_vivid) : root.chip ? NovaTheme.line-strong : (root.selected ? Theme.current.accent : Theme.current.border_strong);
     accessible-role: button;
     accessible-label: root.label;
     accessible-description: root.loading ? @tr("Loading streams…") : "";
@@ -80,15 +73,31 @@ export component StreamFilterPill inherits Rectangle {
         triggered => { self.stop(); root.reveal_requested(root.absolute-position.x, root.width); }
     }
 
+    chip := NvChip {
+        // The wrapper is the accessible button (one node per pill).
+        accessible-role: none;
+        width: 100%; height: 100%;
+        label: root.refresh_icon ? "" : root.label;
+        selected: root.selected;
+        focused: root.focused;
+        clicked => { root.activate(); }
+    }
+
     // Animation is bound only while fetching and motion is allowed. Reduced
     // motion keeps the same busy state as a quiet static wash and trailing dot.
-    if root.loading: loading_sweep := Rectangle {
-        x: root.loading_motion ? -self.width + (root.width + self.width) * Math.mod(animation-tick(), 1600ms) / 1600ms : 0px;
-        width: root.loading_motion ? root.width * 0.65 : root.width;
-        height: 100%;
-        background: root.loading_motion
-            ? @linear-gradient(90deg, transparent, Theme.current.text_primary.with-alpha(0.10), transparent)
-            : Theme.current.text_primary.with-alpha(0.05);
+    // Clipped in its own rectangle so the chip's outside focus ring is not.
+    if root.loading: Rectangle {
+        width: 100%; height: 100%;
+        border-radius: chip.border-radius;
+        clip: true;
+        loading_sweep := Rectangle {
+            x: root.loading_motion ? -self.width + (root.width + self.width) * Math.mod(animation-tick(), 1600ms) / 1600ms : 0px;
+            width: root.loading_motion ? root.width * 0.65 : root.width;
+            height: 100%;
+            background: root.loading_motion
+                ? @linear-gradient(90deg, transparent, Theme.current.text_primary.with-alpha(0.10), transparent)
+                : Theme.current.text_primary.with-alpha(0.05);
+        }
     }
     if root.refresh_icon: refresh_glyph := Image {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
@@ -97,39 +106,11 @@ export component StreamFilterPill inherits Rectangle {
         colorize: Theme.current.text_secondary;
         transform-rotation: root.refresh_rotation;
     }
-    content := HorizontalLayout {
-        visible: !root.refresh_icon;
-        padding-left: root.pad;
-        padding-right: root.loading ? 0px : root.pad;
-        spacing: root.loading ? 0px : 8px;
-
-        Text {
-            text: root.refresh_icon ? "" : root.label;
-            color: root.chip ? (root.selected ? Theme.current.text_selected : Theme.current.text_secondary) : root.selected ? Theme.current.on_accent : Theme.current.text_secondary;
-            font-size: InterfaceStyle.tv ? 20px : 14px;
-            font-weight: root.chip ? (root.selected ? 700 : 500) : root.selected ? 600 : 400;
-            vertical-alignment: center;
-        }
-
-        // Centred in the pill's height (a layout child of a HorizontalLayout
-        // is top-aligned, and a squashed ring would look wrong).
-        if root.loading: Rectangle {
-            width: root.pad;
-            height: 100%;
-
-            Rectangle {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                width: 4px; height: 4px; border-radius: 2px;
-                background: root.selected && !root.chip ? Theme.current.on_accent : Theme.current.accent_soft;
-            }
-        }
-    }
-
-    pill_touch := TouchArea {
-        enabled: root.activation_ready;
-        mouse-cursor: pointer;
-        clicked => { root.activate(); }
+    // Busy dot in the chip's trailing padding.
+    if root.loading && !root.refresh_icon: Rectangle {
+        x: parent.width - 10px; y: (parent.height - self.height) / 2;
+        width: 4px; height: 4px; border-radius: 2px;
+        background: Theme.current.accent_soft;
     }
 }
 

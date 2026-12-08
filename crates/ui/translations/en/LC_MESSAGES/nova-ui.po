@@ -2245,3 +2245,5 @@ msgstr "Keep watching"
 
 msgid "Audio and subtitles"
 msgstr "Audio and subtitles"
+msgid "Trailer"
+msgstr "Trailer"

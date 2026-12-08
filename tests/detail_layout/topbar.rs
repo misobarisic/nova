@@ -133,7 +133,7 @@ fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
                     .is_some()
             );
         }
-        click(&app, element(&app, "DetailPage::watch_hero"));
+        click(&app, element(&app, "DetailPage::watch_action_button"));
         let sync = element(&app, "DetailPage::tracking_button");
         let options = element(&app, "DetailPage::library_options_button");
         assert!((sync.absolute_position().y - options.absolute_position().y).abs() < 0.5);
