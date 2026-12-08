@@ -82,12 +82,17 @@ pub fn apply_theme(app: &AppWindow, true_black: bool) {
     let theme = app.global::<Theme>();
     let mut palette = theme.get_standard();
     cinema::apply_cinema(&mut palette);
-    apply_accent(
-        &mut palette,
-        nova_config::AccentColor::from_index(app.get_accent_color()),
-    );
+    let accent = nova_config::AccentColor::from_index(app.get_accent_color());
+    apply_accent(&mut palette, accent);
     if !true_black && app.get_background_style_index() == 1 {
-        apply_background_tint(&mut palette);
+        // The tinted ramp keys off the kit's accent hue: the kit bakes one
+        // artwork fade per preset for it, and Cinema's warmer amber mark
+        // would leave a seam where the fade meets the canvas.
+        let tint = match accent {
+            nova_config::AccentColor::Amber => slint::Color::from_rgb_u8(0xfb, 0xbf, 0x24),
+            _ => palette.accent,
+        };
+        apply_background_tint(&mut palette, tint);
     }
     if true_black {
         let black = slint::Color::from_rgb_u8(0, 0, 0);
@@ -156,10 +161,9 @@ pub fn apply_theme(app: &AppWindow, true_black: bool) {
 /// Derive a restrained surface ramp from the accent's hue. Equal peak channel
 /// values keep the presets similarly dark; lightness steps keep cards and menus
 /// distinct. Video scrims, semantic badges, text and artwork stay neutral/intact.
-fn apply_background_tint(palette: &mut ThemePalette) {
+fn apply_background_tint(palette: &mut ThemePalette, accent: slint::Color) {
     use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
     use slint::{Brush, Color};
-    let accent = palette.accent;
     let peak = u16::from(accent.red().max(accent.green()).max(accent.blue())).max(1);
     let surface = |level: u8| {
         let channel = |value: u8| level + (u16::from(value) * 12 / peak) as u8;
@@ -237,7 +241,7 @@ fn apply_accent(palette: &mut ThemePalette, accent: nova_config::AccentColor) {
     // (mark, fill, soft/text, hover fill, pressed fill, dark, ink)
     let (base, fill, soft, hover, pressed, dark, ink) = match accent {
         AccentColor::Purple => (
-            0x8b5cf6, 0x7c4df0, 0xb9a3ff, 0x8c62f2, 0x6d3fe0, 0x3a2a6e, 0xffffff,
+            0x8b5cf6, 0x7c4df0, 0xb9a3ff, 0x8255f0, 0x6d3fe0, 0x3a2a6e, 0xffffff,
         ),
         AccentColor::Orange => (
             0xff8b35, 0xff8b35, 0xffbd88, 0xffa157, 0xed7620, 0x783b15, 0x1a0c04,

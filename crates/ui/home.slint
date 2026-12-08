@@ -1426,9 +1426,12 @@ component ResumeHero inherits Rectangle {
             spacing: 12px;
             padding-top: 6px;
             alignment: start;
+            // On phones both share the row and may shrink (labels elide), so
+            // long translations never push Details past the edge.
             NvButton {
                 kind: 0;
                 label: @tr("Resume");
+                stretch: root.narrow;
                 horizontal-stretch: root.narrow ? 1 : 0;
                 clicked => { root.resume(); }
                 IcPlay { width: 20px; height: 20px; fill: Theme.current.on_accent; }
@@ -1436,6 +1439,7 @@ component ResumeHero inherits Rectangle {
             NvButton {
                 kind: 1;
                 label: @tr("Details");
+                stretch: root.narrow;
                 clicked => { root.details(); }
             }
         }
