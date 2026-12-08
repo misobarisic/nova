@@ -3,7 +3,7 @@
 // across a room. Place it as the last child of the element it rings with
 // `x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px;`
 // (ring + gap on each side) so it grows outward and nothing inside moves.
-import { Theme, NovaTheme } from "@NovaUiShared";
+import { Theme, NovaTheme, Effects } from "@NovaUiShared";
 
 export component TvFocusRing inherits Rectangle {
     in property <bool> shown: false;
@@ -32,7 +32,10 @@ export component TvFocusRing inherits Rectangle {
 // The scale a focused card or button takes in TV mode; motion stays short so
 // a held D-pad never queues animations.
 export global TvFocus {
-    out property <float> card-scale: 1.1;
+    // Reduced effects: the ring alone marks focus. A scaled card is
+    // re-rasterized for every frame of its animation and pushes its row's
+    // neighbours to repaint, which a weak TV box cannot keep up with.
+    out property <float> card-scale: Effects.reduced ? 1.0 : 1.1;
     out property <float> control-scale: NovaTheme.focus-scale;
     out property <duration> duration: NovaTheme.anim-focus;
 }

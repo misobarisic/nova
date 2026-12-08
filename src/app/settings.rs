@@ -372,6 +372,7 @@ impl Bridge {
                         // Device-local: it describes this device's hardware.
                         write_json(effects::KEY, &index);
                         effects::apply(&app, index);
+                        b.apply_animations(&active_cache_settings());
                     }
                     return;
                 }
@@ -617,7 +618,11 @@ impl Bridge {
         if let Some(app) = self.app() {
             let anim = app.global::<crate::Anim>();
             anim.set_enabled(settings.animations);
-            anim.set_transitions(settings.anim_transitions);
+            // Reduced effects also make page transitions instant (every
+            // slide/fade reads these durations) without touching the stored
+            // Look and feel switch, so turning them back restores the choice.
+            let reduced = app.global::<nova_ui::Effects>().get_reduced();
+            anim.set_transitions(settings.anim_transitions && !reduced);
             anim.set_hover(settings.anim_hover);
             anim.set_player(settings.anim_player);
             anim.set_nav_slide(settings.anim_nav_slide);
