@@ -1612,6 +1612,8 @@ export component HomePage {
     property <length> land_pad: InterfaceStyle.tv ? 48px : 18px;
     property <length> tv_rail_pad: InterfaceStyle.tv ? 36px : 8px;
     // Where TV rows begin under the hero (about half the screen).
+    // 720p-class screens: a smaller title and a two-line description.
+    property <bool> tv_compact: content_host.height < 800px;
     property <length> tv_rows_top: Math.round(content_host.height * 0.5 / 1px) * 1px;
     // Same fluid scheme as Library: column count from a 160px minimum
     // card (always ≥ 2), live card width stretched to fill the row
@@ -2652,10 +2654,9 @@ export component HomePage {
                     if InterfaceStyle.tv: Rectangle {
                         width: 100%;
                         height: 100%;
-                        // Full-bleed artwork: reach back under the rail.
+                        // The artwork starts at the content edge (beside the rail).
                         Rectangle {
-                            x: -root.rail_w - root.safe-left;
-                            width: parent.width - self.x;
+                            width: 100%;
                             height: 100%;
                             clip: true;
                             // Two layers crossfade: the incoming art fades in over the
@@ -2674,16 +2675,31 @@ export component HomePage {
                                 opacity: root.tv_hero_fade;
                             }
                             // Scrims from the canvas colour: left for the text, bottom for the rows.
+                            // Solid parts plus two-stop gradients only: multi-stop
+                            // gradients with alpha stops drew wrong in the software
+                            // renderer (a bare band and seams).
                             Rectangle {
-                                width: parent.width * 0.7;
+                                width: parent.width * 0.12;
                                 height: 100%;
-                                background: @linear-gradient(90deg, Theme.current.artwork_canvas 0%, Theme.current.artwork_canvas.transparentize(0.1) 25%, Theme.current.artwork_canvas.transparentize(0.6) 55%, Theme.current.artwork_canvas.transparentize(1) 100%);
+                                background: Theme.current.artwork_canvas;
+                            }
+                            Rectangle {
+                                x: parent.width * 0.12 - 1px;
+                                width: parent.width * 0.6;
+                                height: 100%;
+                                background: @linear-gradient(90deg, Theme.current.artwork_canvas 0%, Theme.current.artwork_canvas.transparentize(1) 100%);
                             }
                             Rectangle {
                                 y: parent.height * 0.3;
-                                height: parent.height * 0.7;
+                                height: parent.height * 0.42;
                                 width: 100%;
-                                background: @linear-gradient(180deg, Theme.current.artwork_canvas.transparentize(1) 0%, Theme.current.artwork_canvas.transparentize(0.15) 40%, Theme.current.artwork_canvas 58%);
+                                background: @linear-gradient(180deg, Theme.current.artwork_canvas.transparentize(1) 0%, Theme.current.artwork_canvas 100%);
+                            }
+                            Rectangle {
+                                y: parent.height * 0.72 - 1px;
+                                height: parent.height * 0.28 + 1px;
+                                width: 100%;
+                                background: Theme.current.artwork_canvas;
                             }
                         }
                         VerticalLayout {
@@ -2693,11 +2709,12 @@ export component HomePage {
                             height: root.tv_rows_top - self.y - 24px;
                             alignment: start;
                             spacing: 12px;
-                            opacity: root.tv_hero_ready ? 1.0 : 0.4;
-                            animate opacity { duration: Anim.transition_fade; }
+                            // No group opacity here: it renders the block as a layer,
+                            // which left seams over the artwork. The text swaps once
+                            // the focused title's details have arrived.
                             Text {
                                 text: root.tv_hero_title;
-                                font-size: self.text.character-count > 22 ? 56px : 72px;
+                                font-size: self.text.character-count > 22 || root.tv_compact ? 56px : 72px;
                                 font-weight: 800;
                                 letter-spacing: -1px;
                                 color: Theme.current.text_bright;
@@ -2731,11 +2748,11 @@ export component HomePage {
                             }
                             Text {
                                 text: root.tv_hero_description;
-                                font-size: 24px;
+                                font-size: root.tv_compact ? 20px : 24px;
                                 color: Theme.current.text_description;
                                 wrap: word-wrap;
                                 overflow: elide;
-                                max-height: 3 * 24px * 1.45;
+                                max-lines: root.tv_compact ? 2 : 3;
                             }
                             if root.tv_hero_progress_row >= 0: Text {
                                 property <ContinueRow> crow: root.continue_rows[root.tv_hero_progress_row];

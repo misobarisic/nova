@@ -367,7 +367,7 @@ component StreamList {
                     // Release titles and details use the full padded card.
                     // Cinema rows lead with the release title instead.
                     HorizontalLayout {
-                        min-height: root.cinema ? (root.tv ? 44px : 32px) : InterfaceStyle.tv ? 56px : 40px;
+                        min-height: root.cinema ? Math.max(root.tv ? 44px : 32px, measure_title.preferred-height) : InterfaceStyle.tv ? 56px : 40px;
                         spacing: 0px;
                         card_metadata := Text {
                             text: root.cinema ? (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "") : st.metadata;
@@ -529,9 +529,12 @@ component StreamList {
                         width: Math.max(0px, mrow.width - (root.cinema ? (root.tv ? 140px : 96px) : 32px));
                         spacing: root.cinema ? 4px : 6px;
 
-                        if root.cinema: HorizontalLayout {
+                        // Not conditional: the visible title row takes its
+                        // wrapped height from here (a wrapped Text in a layout
+                        // reports its one-line height).
+                        HorizontalLayout {
                             min-height: root.tv ? 44px : 32px;
-                            Text {
+                            measure_title := Text {
                                 text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
                                 font-size: root.tv ? 24px : 15px; font-weight: 700;
                                 wrap: char-wrap; max-lines: 3; overflow: elide;
