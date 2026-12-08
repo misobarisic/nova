@@ -1,12 +1,26 @@
-// Rows for the unified More/Settings index. The index is a flat list of
-// grouped destinations: a leading icon, a label and an optional trailing hint
-// or count. `selected` marks the destination shown beside the index on wide
-// layouts: the whole row is tinted with an accent edge and accent text, the
-// same treatment as `MenuItem`. `focused` is keyboard selection owned by the
-// page.
-import { Theme, Anim, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+// Rows for the unified More/Settings index and the Settings landing. The
+// index is a flat list of grouped destinations: a leading icon, a label and
+// an optional value at the trailing edge (Cinema: grouped panels on the
+// raised surface, 56px rows, inset hairlines, the value on the right).
+// `selected` marks the destination shown beside the index on wide layouts:
+// the whole row takes the accent wash, no side stripe. `focused` is keyboard
+// selection owned by the page; on TV it is the white focus row of tv.html.
+import { Theme, Anim, InterfaceStyle, SettingsStyle, NovaTheme, SettingsBridge } from "@NovaUiShared";
 import { ControlTouchArea } from "control-input.slint";
 import { IcChevronRight } from "icons.slint";
+
+// What is set in a Settings section now, for the value column. Only data
+// the bridges already publish; sections without a short value show none.
+export global IndexValue {
+    pure public function section(id: int) -> string {
+        if id == 3 { return SettingsBridge.language_names[SettingsBridge.language_index]; }
+        if id == 5 { return SettingsBridge.player_backend_index == 1 ? @tr("External") : @tr("Built-in"); }
+        if id == 0 { return SettingsBridge.addon_rows.length > 0 ? "" + SettingsBridge.addon_rows.length : ""; }
+        if id == 1 { return SettingsBridge.category_rows.length > 0 ? "" + SettingsBridge.category_rows.length : ""; }
+        if id == 2 { return SettingsBridge.cache_disk_usage; }
+        return "";
+    }
+}
 
 export component IndexRow inherits Rectangle {
     // Settings section IDs resolve to their menu icon; More destinations pass
@@ -46,12 +60,21 @@ export component IndexRow inherits Rectangle {
     changed reveal-request => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
     changed focused => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
 
-    height: InterfaceStyle.tv ? 56px : 44px;
-    border-radius: 10px;
-    background: root.selected ? Theme.current.selection_wash
-        : (touch.has-hover || touch.feedback-active) && root.interactive ? Theme.current.control_hover : transparent;
+    // Dense rows in the wide index column (the preview's 330px list);
+    // 56px everywhere else, 72px on TV.
+    in property <bool> dense: false;
+    // Inset hairline above the row; IndexGroup clips the first one away.
+    in property <bool> separator: !InterfaceStyle.tv;
+    private property <bool> tv-focus: InterfaceStyle.tv && root.focused;
+    private property <color> ink: root.tv-focus ? Theme.current.artwork_canvas : Theme.current.text_bright;
+    height: InterfaceStyle.tv ? 72px : root.dense ? 44px : 56px;
+    border-radius: InterfaceStyle.tv ? NovaTheme.r-md : 0px;
+    background: root.tv-focus ? Theme.current.text_bright
+        : root.selected ? (InterfaceStyle.tv ? Theme.current.card : Theme.current.selection_wash)
+        : (touch.has-hover || touch.feedback-active) && root.interactive ? NovaTheme.hover-wash : transparent;
     animate background { duration: Anim.hover_fast; }
-    border-width: SettingsStyle.keyboard-mode && root.focused ? 2px : 0px;
+    // Phones and desktop draw the ring inside the row: the group panel clips.
+    border-width: !InterfaceStyle.tv && SettingsStyle.keyboard-mode && root.focused ? 2px : 0px;
     border-color: Theme.current.focus_ring;
     accessible-role: button;
     accessible-id: root.destination-id;
@@ -62,36 +85,42 @@ export component IndexRow inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => { if root.interactive { root.picked(); } }
 
+    if root.separator: Rectangle {
+        x: 54px; y: 0px; width: parent.width - 54px; height: 1px;
+        background: NovaTheme.line;
+    }
+
     HorizontalLayout {
-        padding-left: 12px; padding-right: 12px; spacing: 12px;
+        padding-left: InterfaceStyle.tv ? 22px : 16px; padding-right: InterfaceStyle.tv ? 22px : 16px;
+        spacing: InterfaceStyle.tv ? 18px : 14px;
         alignment: stretch;
         Rectangle {
-            width: 20px; height: 100%;
+            width: InterfaceStyle.tv ? 28px : 24px; height: 100%;
             if root.icon.width > 0: Image {
-                width: 20px; height: 20px; y: (parent.height - self.height) / 2;
+                width: parent.width; height: parent.width; y: (parent.height - self.height) / 2;
                 source: root.icon; image-fit: contain;
-                colorize: root.selected ? Theme.current.accent_soft : Theme.current.text_secondary;
+                colorize: root.tv-focus ? root.ink : root.selected ? Theme.current.accent_soft : Theme.current.text_secondary;
                 accessible-role: none;
             }
         }
         Text {
             horizontal-stretch: 1; min-width: 0px;
             text: root.title; overflow: elide; vertical-alignment: center;
-            font-size: InterfaceStyle.tv ? 20px : 14px;
-            font-weight: root.selected ? 600 : 500;
-            color: root.selected ? Theme.current.accent_soft : Theme.current.text_bright;
+            font-size: InterfaceStyle.tv ? NovaTheme.fs-body : 15px;
+            font-weight: root.selected || root.tv-focus ? 700 : 500;
+            color: root.ink;
             accessible-role: none;
         }
         if root.trailing != "": Text {
-            horizontal-stretch: 0; max-width: 150px;
+            horizontal-stretch: 0; max-width: InterfaceStyle.tv ? 240px : 150px;
             text: root.trailing; overflow: elide; vertical-alignment: center; horizontal-alignment: right;
-            font-size: InterfaceStyle.tv ? 20px : 13px;
-            color: Theme.current.text_muted;
+            font-size: NovaTheme.fs-meta;
+            color: root.tv-focus ? root.ink : NovaTheme.text-meta;
             accessible-role: none;
         }
         if root.chevron: Rectangle {
-            width: 16px; height: 100%;
-            IcChevronRight { width: 16px; height: 16px; y: (parent.height - self.height) / 2; fill: Theme.current.text_muted; }
+            width: 18px; height: 100%;
+            IcChevronRight { width: 18px; height: 18px; y: (parent.height - self.height) / 2; fill: root.tv-focus ? root.ink : NovaTheme.text-meta; }
         }
     }
     // Selection is the accent wash alone: no side stripe (Cinema).
@@ -102,11 +131,11 @@ export component IndexRow inherits Rectangle {
     }
 }
 
-// Small caption above a group of rows.
+// Small caption above a group of rows (the preview's `.lab`).
 export component IndexGroupLabel inherits Text {
-    font-size: InterfaceStyle.tv ? 20px : 12px;
+    font-size: NovaTheme.fs-caption;
     font-weight: 700;
-    color: Theme.current.text_muted;
+    color: NovaTheme.text-meta;
     vertical-stretch: 0;
     min-width: 0px;
     overflow: elide;
@@ -114,15 +143,80 @@ export component IndexGroupLabel inherits Text {
     vertical-alignment: bottom;
 }
 
-// Holds a group's rows: a card on narrow layouts, a plain column inside the
-// wide index. Zero spacing keeps hidden repeater slots from leaving gaps.
+// Holds a group's rows on the raised surface. Rows draw their own top
+// hairline; the list sits 1px up so the first one is clipped away, which
+// keeps the separators right however the conditional rows come and go.
+// TV lists are plain (tv.html): no panel, no hairlines, 8px apart.
 export component IndexGroup inherits Rectangle {
+    // Kept for callers; every layout now uses the panel (Cinema).
     in property <bool> card: true;
+    private property <length> lift: InterfaceStyle.tv ? 0px : 1px;
     vertical-stretch: 0;
-    background: root.card ? Theme.current.card : transparent;
-    border-radius: root.card ? Theme.card_corner_radius : 0px;
-    border-width: root.card ? 1px : 0px;
-    border-color: Theme.current.border_soft;
-    clip: root.card;
-    VerticalLayout { padding: root.card ? 4px : 0px; spacing: 0px; @children }
+    background: InterfaceStyle.tv ? transparent : Theme.current.card;
+    border-radius: InterfaceStyle.tv ? 0px : Theme.card_corner_radius;
+    clip: true;
+    height: Math.max(0px, rows.preferred-height - root.lift);
+    rows := VerticalLayout {
+        y: -root.lift; width: 100%; height: self.preferred-height;
+        spacing: InterfaceStyle.tv ? 8px : 0px;
+        @children
+    }
+}
+
+// One of the phone More page's tool shortcuts (Calendar, Watch queue,
+// Bookmarks, Watch party): icon over a short label on the raised surface.
+// They open the same destinations as the rows they replace there.
+export component IndexTile inherits Rectangle {
+    in property <image> icon;
+    // Full destination name (accessibility); `short` is the visible label.
+    in property <string> title;
+    in property <string> short: root.title;
+    in property <string> destination-id;
+    in property <bool> focused;
+    in property <bool> interactive: true;
+    callback picked();
+    callback reveal(length, length);
+    in property <int> reveal-request;
+    changed reveal-request => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
+    changed focused => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
+
+    horizontal-stretch: 1;
+    min-width: 0px;
+    height: 72px;
+    border-radius: Theme.card_corner_radius;
+    background: (touch.has-hover || touch.feedback-active) && root.interactive ? Theme.current.control_hover : Theme.current.card;
+    animate background { duration: Anim.hover_fast; }
+    // Inside the ring like the rows: the scroller clips the page edges.
+    border-width: SettingsStyle.keyboard-mode && root.focused ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    accessible-role: button;
+    accessible-id: root.destination-id;
+    accessible-label: root.title;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { if root.interactive { root.picked(); } }
+
+    VerticalLayout {
+        alignment: center; spacing: 6px; padding-left: 4px; padding-right: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                width: 22px; height: 22px;
+                source: root.icon; image-fit: contain;
+                colorize: Theme.current.text_bright;
+                accessible-role: none;
+            }
+        }
+        Text {
+            text: root.short; overflow: elide; horizontal-alignment: center;
+            font-size: NovaTheme.fs-caption; font-weight: 600;
+            color: Theme.current.text_secondary;
+            min-width: 0px;
+            accessible-role: none;
+        }
+    }
+    touch := ControlTouchArea {
+        width: 100%; height: 100%;
+        enabled: root.interactive; mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.picked(); }
+    }
 }

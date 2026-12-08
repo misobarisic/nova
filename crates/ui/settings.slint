@@ -14,7 +14,13 @@ import { SearchField } from "searchfield.slint";
 
 import { SideNav } from "sidenav.slint";
 
-import { PillButton, ToggleSwitch, Segmented, SettingsRow, SettingsLink, SettingsCard, SettingsHeader, SettingsBackButton } from "settings-controls.slint";
+import { PillButton, ToggleSwitch, Segmented, SettingsRow, SettingsCard, SettingsHeader, SettingsBackButton } from "settings-controls.slint";
+import { IndexRow, IndexGroup, IndexGroupLabel, IndexValue } from "more-index.slint";
+
+
+// The landing's destination rows are the More index rows (Cinema). The
+// SettingsLink name stays: tests and tooling look the landing rows up by it.
+component SettingsLink inherits IndexRow { }
 
 export component SettingsPage {
     // Keep submenu layout inputs current without relaying backend values.
@@ -536,7 +542,7 @@ export component SettingsPage {
         SliderGesture.active = false; SliderGesture.hovered = false;
         if (root.two_pane) { root.sub_open = true; }
     }
-    changed sel => { SliderGesture.active = false; SliderGesture.hovered = false; SettingsContent.detail_pinned_controls_height = 0px; }
+    changed sel => { SliderGesture.active = false; SliderGesture.hovered = false; SettingsContent.detail_pinned_controls_height = 0px; root.kb_adv = false; }
     changed sub_open => { SliderGesture.active = false; SliderGesture.hovered = false; if !root.sub_open { SettingsContent.clear_search_target(); } }
     property <int> focus_request: SettingsStyle.focus-request;
     property <bool> native_keyboard_mode: SettingsStyle.keyboard-mode;
@@ -687,10 +693,6 @@ export component SettingsPage {
     }
     function land_title(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].title; }
     function land_desc(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].description; }
-    function land_search_description(id: int) -> string {
-        let target = SettingsSearch.target(id);
-        return target.key != "" ? target.title : root.land_desc(id);
-    }
     function land_avail(id: int) -> bool {
         let entry = SettingsDestinations.entries[root.destination_index(id)];
         if (root.landing_group >= 0 && !root.search_active && entry.group != root.landing_group) { return false; }
@@ -976,7 +978,9 @@ export component SettingsPage {
 
     // Four actions per Home catalog, followed by add, artwork, devices, Top of
     // Home, the featured catalogs (remove each, then add) and Calendar artwork.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 6; }
+    // Rows after the catalog rows: Add, Episode artwork, Card shape, devices,
+    // Top of Home, featured catalogs, Add catalog, Calendar artwork.
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 7; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -992,15 +996,19 @@ export component SettingsPage {
             root.home_episode_artwork = !root.home_episode_artwork;
             root.schedule_setting("home_episode_artwork");
         } else if (root.kb_home == rows_end + 2) {
+            // Card shape: a two-way choice that Enter flips, like Top of Home.
+            root.home_landscape_cards = !root.home_landscape_cards;
+            root.schedule_setting("home_landscape_cards");
+        } else if (root.kb_home == rows_end + 3) {
             root.home_devices_enabled = !root.home_devices_enabled;
             root.schedule_setting("home_devices_enabled");
-        } else if (root.kb_home == rows_end + 3) {
+        } else if (root.kb_home == rows_end + 4) {
             // Two-way choice: Enter flips it (Left/Right move between rows here).
             root.home_resume_hero = !root.home_resume_hero;
             root.schedule_setting("home_resume_hero");
-        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 4) {
-            root.home_catalog_removed(root.kb_home - rows_end - 4);
-        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 4) {
+        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 5) {
+            root.home_catalog_removed(root.kb_home - rows_end - 5);
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 5) {
             root.home_catalog_add_requested();
         } else {
             root.calendar_episode_artwork = !root.calendar_episode_artwork;
@@ -1183,6 +1191,15 @@ export component SettingsPage {
     }
 
     function kb_up() {
+        if root.kb_adv {
+            root.kb_adv = false;
+            // After closing it here, the remembered row may be hidden now;
+            // start over at the top of the zone rather than guessing the
+            // last visible row.
+            if root.kb_adv_closed && !SettingsContent.advanced_visible { root.kb_zone_first_row(); }
+            root.kb_adv_closed = false;
+            return;
+        }
         // Keep a Simple-view search reveal alive while navigating its editor.
         if SettingsBridge.advanced { SettingsContent.clear_search_target(); }
         if root.kb_zone == 18 { root.kb_zone = 0; return; }
@@ -1293,7 +1310,64 @@ export component SettingsPage {
         }
     }
 
+    // ---- Advanced disclosure in the keyboard zones ----------------------
+    // Pages with power-user rows end in the Advanced disclosure. It is one
+    // extra stop after a zone's last row: Down from the last row lands on it,
+    // Up returns to that row, Enter opens or closes it. Player's zone keeps
+    // its own stop (the stream-filters slot) while the section is closed.
+    property <bool> kb_adv: false;
+    // Set when Enter closed the section from the disclosure (see `kb_up`).
+    property <bool> kb_adv_closed: false;
+    property <bool> adv_shown: !InterfaceStyle.tv && root.sub_open && SettingsContent.search_target_key == ""
+        && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 7 || root.sel == 14);
+    // Zones whose rows the disclosure follows (Sync has no keyboard rows).
+    property <bool> adv_zone: (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6)
+        || (root.sel == 5 && root.kb_zone == 9) || (root.sel == 6 && root.kb_zone == 10) || (root.sel == 14 && root.kb_zone == 17);
+    property <bool> kb_adv_focused: root.kb_active && root.adv_shown && root.adv_zone
+        && (root.kb_adv || (root.kb_zone == 9 && !SettingsContent.advanced_visible && root.kb_pr == SettingsContent.kb_player_stream_filters_row()));
+    changed kb_zone => { root.kb_adv = false; }
+    changed kb_hr => { root.kb_adv = false; }
+    changed kb_dr => { root.kb_adv = false; }
+    changed kb_pr => { root.kb_adv = false; }
+    changed kb_anr => { root.kb_adv = false; }
+    changed kb_theme => { root.kb_adv = false; }
+    function kb_zone_row() -> int {
+        if root.kb_zone == 5 { return root.kb_hr; }
+        if root.kb_zone == 6 { return root.kb_dr; }
+        if root.kb_zone == 9 { return root.kb_pr; }
+        if root.kb_zone == 10 { return root.kb_anr; }
+        if root.kb_zone == 17 { return root.kb_theme; }
+        return -100;
+    }
+    function kb_zone_first_row() {
+        if root.kb_zone == 5 { root.kb_hr = 0; }
+        else if root.kb_zone == 6 { root.kb_dr = 5; }
+        else if root.kb_zone == 9 { root.kb_pr = 0; }
+        else if root.kb_zone == 10 { root.kb_anr = 0; }
+        else if root.kb_zone == 17 { root.kb_theme = 0; }
+    }
+    function kb_adv_activate() {
+        SettingsBridge.advanced = !SettingsBridge.advanced;
+        SettingsBridge.view_changed(true);
+        // Opened: stay on the last row so Down walks into the new rows.
+        // Closed: the disclosure keeps focus (it follows the visible rows).
+        if SettingsBridge.advanced { root.kb_adv = false; } else { root.kb_adv_closed = true; }
+    }
+
     function kb_down() {
+        if root.kb_adv { return; }
+        let zone = root.kb_zone;
+        let row = root.kb_zone_row();
+        root.kb_down_rows();
+        // Down did not move off the zone's last row: step onto Advanced.
+        // Player's closed section already has its own stop.
+        if root.adv_shown && root.adv_zone && root.kb_zone == zone && root.kb_zone_row() == row
+            && !(zone == 9 && !SettingsContent.advanced_visible) {
+            root.kb_adv = true; root.kb_adv_closed = false;
+        }
+    }
+
+    function kb_down_rows() {
         if SettingsBridge.advanced { SettingsContent.clear_search_target(); }
         if root.kb_zone == 18 {
             root.kb_zone = SettingsBridge.addon_browser_tab == 1 ? 19 : 1;
@@ -1850,6 +1924,7 @@ export component SettingsPage {
     }
 
     function kb_left() {
+        if root.kb_adv { return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
@@ -1926,6 +2001,7 @@ export component SettingsPage {
     }
 
     function kb_right() {
+        if root.kb_adv { return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
@@ -2002,6 +2078,7 @@ export component SettingsPage {
     }
 
     function kb_enter() {
+        if root.kb_adv { root.kb_adv_activate(); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }
@@ -2383,22 +2460,26 @@ export component SettingsPage {
 
                                 for group[g] in [@tr("Experience"), @tr("Library and services"), @tr("Storage and network")]: group_section := VerticalLayout {
                                     vertical-stretch: 0; spacing: 8px;
-                                    if root.group_available(g) && (!root.group_page || root.search_active): Text { text: group; color: Theme.current.text_settings; font-size: 14px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-                                    if root.group_available(g): SettingsCard {
+                                    if root.group_available(g) && (!root.group_page || root.search_active): IndexGroupLabel { text: group; }
+                                    // Cinema: a grouped panel of 56px rows with the
+                                    // section's current value (or the search match)
+                                    // on the right, as on the More index.
+                                    if root.group_available(g): IndexGroup {
                                         for entry in SettingsDestinations.entries: VerticalLayout {
                                             vertical-stretch: 0;
                                             if entry.group == g && root.land_avail(entry.id): destination_link := SettingsLink {
                                                 destination-id: entry.stable-id;
                                                 icon-kind: entry.id;
                                                 title: entry.parent < 0 ? entry.title : root.land_title(entry.parent) + " › " + entry.title;
-                                                subtitle: root.land_search_description(entry.id);
+                                                trailing: SettingsSearch.target(entry.id).key != "" ? SettingsSearch.target(entry.id).title : IndexValue.section(entry.id);
+                                                chevron: !root.two_pane;
+                                                dense: root.two_pane;
                                                 selected: root.two_pane && root.sel == entry.id;
                                                 focused: root.kb_active && root.kb_zone == 8 && root.kb_land == entry.id;
                                                 interactive: !root.sub_open || root.two_pane;
                                                 picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = entry.id; root.open_search_result(entry.id); }
-                                                in property <int> request: root.reveal_request;
-                                                changed request => { if (root.kb_zone == 8 && root.kb_land == entry.id) { root.reveal_navigation(self.absolute-position.y - land_scroll.absolute-position.y - land_scroll.content-y, self.height); } }
-                                                changed focused => { if (self.focused) { root.reveal_navigation(self.absolute-position.y - land_scroll.absolute-position.y - land_scroll.content-y, self.height); } }
+                                                reveal-request: root.reveal_request;
+                                                reveal(y, h) => { root.reveal_navigation(y - land_scroll.absolute-position.y - land_scroll.content-y, h); }
                                             }
                                         }
                                     }
@@ -2684,7 +2765,10 @@ export component SettingsPage {
                                             reject
                                         }
                                     }
-                                    NvFocusRing { visible-focus: advanced_focus.has-focus && SettingsStyle.keyboard-mode; radius: advanced_toggle.border-radius; target-width: advanced_toggle.width; target-height: advanced_toggle.height; }
+                                    // Keyboard zones (`kb_adv_focused`) or Tab focus.
+                                    property <bool> kb-focused: root.kb_adv_focused;
+                                    changed kb-focused => { if self.kb-focused { root.reveal_detail_control(self.absolute-position.y, self.height); } }
+                                    NvFocusRing { visible-focus: advanced_toggle.kb-focused || (advanced_focus.has-focus && SettingsStyle.keyboard-mode); radius: advanced_toggle.border-radius; target-width: advanced_toggle.width; target-height: advanced_toggle.height; }
                                 }
 
                                 // Absorbs the Flickable's slack so a short subpage stays

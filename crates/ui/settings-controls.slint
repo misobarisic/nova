@@ -1,4 +1,5 @@
-import { SettingsSync, SettingsBridge, SettingsContent, InterfaceStyle, Theme, Anim, SettingsStyle, SettingsDestinations, SettingsDestination } from "@NovaUiShared";
+import { SettingsSync, SettingsBridge, SettingsContent, InterfaceStyle, Theme, Anim, SettingsStyle, SettingsDestinations, SettingsDestination, NovaTheme } from "@NovaUiShared";
+import { NvFocusRing } from "nv-controls.slint";
 import { SettingSyncBadge } from "settings-sync.slint";
 
 import { ControlTouchArea } from "control-input.slint";
@@ -8,8 +9,108 @@ import { IcExtension, IcTag, IcImage, IcDisplay, IcPlay, IcChevronLeft, IcChevro
 import { KbMark } from "kbnav.slint";
 // Generic component implementations are owned by nova-kit.
 import { PillButton, MiniSlider, ValueBox } from "@NovaUiBase/settings-controls.slint";
-export { PillButton, ToggleSwitch, AddonIconButton, AddonRowCard, MiniSlider, Segmented, SectionHeader, ValueBox, SettingsLink, SettingsCard, SettingsBackButton, SettingsHeader, SettingsInput } from "@NovaUiBase/settings-controls.slint";
+export { PillButton, AddonIconButton, AddonRowCard, MiniSlider, Segmented, SectionHeader, ValueBox, SettingsLink, SettingsCard, SettingsBackButton, SettingsHeader, SettingsInput } from "@NovaUiBase/settings-controls.slint";
 
 // Rows and the Settings-search highlight are owned by nova-kit.
 export { SettingsRow, SettingsSearchHighlight } from "@NovaUiBase/settings-row.slint";
 export { NumericSetting } from "@NovaUiBase/cache-settings-controls.slint";
+
+// Nova's ToggleSwitch: the kit's switch (same API, element ids, motion and
+// key handling) with tv.html's 10-foot track on TV: 76x42, a 30px knob, a
+// 2px outline when off and the accent fill with on-accent knob when on.
+// Kept here rather than in the kit, which nova-reader shares.
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <color> active-thumb-color: InterfaceStyle.tv ? Theme.current.on_accent : Theme.current.toggle_knob_active;
+    // 6-button nav highlight.
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <string> name: "";
+    accessible-role: checkbox;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked <=> root.checked;
+    accessible-enabled: root.enabled;
+    callback toggled();
+    width: InterfaceStyle.tv ? 76px : 44px;
+    height: InterfaceStyle.tv ? 56px : 44px;
+    border-width: !InterfaceStyle.tv && (focused || (key_focus.has-focus && SettingsStyle.keyboard-mode)) && root.enabled ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    border-radius: 6px;
+
+    track := Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 100%;
+        height: InterfaceStyle.tv ? 42px : 24px;
+        border-radius: self.height / 2;
+        border-width: InterfaceStyle.tv ? 2px : 1px;
+        private property <color> target-border-color: root.checked ? Theme.current.accent_soft
+            : InterfaceStyle.tv ? NovaTheme.line-strong : Theme.current.border_overlay;
+        private property <color> state-border-color: self.target-border-color;
+        private property <color> target-background: root.checked ? Theme.current.accent_soft : Theme.current.settings_control;
+        private property <color> state-background: self.target-background;
+        private property <bool> state-motion: Anim.enabled;
+        animate state-border-color, state-background { duration: Anim.control_state; easing: ease-out; }
+        changed target-border-color => { self.state-border-color = self.target-border-color; }
+        changed target-background => { self.state-background = self.target-background; }
+        // Reassign with the current duration so master-off cancels an old
+        // animation instead of reviving it when motion is enabled again.
+        changed state-motion => { self.state-border-color = self.target-border-color; self.state-background = self.target-background; }
+        border-color: Anim.enabled ? self.state-border-color : self.target-border-color;
+        background: Anim.enabled ? self.state-background : self.target-background;
+
+        knob := Rectangle {
+            private property <length> inset: InterfaceStyle.tv ? 6px : 3px;
+            private property <length> target-x: root.checked ? parent.width - self.width - self.inset : self.inset;
+            private property <length> state-x: self.target-x;
+            private property <color> target-background: root.checked ? root.active-thumb-color
+                : InterfaceStyle.tv ? NovaTheme.text-meta : Theme.current.toggle_knob;
+            private property <color> state-background: self.target-background;
+            private property <bool> state-motion: Anim.enabled;
+            animate state-x, state-background { duration: Anim.control_state; easing: ease-out; }
+            changed target-x => { self.state-x = self.target-x; }
+            changed target-background => { self.state-background = self.target-background; }
+            changed state-motion => { self.state-x = self.target-x; self.state-background = self.target-background; }
+            x: Anim.enabled ? self.state-x : self.target-x;
+            background: Anim.enabled ? self.state-background : self.target-background;
+            y: (parent.height - self.height) / 2;
+            width: InterfaceStyle.tv ? 30px : 18px;
+            height: self.width;
+            border-radius: self.width / 2;
+        }
+    }
+    // TV: the shared outside ring (tv.html), drawn only while focused.
+    if InterfaceStyle.tv: NvFocusRing {
+        visible-focus: root.enabled && SettingsStyle.keyboard-mode && (root.focused || key_focus.has-focus);
+        radius: track.border-radius;
+        y: track.y - (NovaTheme.focus-gap + NovaTheme.focus-width);
+        target-width: root.width; target-height: track.height;
+    }
+
+    key_focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            SettingsStyle.keyboard-mode = true;
+            if e.text == Key.Return || e.text == " " { if !InterfaceStyle.tv || !e.repeat { root.checked = !root.checked; root.toggled(); } accept } else { reject }
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => {
+            SettingsStyle.keyboard-mode = false;
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+    forward-focus: key_focus;
+    opacity: root.enabled ? 1 : 0.45;
+    property <bool> focus_visible: root.enabled && SettingsStyle.keyboard-mode && (root.focused || key_focus.has-focus);
+    changed focus_visible => {
+        if (self.focus_visible) {
+            SettingsStyle.reveal_control(root.absolute-position.y, root.height, false);
+        }
+    }
+}

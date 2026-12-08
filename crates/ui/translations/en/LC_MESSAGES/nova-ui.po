@@ -2247,3 +2247,8 @@ msgid "Audio and subtitles"
 msgstr "Audio and subtitles"
 msgid "Trailer"
 msgstr "Trailer"
+msgid "Queue"
+msgstr "Queue"
+
+msgid "Party"
+msgstr "Party"

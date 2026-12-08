@@ -6086,3 +6086,8 @@ msgid "Audio and subtitles"
 msgstr "Zvuk i titlovi"
 msgid "Trailer"
 msgstr "Najava"
+msgid "Queue"
+msgstr "Red"
+
+msgid "Party"
+msgstr "Zajedno"

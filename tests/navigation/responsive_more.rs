@@ -272,9 +272,10 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     // A fresh keyboard choice starts at Calendar; child returns retain it.
     app.set_more_choice(0);
     app.set_more_focus_zone(1);
-    // Keyboard selection belongs to the More page: Calendar, Downloads, five
-    // watching/together rows, Sync, Profiles, three Settings groups, About.
-    for _ in 0..12 {
+    // Keyboard selection belongs to the More page: from the Calendar
+    // shortcut, Down skips the other shortcuts (Queue, Bookmarks, Party) to
+    // Downloads, Stats, Devices, Sync, Profiles, three Settings groups, About.
+    for _ in 0..9 {
         key(&app, slint::platform::Key::DownArrow);
     }
     key(&app, slint::platform::Key::Return);

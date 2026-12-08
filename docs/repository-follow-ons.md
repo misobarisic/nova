@@ -48,6 +48,14 @@ Still to bring across:
   the phone More page's tool shortcuts row. The Advanced disclosure is pointer
   and touch only on non-TV pages except Player (keyboard focus not wired);
   Home's Card shape row has no keyboard index either.
+- **Settings landing**: the More index and the Settings landing use grouped
+  panels with 56px rows and values on the right, and phones get the tool
+  shortcuts row, but the groups keep today's IA (Your watching / Together /
+  three Settings groups / Nova) rather than the preview's You · Watching ·
+  Sources · Storage and Nova, and values exist only where a bridge already
+  publishes one (language, player, addon and category counts, image cache
+  use, version). Settings → Sync has no keyboard zone, so its Advanced
+  disclosure is reachable by Tab only.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
   genre) so keyboard zones stay put; the search-scope dropdown is not a chip
   yet. On TV the dropdowns keep the kit fill without its hover mix.
@@ -62,6 +70,11 @@ Still to bring across:
   when the grid is filtered by that status; the kit's menu sheet closes as slowly as it opens (kit change,
   shared with nova-reader); the Advanced row is focusable by Tab but not in the
   settings keyboard zones; the arrival curve is written inline because Slint
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
+  hero Resume and the stream filter chips are still hand-built rather than
+  `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
+  that status; the kit's menu sheet closes as slowly as it opens (kit change,
+  shared with nova-reader); the arrival curve is written inline because Slint
   cannot share an `easing` property across the UI libraries; the TV items
   (M1-M4) belong to the TV branch.
 - **Tests not yet run on the branch** (expectations likely to change; Detail
@@ -580,10 +593,13 @@ TV sizes (stream rows and episode cards stay the phone/desktop ones),
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
-- **Settings**: the two-pane layout is the existing one; its rows, links and
-  switches are nova-kit components (`SettingsRow`, `SettingsLink`, `SettingsCard`),
-  so tv.html's large white-focus rows and 76px switches need TV variants in the
-  kit (shared with nova-reader) or Nova-side wrappers.
+- **Settings**: the two-pane layout is the existing one. Landing/More rows
+  (`IndexRow`) are 72px with the white focus fill and switches are 76px
+  (Nova-side `ToggleSwitch`), but option rows are the kit's `SettingsRow`:
+  tv.html's raised option cards that turn white on focus need an additive
+  focused/TV variant in the kit (its text colours are fixed) plus a `focused`
+  binding on each row in the submenu modules. Kit-internal switches (cache
+  and sync controls) keep the kit's 56px switch.
 - **Rail**: no profile avatar at the top yet; Search is section 6 only in the
   TV order of `NavState.step`. Home has the vertical rail model; Discover,
   Library, Calendar, Downloads, More and Settings still step zone 0 with
