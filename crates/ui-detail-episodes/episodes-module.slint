@@ -1,4 +1,4 @@
-import { InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent, NovaTheme } from "@NovaUiShared";
+import { InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent } from "@NovaUiShared";
 import { PillButton } from "../ui/settings-controls.slint";
 import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
@@ -37,9 +37,8 @@ export component DetailEpisodesModule inherits Window {
     // wall never turns into a few giant banners on desktop.
     property <length> min-season: InterfaceStyle.tv ? 260px : 180px;
     property <length> max-season: InterfaceStyle.tv ? 340px : 240px;
-    // TV: seasons are one row of chips.
-    property <int> season_cols: InterfaceStyle.tv ? Math.max(1, DetailBridge.season_cards.length) : DetailBridge.narrow ? 2 : Math.min(5, Math.max(InterfaceStyle.tv ? 2 : 3, Math.floor((root.episode_content_w + root.card-gap) / (root.min-season + root.card-gap))));
-    property <length> season_card_w: InterfaceStyle.tv ? 190px : DetailBridge.narrow ? Math.min(180px, Math.max(120px, (DetailContent.shell_width - 40px - DetailBridge.safe-left - DetailBridge.safe-right) / 2.2)) : Math.min(root.max-season, (root.episode_content_w - (root.season_cols - 1) * root.card-gap) / root.season_cols);
+    property <int> season_cols: DetailBridge.narrow ? 2 : Math.min(5, Math.max(InterfaceStyle.tv ? 2 : 3, Math.floor((root.episode_content_w + root.card-gap) / (root.min-season + root.card-gap))));
+    property <length> season_card_w: DetailBridge.narrow ? Math.min(180px, Math.max(120px, (DetailContent.shell_width - 40px - DetailBridge.safe-left - DetailBridge.safe-right) / 2.2)) : Math.min(root.max-season, (root.episode_content_w - (root.season_cols - 1) * root.card-gap) / root.season_cols);
     // Columns actually used (partial last row still packs left).
     property <int> season_grid_cols: Math.min(root.season_cols, DetailBridge.season_cards.length);
 
@@ -179,13 +178,13 @@ export component DetailEpisodesModule inherits Window {
             // Android and let the page wiggle sideways.
             season_picker := Rectangle {
                 width: 100%;
-                height: DetailBridge.season_cards.length == 0 ? 0px : InterfaceStyle.tv ? 64px : (DetailBridge.narrow ? root.season_card_w * 9 / 16 : Math.ceil(DetailBridge.season_cards.length / root.season_cols) * (root.season_card_w * 9 / 16 + root.card-gap) - root.card-gap);
+                height: DetailBridge.season_cards.length == 0 ? 0px : (DetailBridge.narrow ? root.season_card_w * 9 / 16 : Math.ceil(DetailBridge.season_cards.length / root.season_cols) * (root.season_card_w * 9 / 16 + root.card-gap) - root.card-gap);
                 property <int> selected_index: DetailBridge.season_combo_idx;
                 changed selected_index => { season_flick.reveal_selected(); }
 
                 season_flick := Flickable {
-                    x: DetailBridge.narrow || InterfaceStyle.tv ? 0px : (parent.width - self.width) / 2;
-                    width: DetailBridge.narrow ? parent.width : InterfaceStyle.tv ? Math.min(parent.width, season_grid.width + 16px) : season_grid.width;
+                    x: DetailBridge.narrow ? 0px : (parent.width - self.width) / 2;
+                    width: DetailBridge.narrow ? parent.width : season_grid.width;
                     height: parent.height;
                     interactive: DetailBridge.narrow;
                     content-width: Math.max(self.width, season_grid.width);
@@ -232,28 +231,22 @@ export component DetailEpisodesModule inherits Window {
                             // season_card_w): keeps every
                             // column equal.
                             width: root.season_card_w;
-                            // Cinematic 16:9 cards; TV: outlined chips, the
-                            // selected one on the accent wash, focus white.
-                            property <bool> tv_focus: InterfaceStyle.tv && DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i;
-                            height: InterfaceStyle.tv ? 56px : root.season_card_w * 9 / 16;
-                            border-radius: InterfaceStyle.tv ? 28px : Theme.card_corner_radius;
-                            clip: !InterfaceStyle.tv;
-                            background: !InterfaceStyle.tv ? Theme.current.episode_placeholder
-                                : self.tv_focus ? Theme.current.text_bright
-                                : DetailBridge.season_combo_idx == i ? Theme.current.selection_wash : transparent;
-                            border-width: InterfaceStyle.tv ? (DetailBridge.season_combo_idx == i || self.tv_focus ? 0px : 2px) : DetailBridge.season_combo_idx == i ? 2px : 0px;
-                            border-color: InterfaceStyle.tv ? NovaTheme.line-strong : DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i ? Theme.current.text_bright : Theme.current.accent;
-                            transform-scale: self.tv_focus ? NovaTheme.focus-scale : 1.0;
-                            animate transform-scale { duration: 120ms; easing: ease-out; }
+                            // Cinematic 16:9 cards.
+                            height: root.season_card_w * 9 / 16;
+                            border-radius: Theme.card_corner_radius;
+                            clip: true;
+                            background: Theme.current.episode_placeholder;
+                            border-width: DetailBridge.season_combo_idx == i ? 2px : 0px;
+                            border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i ? Theme.current.text_bright : Theme.current.accent;
 
-                            if s.has_thumb && !InterfaceStyle.tv: Image {
+                            if s.has_thumb: Image {
                                 source: s.thumb;
                                 image-fit: cover;
                                 width: 100%;
                                 height: 100%;
                             }
 
-                            if !s.has_thumb && !InterfaceStyle.tv: Text {
+                            if !s.has_thumb: Text {
                                 text: "🎬";
                                 font-size: 22px;
                                 horizontal-alignment: center;
@@ -262,18 +255,15 @@ export component DetailEpisodesModule inherits Window {
 
                             // Dim the art so the label
                             // stays legible.
-                            if !InterfaceStyle.tv: Rectangle {
+                            Rectangle {
                                 width: 100%;
                                 height: 100%;
                                 background: Theme.current.scrim_episode;
                             }
 
                             Text {
-                                text: InterfaceStyle.tv && DetailBridge.season_combo_idx == i ? "✓  " + s.name : s.name;
-                                color: !InterfaceStyle.tv ? Theme.current.text_bright
-                                    : parent.tv_focus ? Theme.current.artwork_canvas
-                                    : DetailBridge.season_combo_idx == i ? Theme.current.text_selected : Theme.current.text_secondary;
-                                overflow: elide;
+                                text: s.name;
+                                color: Theme.current.text_bright;
                                 font-size: InterfaceStyle.tv ? 22px : 17px;
                                 font-weight: 700;
                                 horizontal-alignment: center;
@@ -283,7 +273,7 @@ export component DetailEpisodesModule inherits Window {
                             // Watched check (top-right) for fully-seen seasons:
                             // same small white disc + black check as the
                             // episode cards.
-                            if s.watched && !InterfaceStyle.tv: Rectangle {
+                            if s.watched: Rectangle {
                                 x: parent.width - 28px;
                                 y: 4px;
                                 width: 22px;
