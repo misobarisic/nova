@@ -1031,6 +1031,10 @@ export component LibraryPage {
                                         alignment: start;
                                         LibraryFilterChip {
                                             touch_feedback: root.touch_menus;
+                                            // TV (tv.html): selection is an accent wash, and
+                                            // the D-pad's chip (which it also selects) is ringed.
+                                            tonal: InterfaceStyle.tv;
+                                            focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 1 && self.selected;
                                             label: @tr("All");
                                             selected: root.library_filter_category == "";
                                             picked => { root.library_filter_picked(""); }
@@ -1038,6 +1042,8 @@ export component LibraryPage {
                                         }
                                         for name[i] in root.category_names: LibraryFilterChip {
                                             touch_feedback: root.touch_menus;
+                                            tonal: InterfaceStyle.tv;
+                                            focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 1 && self.selected;
                                             label: i < root.category_labels.length ? root.category_labels[i] : name;
                                             selected: root.library_filter_category == name;
                                             picked => { root.library_filter_picked(name); }

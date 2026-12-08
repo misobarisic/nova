@@ -690,6 +690,8 @@ export component DownloadsPage inherits Rectangle {
                         for label[index] in root.filter-labels: LibraryFilterChip {
                             label: label + " " + root.counts[index]; selected: root.filter == index;
                             touch_feedback: ControlInput.touch-feedback;
+                            // TV (tv.html): selection is an accent wash.
+                            tonal: InterfaceStyle.tv;
                             keyboard-focusable: true;
                             property <bool> tv-highlight: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-filter == index;
                             changed tv-highlight => { if self.tv-highlight { root.reveal_filter(self.x, self.width); } }

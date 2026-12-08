@@ -40,8 +40,9 @@ component DiscoverFilters inherits Flickable {
     width: 100%;
     vertical-stretch: 0;
     height: InterfaceStyle.tv ? 56px : 44px;
-    // Phones and desktop show the filters as one row of outlined chips.
-    property <bool> chips: !InterfaceStyle.tv;
+    // Every form shows the filters as one row of outlined chips sized to
+    // their values (TV too, per tv.html; it once kept fixed-width fills).
+    property <bool> chips: true;
     interactive: true;
     content-width: filter_row.width;
     content-height: self.height;
@@ -67,9 +68,10 @@ component DiscoverFilters inherits Flickable {
             roomy: true;
             prominent: true;
             height: root.chips ? NovaTheme.chip-height : 56px;
-            // TV keeps the kit fill (no pointer hover there).
-            background: root.chips ? (self.kb_focused ? Theme.current.selection_wash : transparent) : Theme.current.settings_control;
-            border-color: self.kb_focused ? Theme.current.focus_ring : root.chips ? NovaTheme.line-strong : Theme.current.control_border;
+            // Outlined chip on every form; the remote's chip gets the accent
+            // wash and the ring (tv.html).
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             rail-gesture: true;
             accessible-role: button;
             accessible-label: root.search_controls ? @tr("Search addon") : @tr("Addon");
@@ -90,9 +92,10 @@ component DiscoverFilters inherits Flickable {
             roomy: true;
             prominent: true;
             height: root.chips ? NovaTheme.chip-height : 56px;
-            // TV keeps the kit fill (no pointer hover there).
-            background: root.chips ? (self.kb_focused ? Theme.current.selection_wash : transparent) : Theme.current.settings_control;
-            border-color: self.kb_focused ? Theme.current.focus_ring : root.chips ? NovaTheme.line-strong : Theme.current.control_border;
+            // Outlined chip on every form; the remote's chip gets the accent
+            // wash and the ring (tv.html).
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             rail-gesture: true;
             accessible-role: button;
             accessible-label: root.search_controls ? @tr("Search type") : @tr("Type");
@@ -113,9 +116,10 @@ component DiscoverFilters inherits Flickable {
             roomy: true;
             prominent: true;
             height: root.chips ? NovaTheme.chip-height : 56px;
-            // TV keeps the kit fill (no pointer hover there).
-            background: root.chips ? (self.kb_focused ? Theme.current.selection_wash : transparent) : Theme.current.settings_control;
-            border-color: self.kb_focused ? Theme.current.focus_ring : root.chips ? NovaTheme.line-strong : Theme.current.control_border;
+            // Outlined chip on every form; the remote's chip gets the accent
+            // wash and the ring (tv.html).
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             rail-gesture: true;
             accessible-role: button;
             accessible-label: root.search_controls ? @tr("Search catalog") : @tr("Catalog");
@@ -137,9 +141,10 @@ component DiscoverFilters inherits Flickable {
             roomy: true;
             prominent: true;
             height: root.chips ? NovaTheme.chip-height : 56px;
-            // TV keeps the kit fill (no pointer hover there).
-            background: root.chips ? (self.kb_focused ? Theme.current.selection_wash : transparent) : Theme.current.settings_control;
-            border-color: self.kb_focused ? Theme.current.focus_ring : root.chips ? NovaTheme.line-strong : Theme.current.control_border;
+            // Outlined chip on every form; the remote's chip gets the accent
+            // wash and the ring (tv.html).
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             rail-gesture: true;
             accessible-role: button;
             accessible-label: root.search_controls ? @tr("Search genre") : @tr("Genre");
@@ -365,20 +370,19 @@ component DiscoverHeader {
 
         if root.search_mode: Dropdown {
             // Cinema: the scope is a chip like the filter chips (sized to its
-            // value, outlined, transparent); TV keeps the kit fill.
-            property <bool> chip: !InterfaceStyle.tv;
+            // value, outlined, transparent).
             property <bool> kb_focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 4;
             opacity: root.context_revealed ? 1.0 : 0.0;
             animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-            width: self.chip ? Math.min(self.preferred-width, 200px, parent.width) : Math.min(240px, parent.width);
-            height: self.chip ? NovaTheme.chip-height : 56px;
+            width: Math.min(self.preferred-width, 240px, parent.width);
+            height: NovaTheme.chip-height;
             roomy: true; prominent: true;
             model: [@tr("All"), @tr("Catalogs"), @tr("Library"), @tr("Episodes"), @tr("Downloads"), @tr("Bookmarks")];
             current-index <=> root.search_scope;
             accessible-role: button;
             accessible-label: @tr("Search scope");
-            background: self.chip ? (self.kb_focused ? Theme.current.selection_wash : transparent) : Theme.current.settings_control;
-            border-color: self.kb_focused ? Theme.current.focus_ring : self.chip ? NovaTheme.line-strong : Theme.current.control_border;
+            background: self.kb_focused ? Theme.current.selection_wash : transparent;
+            border-color: self.kb_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
             selected(v) => { root.search_scope_picked(root.search_scope); }
         }
 
