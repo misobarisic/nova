@@ -203,6 +203,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         // redb runs a full repair here whenever the previous process did not
         // drop the database (see docs/repository-follow-ons.md).
         let _t = startup_trace::section("storage_open");
+        // An AppImage update restart: let the old process release the
+        // database first (see `wait_for_previous_instance`).
+        #[cfg(all(
+            feature = "update-check",
+            target_os = "linux",
+            not(target_os = "android")
+        ))]
+        updates::wait_for_previous_instance();
         storage::init_at(&app_data_dir());
     }
     let profiles_section = startup_trace::section("profiles_and_policy");

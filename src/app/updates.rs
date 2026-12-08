@@ -8,6 +8,8 @@ use std::cell::{Cell, RefCell};
 mod assets;
 #[cfg(any(target_os = "android", windows, target_os = "linux"))]
 mod install;
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+pub(crate) use install::wait_for_previous_instance;
 
 const KEY: &str = "updates:v1";
 const DAY: u64 = 24 * 60 * 60;

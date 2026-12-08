@@ -18,6 +18,8 @@ use android as platform;
 mod linux;
 #[cfg(all(target_os = "linux", not(target_os = "android")))]
 use linux as platform;
+#[cfg(all(target_os = "linux", not(target_os = "android")))]
+pub(crate) use linux::wait_for_previous_instance;
 mod preflight;
 #[cfg(windows)]
 mod windows;
