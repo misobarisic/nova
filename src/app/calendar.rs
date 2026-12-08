@@ -1076,6 +1076,9 @@ impl Bridge {
                         .iter()
                         .map(|mut row| {
                             row.preview = SharedString::default();
+                            row.lead = SharedString::default();
+                            row.poster = Image::default();
+                            row.artwork_identity = SharedString::default();
                             row.cell.count = 0;
                             row
                         })
@@ -1130,10 +1133,10 @@ impl Bridge {
             text::tr("Sat"),
             text::tr("Sun"),
         ];
-        let cells = cal_cells(stamp.first, &counts, Some(stamp.day), stamp.local_day)
+        let mut cells = cal_cells(stamp.first, &counts, Some(stamp.day), stamp.local_day)
             .into_iter()
             .map(|cell| {
-                let preview = view.indices[view.day(i64::from(cell.epoch))]
+                let names = view.indices[view.day(i64::from(cell.epoch))]
                     .iter()
                     .take(2)
                     .map(|index| {
@@ -1141,12 +1144,13 @@ impl Bridge {
                             .name
                             .as_str()
                     })
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                    .collect::<Vec<_>>();
                 CalendarDay {
                     weekday: weekdays[weekday_monday0(i64::from(cell.epoch)) as usize].into(),
                     cell,
-                    preview: preview.into(),
+                    lead: names.first().copied().unwrap_or_default().into(),
+                    preview: names.join("\n").into(),
+                    ..Default::default()
                 }
             })
             .collect::<Vec<_>>();
@@ -1164,8 +1168,8 @@ impl Bridge {
                         selected: epoch == stamp.day,
                         today: epoch == stamp.local_day,
                     },
-                    preview: SharedString::default(),
                     weekday: weekdays[offset as usize].into(),
+                    ..Default::default()
                 }
             })
             .collect::<Vec<_>>();
@@ -1212,6 +1216,41 @@ impl Bridge {
                 watched,
             )
         };
+        // Desktop month cells show the day's first release as a series poster
+        // (cells are too small for stills, and a poster never spoils). Only
+        // the month view registers them; phone and TV cells never report
+        // themselves visible, so their posters are never fetched.
+        let mut cell_artwork = Vec::new();
+        if stamp.mode == 0 {
+            let old_cells: HashMap<_, _> = app
+                .get_calendar_cells()
+                .iter()
+                .map(|day| (day.cell.epoch, day))
+                .collect();
+            for day in &mut cells {
+                let Some(index) = view.indices[view.day(i64::from(day.cell.epoch))].first() else {
+                    continue;
+                };
+                let title = &projection.titles[projection.releases[*index].title];
+                let identity = super::page_artwork::Identity::new(
+                    title.poster_url.clone(),
+                    ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)),
+                );
+                let key = format!("c{}", day.cell.epoch);
+                if retained.contains(&key) {
+                    if let Some(pixels) = decoded_cache_get(&identity.cache_key) {
+                        day.poster = Image::from_rgba8(pixels);
+                    } else if let Some(old) = old_cells
+                        .get(&day.cell.epoch)
+                        .filter(|old| old.artwork_identity == identity.cache_key)
+                    {
+                        day.poster = old.poster.clone();
+                    }
+                }
+                day.artwork_identity = identity.cache_key.clone().into();
+                cell_artwork.push((key, identity));
+            }
+        }
         let reveals = spoiler::revealed_snapshot(&context);
         let old_rows: HashMap<_, _> = app
             .get_calendar_rows()
@@ -1309,6 +1348,7 @@ impl Bridge {
         };
         let visible_rows = rows(visible, "r");
         let later_rows = rows(later, "l");
+        artwork_identities.extend(cell_artwork);
         if !receipt.current(&context, &owner)
             || progress_projection::revision() != cache.progress
             || spoiler::reveal_revision() != stamp.reveals
