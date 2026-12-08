@@ -92,7 +92,7 @@ pub(super) fn choose_appimage(assets: &[Asset], arch: &str) -> Option<Choice> {
 
 /// Cache file name for a chosen asset: the release name, never a path.
 pub(super) fn safe_file_name(name: &str) -> Option<&str> {
-    ((name.ends_with(".apk") || name.ends_with(".zip"))
+    ((name.ends_with(".apk") || name.ends_with(".zip") || name.ends_with(".AppImage"))
         && !name.starts_with('.')
         && name
             .bytes()
@@ -271,7 +271,9 @@ mod tests {
         assert_eq!(parse_digest(Some("md5:00")), None);
         assert_eq!(parse_digest(None), None);
         assert!(safe_file_name("Nova-Android-x86_64-1.0.0.apk").is_some());
-        for bad in ["../x.apk", "a/b.apk", ".hidden.apk", "x.zip", "a b.apk"] {
+        assert!(safe_file_name("Nova-Windows-x86_64-1.0.0.zip").is_some());
+        assert!(safe_file_name("Nova-Linux-x86_64-1.0.0.AppImage").is_some());
+        for bad in ["../x.apk", "a/b.apk", ".hidden.apk", "x.exe", "a b.apk"] {
             assert!(safe_file_name(bad).is_none(), "{bad}");
         }
     }

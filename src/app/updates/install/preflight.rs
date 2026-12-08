@@ -35,6 +35,8 @@ pub(super) fn dir_writable(dir: &Path) -> bool {
 
 /// Free bytes for the caller on the volume holding `dir`; `None` when unknown.
 #[cfg(unix)]
+// The statvfs fields are u32 on 32-bit Android, so the conversions stay.
+#[allow(clippy::useless_conversion)]
 pub(super) fn free_space(dir: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
@@ -81,6 +83,7 @@ pub(super) fn check_dir(dir: &Path, size: u64, copies: u64) -> Result<(), Reason
 }
 
 /// Empties a directory this updater owns (never call it on a user's folder).
+#[cfg(any(target_os = "android", windows))]
 pub(super) fn clear_dir(dir: &Path) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();

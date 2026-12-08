@@ -25,6 +25,8 @@ mod windows;
 use windows as platform;
 
 /// What giving the verified download to the system came to.
+// Each platform builds only some of these: the AppImage restarts, Android and Windows start or fail.
+#[allow(dead_code)]
 enum Handoff {
     /// The installer (or the restarting helper) has it.
     Started(&'static str),
@@ -71,7 +73,7 @@ fn download_and_verify(
 ) -> Result<(), &'static str> {
     let part = dir.join(format!("{}.part", choice.name));
     let mut last = std::time::Instant::now();
-    let result = transport::download(
+    let result = nova_media::net::updates::download(
         &choice.url,
         &part,
         assets::MAX_APK_BYTES,
