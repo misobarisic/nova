@@ -1025,11 +1025,23 @@ impl Bridge {
     pub(super) fn install_prepared_home_catalog_rows(&self, mut groups: Vec<HomeCatalogGroup>) {
         let policy =
             profile_policy::TitlePolicySnapshot::capture(&profiles::ProfileStore::capture());
+        // "Not interested" (TV Hold OK) reuses the profile's synced set of
+        // dismissed recommendation identities: one hide list for every
+        // Home catalog row, not a second store.
+        let hidden = self
+            .shared
+            .lock()
+            .unwrap()
+            .cache_settings
+            .home_recommendations_hidden
+            .clone();
         for group in &mut groups {
             group.previews.retain(|m| {
                 policy
                     .as_ref()
                     .is_ok_and(|policy| policy.allows(&m.type_, &m.id))
+                    && (hidden.is_empty()
+                        || !hidden.contains(&watch_history::title_key(&m.type_, &m.id)))
             });
         }
         let Some(app) = self.app() else { return };
@@ -2528,6 +2540,30 @@ impl Bridge {
     pub(super) fn refresh_home_history_models(&self) {
         let groups = self.shared.lock().unwrap().home_catalog_row_groups.clone();
         self.install_home_catalog_rows(groups);
+    }
+
+    /// TV Home's Hold OK "Mark as watched" on a catalog card, which need
+    /// not be saved. A series whose episode list was never fetched cannot
+    /// be marked blind: open it instead, so Detail loads the episodes and
+    /// its own watched actions apply.
+    pub(super) fn home_mark_title_watched(&self, type_: &str, id: &str) {
+        if type_.is_empty() || id.is_empty() {
+            return;
+        }
+        if self.mark_title_watched(type_, id, true) != Some(false) {
+            return;
+        }
+        let preview = self
+            .shared
+            .lock()
+            .unwrap()
+            .home_catalog_row_items
+            .iter()
+            .find(|preview| preview.type_ == type_ && preview.id == id)
+            .cloned();
+        if let Some(preview) = preview {
+            self.open_preview(preview, 0, false, None, false);
+        }
     }
 
     pub(super) fn refresh_prepared_home_history_models(&self) {

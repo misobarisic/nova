@@ -930,6 +930,8 @@ cache_settings_type! {
     pub home_recommendations_migrated: bool,
     /// Permanently dismissed recommendation identities, encoded as JSON
     /// (media type, title id) pairs. Synced with this profile's settings.
+    /// TV Home's "Not interested" adds to it too; every Home catalog row
+    /// leaves these titles out.
     #[serde(default)]
     pub home_recommendations_hidden: std::collections::BTreeSet<String>,
     /// Show the Continue Watching row on Home. Synced with the rest of the
