@@ -313,6 +313,90 @@ fn populate_streams(app: &nova::AppWindow) {
     app.set_streams(Rc::new(VecModel::from(rows)).into());
 }
 
+fn strings(items: &[&str]) -> slint::ModelRc<SharedString> {
+    Rc::new(VecModel::from(items.iter().map(|t| s(t)).collect::<Vec<_>>())).into()
+}
+
+fn populate_discover(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    let names = ["Signal Fires", "Blue Meridian", "Wild Orchard", "The Cartographer", "Quiet Harbour", "Red Lanterns", "Northbound", "Paper Moons", "Salt and Ember", "Glass Garden", "Copperline", "Night Ferry", "Low Orbit", "Tidewater", "Afterglow", "The Relay"];
+    let cards: Vec<nova::MediaCard> = (0..16)
+        .map(|i| nova::MediaCard {
+            id: s(&format!("d{i}")),
+            title: s(names[i]),
+            year: s(&format!("{}", 2016 + i % 8)),
+            poster_path: s(&format!("dp{i}")),
+            poster: poster(i + 3),
+            is_loaded: true,
+            media_type: s(if i % 3 == 0 { "series" } else { "movie" }),
+            ..Default::default()
+        })
+        .collect();
+    app.set_catalog(Rc::new(VecModel::from(cards)).into());
+    app.set_addon_names(strings(&["Cinemeta", "Anime Kitsu"]));
+    app.set_type_names(strings(&["Movies", "Series"]));
+    app.set_catalog_names(strings(&["Popular", "New", "Featured"]));
+    app.set_genre_names(strings(&["All genres", "Drama", "Comedy"]));
+}
+
+fn populate_downloads(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_show_downloads(true);
+    let transfer = |id: &str, title: &str, details: &str, progress: f32, kind: i32| nova::DownloadEpisode {
+        id: s(id),
+        title: s(title),
+        badge: s("↓"),
+        details: s(details),
+        state: 1,
+        progress,
+        action_label: s(if kind == 1 { "Pause download" } else { "Resume download" }),
+        action_kind: kind,
+        ..Default::default()
+    };
+    app.set_downloads_page_transfers(
+        Rc::new(VecModel::from(vec![
+            transfer("t1", "Salt and Ember · S1 E3", "64% · 1.9 GB of 3.1 GB · 6.2 MB/s", 0.64, 1),
+            transfer("t2", "Signal Fires", "Paused · 1.7 GB of 14.2 GB", 0.12, 2),
+        ]))
+        .into(),
+    );
+    let group = |id: &str, title: &str, subtitle: &str, i: usize, episodes: Vec<nova::DownloadEpisode>| nova::DownloadGroup {
+        id: s(id),
+        title: s(title),
+        subtitle: s(subtitle),
+        artwork: poster(i),
+        artwork_identity: s(id),
+        collapsed: episodes.is_empty(),
+        episodes: Rc::new(VecModel::from(episodes)).into(),
+        ..Default::default()
+    };
+    let episode = |id: &str, title: &str, badge: &str, state: i32, still: Option<usize>| nova::DownloadEpisode {
+        id: s(id),
+        title: s(title),
+        badge: s(badge),
+        details: s("1.2 GB"),
+        state,
+        action_label: s("Play"),
+        action_kind: 4,
+        artwork: still.map(|i| art(320, 180, [40 + 30 * i as u8, 60, 90], [10, 12, 20])).unwrap_or_default(),
+        artwork_identity: s(if still.is_some() { id } else { "" }),
+        ..Default::default()
+    };
+    app.set_downloads_page_groups(
+        Rc::new(VecModel::from(vec![
+            group("g1", "The Long Winter", "Season 1 · 2 episodes · 2.4 GB", 0, vec![
+                episode("e1", "Pilot", "S1 E1", 2, None),
+                episode("e2", "The Thaw", "S1 E2", 0, Some(2)),
+            ]),
+            group("g2", "Copperline", "Movie · 1 item · 2.4 GB", 4, vec![]),
+            group("g3", "Quiet Harbour", "Season 2 · 2 episodes · 1.8 GB", 8, vec![]),
+        ]))
+        .into(),
+    );
+    app.set_downloads_page_summary(s("12 downloads · 3 series · 18.4 GB"));
+    app.set_downloads_page_counts(Rc::new(VecModel::from(vec![12, 5, 2, 5])).into());
+}
+
 fn shoot(width: u32, height: u32, form: &str) {
     let app = new_app(width, height);
     populate_home(&app);
@@ -340,6 +424,20 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("streams-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_discover(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("discover-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_downloads(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("downloads-{form}"));
     app.hide().unwrap();
 
     let app = new_app(width, height);
