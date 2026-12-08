@@ -11,6 +11,39 @@ use nova_playback_api::PlaybackAction;
 use std::time::Instant;
 use unicode_normalization::UnicodeNormalization;
 
+thread_local! {
+    // Still URL the party panel shows or is fetching: publishes run often,
+    // and the image is fetched once per episode (UI thread only).
+    static PARTY_STILL_URL: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+// The shared episode's thumbnail when this device has its metadata open
+// (guests choose their own stream from that page). Follows the player's
+// episode-artwork choice and spoiler protection, like the Up Next card.
+fn party_still_url(state: &Shared, media: &PartyMedia) -> Option<String> {
+    let identity = &media.identity;
+    if !state.cache_settings.player_episode_artwork
+        || spoiler::hidden(
+            state,
+            &identity.media_type,
+            &identity.title_id,
+            &identity.episode_id,
+        )
+    {
+        return None;
+    }
+    state
+        .modal_item
+        .as_ref()
+        .filter(|modal| modal.id == identity.title_id)?
+        .videos
+        .iter()
+        .find(|video| video.id == identity.episode_id)?
+        .thumbnail
+        .clone()
+        .filter(|url| !url.is_empty())
+}
+
 fn party_episode_caption(state: &Shared, media: &PartyMedia) -> String {
     if spoiler::hidden(
         state,
@@ -2461,6 +2494,33 @@ impl Bridge {
         });
     }
 
+    fn party_publish_still(&self, app: &AppWindow, url: String) {
+        if PARTY_STILL_URL.with(|current| *current.borrow() == url) {
+            return;
+        }
+        PARTY_STILL_URL.with(|current| current.borrow_mut().clone_from(&url));
+        app.global::<crate::PartyBridge>()
+            .set_episode_still(Image::default());
+        if url.is_empty() {
+            return;
+        }
+        let bridge = self.clone();
+        let expected = url.clone();
+        net::fetch_image(url, ImageUse::EpisodeThumbnail, move |pixels| {
+            let Some(pixels) = pixels else { return };
+            let _ = profiles::invoke_from_event_loop(move || {
+                // The room may have moved to another episode meanwhile.
+                if !PARTY_STILL_URL.with(|current| *current.borrow() == expected) {
+                    return;
+                }
+                if let Some(app) = bridge.app() {
+                    app.global::<crate::PartyBridge>()
+                        .set_episode_still(Image::from_rgba8(pixels));
+                }
+            });
+        });
+    }
+
     pub(super) fn refresh_party_language_text(&self) {
         self.party_publish();
     }
@@ -2496,6 +2556,10 @@ impl Bridge {
             .map(|media| party_episode_caption(&self.shared.lock().unwrap(), media))
             .unwrap_or_default();
         app.set_party_episode(episode.into());
+        let still = media
+            .and_then(|media| party_still_url(&self.shared.lock().unwrap(), media))
+            .unwrap_or_default();
+        self.party_publish_still(&app, still);
         let duration = media.map_or(0.0, |m| m.duration);
         let position = room
             .timeline

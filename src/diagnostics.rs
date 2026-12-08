@@ -2,6 +2,8 @@
 //! Leaf crates emit events but never install a subscriber themselves.
 use std::sync::OnceLock;
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt;
+use tracing_subscriber::prelude::*;
 
 fn filter(value: &str) -> EnvFilter {
     // Environment filters are operator configuration, not payload matchers.
@@ -12,19 +14,31 @@ pub(crate) fn init() {
     static INIT: OnceLock<()> = OnceLock::new();
     INIT.get_or_init(|| {
         let value = std::env::var("RUST_LOG").unwrap_or_else(|_| "warn,nova_sync=info".into());
+        // The original stderr even after `log_file` captures fd 2, so these
+        // events do not reach the file twice.
         #[cfg(not(target_os = "android"))]
-        let writer = std::io::stderr;
+        let writer = crate::log_file::Console;
         #[cfg(target_os = "android")]
         let writer = android::Logcat;
         // Rust's default panic hook writes to stderr, which Android discards:
         // without this a crashing panic only leaves a bare SIGABRT in logcat.
         #[cfg(target_os = "android")]
         android::install_panic_logcat();
-        // Respect an embedding application's existing global subscriber.
-        let _ = tracing_subscriber::fmt()
-            .with_env_filter(filter(&value))
+        // The saved log (Settings → Advanced → Logs) gets its own filter:
+        // info and above plus RUST_LOG's directives. stderr/logcat keep theirs.
+        let file_value = crate::log_file::directives(std::env::var("RUST_LOG").ok().as_deref());
+        let console = fmt::layer()
             .with_ansi(false)
             .with_writer(writer)
+            .with_filter(filter(&value));
+        let file = fmt::layer()
+            .with_ansi(false)
+            .with_writer(crate::log_file::LogFile)
+            .with_filter(filter(&file_value));
+        // Respect an embedding application's existing global subscriber.
+        let _ = tracing_subscriber::registry()
+            .with(console)
+            .with(file)
             .try_init();
     });
 }

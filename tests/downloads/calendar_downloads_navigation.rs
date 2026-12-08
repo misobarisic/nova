@@ -74,12 +74,9 @@ fn route(app: &nova::AppWindow, downloads: bool) {
 
 fn agenda_navigation(app: &nova::AppWindow) {
     assert_eq!(app.get_calendar_view(), 2);
+    // Timeline steps a week at a time.
     for label in ["Previous period", "Next period"] {
-        assert_eq!(
-            ElementHandle::find_by_accessible_label(app, label).count(),
-            0,
-            "Timeline scrolls across dates instead of paging months"
-        );
+        visible(app, label);
     }
     let today_calls = app.get_calendar_selected();
     tap(app, visible(app, "Today"));
@@ -396,6 +393,7 @@ fn calendar_and_downloads_destinations_fit_desktop_and_phone() {
                 "".into()
             },
             weekday: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i as usize % 7].into(),
+            ..Default::default()
         })
         .collect::<Vec<_>>();
     app.set_calendar_week(Rc::new(slint::VecModel::from(cells[14..21].to_vec())).into());
@@ -456,6 +454,7 @@ fn calendar_columns_stay_equal_with_mixed_dates_counts_and_previews() {
                 "".into()
             },
             weekday: format!("Weekday {}", i % 7).into(),
+            ..Default::default()
         })
         .collect::<Vec<_>>();
     app.set_calendar_week(Rc::new(slint::VecModel::from(cells[7..14].to_vec())).into());

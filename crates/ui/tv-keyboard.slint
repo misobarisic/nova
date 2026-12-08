@@ -1,15 +1,20 @@
 // TV search (InterfaceStyle.tv): a remote cannot type and the platform IME
 // covers the results, so TV search types here. TvKeyboard is the left column
-// (field, a 6-column a–z/0–9 grid, Space/Delete/Clear, recent searches);
+// (field, a 6-column a–z/0–9 grid, Space/Delete/Clear, recent searches at
+// 720p and 1080p alike);
 // results update live while typing. TvSearchPanel puts it beside a poster
 // grid of the results and moves the focus between the two.
 import { Theme, TvText, MediaCard, NovaTheme } from "@NovaUiShared";
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus } from "tv-focus.slint";
+import { TvLegend } from "tv-focus.slint";
+import { Spinner } from "std-widgets.slint";
+import { NvFocusRing } from "nv-controls.slint";
 
 component TvKey inherits Rectangle {
     in property <string> label;
     in property <bool> focused;
     in property <image> icon;
+    in property <length> font-size: 24px;
     callback clicked();
     accessible-role: button;
     accessible-label: root.label;
@@ -28,13 +33,13 @@ component TvKey inherits Rectangle {
         }
         Text {
             text: root.label;
-            font-size: 24px;
+            font-size: root.font-size;
             font-weight: 700;
             vertical-alignment: center;
             color: root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
         }
     }
-    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 10px; shown: root.focused; }
+    NvFocusRing { visible-focus: root.focused; radius: 10px; target-width: root.width; target-height: root.height; }
     TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -57,14 +62,26 @@ export component TvKeyboard inherits Rectangle {
     property <[string]> labels: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     // 0–35 the grid; 36 Space, 37 Delete, 38 Clear; 40+ recent searches.
     in-out property <int> idx: 0;
-    property <length> gap: 12px;
+    // Short screens (1280x720, tv.html at 720p): a slimmer field, tighter
+    // gaps and shorter recent rows so the recent searches stay below the
+    // keys at every TV resolution.
+    property <bool> compact: root.height < 900px;
+    property <length> gap: root.compact ? 8px : 12px;
+    property <length> vgap: root.compact ? 8px : 16px;
+    property <length> field-h: root.compact ? 60px : 76px;
+    property <length> recent-h: root.compact ? 48px : 60px;
     property <length> key-w: (root.width - 5 * root.gap) / 6;
-    // 7 key rows and the field share the height; recent searches fit below
-    // only when there is room (1080p), not at 720p.
-    property <length> key-h: Math.max(44px, Math.min(66px, (root.height - 76px - 7 * 16px - (root.history-room ? 0px : 0px)) / 7 - 4px));
-    property <bool> history-room: root.height - 76px - 7 * (66px + 16px) >= 3 * 66px + 56px;
+    // Recent searches: a heading and up to three rows under the keys.
+    property <int> history-n: Math.min(3, root.history.length);
+    property <length> history-block: root.history-n > 0
+        ? (root.compact ? 8px : 20px) + 26px + root.history-n * (root.recent-h + 6px) : 0px;
+    // The field, 7 key rows and the recent searches share the height; the
+    // keys give way (down to 40px) before the recent searches do.
+    property <length> key-space: root.height - root.field-h - 8 * root.vgap;
+    property <bool> history-room: (root.key-space - root.history-block) / 7 >= 40px;
+    property <length> key-h: Math.max(40px, Math.min(66px, (root.key-space - (root.history-room ? root.history-block : 0px)) / 7));
     property <length> wide-w: 2 * root.key-w + root.gap;
-    property <int> history-shown: root.history-room ? Math.min(3, root.history.length) : 0;
+    property <int> history-shown: root.history-room ? root.history-n : 0;
 
     function press(i: int) {
         if (i < 36) { root.text += root.keys[i]; root.edited(root.text); }
@@ -118,10 +135,10 @@ export component TvKeyboard inherits Rectangle {
     }
 
     VerticalLayout {
-        spacing: 16px;
+        spacing: root.vgap;
         alignment: start;
         Rectangle {
-            height: 76px;
+            height: root.field-h;
             border-radius: 12px;
             background: Theme.current.control_hover;
             Image {
@@ -135,7 +152,7 @@ export component TvKeyboard inherits Rectangle {
                 width: parent.width - 88px;
                 text: root.text == "" ? root.placeholder : root.text + "|";
                 color: root.text == "" ? Theme.current.text_muted : Theme.current.text_bright;
-                font-size: 28px;
+                font-size: root.compact ? 24px : 28px;
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -145,6 +162,7 @@ export component TvKeyboard inherits Rectangle {
             height: root.key-h;
             for c in 6: TvKey {
                 width: root.key-w;
+                font-size: root.compact ? 22px : 24px;
                 label: root.labels[r * 6 + c];
                 focused: root.active && root.idx == r * 6 + c;
                 clicked => { root.idx = r * 6 + c; root.press(root.idx); }
@@ -153,23 +171,26 @@ export component TvKeyboard inherits Rectangle {
         HorizontalLayout {
             spacing: root.gap;
             height: root.key-h;
-            TvKey { width: root.wide-w; label: @tr("Space"); focused: root.active && root.idx == 36; clicked => { root.press(36); } }
-            TvKey { width: root.wide-w; label: @tr("Delete"); focused: root.active && root.idx == 37; clicked => { root.press(37); } }
-            TvKey { width: root.wide-w; label: @tr("Clear"); focused: root.active && root.idx == 38; clicked => { root.press(38); } }
+            TvKey { width: root.wide-w; font-size: root.compact ? 20px : 24px; label: @tr("Space"); focused: root.active && root.idx == 36; clicked => { root.press(36); } }
+            TvKey { width: root.wide-w; font-size: root.compact ? 20px : 24px; label: @tr("Delete"); focused: root.active && root.idx == 37; clicked => { root.press(37); } }
+            TvKey { width: root.wide-w; font-size: root.compact ? 20px : 24px; label: @tr("Clear"); focused: root.active && root.idx == 38; clicked => { root.press(38); } }
         }
         if root.history-shown > 0: VerticalLayout {
-            padding-top: 20px;
+            padding-top: root.compact ? 8px : 20px;
             spacing: 6px;
             Text {
+                height: 20px;
                 text: @tr("Recent searches");
-                font-size: 20px;
+                font-size: root.compact ? 18px : 20px;
                 font-weight: 700;
                 color: Theme.current.text_muted;
             }
-            for q[i] in root.history: Rectangle {
-                visible: i < root.history-shown;
-                height: i < root.history-shown ? 60px : 0px;
-                border-radius: 30px;
+            // Only the shown rows exist: hidden ones would still add the
+            // layout's spacing and push the column past a 720p screen.
+            for i in root.history-shown: Rectangle {
+                property <string> q: root.history[i];
+                height: root.recent-h;
+                border-radius: root.recent-h / 2;
                 property <bool> focused: root.active && root.idx == 40 + i;
                 background: self.focused ? Theme.current.text_bright : transparent;
                 transform-scale: self.focused ? TvFocus.control-scale : 1.0;
@@ -182,8 +203,8 @@ export component TvKeyboard inherits Rectangle {
                 }
                 Text {
                     x: 68px; width: parent.width - 88px;
-                    text: q;
-                    font-size: 24px;
+                    text: parent.q;
+                    font-size: root.compact ? 20px : 24px;
                     vertical-alignment: center;
                     overflow: elide;
                     color: parent.focused ? Theme.current.artwork_canvas : Theme.current.text_primary;
@@ -213,6 +234,21 @@ export component TvSearchPanel inherits Rectangle {
     callback picked(string, int);
     // Results the backend should load posters for (first, last).
     callback visible-range(int, int);
+    // Pagination: the next page loads as the D-pad nears the last row, as
+    // the phone/desktop results grid does when scrolled near its end.
+    in property <bool> can-load-more;
+    in property <bool> loading-more;
+    callback load-more();
+    function maybe-load-more() {
+        if (root.on-results && root.can-load-more && !root.loading-more && root.results.length > 0
+            && root.focus-row + 2 >= Math.ceil(root.results.length / root.cols)) {
+            root.load-more();
+        }
+    }
+    changed focus-row => { root.maybe-load-more(); }
+    changed on-results => { root.maybe-load-more(); }
+    changed loading-more => { root.maybe-load-more(); }
+    changed can-load-more => { root.maybe-load-more(); }
     // Mounted with the page; `open` focuses the keys each time it shows.
     in property <bool> open;
     // Focus after the page has mounted: a page switch focuses its shell
@@ -232,21 +268,25 @@ export component TvSearchPanel inherits Rectangle {
     // The rail holds the focus (no ring on the keys meanwhile).
     property <bool> on-rail: false;
     property <int> ri: 0;
-    property <length> kb-w: Math.min(640px, Math.max(480px, (root.width + 200px) / 3 - root.left-inset));
-    property <length> results-x: root.left-inset + root.kb-w + 64px;
+    // 720p (tv.html scaled): a narrower keyboard and smaller posters, so
+    // four results across and two rows fit beside the keys.
+    property <bool> compact: root.height < 900px;
+    property <length> kb-w: root.compact ? 440px : Math.min(640px, Math.max(480px, (root.width + 200px) / 3 - root.left-inset));
+    property <length> results-x: root.left-inset + root.kb-w + (root.compact ? 48px : 64px);
     property <length> results-w: root.width - root.results-x - root.right-inset;
-    property <length> card-w: root.height > 800px ? 190px : 150px;
-    property <length> card-gap: 28px;
-    property <length> row-h: root.card-w * 1.5 + 96px;
+    property <length> card-w: root.compact ? 120px : 190px;
+    property <length> card-gap: root.compact ? 24px : 28px;
+    property <length> row-h: root.card-w * 1.5 + (root.compact ? 76px : 96px);
     property <int> cols: Math.max(1, Math.floor((root.results-w + root.card-gap) / (root.card-w + root.card-gap)));
     property <int> focus-row: Math.floor(root.ri / root.cols);
-    property <length> grid-top: root.top-inset + 80px;
+    property <length> grid-top: root.top-inset + (root.compact ? 64px : 80px);
     property <int> rows-fit: Math.max(1, Math.floor((root.height - root.grid-top - root.bottom-inset) / root.row-h));
     property <int> first-row: Math.max(0, root.focus-row - root.rows-fit + 1);
     changed results => {
         root.ri = Math.max(0, Math.min(root.ri, root.results.length - 1));
         if (root.results.length == 0 && root.on-results) { root.focus_keys(); }
         root.report-range();
+        root.maybe-load-more();
     }
     changed first-row => { root.report-range(); }
     function report-range() {
@@ -291,7 +331,7 @@ export component TvSearchPanel inherits Rectangle {
         text: root.loading && root.results.length == 0 ? @tr("Searching…")
             : root.results.length == 0 ? @tr("No results")
             : @tr("Results for “{}”", root.text);
-        font-size: 32px;
+        font-size: root.compact ? 26px : 32px;
         font-weight: 700;
         color: Theme.current.text_bright;
         overflow: elide;
@@ -353,32 +393,48 @@ export component TvSearchPanel inherits Rectangle {
                     font-size: 22px; font-weight: 700; color: Theme.current.text_muted;
                 }
             }
-            TvFocusRing {
-                x: poster.x - 7px - root.card-w * (TvFocus.card-scale - 1) / 2;
-                y: poster.y - 7px - poster.height * (TvFocus.card-scale - 1) / 2;
-                width: root.card-w * TvFocus.card-scale + 14px;
-                height: poster.height * TvFocus.card-scale + 14px;
+            // Rings the scaled poster: the shared ring offsets itself by its
+            // own ring + gap, so only the scale's growth is added here.
+            NvFocusRing {
+                x: poster.x - NovaTheme.focus-width - NovaTheme.focus-gap - root.card-w * (TvFocus.card-scale - 1) / 2;
+                y: poster.y - NovaTheme.focus-width - NovaTheme.focus-gap - poster.height * (TvFocus.card-scale - 1) / 2;
+                target-width: root.card-w * TvFocus.card-scale;
+                target-height: poster.height * TvFocus.card-scale;
                 radius: NovaTheme.r-md * TvFocus.card-scale;
-                shown: parent.focused;
+                visible-focus: parent.focused;
             }
             Text {
-                y: poster.height + (parent.focused ? 26px : 12px);
+                y: poster.height + (parent.focused ? (root.compact ? 18px : 26px) : 12px);
                 width: root.card-w;
                 text: card.title;
-                font-size: 22px;
+                font-size: root.compact ? 18px : 22px;
                 font-weight: parent.focused ? 700 : 500;
                 color: parent.focused ? Theme.current.text_bright : Theme.current.text_primary;
                 overflow: elide;
             }
             Text {
-                y: poster.height + (parent.focused ? 56px : 42px);
+                y: poster.height + (parent.focused ? (root.compact ? 42px : 56px) : (root.compact ? 36px : 42px));
                 width: root.card-w;
                 text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + (card.media_type == "movie" ? @tr("Movie") : card.media_type == "" ? "" : @tr("Series"));
-                font-size: 20px;
+                font-size: root.compact ? 16px : 20px;
                 color: Theme.current.text_muted;
                 overflow: elide;
             }
             TouchArea { clicked => { root.picked(card.id, i); } }
         }
+    }
+    // The remote legend (tv.html Search), bottom right of the results.
+    if root.open && !root.on-rail: TvLegend {
+        x: root.width - self.width - root.right-inset;
+        y: root.height - self.height - root.bottom-inset;
+        keys: root.on-results ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Keyboard") }]
+            : [{ key: @tr("OK"), label: @tr("Press key") }, { key: "→", label: @tr("Results") }, { key: @tr("Back"), label: @tr("Close") }];
+    }
+    // The next page is on its way (bottom of the results column).
+    if root.loading-more && root.results.length > 0: Spinner {
+        x: root.results-x + (root.results-w - self.width) / 2;
+        y: root.height - root.bottom-inset - self.height;
+        width: self.preferred-width;
+        height: self.preferred-height;
     }
 }

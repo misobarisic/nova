@@ -1,4 +1,6 @@
-import { Theme, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
+import { Theme, Anim, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
+import { IcSearch, IcMoreHoriz } from "icons.slint";
+import { TvFocus, TvFocusRing, TvLegend } from "tv-focus.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { NvFocusRing } from "nv-controls.slint";
@@ -6,35 +8,96 @@ import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
 import { PageHeader } from "page-header.slint";
 import { MenuSheet } from "menusheet.slint";
+import { TvLegend } from "tv-focus.slint";
 import { SectionHeader } from "settings-controls.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 
 
+// Cinema planner control. Phones and desktop draw it as an outlined button,
+// or as one segment of a `PlannerSegments` track; TV draws the preview's
+// chips (2px outline, accent wash when selected, white fill under D-pad focus).
 component PlannerButton inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
+    // A segment inside a PlannerSegments track (phones and desktop only).
+    in property <bool> segment: false;
     in property <bool> tv-focused: false;
+    // The preview's icon buttons on phones and desktop: 1 search, 2 more
+    // (reminders and export). The label stays the accessible name, and TV
+    // keeps the labelled chip.
+    in property <int> glyph: 0;
+    // A small accent dot on the icon (today's release digest is waiting).
+    in property <bool> dot: false;
     callback reveal(length, length);
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
     callback picked();
-    height: InterfaceStyle.tv ? 56px : 44px;
-    min-width: InterfaceStyle.tv ? 56px : 44px;
-    selection := FeedbackProgress { active: root.selected; }
-    background: Theme.current.control;
-    border-radius: Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
-    border-width: (scope.has-focus || root.tv-focused) ? 2px : 1px;
-    border-color: (scope.has-focus || root.tv-focused) ? Theme.current.text_bright : Theme.current.control_hover;
+    private property <bool> tv-lit: InterfaceStyle.tv && (scope.has-focus || root.tv-focused);
+    private property <bool> as-segment: root.segment && !InterfaceStyle.tv;
+    private property <bool> icon-only: root.glyph > 0 && !InterfaceStyle.tv;
+    height: InterfaceStyle.tv ? 56px : root.as-segment ? 38px : 44px;
+    min-width: InterfaceStyle.tv ? 56px : root.as-segment ? 38px : 44px;
+    preferred-width: root.icon-only ? 44px : label-text.preferred-width + (InterfaceStyle.tv ? 52px : 28px);
+    // The selected segment is the track's raised tile (the preview's bg-raised);
+    // selected chips and buttons take the accent wash.
+    background: root.tv-lit ? Theme.current.text_bright
+        : root.as-segment ? (root.selected ? Theme.current.canvas : touch.has-hover ? NovaTheme.hover-wash : transparent)
+        : root.selected ? Theme.current.selection_wash
+        : touch.has-hover ? NovaTheme.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; }
+    border-radius: root.as-segment ? NovaTheme.r-md - 3px : Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
+    border-width: root.tv-lit || root.selected || root.as-segment ? 0px : InterfaceStyle.tv ? 2px : 1px;
+    border-color: NovaTheme.line-strong;
     accessible-role: button;
     accessible-label: root.label;
-    selection_fill := Rectangle { width: 100%; height: 100%; background: Theme.current.accent; border-radius: root.border-radius; border-width: root.border-width; border-color: root.border-color; opacity: selection.value; }
-    Text { vertical-stretch: 0; min-width: 0; text: root.label; color: Theme.current.on_accent.mix(Theme.current.text_bright, selection.value); horizontal-alignment: center; vertical-alignment: center; font-size: InterfaceStyle.tv ? 20px : 13px; }
+    label-text := Text {
+        visible: !root.icon-only;
+        vertical-stretch: 0; min-width: 0; text: root.label;
+        color: root.tv-lit ? Theme.current.canvas
+            : root.selected ? (root.as-segment ? Theme.current.text_bright : Theme.current.text_selected)
+            : Theme.current.text_secondary;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+        font-size: NovaTheme.fs-meta;
+        font-weight: root.selected || root.tv-lit ? 700 : 600;
+    }
+    if root.icon-only && root.glyph == 1: IcSearch { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: Theme.current.text_bright; }
+    if root.icon-only && root.glyph == 2: IcMoreHoriz { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 22px; height: 22px; fill: Theme.current.text_bright; }
+    if root.icon-only && root.dot: Rectangle { x: parent.width - 13px; y: 7px; width: 7px; height: 7px; border-radius: 3.5px; background: Theme.current.accent; }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(); } accept } else { reject } } }
-    TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(); } }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(); } }
+    if !InterfaceStyle.tv: NvFocusRing { visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
+// The preview's segmented control on phones and desktop: a control-coloured
+// track holding PlannerButton segments. TV keeps separate chips so each one
+// reads as its own D-pad stop.
+component PlannerSegments inherits Rectangle {
+    height: InterfaceStyle.tv ? 56px : 44px;
+    background: InterfaceStyle.tv ? transparent : Theme.current.control;
+    border-radius: InterfaceStyle.tv ? 0px : NovaTheme.r-md;
+    HorizontalLayout {
+        padding: InterfaceStyle.tv ? 0px : 3px;
+        spacing: InterfaceStyle.tv ? 14px : 2px;
+        @children
+    }
+}
+// One date. Four looks share the component (and its pick/focus contract):
+// - phone/desktop month grid: a hairline-topped cell, accent wash when
+//   selected, today's number on an accent dot;
+// - phone/desktop week strip (`week`): weekday, date and a release dot, the
+//   selected day accent-filled;
+// - TV: the preview's raised day tiles ("Today", the date, "2 episodes"),
+//   white under D-pad focus, outlined when selected.
 component PlannerDay inherits Rectangle {
     in property <CalendarDay> item;
     in property <bool> compact;
     in property <bool> week;
+    // Desktop month grid: the day's first release as a poster chip. Artwork
+    // follows ReleaseCard's retention window and is released by Rust.
+    in property <bool> posters: false;
+    in property <string> artwork-key;
+    in property <bool> artwork-active;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback artwork-visible(string, bool);
     in property <bool> tv-focused: false;
     callback reveal(length, length);
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
@@ -44,26 +107,94 @@ component PlannerDay inherits Rectangle {
     min-width: 0px;
     preferred-width: 0px;
     horizontal-stretch: 1;
+    private property <bool> lit: InterfaceStyle.tv && (scope.has-focus || root.tv-focused);
+    private property <bool> strip: root.week && !InterfaceStyle.tv;
     selection := FeedbackProgress { active: root.item.cell.selected; }
-    background: Theme.current.control;
-    border-width: root.item.cell.today || (scope.has-focus || root.tv-focused) ? 2px : 1px;
-    border-color: root.item.cell.today || (scope.has-focus || root.tv-focused) ? Theme.current.text_bright : Theme.current.control_hover;
-    border-radius: Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
+    background: InterfaceStyle.tv ? (root.lit ? Theme.current.text_bright : Theme.current.control.mix(Theme.current.canvas, 0.5)) : transparent;
+    border-radius: InterfaceStyle.tv ? Theme.card_corner_radius : root.strip ? NovaTheme.r-md : 0px;
     accessible-role: button;
     accessible-label: root.item.weekday + " " + root.item.cell.day;
-    selection_fill := Rectangle { width: 100%; height: 100%; background: Theme.current.accent; border-radius: root.border-radius; border-width: root.border-width; border-color: root.border-color; opacity: selection.value; }
-    VerticalLayout {
-        padding: root.compact ? 3px : 8px; spacing: 4px;
-        if root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.weekday; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; horizontal-alignment: center; }
+    // Grid cells sit under a hairline instead of in boxes.
+    if !root.week && !InterfaceStyle.tv: Rectangle { y: 0px; width: 100%; height: 1px; background: NovaTheme.line; }
+    selection_fill := Rectangle {
+        width: 100%; height: 100%;
+        background: InterfaceStyle.tv ? Theme.current.control : root.strip ? Theme.current.accent : Theme.current.selection_wash;
+        border-radius: root.border-radius;
+        border-width: InterfaceStyle.tv ? 2px : 0px;
+        border-color: NovaTheme.line-strong;
+        opacity: root.lit ? 0 : selection.value;
+    }
+    if root.strip: VerticalLayout {
+        alignment: center; spacing: 4px; padding-top: 8px; padding-bottom: 8px;
+        Text { vertical-stretch: 0; min-width: 0; text: root.item.weekday; overflow: elide; horizontal-alignment: center; font-size: NovaTheme.fs-caption; font-weight: 700; color: Theme.current.on_accent.mix(Theme.current.text_secondary, selection.value); }
+        Text { vertical-stretch: 0; min-width: 0; text: root.item.cell.day; horizontal-alignment: center; font-size: 17px; font-weight: 700; color: Theme.current.on_accent.mix(root.item.cell.today ? Theme.current.text_selected : Theme.current.text_bright, selection.value); }
         HorizontalLayout {
-            Text { vertical-stretch: 0; min-width: 0; text: root.item.cell.day; color: Theme.current.on_accent.mix(root.item.cell.in_month ? Theme.current.text_bright : Theme.current.text_muted, selection.value); font-size: InterfaceStyle.tv ? 22px : root.compact ? 12px : 15px; }
-            if root.item.cell.count > 0: Text { vertical-stretch: 0; min-width: 0; text: root.compact ? "•" : root.item.cell.count; color: Theme.current.on_accent.mix(Theme.current.accent, selection.value); horizontal-alignment: right; font-size: InterfaceStyle.tv ? 20px : 12px; }
+            alignment: center;
+            Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.item.cell.count > 0 ? Theme.current.on_accent.mix(Theme.current.accent, selection.value) : transparent; }
         }
-        if !root.compact && !root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.on_accent.mix(Theme.current.text_muted, selection.value); font-size: InterfaceStyle.tv ? 20px : 13px; overflow: elide; wrap: word-wrap; }
+    }
+    if !root.week && !InterfaceStyle.tv: VerticalLayout {
+        padding: root.compact ? 3px : 8px; spacing: 6px;
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: root.compact ? LayoutAlignment.center : LayoutAlignment.stretch;
+            Rectangle {
+                horizontal-stretch: 0;
+                width: self.height;
+                height: root.compact ? 20px : 24px;
+                border-radius: self.height / 2;
+                background: root.item.cell.today ? Theme.current.accent : transparent;
+                Text {
+                    width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
+                    text: root.item.cell.day;
+                    font-size: root.compact ? 12px : NovaTheme.fs-meta; font-weight: 700;
+                    color: root.item.cell.today ? Theme.current.on_accent
+                        : !root.item.cell.in_month ? Theme.current.text_disabled
+                        : root.item.cell.selected ? Theme.current.text_selected : Theme.current.text_secondary;
+                }
+            }
+            if !root.compact: Rectangle { horizontal-stretch: 1; }
+            if root.item.cell.count > 0: Text {
+                vertical-stretch: 0; min-width: 0; text: root.compact ? "•" : root.item.cell.count;
+                color: Theme.current.accent; vertical-alignment: center; horizontal-alignment: right;
+                font-size: 12px; font-weight: 700;
+            }
+        }
+        if root.posters && root.item.cell.count > 0: chip := Rectangle {
+            property <bool> artwork-retained: root.artwork-active && root.viewport-height > 0px
+                && self.absolute-position.y + self.height >= root.viewport-top - root.viewport-height
+                && self.absolute-position.y <= root.viewport-top + 2 * root.viewport-height;
+            property <string> artwork-report: root.artwork-key + root.item.artwork_identity + (self.artwork-retained ? "1" : "0");
+            changed artwork-report => { root.artwork-visible(root.artwork-key, self.artwork-retained); }
+            init => { root.artwork-visible(root.artwork-key, self.artwork-retained); }
+            Timer { interval: 1500ms; running: chip.artwork-retained; triggered => { root.artwork-visible(root.artwork-key, true); } }
+            vertical-stretch: 0; min-width: 0; height: 41px;
+            background: Theme.current.card;
+            border-radius: NovaTheme.r-sm;
+            HorizontalLayout {
+                padding: 4px; spacing: 6px;
+                Rectangle {
+                    width: 22px; height: 33px; horizontal-stretch: 0;
+                    background: Theme.current.control; border-radius: 3px; clip: true;
+                    Image { width: 100%; height: 100%; source: root.item.poster; image-fit: cover; }
+                }
+                Text { min-width: 0; text: root.item.lead; color: Theme.current.text_primary; font-size: NovaTheme.fs-caption; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            }
+        }
+        if !root.compact && !root.posters: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.text_muted; font-size: NovaTheme.fs-caption; font-weight: 600; overflow: elide; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+    }
+    if InterfaceStyle.tv: VerticalLayout {
+        padding-left: root.week ? 20px : 12px; padding-right: 12px;
+        padding-top: root.week ? 18px : 8px; padding-bottom: 8px; spacing: 4px;
+        if root.week: Text { vertical-stretch: 0; min-width: 0; overflow: elide; text: root.item.cell.today ? @tr("Today") : root.item.weekday; font-size: NovaTheme.fs-caption; font-weight: 700; color: root.lit ? Theme.current.canvas : root.item.cell.today ? Theme.current.text_selected : Theme.current.text_muted; }
+        Text { vertical-stretch: 0; min-width: 0; text: root.item.cell.day; font-size: root.week ? NovaTheme.fs-display-s : 22px; font-weight: 800; color: root.lit ? Theme.current.canvas : !root.item.cell.in_month ? Theme.current.text_muted : root.item.cell.today && !root.week ? Theme.current.text_selected : Theme.current.text_bright; }
+        Text { vertical-stretch: 0; min-width: 0; overflow: elide; text: root.item.cell.count > 0 ? @tr("{n} episode" | "{n} episodes" % root.item.cell.count) : "—"; font-size: NovaTheme.fs-caption; color: root.lit ? Theme.current.canvas : Theme.current.text_secondary; }
         Rectangle { vertical-stretch: 1; }
     }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(root.item.cell.epoch); } accept } else { reject } } }
     TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.item.cell.epoch); } }
+    if !InterfaceStyle.tv: NvFocusRing { visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 component ReleaseCard inherits Rectangle {
     in property <CalendarRelease> release;
@@ -85,29 +216,51 @@ component ReleaseCard inherits Rectangle {
     callback reveal(length, length);
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
     callback picked(string);
-    height: InterfaceStyle.tv ? 136px : 112px;
-    // Cinema agenda rows: no card, a hover wash and the white focus ring.
-    background: InterfaceStyle.tv ? Theme.current.control : release_touch.has-hover ? NovaTheme.hover-wash : transparent;
+    // Rows outside a dated heading (desktop "Next up") name their date.
+    in property <bool> dated: false;
+    height: InterfaceStyle.tv ? 136px : 88px;
+    // Cinema agenda rows: no card, a hover wash and the white focus ring
+    // (TV: a raised row that lifts to the control colour under focus).
+    private property <bool> tv-lit: InterfaceStyle.tv && (scope.has-focus || root.tv-focused);
+    background: InterfaceStyle.tv ? (root.tv-lit ? Theme.current.control : Theme.current.control.mix(Theme.current.canvas, 0.5)) : release_touch.has-hover ? NovaTheme.hover-wash : transparent;
     border-radius: Theme.card_corner_radius;
-    border-width: InterfaceStyle.tv ? ((scope.has-focus || root.tv-focused) ? 2px : 1px) : 0px;
-    border-color: (scope.has-focus || root.tv-focused) ? (InterfaceStyle.tv ? Theme.current.accent : Theme.current.focus_ring) : Theme.current.control_hover;
+    border-width: root.tv-lit ? NovaTheme.focus-width : 0px;
+    border-color: Theme.current.focus_ring;
     accessible-role: button;
     accessible-label: root.release.title + " " + root.release.subtitle;
     HorizontalLayout {
-        padding: 8px; spacing: 12px;
-        // Match Home's 2:3 show posters without cropping them to the row's shape.
-        // Settings → Calendar episode artwork: a 16:9 still beside the
-        // series name (kept as the title so the row stays recognisable).
+        padding: InterfaceStyle.tv ? 12px : 8px; spacing: 14px;
+        // Series posters keep their 2:3 shape; Settings → Calendar episode
+        // artwork shows a 16:9 still beside the series name (kept as the
+        // title so the row stays recognisable).
         Rectangle {
-            height: root.release.episode_art ? (InterfaceStyle.tv ? 90px : 72px) : root.height - 16px;
+            height: root.release.episode_art ? (InterfaceStyle.tv ? 90px : 63px) : root.height - (InterfaceStyle.tv ? 24px : 16px);
             width: root.release.episode_art ? self.height * 16 / 9 : self.height * 2 / 3;
-            background: Theme.current.control_hover;
-            border-radius: 6px;
+            background: Theme.current.control;
+            border-radius: Theme.card_corner_radius;
             clip: true;
             Image { width: 100%; height: 100%; source: root.release.poster; image-fit: cover; }
         }
-        VerticalLayout { alignment: center; spacing: 3px; Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: InterfaceStyle.tv ? 400 : 700; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 20px : NovaTheme.fs-meta; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.date; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 20px : NovaTheme.fs-meta; overflow: elide; } }
-        Text { width: 12px; text: "›"; color: Theme.current.text_muted; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center; spacing: 3px;
+            Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? NovaTheme.fs-body : 15px; font-weight: 700; overflow: elide; }
+            Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; overflow: elide; }
+        }
+        // The preview's right column: the air time (only when the addon's
+        // timestamp has one) over a "New" badge for last week's releases.
+        if root.dated || root.release.air_time != "" || root.release.is_new: VerticalLayout {
+            horizontal-stretch: 0; alignment: center; spacing: 4px;
+            if root.dated: Text { vertical-stretch: 0; text: root.release.date; color: Theme.current.text_secondary; font-size: NovaTheme.fs-meta; font-weight: 600; horizontal-alignment: right; }
+            if root.release.air_time != "": Text { vertical-stretch: 0; text: root.release.air_time; color: Theme.current.text_secondary; font-size: NovaTheme.fs-meta; font-weight: 600; horizontal-alignment: right; }
+            if root.release.is_new: HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    height: InterfaceStyle.tv ? 30px : 20px; width: new-text.preferred-width + (InterfaceStyle.tv ? 20px : 14px);
+                    border-radius: NovaTheme.r-xs; background: Theme.current.selection_wash;
+                    new-text := Text { text: @tr("New"); color: Theme.current.text_selected; font-size: NovaTheme.fs-caption; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
     }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(root.release.key); } accept } else { reject } } }
     release_touch := TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.release.key); } }
@@ -116,11 +269,19 @@ component ReleaseCard inherits Rectangle {
 component PlannerViews inherits Rectangle {
     in property <int> current;
     in property <int> tv-control: -1;
+    // Phones: the preview's Month / Timeline pair (Week is desktop-only).
+    in property <bool> two: false;
     callback picked(int);
     height: InterfaceStyle.tv ? 56px : 44px;
-    HorizontalLayout { spacing: 6px;
-        for label[i] in [@tr("Month"), @tr("Week"), @tr("Timeline")]: PlannerButton {
-            label: label; selected: root.current == i; tv-focused: root.tv-control == i + 1; picked => { root.picked(i); }
+    PlannerSegments {
+        width: 100%;
+        if root.two: PlannerButton { segment: true; label: @tr("Month"); selected: root.current == 0; picked => { root.picked(0); } }
+        if root.two: PlannerButton { segment: true; label: @tr("Timeline"); selected: root.current == 2; picked => { root.picked(2); } }
+        if !root.two: HorizontalLayout {
+            spacing: InterfaceStyle.tv ? 14px : 2px;
+            for label[i] in [@tr("Month"), @tr("Week"), @tr("Timeline")]: PlannerButton {
+                segment: true; label: label; selected: root.current == i; tv-focused: root.tv-control == i + 1; picked => { root.picked(i); }
+            }
         }
     }
 }
@@ -129,24 +290,132 @@ component PlannerScope inherits Rectangle {
     in property <int> tv-control: -1;
     callback picked(bool);
     height: InterfaceStyle.tv ? 56px : 44px;
-    HorizontalLayout { spacing: 6px;
-        PlannerButton { tv-focused: root.tv-control == 4; label: @tr("Next episode"); selected: !root.all; picked => { root.picked(false); } }
-        PlannerButton { tv-focused: root.tv-control == 5; label: @tr("All releases"); selected: root.all; picked => { root.picked(true); } }
+    PlannerSegments {
+        width: 100%;
+        PlannerButton { segment: true; tv-focused: root.tv-control == 4; label: @tr("Next episode"); selected: !root.all; picked => { root.picked(false); } }
+        PlannerButton { segment: true; tv-focused: root.tv-control == 5; label: @tr("All releases"); selected: root.all; picked => { root.picked(true); } }
     }
 }
+// Period stepping: Month by month, Week and Timeline by week (Timeline
+// re-anchors its list on the new week). TV builds its own chips.
 component PlannerPeriod inherits Rectangle {
     in property <string> title;
-    in property <int> tv-control: -1;
     in property <bool> compact: false;
-    in property <bool> agenda: false;
+    // Phones show Today only while today is off the visible week.
+    in property <bool> show-today: true;
+    // Desktop: the period leads the row in display type, arrows after it.
+    in property <bool> lead: false;
     callback step(int);
     callback today();
-    height: InterfaceStyle.tv ? 56px : 44px;
+    height: 44px;
     HorizontalLayout { spacing: 8px;
-        if !root.agenda: PlannerButton { tv-focused: root.tv-control == 6; width: InterfaceStyle.tv ? 56px : 44px; label: "‹"; accessible-label: @tr("Previous period"); picked => { root.step(-1); } }
-        Text { vertical-stretch: 0; min-width: 0; text: root.title; color: Theme.current.text_bright; vertical-alignment: center; horizontal-alignment: center; font-size: InterfaceStyle.tv ? 22px : root.compact ? 12px : 15px; wrap: root.compact ? word-wrap : no-wrap; overflow: elide; }
-        if !root.agenda: PlannerButton { tv-focused: root.tv-control == 7; width: InterfaceStyle.tv ? 56px : 44px; label: "›"; accessible-label: @tr("Next period"); picked => { root.step(1); } }
-        PlannerButton { tv-focused: root.tv-control == 8; width: InterfaceStyle.tv ? 90px : 65px; label: @tr("Today"); picked => { root.today(); } }
+        if root.lead: Text { vertical-stretch: 0; horizontal-stretch: 0; min-width: 0; text: root.title; color: Theme.current.text_bright; vertical-alignment: center; font-size: NovaTheme.fs-display; font-weight: 700; overflow: elide; }
+        PlannerButton { width: 44px; label: "‹"; accessible-label: @tr("Previous period"); picked => { root.step(-1); } }
+        if !root.lead: Text { vertical-stretch: 0; min-width: 0; text: root.title; color: Theme.current.text_bright; vertical-alignment: center; horizontal-alignment: center; font-size: root.compact ? 13px : 15px; font-weight: 700; wrap: root.compact ? word-wrap : no-wrap; overflow: elide; }
+        PlannerButton { width: 44px; label: "›"; accessible-label: @tr("Next period"); picked => { root.step(1); } }
+        if root.show-today: PlannerButton { width: 72px; label: @tr("Today"); picked => { root.today(); } }
+        if root.lead: Rectangle { horizontal-stretch: 1; }
+    }
+}
+// TV (tv.html): a wide release card, artwork with the series name over a
+// bottom shade, the air time (or "New") as a corner badge and the episode
+// under the card. Focus scales the card with the TV ring.
+component TvReleaseCard inherits Rectangle {
+    in property <CalendarRelease> release;
+    in property <bool> focused;
+    in property <bool> dated;
+    in property <length> art-height;
+    in property <string> artwork-key;
+    // The row decides which cards keep artwork (the visible stretch plus
+    // one card either side); Rust releases the rest.
+    in property <bool> retained;
+    callback artwork-visible(string, bool);
+    callback picked();
+    private property <string> artwork-report: root.artwork-key + root.release.artwork_identity + (root.retained ? "1" : "0");
+    changed artwork-report => { root.artwork-visible(root.artwork-key, root.retained); }
+    init => { root.artwork-visible(root.artwork-key, root.retained); }
+    Timer { interval: 1500ms; running: root.retained; triggered => { root.artwork-visible(root.artwork-key, true); } }
+    private property <string> badge: root.release.air_time != "" ? root.release.air_time : root.release.is_new ? @tr("New") : "";
+    accessible-role: button;
+    accessible-label: root.release.title + " " + root.release.subtitle;
+    accessible-action-default => { root.picked(); }
+    Rectangle {
+        y: 0px; height: root.art-height;
+        transform-scale: root.focused ? TvFocus.card-scale : 1.0;
+        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+        Rectangle {
+            border-radius: Theme.card_corner_radius;
+            background: Theme.current.control;
+            clip: true;
+            Image { width: 100%; height: 100%; source: root.release.poster; image-fit: cover; }
+            Rectangle { y: parent.height * 0.45; height: parent.height * 0.55; background: @linear-gradient(180deg, #00000000 0%, #000000cc 100%); }
+            Text { x: 16px; width: parent.width - 32px; y: parent.height - 24px - self.height; text: root.release.title; color: #ffffff; font-size: NovaTheme.fs-meta; font-weight: 700; overflow: elide; }
+            if root.badge != "": Rectangle {
+                x: 12px; y: 12px; height: 32px; width: badge-text.preferred-width + 20px;
+                border-radius: NovaTheme.r-xs; background: Theme.current.accent;
+                badge-text := Text { text: root.badge; color: Theme.current.on_accent; font-size: NovaTheme.fs-caption; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; shown: root.focused; }
+    }
+    Text {
+        x: 0px; width: 100%; y: root.art-height + 14px; height: 30px;
+        text: root.dated ? root.release.date + " · " + root.release.subtitle : root.release.subtitle;
+        color: root.focused ? Theme.current.text_bright : Theme.current.text_secondary;
+        font-size: NovaTheme.fs-meta; font-weight: root.focused ? 600 : 400;
+        vertical-alignment: center; overflow: elide;
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.picked(); } }
+}
+// TV: one titled row of TvReleaseCards. The track glides (motion permitting)
+// so the focused card sits at the left edge, clamped to the row's ends.
+component TvReleaseRow inherits Rectangle {
+    in property <string> heading;
+    in property <string> note;
+    in property <string> empty-text;
+    in property <[CalendarRelease]> items;
+    // The D-pad's card, -1 while the row does not hold focus.
+    in property <int> focused-index: -1;
+    in property <length> card-width;
+    in property <length> art-height;
+    in property <bool> dated;
+    in property <string> key-prefix;
+    in property <bool> artwork-active;
+    callback artwork-visible(string, bool);
+    callback picked(string);
+    callback reveal(length, length);
+    changed focused-index => { if root.focused-index >= 0 { root.reveal(self.absolute-position.y, self.height); } }
+    private property <length> gap: 32px;
+    private property <length> step: root.card-width + root.gap;
+    private property <length> card-height: root.art-height + 50px;
+    private property <length> offset: Math.max(0px, Math.min(Math.max(0, root.focused-index) * root.step, root.items.length * root.step - root.gap - root.width));
+    private property <int> first-shown: Math.floor(root.offset / root.step);
+    private property <int> shown-count: Math.ceil(root.width / root.step);
+    height: 56px + root.card-height;
+    HorizontalLayout {
+        y: 0px; height: 40px; spacing: 12px; alignment: start;
+        Text { text: root.heading; color: Theme.current.text_bright; font-size: NovaTheme.fs-section; font-weight: 700; vertical-alignment: center; }
+        if root.note != "": Text { text: root.note; color: Theme.current.text_muted; font-size: NovaTheme.fs-meta; vertical-alignment: center; }
+    }
+    if root.items.length == 0: Rectangle {
+        x: 0px; y: 56px; width: Math.min(620px, root.width); height: root.art-height;
+        border-radius: Theme.card_corner_radius;
+        background: Theme.current.control.mix(Theme.current.canvas, 0.5);
+        Text { width: 100%; height: 100%; text: root.empty-text; color: Theme.current.text_muted; font-size: NovaTheme.fs-body; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+    }
+    Rectangle {
+        x: -root.offset; y: 56px; height: root.card-height;
+        width: Math.max(0px, root.items.length * root.step - root.gap);
+        animate x { duration: NovaTheme.anim-scroll; easing: ease-out; }
+        for item[index] in root.items: TvReleaseCard {
+            x: index * root.step; y: 0px; width: root.card-width; height: root.card-height;
+            art-height: root.art-height;
+            release: item; dated: root.dated; focused: root.focused-index == index;
+            artwork-key: root.key-prefix + item.key;
+            retained: root.artwork-active && index >= root.first-shown - 1 && index <= root.first-shown + root.shown-count;
+            artwork-visible(key, retained) => { root.artwork-visible(key, retained); }
+            picked => { root.picked(item.key); }
+        }
     }
 }
 export component CalendarPage inherits Rectangle {
@@ -166,7 +435,7 @@ export component CalendarPage inherits Rectangle {
         if root.tools-focus == 8 || root.tools-focus == 9 || root.tools-focus == 17 { root.tools-input-request += 1; }
         else { page_scope.focus(); }
     }
-    function close-layer() { if root.reminder-target != "" { root.reminder-target = ""; page_scope.focus(); } else if root.tools-open && root.tools-editing { page_scope.focus(); root.tools-editing = false; } else if root.tools-open { root.tools-open = false; root.tv-control = 9; page_scope.focus(); } else { root.back(); } }
+    function close-layer() { if root.reminder-target != "" { root.reminder-target = ""; page_scope.focus(); } else if root.tools-open && root.tools-editing { page_scope.focus(); root.tools-editing = false; } else if root.tools-open { root.tools-open = false; root.tv-zone = 0; root.tv-control = 3; page_scope.focus(); } else { root.back(); } }
     function next-tool(d: int) {
         let count = 18 + CalendarBridge.reminder_keys.length * 2;
         let candidate = Math.mod(root.tools-focus + d + count,count);
@@ -201,73 +470,75 @@ export component CalendarPage inherits Rectangle {
     // Called after publication only while AppWindow retains baseline focus.
     public function focus_shell() { if root.active { page_scope.focus(); } }
 
-    private property <int> tv-zone: 0; // -1 rail, 0 toolbar, 1 dates, 2 releases, 3 paging
+    // TV (tv.html): a toolbar (previous/next week, Today, reminders and
+    // export), the week strip, the selected day's wide cards and a Later row.
+    // Vertical rail model as on the other TV pages: Up/Down walk the rail
+    // while it holds focus, Right enters the page at the week strip, Left
+    // from a row's first stop returns to the rail.
+    private property <int> tv-zone: 1; // -1 rail, 0 toolbar, 1 week strip, 2 day row, 3 Later row
     private property <int> tv-nav: 4;
-    private property <int> tv-control: 0;
+    private property <int> tv-control: 0; // 0 previous week, 1 next week, 2 Today, 3 reminders and export
     private property <int> tv-day: 0;
     private property <int> tv-release: 0;
-    private property <bool> tv-search-focused: false;
-    private property <int> tv-search-request: 0;
+    private property <int> tv-later: 0;
+    // The selected day's place in the week strip (D-pad focus starts there).
+    private property <int> week-selected: root.week_cells.length < 7 ? 0
+        : root.week_cells[1].cell.selected ? 1 : root.week_cells[2].cell.selected ? 2
+        : root.week_cells[3].cell.selected ? 3 : root.week_cells[4].cell.selected ? 4
+        : root.week_cells[5].cell.selected ? 5 : root.week_cells[6].cell.selected ? 6 : 0;
+    private property <bool> week-has-today: root.week_cells.length >= 7 && (root.week_cells[0].cell.today
+        || root.week_cells[1].cell.today || root.week_cells[2].cell.today || root.week_cells[3].cell.today
+        || root.week_cells[4].cell.today || root.week_cells[5].cell.today || root.week_cells[6].cell.today);
+    changed week-selected => { root.tv-day = root.week-selected; root.tv-release = 0; }
     function tv-reveal(y: length, h: length) {
         let top = releases-scroll.absolute-position.y + 12px;
         let bottom = releases-scroll.absolute-position.y + releases-scroll.visible-height - 12px;
         if y < top { releases-scroll.content-y += top - y; }
         else if y + h > bottom { releases-scroll.content-y -= y + h - bottom; }
     }
-    function tv-next-control(d: int) {
-        let candidate = root.tv-control + d;
-        let next = root.view == 2 && candidate == 6 ? 8 : root.view == 2 && candidate == 7 ? 5 : candidate;
-        if next < 0 { root.tv-zone = -1; } else { root.tv-control = Math.min(9, next); }
+    // TV week stepping picks the same weekday a week away; Rust moves the
+    // header month along with it.
+    function tv-step-week(d: int) {
+        if root.week_cells.length > root.week-selected { root.day_picked(root.week_cells[root.week-selected].cell.epoch + d * 7); }
     }
     function tv-vertical(d: int) {
         if root.tv-zone < 0 { root.tv-nav = NavState.step(root.tv-nav, d, false); }
-        else if root.tv-zone == 0 {
-            if d < 0 { root.tv-zone = -1; }
-            else if root.view != 2 { root.tv-zone = 1; root.tv-day = 0; }
-            else if root.has-earlier { root.tv-zone = 3; root.tv-control = 0; }
-            else if root.rows.length > 0 { root.tv-zone = 2; root.tv-release = 0; }
-            else if root.has-later { root.tv-zone = 3; root.tv-control = 1; }
-        } else if root.tv-zone == 1 {
-            let limit = root.view == 0 ? root.cells.length : root.week_cells.length;
-            if d < 0 && root.tv-day < 7 { root.tv-zone = 0; root.tv-control = 0; }
-            else if d > 0 && root.tv-day + 7 >= limit {
-                if root.rows.length > 0 { root.tv-zone = 2; root.tv-release = 0; }
-            } else { root.tv-day = Math.max(0, Math.min(limit - 1, root.tv-day + d * 7)); }
+        else if root.tv-zone == 0 { if d > 0 { root.tv-zone = 1; } }
+        else if root.tv-zone == 1 {
+            if d < 0 { root.tv-zone = 0; }
+            else if root.rows.length > 0 { root.tv-zone = 2; root.tv-release = Math.min(root.tv-release, root.rows.length - 1); }
+            else if root.later.length > 0 { root.tv-zone = 3; root.tv-later = Math.min(root.tv-later, root.later.length - 1); }
         } else if root.tv-zone == 2 {
-            if d < 0 && root.tv-release == 0 {
-                root.tv-zone = root.view == 2 ? (root.has-earlier ? 3 : 0) : 1;
-                root.tv-control = 0;
-            } else if d > 0 && root.tv-release + 1 >= root.rows.length {
-                if root.view == 2 && root.has-later { root.tv-zone = 3; root.tv-control = 1; }
-            } else { root.tv-release = Math.max(0, Math.min(root.rows.length - 1, root.tv-release + d)); }
-        } else if root.tv-control == 0 && d > 0 && root.rows.length > 0 { root.tv-zone = 2; root.tv-release = 0; }
-        else if root.tv-control == 1 && d < 0 && root.rows.length > 0 { root.tv-zone = 2; root.tv-release = root.rows.length - 1; }
-        else { root.tv-zone = 0; root.tv-control = 0; }
+            if d < 0 { root.tv-zone = 1; }
+            else if root.later.length > 0 { root.tv-zone = 3; root.tv-later = Math.min(root.tv-later, root.later.length - 1); }
+        } else if d < 0 { root.tv-zone = root.rows.length > 0 ? 2 : 1; }
+    }
+    function tv-horizontal(d: int) {
+        if root.tv-zone < 0 { if d > 0 { root.tv-zone = 1; } return; }
+        let index = root.tv-zone == 0 ? root.tv-control : root.tv-zone == 1 ? root.tv-day : root.tv-zone == 2 ? root.tv-release : root.tv-later;
+        if d < 0 && index <= 0 { root.tv-zone = -1; return; }
+        if root.tv-zone == 0 { root.tv-control = Math.max(0, Math.min(3, index + d)); }
+        else if root.tv-zone == 1 { root.tv-day = Math.max(0, Math.min(root.week_cells.length - 1, index + d)); }
+        else if root.tv-zone == 2 { root.tv-release = Math.max(0, Math.min(root.rows.length - 1, index + d)); }
+        else { root.tv-later = Math.max(0, Math.min(root.later.length - 1, index + d)); }
     }
     function tv-activate() {
-        if root.tv-zone == 1 {
-            let count = root.view == 0 ? root.cells.length : root.week_cells.length;
-            if count == 0 { return; }
-            root.tv-day = Math.max(0, Math.min(root.tv-day, count - 1));
-        } else if root.tv-zone == 2 {
-            if root.rows.length == 0 { root.tv-zone = 0; root.tv-control = 0; return; }
-            root.tv-release = Math.max(0, Math.min(root.tv-release, root.rows.length - 1));
-        }
         if root.tv-zone < 0 {
             if root.tv-nav == 0 { root.home_picked(); } else if root.tv-nav == 1 { root.discover_picked(); }
             else if root.tv-nav == 2 { root.library_picked(); } else if root.tv-nav == 3 { root.more_picked(); }
             else if root.tv-nav == 5 { NavState.downloads_picked(); }
+            // The TV rail's Search and profile avatar.
+            else if root.tv-nav == 6 { NavState.search_picked(); }
+            else if root.tv-nav == 7 { NavState.profile_picked(); }
         } else if root.tv-zone == 0 {
-            if root.tv-control == 0 { root.tv-search-request += 1; }
-            else if root.tv-control < 4 { root.view = root.tv-control - 1; root.refreshed(); }
-            else if root.tv-control < 6 { root.all = root.tv-control == 5; root.refreshed(); }
-            else if root.tv-control < 8 { root.step(root.tv-control == 6 ? -1 : 1); }
-            else if root.tv-control == 8 { root.today(); }
+            if root.tv-control < 2 { root.tv-step-week(root.tv-control == 0 ? -1 : 1); }
+            else if root.tv-control == 2 { root.today(); }
             else { root.tools-open = true; root.tools-focus = 0; }
-        } else if root.tv-zone == 1 { root.day_picked(root.view == 0 ? root.cells[root.tv-day].cell.epoch : root.week_cells[root.tv-day].cell.epoch); }
-        else if root.tv-zone == 2 { root.release_picked(root.rows[root.tv-release].key); }
-        else if root.tv-control == 0 { root.load-earlier(); }
-        else { root.agenda-more(1); }
+        } else if root.tv-zone == 1 {
+            if root.tv-day < root.week_cells.length { root.day_picked(root.week_cells[root.tv-day].cell.epoch); }
+        } else if root.tv-zone == 2 {
+            if root.rows.length > 0 { root.release_picked(root.rows[Math.min(root.tv-release, root.rows.length - 1)].key); }
+        } else if root.later.length > 0 { root.release_picked(root.later[Math.min(root.tv-later, root.later.length - 1)].key); }
     }
     in property <bool> external_navigation: false;
     in property <bool> active: true;
@@ -310,7 +581,7 @@ export component CalendarPage inherits Rectangle {
     }
     Timer {
         interval: 150ms;
-        running: root.active && root.artwork-active && root.view == 2 && root.has-later && !root.restore-pending
+        running: root.active && root.artwork-active && !InterfaceStyle.tv && root.view == 2 && root.has-later && !root.restore-pending
             && releases-scroll.content-height + releases-scroll.content-y < releases-scroll.visible-height + 180px;
         triggered => { root.agenda-more(1); }
     }
@@ -326,7 +597,18 @@ export component CalendarPage inherits Rectangle {
     in property <length> nav-viewport-width: root.width;
     private property <bool> narrow: !InterfaceStyle.tv && root.nav-viewport-width < 700px;
     private property <bool> wide_header: !InterfaceStyle.tv && root.nav-viewport-width >= 1000px;
+    // The preview's one-line desktop header (period, scope, views, search and
+    // reminders icons) once it fits; narrower desktops stack it.
+    private property <bool> one_row: !InterfaceStyle.tv && root.nav-viewport-width >= 1180px;
+    // Desktop: the search icon opens the series filter under the header.
+    // Phones (the preview has no search there) show the field only while a
+    // filter set elsewhere still applies, so it can be cleared.
+    private property <bool> search-open: false;
+    private property <bool> search-shown: !InterfaceStyle.tv && (root.search != "" || (root.search-open && !root.narrow));
     private property <int> last_back;
+    // Month grid: hairline-separated cells on phones and desktop; TV tiles
+    // keep a gap between them.
+    private property <length> grid-gap: InterfaceStyle.tv ? 6px : 0px;
     in property <bool> artwork-active: true;
     callback artwork-visible(string, bool);
     callback artwork-active-changed(bool);
@@ -339,11 +621,11 @@ export component CalendarPage inherits Rectangle {
     callback release_picked(string);
     callback back();
     callback home_picked(); callback discover_picked(); callback library_picked(); callback settings_picked(); callback about_picked(); callback more_picked();
-    changed system_back_request => { if root.active && root.last_back != root.system_back_request { root.last_back = root.system_back_request; if root.tools-open { root.close-layer(); } else if InterfaceStyle.tv && root.tv-search-focused { page_scope.focus(); root.tv-zone = 0; root.tv-control = 0; } else { root.back(); } } }
+    changed system_back_request => { if root.active && root.last_back != root.system_back_request { root.last_back = root.system_back_request; if root.tools-open { root.close-layer(); } else { root.back(); } } }
     page_scope := FocusScope {
     enabled: root.active;
     width: 100%; height: 100%;
-    init => { root.last_back = root.system_back_request; self.focus(); }
+    init => { root.last_back = root.system_back_request; root.tv-day = root.week-selected; self.focus(); }
     capture-key-pressed(e) => {
         if root.reminder-target != "" {
             if e.text == Key.Back || e.text == Key.Escape { if !e.repeat { root.close-layer(); } accept }
@@ -361,20 +643,11 @@ export component CalendarPage inherits Rectangle {
                 root.next-tool((e.text == Key.DownArrow || e.text == Key.RightArrow) ? 1 : -1); accept
             } else if e.text == Key.Return || e.text == " " { if !e.repeat { root.tool-activate(); } accept } else { reject }
         }
-        else if InterfaceStyle.tv && root.tv-search-focused {
-            if e.text == Key.Back || e.text == Key.Escape || e.text == Key.DownArrow || e.text == Key.UpArrow {
-                page_scope.focus(); root.tv-zone = 0; root.tv-control = 0; accept
-            } else { reject }
-        } else if e.text == Key.Escape || e.text == Key.Back { if !e.repeat { root.back(); } accept }
+        else if e.text == Key.Escape || e.text == Key.Back { if !e.repeat { root.back(); } accept }
         else if InterfaceStyle.tv && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
             root.kb_active = true; page_scope.focus(); root.tv-vertical(e.text == Key.DownArrow ? 1 : -1); accept
         } else if InterfaceStyle.tv && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
-            root.kb_active = true; page_scope.focus(); let d = e.text == Key.RightArrow ? 1 : -1;
-            if root.tv-zone < 0 { if d > 0 { root.tv-zone = 0; root.tv-control = 0; } }
-            else if root.tv-zone == 0 { root.tv-next-control(d); }
-            else if root.tv-zone == 1 { let limit = root.view == 0 ? root.cells.length : root.week_cells.length; root.tv-day = Math.max(0, Math.min(limit - 1, root.tv-day + d)); }
-            else if d < 0 { root.tv-zone = -1; }
-            accept
+            root.kb_active = true; page_scope.focus(); root.tv-horizontal(e.text == Key.RightArrow ? 1 : -1); accept
         } else if InterfaceStyle.tv && (e.text == Key.Return || e.text == " ") {
             root.kb_active = true; if !e.repeat { root.tv-activate(); } accept
         } else { reject }
@@ -382,85 +655,179 @@ export component CalendarPage inherits Rectangle {
     VerticalLayout {
         padding-left: 18px + (root.narrow || root.external_navigation ? 0px : NavMetrics.width-for(root.nav-viewport-width)) + root.safe-left;
         padding-right: 18px + root.safe-right; padding-top: 18px + root.safe-top; spacing: 12px;
-        // Wide windows keep the planner chrome to two rows, leaving room
-        // for all six calendar weeks at ordinary desktop window heights.
+        // One header row on every form; `tools_button` (reminders and
+        // export) always ends it. Phones: title, then Month / Timeline,
+        // scope and the period below (the preview's rows, stacked to fit
+        // 320px). Desktop: one line once it fits (the preview), else the
+        // title row over the segments and period. TV: title with the week
+        // chips (tv.html has no planner controls; the chips keep week
+        // stepping and reminders reachable by D-pad).
         HorizontalLayout {
             vertical-stretch: 0; spacing: 12px;
-            calendar_header := PageHeader {
+            if root.one_row: PlannerPeriod { lead: true; horizontal-stretch: 1; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+            if root.one_row: PlannerScope { width: 230px; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+            if root.one_row: PlannerViews { width: 240px; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+            if !root.one_row: calendar_header := PageHeader {
                 title: @tr("Calendar"); narrow: root.narrow;
-                subtitle: @tr("{n} episode release" | "{n} episode releases" % root.count);
+                subtitle: InterfaceStyle.tv ? root.title : @tr("{n} episode release" | "{n} episode releases" % root.count);
                 back => { root.close-layer(); }
             }
-            if !root.narrow: calendar_search := SearchField {
-                // Conditional children publish focus state; the persistent page
-                // requests editing without reaching through conditional IDs.
-                property <int> focus-request: root.tv-search-request;
-                changed focus-request => { if InterfaceStyle.tv && self.focus-request > 0 { calendar_search.focus(); } }
-                focus_changed(focused) => { root.tv-search-focused = focused; }
-                width: InterfaceStyle.tv ? 320px : root.wide_header ? 240px : 220px;
-                height: InterfaceStyle.tv ? 56px : 44px;
-                border-width: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 && root.tv-control == 0 ? 3px : 1px;
-                border-color: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 && root.tv-control == 0 ? Theme.current.focus_ring : Theme.current.control_border;
-                text <=> root.search; search-icon: true; roomy: true; prominent: InterfaceStyle.tv; placeholder-text: @tr("Search series");
-                edited(v) => { root.search = v; root.refreshed(); }
+            if InterfaceStyle.tv: VerticalLayout {
+                horizontal-stretch: 0; alignment: center;
+                HorizontalLayout {
+                    spacing: 14px;
+                    PlannerButton { width: 56px; label: "‹"; accessible-label: @tr("Previous period"); tv-focused: root.kb_active && root.tv-zone == 0 && root.tv-control == 0; picked => { root.tv-step-week(-1); } }
+                    PlannerButton { width: 56px; label: "›"; accessible-label: @tr("Next period"); tv-focused: root.kb_active && root.tv-zone == 0 && root.tv-control == 1; picked => { root.tv-step-week(1); } }
+                    PlannerButton { label: @tr("Today"); tv-focused: root.kb_active && root.tv-zone == 0 && root.tv-control == 2; picked => { root.today(); } }
+                }
             }
-            if root.wide_header: PlannerViews { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1;
-                width: 240px; current: root.view; picked(v) => { root.view = v; root.refreshed(); }
+            if !root.narrow && !InterfaceStyle.tv: VerticalLayout {
+                horizontal-stretch: 0; alignment: center;
+                PlannerButton {
+                    glyph: 1; label: @tr("Search series"); selected: root.search-shown;
+                    picked => {
+                        root.search-open = !root.search-shown;
+                        // Closing the field drops its filter, so no hidden
+                        // filter outlives it.
+                        if !root.search-open && root.search != "" { root.search = ""; root.refreshed(); }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 0; alignment: center;
+                tools_button := PlannerButton {
+                    glyph: 2; dot: CalendarBridge.digest_text != "";
+                    label: CalendarBridge.digest_text == "" ? @tr("Manage reminders / Export calendar") : @tr("New releases / Export calendar");
+                    tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 && root.tv-control == 3;
+                    picked => { root.tools-open = true; root.tools-focus = 0; }
+                }
             }
         }
-        if root.narrow: SearchField {
-            text <=> root.search; search-icon: true; roomy: true; prominent: InterfaceStyle.tv; placeholder-text: @tr("Search series");
+        if root.search-shown: SearchField {
+            init => { if root.search-open { self.focus_at_end(); } }
+            // Desktop keeps the preview's 320px field; phones span the row.
+            max-width: root.narrow ? 100000px : 320px;
+            height: 44px;
+            text <=> root.search; search-icon: true; roomy: true; placeholder-text: @tr("Search series");
             edited(v) => { root.search = v; root.refreshed(); }
         }
-        if !root.wide_header && !root.narrow: HorizontalLayout {
+        if root.narrow && root.nav-viewport-width >= 440px: HorizontalLayout {
             spacing: 12px;
-            PlannerViews { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-            PlannerScope { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+            PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+            PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
         }
-        if root.narrow: PlannerViews { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-        if root.narrow: PlannerScope { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
-        if root.wide_header: HorizontalLayout {
-            height: InterfaceStyle.tv ? 56px : 44px; spacing: 12px;
-            PlannerPeriod { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; agenda: root.view == 2; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
-            PlannerScope { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; width: 280px; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+        if root.narrow && root.nav-viewport-width < 440px: PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+        if root.narrow && root.nav-viewport-width < 440px: PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+        if root.narrow: PlannerPeriod { compact: true; show-today: !root.week-has-today; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+        if !root.one_row && root.wide_header: HorizontalLayout {
+            height: 44px; spacing: 12px;
+            PlannerPeriod { lead: true; horizontal-stretch: 1; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+            PlannerScope { width: 230px; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+            PlannerViews { width: 240px; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
         }
-        if !root.wide_header: PlannerPeriod { tv-control: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? root.tv-control : -1; agenda: root.view == 2; compact: root.narrow; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
-        tools_button := PlannerButton { label: CalendarBridge.digest_text == "" ? @tr("Manage reminders / Export calendar") : @tr("New releases / Export calendar"); tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 && root.tv-control == 9; picked => { root.tools-open = true; root.tools-focus = 0; } }
+        if !root.wide_header && !root.narrow && !InterfaceStyle.tv: HorizontalLayout {
+            spacing: 12px;
+            PlannerViews { current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+            PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+        }
+        if !root.wide_header && !root.narrow && !InterfaceStyle.tv: PlannerPeriod { title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+        // Phones: the week strip stays above the agenda in Week and Timeline
+        // (the preview's default phone look); picking a date re-anchors the
+        // Timeline there, so the list returns to its top.
+        if root.narrow && root.view != 0: HorizontalLayout {
+            spacing: 3px; height: 70px;
+            for item in root.week_cells: PlannerDay { item: item; compact: true; week: true; picked(day) => { root.day_picked(day); if root.view == 2 { releases-scroll.content-y = 0px; } } }
+        }
         releases-scroll := ScrollView {
             vertical-stretch: 1; content-width: self.visible-width; mouse-drag-pan-enabled: true;
             VerticalLayout {
                 alignment: start; spacing: 12px;
-                if root.view == 2 && root.has-earlier: PlannerButton {
-                    tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 3 && root.tv-control == 0; reveal(y,h) => { root.tv-reveal(y,h); } label: @tr("Earlier releases"); picked => { root.load-earlier(); }
+                if !InterfaceStyle.tv && root.view == 2 && root.has-earlier: PlannerButton {
+                    label: @tr("Earlier releases"); picked => { root.load-earlier(); }
                 }
-                if root.view == 0: HorizontalLayout {
-                    height: InterfaceStyle.tv ? 620px : root.narrow ? 300px : 550px;
-                    spacing: 16px;
+                // TV (tv.html): the week strip, the selected day's wide
+                // cards and the releases after it.
+                if InterfaceStyle.tv: VerticalLayout {
+                    alignment: start; spacing: 40px; padding-left: 24px; padding-top: 16px; padding-bottom: 32px;
+                    HorizontalLayout { spacing: 18px; height: 150px; for item[index] in root.week_cells: PlannerDay { tv-focused: root.kb_active && root.tv-zone == 1 && root.tv-day == index; reveal(y,h) => { root.tv-reveal(y,h); } item: item; week: true; picked(day) => { root.day_picked(day); } } }
+                    TvReleaseRow {
+                        heading: root.day_title; note: root.rows.length > 0 ? @tr("{n} episode" | "{n} episodes" % root.rows.length) : "";
+                        empty-text: @tr("No releases on this day");
+                        items: root.rows; focused-index: root.kb_active && root.tv-zone == 2 ? root.tv-release : -1;
+                        card-width: 420px; art-height: 236px; key-prefix: "r";
+                        artwork-active: root.artwork-active;
+                        artwork-visible(key, retained) => { root.artwork-visible(key, retained); }
+                        reveal(y,h) => { root.tv-reveal(y,h); }
+                        picked(key) => { root.release_picked(key); }
+                    }
+                    if root.later.length > 0: TvReleaseRow {
+                        heading: @tr("Later");
+                        items: root.later; focused-index: root.kb_active && root.tv-zone == 3 ? root.tv-later : -1;
+                        card-width: 340px; art-height: 191px; key-prefix: "l"; dated: true;
+                        artwork-active: root.artwork-active;
+                        artwork-visible(key, retained) => { root.artwork-visible(key, retained); }
+                        reveal(y,h) => { root.tv-reveal(y,h); }
+                        picked(key) => { root.release_picked(key); }
+                    }
+                }
+                if !InterfaceStyle.tv && root.view == 0: HorizontalLayout {
+                    height: root.narrow ? 300px : 550px;
+                    spacing: 24px;
                     VerticalLayout {
-                        spacing: 4px;
+                        spacing: root.grid-gap;
                         HorizontalLayout {
-                            spacing: 3px;
+                            spacing: root.grid-gap;
                             for label in [@tr("Mon"), @tr("Tue"), @tr("Wed"), @tr("Thu"), @tr("Fri"), @tr("Sat"), @tr("Sun")]: weekday_heading := Text {
                                 vertical-stretch: 0; min-width: 0; preferred-width: 0px; horizontal-stretch: 1;
-                                text: label; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; horizontal-alignment: center;
+                                text: label; color: Theme.current.text_muted; font-size: NovaTheme.fs-caption; font-weight: 700; horizontal-alignment: center;
                             }
                         }
-                        for week in 6: HorizontalLayout { spacing: 3px; height: InterfaceStyle.tv ? 96px : root.narrow ? 43px : 85px; for col in 7: PlannerDay { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-day == week * 7 + col; reveal(y,h) => { root.tv-reveal(y,h); } item: root.cells[week * 7 + col]; compact: root.narrow; picked(day) => { root.day_picked(day); } } }
+                        for week in 6: HorizontalLayout { spacing: root.grid-gap; height: InterfaceStyle.tv ? 96px : root.narrow ? 43px : 85px; for col in 7: PlannerDay { item: root.cells[week * 7 + col]; compact: root.narrow; posters: !root.narrow; artwork-key: "c" + root.cells[week * 7 + col].cell.epoch; artwork-active: root.artwork-active; viewport-top: releases-scroll.absolute-position.y; viewport-height: releases-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } picked(day) => { root.day_picked(day); } } }
                     }
-                    // Keep the selected-day sidebar only when seven readable date
-                    // columns fit beside it; medium windows show releases below.
+                    // Keep the selected-day agenda beside the grid only when seven
+                    // readable date columns fit; medium windows show it below.
                     if root.wide_header: day-scroll := ScrollView {
                         property <length> artwork-viewport-top: Math.max(self.absolute-position.y, releases-scroll.absolute-position.y);
                         property <length> artwork-viewport-height: Math.max(0px, Math.min(self.absolute-position.y + self.visible-height, releases-scroll.absolute-position.y + releases-scroll.visible-height) - self.artwork-viewport-top);
-                        width: 310px; height: 550px; content-width: self.visible-width; mouse-drag-pan-enabled: true; VerticalLayout { alignment: start; spacing: 10px; Text { vertical-stretch: 0; min-width: 0; text: root.day_title; color: Theme.current.text_bright; font-size: 16px; font-weight: 600; } if root.rows.length == 0: Text { vertical-stretch: 0; min-width: 0; text: @tr("No releases on this day"); color: Theme.current.text_muted; wrap: word-wrap; } for row[index] in root.rows: ReleaseCard { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && root.tv-release == index; reveal(y,h) => { root.tv-reveal(y,h); } artwork-key: "r" + row.key; artwork-active: root.artwork-active; viewport-top: day-scroll.artwork-viewport-top; viewport-height: day-scroll.artwork-viewport-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } } Text { vertical-stretch: 0; min-width: 0; text: @tr("Next up"); color: Theme.current.text_bright; font-size: 16px; } for row in root.later: ReleaseCard { artwork-key: "l" + row.key; artwork-active: root.artwork-active; viewport-top: day-scroll.artwork-viewport-top; viewport-height: day-scroll.artwork-viewport-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } } } }
+                        width: 340px; height: 550px; content-width: self.visible-width; mouse-drag-pan-enabled: true;
+                        VerticalLayout {
+                            alignment: start; spacing: 6px;
+                            Text { vertical-stretch: 0; min-width: 0; text: root.day_title; color: Theme.current.text_bright; font-size: NovaTheme.fs-title; font-weight: 700; }
+                            if root.rows.length == 0: Text { vertical-stretch: 0; min-width: 0; text: @tr("No releases on this day"); color: Theme.current.text_muted; font-size: NovaTheme.fs-meta; wrap: word-wrap; }
+                            for row in root.rows: ReleaseCard { artwork-key: "r" + row.key; artwork-active: root.artwork-active; viewport-top: day-scroll.artwork-viewport-top; viewport-height: day-scroll.artwork-viewport-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } }
+                            Rectangle { height: 12px; }
+                            Text { vertical-stretch: 0; min-width: 0; text: @tr("Next up"); color: Theme.current.text_bright; font-size: NovaTheme.fs-title; font-weight: 700; }
+                            for row in root.later: ReleaseCard { dated: true; artwork-key: "l" + row.key; artwork-active: root.artwork-active; viewport-top: day-scroll.artwork-viewport-top; viewport-height: day-scroll.artwork-viewport-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } }
+                        }
+                    }
                 }
-                if root.view == 1: HorizontalLayout { spacing: 3px; height: InterfaceStyle.tv ? 106px : 82px; for item[index] in root.week_cells: PlannerDay { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-day == index; reveal(y,h) => { root.tv-reveal(y,h); } item: item; compact: root.narrow; week: true; picked(day) => { root.day_picked(day); } } }
-                if root.view != 0 || !root.wide_header: VerticalLayout { alignment: start; vertical-stretch: 0; spacing: 10px; if root.view == 0: Text { vertical-stretch: 0; min-width: 0; text: root.day_title; color: Theme.current.text_bright; font-size: 16px; } if root.rows.length == 0: Text { vertical-stretch: 0; min-width: 0; text: root.view == 0 ? @tr("No releases on this day") : root.view == 2 ? @tr("No upcoming releases") : @tr("No releases in this period"); color: Theme.current.text_muted; wrap: word-wrap; } for row[index] in root.rows: VerticalLayout { alignment: start; vertical-stretch: 0; spacing: 8px; if root.view != 0 && row.group != "": Text { vertical-stretch: 0; min-width: 0; text: row.group; color: Theme.current.text_bright; font-size: 16px; font-weight: 600; } ReleaseCard { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && root.tv-release == index; reveal(y,h) => { root.tv-reveal(y,h); } artwork-key: "r" + row.key; artwork-active: root.artwork-active; viewport-top: releases-scroll.absolute-position.y; viewport-height: releases-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } } } }
-                if root.view == 2 && root.has-later: PlannerButton {
-                    tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 3 && root.tv-control == 1; reveal(y,h) => { root.tv-reveal(y,h); } label: @tr("Load more releases"); picked => { root.agenda-more(1); }
+                // Desktop Week: the strip heads the week's releases.
+                if !InterfaceStyle.tv && root.view == 1 && !root.narrow: HorizontalLayout { spacing: 3px; height: 82px; for item in root.week_cells: PlannerDay { item: item; week: true; picked(day) => { root.day_picked(day); } } }
+                if !InterfaceStyle.tv && (root.view != 0 || !root.wide_header): VerticalLayout {
+                    alignment: start; vertical-stretch: 0; spacing: 6px;
+                    if root.view == 0: Text { vertical-stretch: 0; min-width: 0; text: root.day_title; color: Theme.current.text_bright; font-size: NovaTheme.fs-title; font-weight: 700; }
+                    if root.rows.length == 0: Text { vertical-stretch: 0; min-width: 0; text: root.view == 0 ? @tr("No releases on this day") : root.view == 2 ? @tr("No upcoming releases") : @tr("No releases in this period"); color: Theme.current.text_muted; font-size: NovaTheme.fs-meta; wrap: word-wrap; }
+                    // Agenda: a date heading per day, then that day's rows.
+                    for row[index] in root.rows: VerticalLayout {
+                        alignment: start; vertical-stretch: 0; spacing: 4px;
+                        if root.view != 0 && row.group != "": Text { vertical-stretch: 0; min-width: 0; text: row.group; color: Theme.current.text_bright; font-size: NovaTheme.fs-title; font-weight: 700; }
+                        ReleaseCard { artwork-key: "r" + row.key; artwork-active: root.artwork-active; viewport-top: releases-scroll.absolute-position.y; viewport-height: releases-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } release: row; picked(key) => { root.release_picked(key); } }
+                    }
+                }
+                if !InterfaceStyle.tv && root.view == 2 && root.has-later: PlannerButton {
+                    label: @tr("Load more releases"); picked => { root.agenda-more(1); }
                 }
             }
         }
+    }
+    // TV: the remote legend for whatever holds the focus (tv.html), bottom
+    // right; the header's chips own the top.
+    if InterfaceStyle.tv && root.kb_active && !root.tools-open && root.tv-zone >= 0: TvLegend {
+        x: parent.width - self.width - root.safe-right - 48px;
+        y: parent.height - self.height - root.safe-bottom - 32px;
+        keys: root.tv-zone == 1 ? [{ key: @tr("OK"), label: @tr("Show day") }, { key: "↓", label: @tr("Episodes") }]
+            : root.tv-zone == 0 ? [{ key: @tr("OK"), label: @tr("Select") }]
+            : [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }];
     }
     if root.tools-open: tools-panel := Rectangle {
         function reveal(y: length,h: length) {
@@ -535,6 +902,15 @@ export component CalendarPage inherits Rectangle {
         }
     }
     if !root.narrow && !root.external_navigation: SideNav { kb_zone: InterfaceStyle.tv ? (root.tv-zone == -1 ? 0 : -1) : 0; kb_nav: root.tv-nav; active: 4; viewport-width: root.width; safe-top: root.safe-top; safe-left: root.safe-left; safe-bottom: root.safe-bottom; kb_active <=> root.kb_active; home_picked => { root.home_picked(); } discover_picked => { root.discover_picked(); } library_picked => { root.library_picked(); } more_picked => { root.more_picked(); } }
+    }
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.active && root.kb_active && !root.tools-open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.tv-zone < 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : root.tv-zone == 1 ? [{ key: @tr("OK"), label: @tr("Show day") }, { key: "↓", label: @tr("Episodes") }]
+            : root.tv-zone == 2 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }]
+            : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
     MenuSheet {
         open: root.active && root.tools-open && root.reminder-target != "";

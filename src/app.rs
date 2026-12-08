@@ -774,6 +774,7 @@ mod detail;
 mod detail_extras;
 mod downloads;
 mod downloads_page;
+mod effects;
 mod headless_profile;
 mod home;
 mod home_catalog_fetch;
@@ -854,11 +855,13 @@ mod qr;
 
 mod backup;
 mod clipboard;
+// Settings → Advanced → Logs page.
 pub(crate) mod documents;
 mod episodes;
 mod i18n;
 mod io;
 mod list_services;
+mod logs;
 mod streams;
 mod stremio;
 mod stremio_events;

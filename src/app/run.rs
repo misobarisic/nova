@@ -117,6 +117,14 @@ pub(super) fn wire_page_navigation(app: &AppWindow, bridge: &Bridge) {
         }
     });
 
+    // TV rail: the profile avatar opens the profile picker.
+    let weak = app.as_weak();
+    app.global::<crate::NavState>().on_profile_picked(move || {
+        if let Some(app) = weak.upgrade() {
+            app.invoke_tv_open_profiles();
+        }
+    });
+
     let weak = app.as_weak();
     app.global::<crate::NavState>()
         .on_downloads_picked(move || {
@@ -148,6 +156,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     crate::diagnostics::init();
+    // The data dir is known from here on (Android set it in `android_main`).
+    crate::log_file::start();
     crate::startup_trace::begin("app::run");
     let startup_perf = Rc::new(std::cell::RefCell::new(perf::WindowStartup::app_entry()));
     let startup_timer = perf::Timer::new("startup.initialize");
@@ -195,6 +205,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         // redb runs a full repair here whenever the previous process did not
         // drop the database (see docs/repository-follow-ons.md).
         let _t = startup_trace::section("storage_open");
+        // An AppImage update restart: let the old process release the
+        // database first (see `wait_for_previous_instance`).
+        #[cfg(all(
+            feature = "update-check",
+            target_os = "linux",
+            not(target_os = "android")
+        ))]
+        updates::wait_for_previous_instance();
         storage::init_at(&app_data_dir());
     }
     let profiles_section = startup_trace::section("profiles_and_policy");
@@ -310,6 +328,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut media_controls = media_controls::Service::new(&bridge);
     bridge.wire_completion_prompts();
     backup::install(&app);
+    logs::install(&app);
     bridge.setup_viewing_journal();
     bridge.setup_last_time();
     bridge.setup_watch_queue();
@@ -797,6 +816,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.on_home_featured_step(move |d| b.home_showcase_step(d));
 
+    // TV Home: the hero's "+" and the card sheet's Add to Library.
+    let b = bridge.clone();
+    app.global::<crate::HomeBridge>()
+        .on_add_to_library(move |kind, index| b.home_add_to_library(kind, index));
+
     let b = bridge.clone();
     app.on_continue_picked(move |i| b.continue_picked(i as usize));
 
@@ -906,6 +930,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.on_onboarding_addon_added(move |url| b.add_addon(&url));
     let b = bridge.clone();
     app.on_onboarding_finished(move || b.finish_onboarding());
+    // Onboarding's "Pair with it" and its poster collage (src/app/onboarding.rs).
+    let b = bridge.clone();
+    app.global::<crate::OnboardingBridge>()
+        .on_pair_device(move || b.onboarding_pair_device());
+    if onboarding_visible {
+        let b = bridge.clone();
+        // After the first frame: the collage is decoration.
+        let _ = profiles::invoke_from_event_loop(move || b.load_onboarding_collage());
+    }
 
     let b = bridge.clone();
     app.on_clear_cache(move || b.clear_image_cache());
@@ -1526,6 +1559,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.global::<crate::PlayerOsdBridge>()
         .on_picture_reset(move || b.reset_picture());
+    // TV Up Next card "Play now".
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_next_episode_play_now(move |token| b.play_next_episode_now(&token));
+    // TV audio/subtitles sheet "Search online…".
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_search_online_subtitles(move || b.search_online_subtitles());
 
     {
         let _t = startup_trace::section("casting_install");

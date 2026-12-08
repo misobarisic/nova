@@ -1,19 +1,26 @@
 import { DetailInfo, DetailActionRow, DetailContent, Theme, InterfaceStyle, Anim } from "@NovaUiShared";
 import { PillButton } from "settings-controls.slint";
 import { IcPlay, IcChevronRight } from "icons.slint";
+import { NvFocusRing } from "nv-controls.slint";
+import { TvFocus } from "tv-focus.slint";
 
 component DetailActionTile inherits Rectangle {
     in property <DetailActionRow> entry;
     in property <bool> trailer: false;
     in property <bool> compact: false;
     in property <bool> active: true;
+    // TV D-pad focus, driven by Detail's extras zone (the tile never takes
+    // key focus there); a newly focused tile asks the page to scroll to it.
+    in property <bool> tv_focused: false;
     callback picked();
+    callback reveal(length, length);
+    changed tv_focused => { if self.tv_focused { root.reveal(self.absolute-position.y, self.height); } }
     height: Math.max(root.compact ? 48px : 76px, copy.preferred-height + (root.compact ? 20px : 28px));
     min-width: 0px;
     border-radius: Theme.card_corner_radius;
     border-width: 1px;
     border-color: focus.has-focus || touch.has-hover ? Theme.current.accent_vivid : Theme.current.border_soft;
-    background: touch.has-hover ? Theme.current.control_hover : Theme.current.season_caption;
+    background: touch.has-hover || root.tv_focused ? Theme.current.control_hover : Theme.current.season_caption;
     HorizontalLayout {
         padding: root.compact ? 10px : 16px; spacing: 14px;
         if root.trailer: Rectangle {
@@ -41,15 +48,20 @@ component DetailActionTile inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { focus.focus(); root.picked(); }
     }
+    if root.tv_focused: NvFocusRing { visible-focus: true; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
 component DetailPeople inherits Rectangle {
     in property <string> heading;
     in property <[string]> names;
     in property <bool> narrow;
+    // TV: the focused name (Detail's extras zone), -1 for none.
+    in property <int> focus_index: -1;
     callback picked(string);
+    callback reveal(length, length);
     property <bool> expanded: false;
-    property <int> visible_count: root.expanded ? root.names.length : Math.min(6, root.names.length);
+    // TV lists every name: the D-pad walks them instead of a Show all stop.
+    property <int> visible_count: root.expanded || InterfaceStyle.tv ? root.names.length : Math.min(6, root.names.length);
     changed names => { root.expanded = false; }
     height: body.preferred-height;
     vertical-stretch: 0;
@@ -63,10 +75,12 @@ component DetailPeople inherits Rectangle {
                 horizontal-stretch: 1; min-width: 0px;
                 compact: true;
                 entry: { title: root.names[i], subtitle: "", target: root.names[i] };
+                tv_focused: root.focus_index == i;
                 picked => { root.picked(root.names[i]); }
+                reveal(y, h) => { root.reveal(y, h); }
             }
         }
-        if root.names.length > 6: HorizontalLayout {
+        if root.names.length > 6 && !InterfaceStyle.tv: HorizontalLayout {
             alignment: start;
             PillButton { label: root.expanded ? @tr("Show less") : @tr("Show all"); clicked => { root.expanded = !root.expanded; } }
         }
@@ -133,9 +147,17 @@ component DetailRelatedPoster inherits Rectangle {
     in property <DetailActionRow> entry;
     in property <bool> reveal: true;
     in property <duration> reveal-delay: 0ms;
+    // TV D-pad focus (Detail's extras zone): the poster grows like Home's
+    // cards (TvFocus.card-scale is 1.0 under Reduce effects) and wears the
+    // shared ring outside the clipped card.
+    in property <bool> tv_focused: false;
     callback picked();
+    callback reveal_focus(length, length);
+    changed tv_focused => { if self.tv_focused { root.reveal_focus(self.absolute-position.y, self.height); } }
     height: self.width * 1.5 + (InterfaceStyle.tv ? 88px : 64px);
     min-width: 0px;
+    transform-scale: root.tv_focused ? TvFocus.card-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
     reveal_layer := DetailRelatedPosterCard {
         x: 0px; y: root.reveal ? 0px : 12px;
         width: 100%; height: 100%;
@@ -145,6 +167,7 @@ component DetailRelatedPoster inherits Rectangle {
         entry: root.entry;
         picked => { root.picked(); }
     }
+    if root.tv_focused: NvFocusRing { visible-focus: true; radius: Theme.card_corner_radius; target-width: root.width; target-height: root.height; }
 }
 
 export component DetailExtrasPanel inherits Rectangle {
@@ -155,6 +178,13 @@ export component DetailExtrasPanel inherits Rectangle {
     // 0 everything; with Detail's extra tabs: 1 facts and trailers (Overview),
     // 2 cast and crew, 3 similar titles.
     in property <int> section: 0;
+    // TV D-pad zone (Detail's kb_zone 4): the focused section (0 trailers,
+    // 1 cast, 2 directors, 3 writers, 4 similar titles; -1 none) and the
+    // item in it. `reveal` reports the focused item's absolute y and height
+    // so the page can scroll it into view.
+    in property <int> tv_section: -1;
+    in property <int> tv_index: -1;
+    callback reveal(length, length);
     property <bool> show-overview: root.section == 0 || root.section == 1;
     property <bool> show-people: root.section == 0 || root.section == 2;
     property <bool> show-related: root.section == 0 || root.section == 3;
@@ -173,10 +203,11 @@ export component DetailExtrasPanel inherits Rectangle {
     }
     callback picked(int,string);
     property <bool> trailers_expanded <=> DetailContent.trailers_expanded;
-    property <float> trailer_reveal: root.trailers_expanded ? 1.0 : 0.0;
+    // TV lists every trailer: the D-pad walks them instead of a More stop.
+    property <float> trailer_reveal: root.trailers_expanded || InterfaceStyle.tv ? 1.0 : 0.0;
     animate trailer_reveal { duration: DetailContent.restoring_navigation ? 0ms : Anim.transition_slide; easing: ease-in-out; }
     // Resolve immediately if motion is disabled during a reveal.
-    property <float> trailer_progress: Anim.enabled && Anim.transitions ? root.trailer_reveal : (root.trailers_expanded ? 1.0 : 0.0);
+    property <float> trailer_progress: Anim.enabled && Anim.transitions ? root.trailer_reveal : (root.trailers_expanded || InterfaceStyle.tv ? 1.0 : 0.0);
     height: body.preferred-height;
     vertical-stretch: 0;
     body := VerticalLayout {
@@ -207,24 +238,28 @@ export component DetailExtrasPanel inherits Rectangle {
                     spacing: 12px; alignment: start;
                     first_trailer := DetailActionTile {
                         entry: root.info.trailers[0]; trailer: true;
+                        tv_focused: root.tv_section == 0 && root.tv_index == 0;
                         picked => { root.picked(1, root.info.trailers[0].target); }
+                        reveal(y, h) => { root.reveal(y, h); }
                     }
                     for i in root.info.trailers.length - 1: DetailActionTile {
                         entry: root.info.trailers[i + 1]; trailer: true;
-                        active: root.trailers_expanded;
+                        active: root.trailers_expanded || InterfaceStyle.tv;
                         opacity: root.trailer_progress;
+                        tv_focused: root.tv_section == 0 && root.tv_index == i + 1;
                         picked => { root.picked(1, root.info.trailers[i + 1].target); }
+                        reveal(y, h) => { root.reveal(y, h); }
                     }
                 }
             }
-            if root.info.trailers.length > 1: HorizontalLayout {
+            if root.info.trailers.length > 1 && !InterfaceStyle.tv: HorizontalLayout {
                 alignment: start;
                 PillButton { label: root.trailers_expanded ? @tr("Show less") : @tr("More trailers"); clicked => { root.trailers_expanded = !root.trailers_expanded; } }
             }
         }
-        if root.show-people && root.info.cast.length > 0: DetailPeople { heading: @tr("Cast"); names: root.info.cast; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
-        if root.show-people && root.info.directors.length > 0: DetailPeople { heading: @tr("Directors"); names: root.info.directors; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
-        if root.show-people && root.info.writers.length > 0: DetailPeople { heading: @tr("Writers"); names: root.info.writers; narrow: root.narrow; picked(name) => { root.picked(0, name); } }
+        if root.show-people && root.info.cast.length > 0: DetailPeople { heading: @tr("Cast"); names: root.info.cast; narrow: root.narrow; focus_index: root.tv_section == 1 ? root.tv_index : -1; picked(name) => { root.picked(0, name); } reveal(y, h) => { root.reveal(y, h); } }
+        if root.show-people && root.info.directors.length > 0: DetailPeople { heading: @tr("Directors"); names: root.info.directors; narrow: root.narrow; focus_index: root.tv_section == 2 ? root.tv_index : -1; picked(name) => { root.picked(0, name); } reveal(y, h) => { root.reveal(y, h); } }
+        if root.show-people && root.info.writers.length > 0: DetailPeople { heading: @tr("Writers"); names: root.info.writers; narrow: root.narrow; focus_index: root.tv_section == 3 ? root.tv_index : -1; picked(name) => { root.picked(0, name); } reveal(y, h) => { root.reveal(y, h); } }
         if root.section == 2 && root.info.cast.length + root.info.directors.length + root.info.writers.length == 0: Text {
             text: @tr("No cast or crew listed for this title."); color: Theme.current.text_muted; font-size: 14px;
         }
@@ -243,6 +278,8 @@ export component DetailExtrasPanel inherits Rectangle {
                     max-width: Math.max(0px, (root.available-width - 12px * (root.related_columns - 1)) / root.related_columns);
                     horizontal-stretch: 0;
                     entry: title;
+                    tv_focused: root.tv_section == 4 && root.tv_index == i;
+                    reveal_focus(y, h) => { root.reveal(y, h); }
                     reveal: root.related_revealed || !Anim.enabled || !Anim.transitions;
                     reveal-delay: Anim.enabled && Anim.transitions ? Math.min(i, 12) * 30ms : 0ms;
                     picked => { root.picked(2, title.target); }

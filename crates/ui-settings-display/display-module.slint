@@ -32,6 +32,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Language"); }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 5 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "language";
                     row-title: @tr("Language");
@@ -47,6 +48,7 @@ export component SettingsDisplayModule inherits Window {
             }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
                     setting-key: "interface_mode";
                     row-title: @tr("Interface mode");
                     row-desc: @tr("Automatic uses the TV interface on Android TV. This choice applies only to this device.");
@@ -60,6 +62,7 @@ export component SettingsDisplayModule inherits Window {
             }
             if InterfaceStyle.tv: SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -3 && SettingsBridge.kb_active;
                     setting-key: "screen_margins";
                     row-title: @tr("Screen margins");
                     row-desc: @tr("Keeps text and controls inside the picture on TVs that crop its edges. This choice applies only to this device.");
@@ -71,11 +74,26 @@ export component SettingsDisplayModule inherits Window {
                     }
                 }
             }
+            SettingsCard {
+                SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
+                    setting-key: "reduce_effects";
+                    row-title: @tr("Reduce effects");
+                    row-desc: @tr("Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device.");
+                    Segmented {
+                        labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
+                        current-index: SettingsBridge.reduce_effects_index;
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
+                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = -4; SettingsBridge.reduce_effects_index = i; SettingsContent.schedule_setting("reduce_effects"); }
+                    }
+                }
+            }
             SectionHeader { label: @tr("Artwork and metadata"); }
             SettingsCard {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 0 && SettingsBridge.kb_active;
                         setting-key: "date_relative";
                         row-title: @tr("Relative episode dates");
                         row-desc: @tr("Show release dates as \"3 days ago\" instead of \"Mar 15, 2024\".");
@@ -91,6 +109,7 @@ export component SettingsDisplayModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 1 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "prefetch_metadata";
                         row-title: @tr("Prefetch episode metadata");
@@ -105,6 +124,7 @@ export component SettingsDisplayModule inherits Window {
                     }
                 }
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 2 && SettingsBridge.kb_active;
                     tinted: false;
                     setting-key: "show_unwatched_thumbs";
                     row-title: @tr("Show unwatched thumbnails");
@@ -120,6 +140,7 @@ export component SettingsDisplayModule inherits Window {
             }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -1 && SettingsBridge.kb_active;
                     setting-key: "spoiler_protection";
                     row-title: @tr("Spoiler protection");
                     row-desc: @tr("Hide unwatched episode titles, descriptions and artwork on this profile. Reveal an episode from its options.");
@@ -133,6 +154,7 @@ export component SettingsDisplayModule inherits Window {
             }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -2 && SettingsBridge.kb_active;
                     setting-key: "include_specials_in_progress";
                     row-title: @tr("Include specials in progress");
                     row-desc: @tr("Count specials toward show completion, next episodes and release reminders. Individual shows can override this.");
@@ -147,6 +169,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Discover layout"); }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 3 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "discover_min_cols";
                     row-title: @tr("Discover grid columns");
@@ -162,6 +185,7 @@ export component SettingsDisplayModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 6 && SettingsBridge.kb_active;
                         setting-key: "discover_catalog_addon_names";
                         row-title: @tr("Show addon names in catalogs");
                         row-desc: @tr("Prefix catalog names with their addon in Discover's All addons view.");
@@ -177,6 +201,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Library layout"); }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 4 && SettingsBridge.kb_active;
                     tinted: false;
                     setting-key: "library_min_cols";
                     row-title: @tr("Library grid columns");
@@ -200,6 +225,7 @@ export component SettingsDisplayModule inherits Window {
                 SectionHeader { label: @tr("Catalog grouping"); }
                 SettingsCard {
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 8 && SettingsBridge.kb_active;
                         setting-key: "catalog_grouping_default";
                         row-title: @tr("Catalog grouping");
                         row-desc: @tr("Choose how Home and Discover organize catalog entries. Original keeps addon entries, Season separates confirmed seasons, and Series groups confirmed entries for the same show. Playback and Library identity stay unchanged.");
@@ -214,6 +240,7 @@ export component SettingsDisplayModule inherits Window {
                         }
                     }
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 9 && SettingsBridge.kb_active;
                         setting-key: "catalog_grouping_infer_series";
                         row-title: @tr("Infer series grouping");
                         row-desc: @tr("Use explicit season relationships and a confirmed series anchor when a provider has no parent mapping. Episode numbering and progress stay unchanged.");

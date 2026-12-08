@@ -515,6 +515,49 @@ pub fn open_browser(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Hand `text` to Android's share sheet: an `ACTION_SEND` `text/plain` intent
+/// wrapped in a chooser titled `subject`. Used by Settings → Advanced → Logs.
+/// Intent extras travel through Binder (about 1 MB per transaction), so the
+/// caller keeps `text` well below that.
+pub fn share_text(subject: &str, text: &str) -> Result<(), String> {
+    let vm_ptr = VM_PTR.load(Ordering::SeqCst);
+    let act_ptr = ACTIVITY_PTR.load(Ordering::SeqCst);
+    if vm_ptr.is_null() || act_ptr.is_null() {
+        return Err("Android runtime pointers unavailable".into());
+    }
+    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
+        // Safety: as in open_browser — the VM outlives the process.
+        JavaVM::from_raw(vm_ptr as *mut _)
+    });
+    vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
+        let ptr = act_ptr as *mut _;
+        // Safety: the stashed pointer is the activity global ref, valid
+        // for the whole process; the cast only borrows it for this call.
+        let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
+        let action = JString::from_str(env, "android.intent.action.SEND")?;
+        let intent = NovaIntent::new_action(env, &action)?;
+        let mime = JString::from_str(env, "text/plain")?;
+        let _ = intent.set_type(env, &mime)?;
+        let key = JString::from_str(env, "android.intent.extra.SUBJECT")?;
+        let value = JString::from_str(env, subject)?;
+        let _ = intent.put_extra(env, &key, &value)?;
+        let key = JString::from_str(env, "android.intent.extra.TEXT")?;
+        let value = JString::from_str(env, text)?;
+        let _ = intent.put_extra(env, &key, &value)?;
+        let title = JString::from_str(env, subject)?;
+        let title = env.cast_local::<NovaCharSequence>(title)?;
+        let chooser = NovaIntent::create_chooser(env, &intent, &title)?;
+        let _ = chooser.add_flags(env, FLAG_ACTIVITY_NEW_TASK)?;
+        activity.start_activity(env, &chooser)?;
+        Ok(())
+    })
+    .map_err(|e| {
+        alog(&format!("share_text failed: {e:?}"));
+        format!("no app can share this ({e:?})")
+    })?;
+    Ok(())
+}
+
 /// `View.SYSTEM_UI_FLAG_*` bits for immersive-sticky mode. Used on API 26–29
 /// (where `WindowInsetsController` does not exist); API 30+ hides the same two
 /// bars through the controller instead.
@@ -836,14 +879,21 @@ bind_java_type! {
     NovaIntent => "android.content.Intent",
     type_map = {
         NovaUri => "android.net.Uri",
+        NovaCharSequence => "java.lang.CharSequence",
     },
     constructors {
         fn new { sig = (action: JString, uri: NovaUri), },
+        // ACTION_SEND has no data URI (share_text).
+        fn new_action { sig = (action: JString), },
     },
     methods {
         fn set_data_and_type { name = "setDataAndType", sig = (uri: NovaUri, mime: JString) -> NovaIntent, },
         fn add_category { name = "addCategory", sig = (category: JString) -> NovaIntent, },
         fn add_flags { name = "addFlags", sig = (flags: jint) -> NovaIntent, },
+        // All API 1, so they cannot fail the bound type's method lookup.
+        fn set_type { name = "setType", sig = (mime: JString) -> NovaIntent, },
+        fn put_extra { name = "putExtra", sig = (key: JString, value: JString) -> NovaIntent, },
+        static fn create_chooser { name = "createChooser", sig = (target: NovaIntent, title: NovaCharSequence) -> NovaIntent, },
     },
 }
 

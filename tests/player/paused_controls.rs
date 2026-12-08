@@ -317,7 +317,7 @@ fn paused_hidden_controls_recover_from_desktop_mouse_and_android_tap_without_res
             );
         }
         if !android {
-            let item = ElementHandle::find_by_element_id(&app, "PlayerOverlay::desktop_pause")
+            let item = ElementHandle::find_by_element_id(&app, "PlayerOverlay::settings_gear")
                 .next()
                 .unwrap();
             let pos = item.absolute_position();

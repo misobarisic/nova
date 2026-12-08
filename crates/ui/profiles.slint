@@ -119,8 +119,9 @@ component ProfileChoiceRow inherits Rectangle {
     }
 }
 
-// Phone/desktop picker: a large face tile per profile (recognisable at a
-// glance, the same grid TV can adopt). Add profile is a dashed tile.
+// The picker: a large face tile per profile (recognisable at a glance).
+// Add profile is a dashed tile. TV (tv.html) uses round 168px faces in
+// 220px tiles; the remote's tile lifts onto a raised panel.
 component ProfileTile inherits Rectangle {
     in property <ProfileRow> profile;
     in property <bool> add: false;
@@ -136,13 +137,19 @@ component ProfileTile inherits Rectangle {
     accessible-enabled: root.interactive;
     accessible-checkable: !root.add;
     accessible-checked: root.selected;
-    width: root.face + 16px;
-    height: root.face + 40px;
+    // TV: 16px above the face, the name 20px below it, 18px under the name.
+    private property <length> pad-top: InterfaceStyle.tv ? 16px : 0px;
+    private property <length> name-gap: InterfaceStyle.tv ? 20px : 10px;
+    private property <length> name-height: InterfaceStyle.tv ? 36px : 22px;
+    width: InterfaceStyle.tv ? root.face + 52px : root.face + 16px;
+    height: InterfaceStyle.tv ? root.pad-top + root.face + root.name-gap + root.name-height + 18px : root.face + 40px;
     opacity: root.interactive ? 1 : 0.45;
     private property <bool> focus-visible: SettingsStyle.keyboard-mode && (root.focused || tile_focus.has-focus);
+    border-radius: NovaTheme.r-xl;
+    background: InterfaceStyle.tv && root.focus-visible ? Theme.current.card : transparent;
     face_box := Rectangle {
-        x: 8px; y: 0px; width: root.face; height: root.face;
-        border-radius: NovaTheme.r-lg;
+        x: (root.width - root.face) / 2; y: root.pad-top; width: root.face; height: root.face;
+        border-radius: InterfaceStyle.tv ? root.face / 2 : NovaTheme.r-lg;
         background: root.add ? (touch.feedback-active ? NovaTheme.hover-wash : transparent) : root.profile.avatar_background;
         border-width: root.add ? 2px : 0px;
         border-color: NovaTheme.line-strong;
@@ -156,12 +163,14 @@ component ProfileTile inherits Rectangle {
         }
         if root.add: IcAdd { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 30px; height: 30px; fill: Theme.current.text_secondary; }
         if !root.add && touch.feedback-active: Rectangle { border-radius: parent.border-radius; background: NovaTheme.hover-wash; }
-        NvFocusRing { visible-focus: root.focus-visible; radius: face_box.border-radius; target-width: face_box.width; target-height: face_box.height; }
+        if !InterfaceStyle.tv: NvFocusRing { visible-focus: root.focus-visible; radius: face_box.border-radius; target-width: face_box.width; target-height: face_box.height; }
     }
     // The active profile carries an accent check on the face's corner; it
     // crossfades like the list rows' indicator.
     if !root.add: selection_check := Rectangle {
-        x: face_box.x + face_box.width - self.width + 6px; y: -6px;
+        // On TV's round face the check sits on the circle's upper right.
+        x: InterfaceStyle.tv ? face_box.x + face_box.width * 0.85 - self.width / 2 : face_box.x + face_box.width - self.width + 6px;
+        y: InterfaceStyle.tv ? face_box.y + face_box.height * 0.15 - self.height / 2 : -6px;
         width: 28px; height: 28px; border-radius: 14px;
         background: Theme.current.accent;
         border-width: 2px; border-color: Theme.current.canvas;
@@ -175,10 +184,11 @@ component ProfileTile inherits Rectangle {
         IcCheck { x: 6px; y: 6px; width: 16px; height: 16px; fill: Theme.current.on_accent; }
     }
     Text {
-        x: 0px; y: root.face + 10px; width: root.width; height: 22px;
+        x: 0px; y: face_box.y + root.face + root.name-gap; width: root.width; height: root.name-height;
         text: root.title;
-        color: root.selected ? Theme.current.text_bright : Theme.current.text_secondary;
-        font-size: 15px; font-weight: root.selected ? 700 : 500;
+        color: root.selected || (InterfaceStyle.tv && root.focus-visible) ? Theme.current.text_bright : Theme.current.text_secondary;
+        font-size: InterfaceStyle.tv ? NovaTheme.fs-title : 15px;
+        font-weight: root.selected ? 700 : (InterfaceStyle.tv && root.focus-visible ? 600 : 500);
         horizontal-alignment: center; overflow: elide;
     }
     forward-focus: tile_focus;
@@ -377,18 +387,22 @@ export component ProfilesPage inherits Rectangle {
                         Text { text: MoreBridge.profiles_error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
                     }
                 }
-                if root.editor == 0 && !root.managing && !InterfaceStyle.tv: tiles := Rectangle {
+                if root.editor == 0 && !root.managing: tiles := Rectangle {
                     // Faces in a centred grid; the last cell is Add profile.
-                    property <length> face: profile_body.width >= 600px ? 140px : 96px;
-                    property <length> cell: self.face + 16px;
-                    property <int> columns: Math.max(2, Math.min(root.profiles.length + 1, Math.floor((profile_body.width + 16px) / (self.cell + 16px))));
+                    // TV: 168px faces in 220px tiles, 56px apart (tv.html).
+                    property <length> face: InterfaceStyle.tv ? 168px : profile_body.width >= 600px ? 140px : 96px;
+                    property <length> cell: InterfaceStyle.tv ? 220px : self.face + 16px;
+                    property <length> gap: InterfaceStyle.tv ? 56px : 16px;
+                    property <length> tile-height: InterfaceStyle.tv ? self.face + 90px : self.face + 40px;
+                    property <length> row-gap: InterfaceStyle.tv ? 32px : 20px;
+                    property <int> columns: Math.max(2, Math.min(root.profiles.length + 1, Math.floor((profile_body.width + self.gap) / (self.cell + self.gap))));
                     property <int> rows: Math.ceil((root.profiles.length + 1) / self.columns);
-                    property <length> grid-width: self.columns * self.cell + (self.columns - 1) * 16px;
-                    height: self.rows * (self.face + 40px) + (self.rows - 1) * 20px;
+                    property <length> grid-width: self.columns * self.cell + (self.columns - 1) * self.gap;
+                    height: self.rows * self.tile-height + (self.rows - 1) * self.row-gap;
                     vertical-stretch: 0;
                     for profile[index] in root.profiles: ProfileTile {
-                        x: (parent.width - tiles.grid-width) / 2 + Math.mod(index, tiles.columns) * (tiles.cell + 16px);
-                        y: Math.floor(index / tiles.columns) * (tiles.face + 60px);
+                        x: (parent.width - tiles.grid-width) / 2 + Math.mod(index, tiles.columns) * (tiles.cell + tiles.gap);
+                        y: Math.floor(index / tiles.columns) * (tiles.tile-height + tiles.row-gap);
                         face: tiles.face;
                         profile: profile; title: profile.name;
                         label: @tr("Use profile: {}", profile.name);
@@ -398,25 +412,13 @@ export component ProfilesPage inherits Rectangle {
                         picked => { root.choice = index; MoreBridge.profile_switch(profile.id); }
                     }
                     ProfileTile {
-                        x: (parent.width - tiles.grid-width) / 2 + Math.mod(root.profiles.length, tiles.columns) * (tiles.cell + 16px);
-                        y: Math.floor(root.profiles.length / tiles.columns) * (tiles.face + 60px);
+                        x: (parent.width - tiles.grid-width) / 2 + Math.mod(root.profiles.length, tiles.columns) * (tiles.cell + tiles.gap);
+                        y: Math.floor(root.profiles.length / tiles.columns) * (tiles.tile-height + tiles.row-gap);
                         face: tiles.face;
                         add: true; title: @tr("Add profile"); interactive: !MoreBridge.profiles_busy;
                         focused: root.keyboard && root.choice == root.profiles.length;
                         changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
                         picked => { root.choice = root.profiles.length; root.start_editor(1, "", ""); }
-                    }
-                }
-                if root.editor == 0 && !root.managing && InterfaceStyle.tv: VerticalLayout {
-                    width: 100%; spacing: 12px; vertical-stretch: 0;
-                    for profile[index] in root.profiles: ProfileChoiceRow {
-                        profile: profile; title: profile.name;
-                        subtitle: profile.active ? @tr("Current profile") : "";
-                        label: @tr("Use profile: {}", profile.name);
-                        selected: profile.active; interactive: !MoreBridge.profiles_busy;
-                        focused: root.keyboard && root.choice == index;
-                        changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
-                        picked => { root.choice = index; MoreBridge.profile_switch(profile.id); }
                     }
                 }
                 if root.editor == 0 && root.managing: VerticalLayout {
@@ -474,7 +476,7 @@ export component ProfilesPage inherits Rectangle {
                     if root.profiles.length == 1: Text { text: @tr("Keep at least one profile."); color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
                     Text { text: @tr("Profiles sync across paired devices. Each device chooses its own active profile."); color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
                 }
-                if root.editor == 0 && (root.managing || InterfaceStyle.tv): ProfileChoiceRow {
+                if root.editor == 0 && root.managing: ProfileChoiceRow {
                     kind: 1; title: @tr("Add profile"); interactive: !MoreBridge.profiles_busy;
                     focused: root.keyboard && root.choice == (root.managing ? root.profiles.length * 3 : root.profiles.length);
                     changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }

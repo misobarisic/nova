@@ -470,6 +470,20 @@ fn paint(app: &AppWindow, page: Page, key: &str, pixels: Option<Pixels>, identit
             let Some((list, release_key)) = key.split_at_checked(1) else {
                 return;
             };
+            // Desktop month cells: `c<epoch>`.
+            if list == "c" {
+                let model = app.get_calendar_cells();
+                for index in 0..model.row_count() {
+                    if let Some(mut day) = model.row_data(index)
+                        && day.cell.epoch.to_string() == release_key
+                        && (identity.is_empty() || day.artwork_identity == identity)
+                    {
+                        day.poster = pixels.clone().map(Image::from_rgba8).unwrap_or_default();
+                        model.set_row_data(index, day);
+                    }
+                }
+                return;
+            }
             let model = if list == "l" {
                 app.get_calendar_later()
             } else {
@@ -532,6 +546,15 @@ pub(super) fn episode_artwork_key(job_id: &str) -> String {
 fn clear_page_artwork(app: &AppWindow, page: Page) {
     match page {
         Page::Calendar => {
+            let cells = app.get_calendar_cells();
+            for index in 0..cells.row_count() {
+                if let Some(mut day) = cells.row_data(index)
+                    && day.poster.size().width != 0
+                {
+                    day.poster = Image::default();
+                    cells.set_row_data(index, day);
+                }
+            }
             for model in [app.get_calendar_rows(), app.get_calendar_later()] {
                 for index in 0..model.row_count() {
                     if let Some(mut row) = model.row_data(index)

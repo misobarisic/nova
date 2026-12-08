@@ -1,14 +1,16 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
-import { NvFocusRing } from "nv-controls.slint";
+import { NvFocusRing, NvButton, NvChip } from "nv-controls.slint";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
 import { TitleArtwork } from "title-artwork.slint";
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus, TvLegend } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
+import { ArtworkScrim } from "artwork-scrim.slint";
+import { Effects } from "@NovaUiShared";
 
 
 
@@ -164,7 +166,7 @@ component DetailTabs inherits Rectangle {
             property <bool> tab-focused: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab);
             border-width: 0px;
             border-color: Theme.current.focus_ring;
-            if InterfaceStyle.tv: TvFocusRing { x: -NovaTheme.focus-width - NovaTheme.focus-gap; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; radius: NovaTheme.r-xs; shown: parent.tv_focused; }
+            if InterfaceStyle.tv: NvFocusRing { visible-focus: parent.tv_focused; radius: NovaTheme.r-xs; target-width: parent.width; target-height: parent.height; }
             transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             accessible-role: button;
@@ -271,8 +273,11 @@ export component DetailPage {
     // Wide layouts lead with Episodes: a series opened on Overview (the
     // default the app sets) starts on the first tab of that order instead.
     property <string> opened: root.selected_title + (root.is_movie ? "|m" : "|s");
+    // TV is one scrolling page (tv.html): no tabs; a series shows its
+    // seasons and episodes, then the Overview extras below them.
     function lead_with_episodes() {
-        if (root.extra_tabs && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+        root.hero_trailer_focused = false;
+        if ((root.extra_tabs || InterfaceStyle.tv) && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
     }
     changed opened => { root.lead_with_episodes(); }
     init => { root.lead_with_episodes(); }
@@ -322,6 +327,14 @@ export component DetailPage {
     in property <string> stream_episode_number;
     in property <string> stream_episode_title;
     in property <string> watch_label: @tr("Start");
+    // TV: "S1 E3 · 24 min left" for the primary action's episode when it has
+    // a resume position (empty otherwise), shown under the hero buttons.
+    in property <string> resume_line: "";
+    // TV: tv.html's Trailer button beside Resume, for the first of the
+    // addon's trailers (the same target the Overview's trailer tiles open).
+    // Hidden when the title has no trailer.
+    property <bool> tv_trailer: InterfaceStyle.tv && root.selected_details.trailers.length > 0;
+    private property <bool> hero_trailer_focused: false;
     // Set by AppWindow when the streams view was entered directly (Home
     // Continue deep-link) without visiting the episode list — see kb_back.
     in property <bool> deep_stream: false;
@@ -374,7 +387,8 @@ export component DetailPage {
     in property <bool> popup_open: false;
 
     // ---- 6-button keyboard nav (arrows + Enter + Backspace) ----
-    // Zones: 0 top bar, 1 tabs, 2 hero actions, 3 episode content.
+    // Zones: 0 top bar, 1 tabs, 2 hero actions, 3 episode content,
+    // 4 (TV) the Overview extras below the episodes.
     // The fullscreen selector owns stream navigation separately.
     // Enter activates; Backspace steps back. The filter field uses edit
     // mode like Discover's search.
@@ -388,6 +402,14 @@ export component DetailPage {
     in-out property <int> kb_ep: 0;
     in-out property <int> kb_s: 0;
     property <bool> kb_edit <=> DetailContent.kb_edit;
+    // TV extras zone (kb_zone 4): the section (-1 the offline rule chip,
+    // then DetailExtrasPanel's 0 trailers, 1 cast, 2 directors, 3 writers,
+    // 4 similar titles) and the item in it. Local: a new visit resets
+    // kb_zone, and entering the zone sets both.
+    private property <int> kb_xs: -1;
+    private property <int> kb_xi: 0;
+    // TV shows the extras on Overview (movies) or after the episodes.
+    property <bool> x_zone: InterfaceStyle.tv && (root.detail_tab == 0 || root.detail_tab == 3);
     // Keyboard modality (bound to AppWindow, see DiscoverPage).
     in-out property <bool> kb_active;
     function tv_context() -> bool {
@@ -396,8 +418,10 @@ export component DetailPage {
                 let entry = root.episode_rows[root.kb_ep];
                 root.open_ep_menu(root.episode_page_start + root.kb_ep, entry.watched, entry.progress); return true;
             }
-            if (root.kb_ci == 0 && root.kb_s >= 0 && root.kb_s < root.season_cards.length) {
-                root.open_season_menu(root.kb_s, root.season_cards[root.kb_s].watched); return true;
+            // The focused season is the selected one (Left/Right switches);
+            // kb_s is the stream selector's index.
+            if (root.kb_ci == 0 && root.season_combo_idx >= 0 && root.season_combo_idx < root.season_cards.length) {
+                root.open_season_menu(root.season_combo_idx, root.season_cards[root.season_combo_idx].watched); return true;
             }
         }
         if (root.in_library && root.kb_zone <= 2) { root.open_library_menu(); return true; }
@@ -442,23 +466,160 @@ export component DetailPage {
 
     private property <bool> grouping_scope_active: CatalogGroupingBridge.detail_scope_active;
     changed grouping_scope_active => { if !root.grouping_scope_active && root.kb_ci < 0 { root.kb_ci = 0; } }
+    function x_count(sec: int) -> int {
+        if (!root.x_zone) { return 0; }
+        // -1: the offline rule (series) or watch queue (movie) chip.
+        if (sec == -1) { return root.detail_tab == 3 || root.is_movie ? 1 : 0; }
+        if (sec == 0) { return root.selected_details.trailers.length; }
+        if (sec == 1) { return root.selected_details.cast.length; }
+        if (sec == 2) { return root.selected_details.directors.length; }
+        if (sec == 3) { return root.selected_details.writers.length; }
+        if (sec == 4) { return root.selected_details.related.length; }
+        return 0;
+    }
+
+    // Columns per section, matching DetailExtrasPanel's grids.
+    function x_cols(sec: int) -> int {
+        if (sec >= 1 && sec <= 3) { return root.narrow ? 2 : 3; }
+        if (sec == 4) { return root.narrow ? 2 : 4; }
+        return 1;
+    }
+
+    // The next / previous section with items (-9 when there is none).
+    // Slint has no loops, hence the unrolled walk.
+    function x_next(sec: int) -> int {
+        if (sec < -1 && root.x_count(-1) > 0) { return -1; }
+        if (sec < 0 && root.x_count(0) > 0) { return 0; }
+        if (sec < 1 && root.x_count(1) > 0) { return 1; }
+        if (sec < 2 && root.x_count(2) > 0) { return 2; }
+        if (sec < 3 && root.x_count(3) > 0) { return 3; }
+        if (sec < 4 && root.x_count(4) > 0) { return 4; }
+        return -9;
+    }
+
+    function x_prev(sec: int) -> int {
+        if (sec > 4 && root.x_count(4) > 0) { return 4; }
+        if (sec > 3 && root.x_count(3) > 0) { return 3; }
+        if (sec > 2 && root.x_count(2) > 0) { return 2; }
+        if (sec > 1 && root.x_count(1) > 0) { return 1; }
+        if (sec > 0 && root.x_count(0) > 0) { return 0; }
+        if (sec > -1 && root.x_count(-1) > 0) { return -1; }
+        return -9;
+    }
+
+    // Down from the content above: land on the first extras item.
+    function x_enter() -> bool {
+        let first = root.x_next(-2);
+        if (first == -9) { return false; }
+        root.kb_zone = 4;
+        root.kb_xs = first;
+        root.kb_xi = 0;
+        return true;
+    }
+
+    // Up out of the extras: back to the episodes' last card, or the hero.
+    function x_leave() {
+        if (root.det_content() == 2) {
+            root.kb_zone = 3;
+            root.kb_ci = 2;
+            root.kb_ep = Math.max(0, root.episode_rows.length - 1);
+            root.kb_nudge(160px);
+        } else {
+            root.kb_zone = 2;
+            root.kb_nudge(160px);
+        }
+    }
+
+    // Keep a focused extras item on screen (absolute y and height).
+    function kb_reveal(item_y: length, item_h: length) {
+        if (!root.kb_active || root.kb_zone != 4) { return; }
+        let top = item_y - det_scroll.absolute-position.y;
+        let pad = 96px;
+        let min_y = Math.min(0px, det_scroll.height - det_scroll.content-height);
+        if (top < pad) {
+            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y + pad - top));
+        } else if (top + item_h > det_scroll.height - pad) {
+            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y - (top + item_h - det_scroll.height + pad)));
+        }
+    }
+
+    function x_down() {
+        let cols = root.x_cols(root.kb_xs);
+        let n = root.x_count(root.kb_xs);
+        if (root.kb_xi + cols < n) {
+            root.kb_xi += cols;
+        } else if (Math.floor(root.kb_xi / cols) < Math.floor((n - 1) / cols)) {
+            // A partial last row: land on its last item.
+            root.kb_xi = n - 1;
+        } else {
+            let next = root.x_next(root.kb_xs);
+            if (next != -9) {
+                root.kb_xi = Math.min(Math.mod(root.kb_xi, cols), Math.min(root.x_cols(next), root.x_count(next)) - 1);
+                root.kb_xs = next;
+            }
+        }
+    }
+
+    function x_up() {
+        let cols = root.x_cols(root.kb_xs);
+        if (root.kb_xi >= cols) {
+            root.kb_xi -= cols;
+            return;
+        }
+        let prev = root.x_prev(root.kb_xs);
+        if (prev == -9) {
+            root.x_leave();
+            return;
+        }
+        let pc = root.x_cols(prev);
+        let pn = root.x_count(prev);
+        root.kb_xi = Math.min(pn - 1, Math.floor((pn - 1) / pc) * pc + Math.min(Math.mod(root.kb_xi, cols), pc - 1));
+        root.kb_xs = prev;
+    }
+
+    function x_activate() {
+        let i = root.kb_xi;
+        if (i < 0 || i >= root.x_count(root.kb_xs)) { return; }
+        if (root.kb_xs == -1) {
+            if (root.detail_tab == 0 && root.is_movie) { QueueBridge.add_detail(); } else { OfflineBridge.detail_toggle(); }
+        }
+        else if (root.kb_xs == 0) { root.detail_extra_picked(1, root.selected_details.trailers[i].target); }
+        else if (root.kb_xs == 1) { root.detail_extra_picked(0, root.selected_details.cast[i]); }
+        else if (root.kb_xs == 2) { root.detail_extra_picked(0, root.selected_details.directors[i]); }
+        else if (root.kb_xs == 3) { root.detail_extra_picked(0, root.selected_details.writers[i]); }
+        else if (root.kb_xs == 4) { root.detail_extra_picked(2, root.selected_details.related[i].target); }
+    }
+
     function det_zone_down() {
         let old_zone = root.kb_zone;
         if (root.kb_zone == 0) {
-            root.kb_zone = 1;
+            // TV has no tab row (single scrolling page).
+            root.kb_zone = InterfaceStyle.tv ? 2 : 1;
         } else if (root.kb_zone == 1) {
             root.kb_zone = 2;
         } else if (root.kb_zone == 2) {
             if (root.det_content() != 0) {
                 root.kb_zone = 3;
                 if root.det_content() == 2 && CatalogGroupingBridge.detail_scope_active { root.kb_ci = -1; }
+            } else if (root.x_enter()) {
+                // TV movie: the extras follow the hero directly.
+                return;
             }
+        } else if (root.kb_zone == 4) {
+            root.x_down();
         } else {
             // Inside episode content, Down moves one grid row.
             if (root.det_content() == 2 && root.kb_ci == 2) {
                 if (root.kb_ep + root.ep_cols < root.episode_rows.length) {
                     root.kb_ep += root.ep_cols;
                     root.kb_nudge(-90px);
+                } else if (root.x_zone && Math.floor(root.kb_ep / root.ep_cols) < Math.floor((root.episode_rows.length - 1) / root.ep_cols)) {
+                    // TV: a partial last row takes its last card first.
+                    root.kb_ep = root.episode_rows.length - 1;
+                    root.kb_nudge(-90px);
+                } else if (root.x_enter()) {
+                    // TV: past the last row, on to the extras.
+                    return;
                 }
             } else if (root.det_content() == 2 && root.kb_ci < 2) {
                 root.kb_ci += 1;
@@ -470,6 +631,10 @@ export component DetailPage {
 
     function det_zone_up() {
         let old_zone = root.kb_zone;
+        if (root.kb_zone == 4) {
+            root.x_up();
+            return;
+        }
         if (root.kb_zone == 3) {
             if (root.det_content() == 2 && root.kb_ci == 2) {
                 if (root.kb_ep >= root.ep_cols) {
@@ -490,7 +655,7 @@ export component DetailPage {
                 root.kb_zone = 2;
             }
         } else if (root.kb_zone == 2) {
-            root.kb_zone = 1;
+            root.kb_zone = InterfaceStyle.tv ? 0 : 1;
         } else if (root.kb_zone == 1) {
             root.kb_zone = 0;
         }
@@ -501,7 +666,12 @@ export component DetailPage {
         if (root.kb_zone == 0) {
             root.det_top_left();
         } else if (root.kb_zone == 2) {
-            root.hero_library_focused = false;
+            if (root.hero_library_focused) {
+                root.hero_library_focused = false;
+                root.hero_trailer_focused = root.tv_trailer;
+            } else {
+                root.hero_trailer_focused = false;
+            }
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, -1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
@@ -515,6 +685,8 @@ export component DetailPage {
             if (root.kb_ep > 0) {
                 root.kb_ep -= 1;
             }
+        } else if (root.kb_zone == 4) {
+            if (root.kb_xi > 0) { root.kb_xi -= 1; }
         }
     }
 
@@ -522,7 +694,12 @@ export component DetailPage {
         if (root.kb_zone == 0) {
             root.det_top_right();
         } else if (root.kb_zone == 2) {
-            root.hero_library_focused = true;
+            if (root.tv_trailer && !root.hero_library_focused && !root.hero_trailer_focused) {
+                root.hero_trailer_focused = true;
+            } else {
+                root.hero_trailer_focused = false;
+                root.hero_library_focused = true;
+            }
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, 1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
@@ -536,6 +713,8 @@ export component DetailPage {
             if (root.kb_ep + 1 < root.episode_rows.length) {
                 root.kb_ep += 1;
             }
+        } else if (root.kb_zone == 4) {
+            if (root.kb_xi + 1 < root.x_count(root.kb_xs)) { root.kb_xi += 1; }
         }
     }
 
@@ -567,7 +746,10 @@ export component DetailPage {
             else { root.detail_tab_picked(root.kb_tab); }
         } else if (root.kb_zone == 2) {
             if (root.hero_library_focused) { root.add_to_library(); }
+            else if (root.hero_trailer_focused && root.tv_trailer) { root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
             else { root.watch_now(); }
+        } else if (root.kb_zone == 4) {
+            root.x_activate();
         } else {
             if (root.det_content() == 2) {
                 if root.kb_ci == -1 && CatalogGroupingBridge.detail_scope_active { CatalogGroupingBridge.detail_all_seasons(); }
@@ -695,6 +877,9 @@ export component DetailPage {
         root.kb_ep = 0;
         root.kb_ci = 2;
         root.kb_tab = root.detail_tab;
+        // TV has no tabs: a series sent back to Overview (e.g. leaving the
+        // streams page) keeps its single page with the episodes.
+        if (InterfaceStyle.tv) { root.lead_with_episodes(); }
         if (root.detail_tab != 3) { root.leave_episode_search(); }
     }
     changed episode_rows => {
@@ -940,21 +1125,14 @@ export component DetailPage {
                 height: root.backdrop_height;
                 opacity: 1 - page.backdrop_fade;
             }
-            Image {
+            ArtworkScrim {
                 x: 0px;
                 y: 0px;
                 width: 100%;
                 height: root.backdrop_height + 60px;
-                source: NovaTheme.detail_bottom_scrim;
-                image-fit: fill;
-            }
-            if !root.narrow: Image {
-                x: 0px;
-                y: 0px;
-                width: 100%;
-                height: root.backdrop_height + 60px;
-                source: NovaTheme.detail_side_scrim;
-                image-fit: fill;
+                bottom: NovaTheme.detail_bottom_scrim;
+                side: NovaTheme.detail_side_scrim;
+                show-side: !root.narrow;
             }
         }
 
@@ -977,11 +1155,13 @@ export component DetailPage {
         // treated as the baseline and not animate.
         property <bool> entered: false;
         opacity: self.entered ? 1.0 : 0.0;
-        animate opacity { duration: Anim.transition_fade; }
+        // Reduced effects: no fade. A fading page is composited through an
+        // offscreen layer, a full-screen blend per frame on a weak TV box.
+        animate opacity { duration: Effects.reduced ? 0ms : Anim.transition_fade; }
         // Phones and desktop also rise 16px into place (spatial, so it
         // follows the transitions switch; TV keeps the plain fade).
         y: self.entered || InterfaceStyle.tv ? 0px : 16px;
-        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
+        animate y { duration: Anim.enabled && Anim.transitions && !Effects.reduced ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
 
         enter_t := Timer {
             interval: 40ms;
@@ -1290,48 +1470,32 @@ export component DetailPage {
                                     // One solid primary; on wide screens it keeps its natural width.
                                     // TV: the white focus ring and scale; the library button beside it is outlined.
                                     alignment: InterfaceStyle.tv ? start : root.narrow ? stretch : start;
-                                    watch_action_button := Rectangle {
-                                        property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && !root.hero_library_focused;
-                                        horizontal-stretch: InterfaceStyle.tv ? 0 : 1;
+                                    // The one filled button (NvButton primary): full width on
+                                    // phones, natural width on desktop, tv.html's taller 76px
+                                    // primary on TV. Focus ring and TV scale come with it.
+                                    watch_action_button := NvButton {
+                                        kind: 0;
+                                        label: root.watch_label;
+                                        focused: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused && !(root.hero_trailer_focused && root.tv_trailer);
+                                        stretch: root.narrow;
+                                        horizontal-stretch: InterfaceStyle.tv ? 0 : root.narrow ? 1 : 0;
                                         min-width: InterfaceStyle.tv ? 340px : 0px;
-                                        max-width: InterfaceStyle.tv ? 100000px : root.narrow ? 100000px : 360px;
-                                        preferred-width: InterfaceStyle.tv ? 340px : root.narrow ? 100000px : 300px;
-                                        height: InterfaceStyle.tv ? 72px : 52px;
-                                        border-radius: InterfaceStyle.tv ? 36px : NovaTheme.r-md;
-                                        background: watch_hero.pressed ? Theme.current.accent_pressed : watch_hero.has-hover ? Theme.current.primary_button_hover : Theme.current.primary_button;
-                                        border-width: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && !root.hero_library_focused ? 2px : 0px;
-                                        border-color: Theme.current.focus_ring;
-                                        transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
-                                        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: watch_action_button.tv_focused; }
-                                        accessible-role: button;
-                                        accessible-label: root.watch_label;
-                                        HorizontalLayout {
-                                            padding-left: root.narrow ? 12px : 20px;
-                                            padding-right: root.narrow ? 12px : 20px;
-                                            spacing: 8px; alignment: center;
-                                            Rectangle {
-                                                width: 20px; height: 100%; horizontal-stretch: 0;
-                                                IcPlay {
-                                                    y: (parent.height - self.height) / 2;
-                                                    width: 20px; height: 20px;
-                                                    fill: Theme.current.on_accent;
-                                                }
-                                            }
-                                            Text {
-                                                text: root.watch_label;
-                                                color: Theme.current.on_accent;
-                                                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 15px : 17px);
-                                                font-weight: 700;
-                                                min-width: 0px; horizontal-stretch: 1;
-                                                wrap: word-wrap; max-lines: 2; overflow: elide;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
+                                        max-width: InterfaceStyle.tv || root.narrow ? 100000px : 360px;
+                                        height: InterfaceStyle.tv ? 76px : NovaTheme.button-height;
+                                        clicked => { root.kb_active = false; root.watch_now(); }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IcPlay { width: InterfaceStyle.tv ? 28px : 20px; height: self.width; fill: Theme.current.on_accent; }
                                         }
-                                        watch_hero := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.kb_active = false; root.watch_now(); }
+                                    }
+                                    if root.tv_trailer: hero_trailer := NvButton {
+                                        kind: 1;
+                                        label: @tr("Trailer");
+                                        focused: root.kb_active && root.kb_zone == 2 && root.hero_trailer_focused;
+                                        clicked => { root.kb_active = false; root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IcPlay { width: 26px; height: 26px; fill: Theme.current.text_primary; }
                                         }
                                     }
                                     library_state_button := Rectangle {
@@ -1344,7 +1508,7 @@ export component DetailPage {
                                         border-color: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
                                         transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
                                         animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: library_state_button.tv_focused; }
+                                        if InterfaceStyle.tv: NvFocusRing { visible-focus: library_state_button.tv_focused; radius: library_state_button.border-radius; target-width: library_state_button.width; target-height: library_state_button.height; }
                                         accessible-role: button;
                                         accessible-label: root.in_library ? @tr("Remove from library") : @tr("Add to library");
                                         library_feedback := LibrarySaveFeedback {
@@ -1378,12 +1542,18 @@ export component DetailPage {
                                         }
                                     }
                                 }
+                                if InterfaceStyle.tv && root.resume_line != "": hero_resume_line := Text {
+                                    text: root.resume_line;
+                                    color: Theme.current.text_secondary;
+                                    font-size: NovaTheme.fs-meta;
+                                    overflow: elide;
+                                }
                             }
                             if !root.narrow: Rectangle { horizontal-stretch: 1; }
                         }
                     }
 
-                    DetailTabs {
+                    if !InterfaceStyle.tv: DetailTabs {
                         narrow: root.narrow;
                         extra_tabs: root.extra_tabs;
                         episodes_visible: !root.is_movie;
@@ -1420,13 +1590,24 @@ export component DetailPage {
                                     TrackingButton {text:OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");selected:OfflineBridge.detail_enabled;clicked=>{OfflineBridge.detail_toggle();}}
                                     Rectangle {horizontal-stretch:1;}
                                 }
-                                if root.is_movie: HorizontalLayout {
+                                if root.is_movie && !InterfaceStyle.tv: HorizontalLayout {
                                     TrackingButton {
                                         text: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
                                         selected: QueueBridge.detail_queued;
                                         clicked => { QueueBridge.add_detail(); }
                                     }
                                     Rectangle { horizontal-stretch: 1; }
+                                }
+                                // TV: a chip the extras zone (section -1) rings.
+                                if root.is_movie && InterfaceStyle.tv: HorizontalLayout {
+                                    alignment: start;
+                                    NvChip {
+                                        label: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
+                                        selected: QueueBridge.detail_queued;
+                                        focused: root.kb_active && root.kb_zone == 4 && root.kb_xs == -1;
+                                        changed focused => { if self.focused { root.kb_reveal(self.absolute-position.y, self.height); } }
+                                        clicked => { QueueBridge.add_detail(); }
+                                    }
                                 }
 
 
@@ -1538,7 +1719,10 @@ export component DetailPage {
                                 narrow: root.narrow;
                                 is_movie: root.is_movie;
                                 available-width: root.episode_content_w;
+                                tv_section: root.kb_active && root.kb_zone == 4 ? root.kb_xs : -1;
+                                tv_index: root.kb_xi;
                                 picked(kind,target) => { root.detail_extra_picked(kind,target); }
+                                reveal(y, h) => { root.kb_reveal(y, h); }
                             }
 
                             // ---- Stub tabs (no addon data) ------------
@@ -1565,6 +1749,38 @@ export component DetailPage {
                                     x: 0px; y: 0px;
                                     width: 100%; height: 100%;
                                     component-factory: DetailContent.episodes_factory;
+                                }
+                            }
+
+                            // TV single page: the Overview's offline rule and
+                            // extras (facts, trailers, cast, More like this)
+                            // follow the episodes instead of sitting on a tab.
+                            if InterfaceStyle.tv && root.detail_tab == 3: VerticalLayout {
+                                spacing: 24px;
+                                alignment: start;
+                                padding-top: 32px;
+                                // A chip like the season row, so the D-pad
+                                // (extras section -1) can ring it.
+                                HorizontalLayout {
+                                    alignment: start;
+                                    NvChip {
+                                        label: OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");
+                                        selected: OfflineBridge.detail_enabled;
+                                        focused: root.kb_active && root.kb_zone == 4 && root.kb_xs == -1;
+                                        changed focused => { if self.focused { root.kb_reveal(self.absolute-position.y, self.height); } }
+                                        clicked => { OfflineBridge.detail_toggle(); }
+                                    }
+                                }
+                                tv_extras := DetailExtrasPanel {
+                                    section: 0;
+                                    info: root.selected_details;
+                                    narrow: root.narrow;
+                                    is_movie: root.is_movie;
+                                    available-width: root.episode_content_w;
+                                    tv_section: root.kb_active && root.kb_zone == 4 ? root.kb_xs : -1;
+                                    tv_index: root.kb_xi;
+                                    picked(kind, target) => { root.detail_extra_picked(kind, target); }
+                                    reveal(y, h) => { root.kb_reveal(y, h); }
                                 }
                             }
                         }
@@ -1791,6 +2007,25 @@ export component DetailPage {
             closed => { root.close_menu(); }
         }
 
+    }
+
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.kb_active && root.menu_kind < 0 && !root.stream_selector_open && !root.tracking_open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 2 ? [
+            { key: @tr("OK"), label: @tr("Play episode") },
+            { key: @tr("Hold OK"), label: @tr("Episode options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 0 ? [
+            { key: @tr("OK"), label: @tr("Open season") },
+            { key: @tr("Hold OK"), label: @tr("Season options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.in_library && root.kb_zone <= 2 ? [
+            { key: @tr("OK"), label: @tr("Select") },
+            { key: @tr("Hold OK"), label: @tr("Library options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
 
     // A stationary canvas keeps the entrance fade opaque to the previous

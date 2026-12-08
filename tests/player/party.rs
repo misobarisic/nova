@@ -1154,7 +1154,7 @@ fn party_transport_uses_pending_pause_feedback_before_native_scheduled_start() {
     app.window().show().unwrap();
     settle();
     for expected in [false, true, false] {
-        ElementHandle::find_by_element_id(&app, "PlayerOverlay::desktop_pause")
+        ElementHandle::find_by_element_id(&app, "PlayerOverlay::center_play")
             .next()
             .unwrap()
             .mock_single_click(slint::platform::PointerEventButton::Left);

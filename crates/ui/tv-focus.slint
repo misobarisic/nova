@@ -1,9 +1,11 @@
+// Kept for branches merged in parallel; new code uses the shared
+// `NvFocusRing` (nv-controls.slint), which every page now wears on TV.
 // TV-only focus treatment (InterfaceStyle.tv): a white ring separated from
 // the focused element by a canvas-coloured gap, readable on any artwork from
 // across a room. Place it as the last child of the element it rings with
 // `x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px;`
 // (ring + gap on each side) so it grows outward and nothing inside moves.
-import { Theme, NovaTheme } from "@NovaUiShared";
+import { Theme, NovaTheme, Effects } from "@NovaUiShared";
 
 export component TvFocusRing inherits Rectangle {
     in property <bool> shown: false;
@@ -32,7 +34,61 @@ export component TvFocusRing inherits Rectangle {
 // The scale a focused card or button takes in TV mode; motion stays short so
 // a held D-pad never queues animations.
 export global TvFocus {
-    out property <float> card-scale: 1.1;
+    // Reduced effects: the ring alone marks focus. A scaled card is
+    // re-rasterized for every frame of its animation and pushes its row's
+    // neighbours to repaint, which a weak TV box cannot keep up with.
+    out property <float> card-scale: Effects.reduced ? 1.0 : 1.1;
     out property <float> control-scale: NovaTheme.focus-scale;
     out property <duration> duration: NovaTheme.anim-focus;
+}
+
+// One key of the TV remote legend: the key cap ("OK", "Hold OK", "Back")
+// and what it does on the focused thing.
+export struct TvLegendKey {
+    key: string,
+    label: string,
+}
+
+// The remote legend (tv.html `.legend`): a small plate in a corner listing
+// OK / Hold OK / Back for whatever holds the focus. One solid-ish plate, not
+// a full-screen layer.
+export component TvLegend inherits Rectangle {
+    in property <[TvLegendKey]> keys;
+    width: row.preferred-width;
+    height: 46px;
+    border-radius: NovaTheme.r-md;
+    background: Theme.current.artwork_canvas.transparentize(0.14);
+    row := HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 22px;
+        for k in root.keys: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 30px;
+                    width: Math.max(34px, cap.preferred-width + 16px);
+                    border-radius: NovaTheme.r-xs;
+                    border-width: 2px;
+                    border-color: NovaTheme.line-strong;
+                    cap := Text {
+                        text: k.key;
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: Theme.current.text_secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Text {
+                text: k.label;
+                font-size: NovaTheme.fs-caption;
+                color: Theme.current.text_muted;
+                vertical-alignment: center;
+            }
+        }
+    }
 }

@@ -1,4 +1,4 @@
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus, TvLegend } from "tv-focus.slint";
 import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, NavMetrics, NavState, Anim, Theme, NovaTheme } from "@NovaUiShared";
 import { LibraryScroll } from "library-scroll.slint";
@@ -49,7 +49,7 @@ export component LibraryPage {
     changed view_loading => {
         root.results_alpha = root.view_loading ? 0 : 1;
         root.results_offset = root.view_loading ? 12px : 0px;
-        if root.view_loading { lib_scroll.stop(); root.close_menu(); }
+        if root.view_loading { lib_scroll.stop(); glide_timer.running = false; root.close_menu(); }
     }
     in-out property <[CategoryRow]> category_rows: [];
     in-out property <string> library_filter_category: "";
@@ -310,6 +310,25 @@ export component LibraryPage {
     }
 
     private property <int> toolbar_control: 0; // sort, grid, list, search
+    // TV (tv.html Library): the toolbar zone is a row of sort chips instead
+    // (toolbar_control 0-3 = the chip, in the sort menu's order; the grid/list
+    // switch and search button are left out on TV, where Search is on the
+    // rail). OK on a new chip sorts by it; OK on the selected chip flips the
+    // direction, which its ↑/↓ shows.
+    property <[int]> tv_sort_codes: [3, 0, 1, 2];
+    property <[string]> tv_sort_labels: [@tr("Last watched"), @tr("Recently added"), @tr("Title"), @tr("Release year")];
+    function tv_pick_sort(i: int) {
+        if i < 0 || i >= root.tv_sort_codes.length { return; }
+        let code = root.tv_sort_codes[i];
+        if code == root.sort_index { root.sort_reversed = !root.sort_reversed; } else { root.sort_index = code; }
+        root.view_changed();
+    }
+    // Entering the TV sort row lands on the selected sort.
+    function tv_sort_focus() {
+        if InterfaceStyle.tv {
+            root.toolbar_control = root.sort_index == 3 ? 0 : root.sort_index == 0 ? 1 : root.sort_index == 1 ? 2 : 3;
+        }
+    }
     function toggle_search() {
         root.search_open = !root.search_open;
         if (root.search_open) { search_focus_t.start(); }
@@ -350,6 +369,7 @@ export component LibraryPage {
                 root.kb_idx -= root.cols;
             } else {
                 root.kb_zone = 3;
+                root.tv_sort_focus();
             }
         } else if (root.kb_zone == 1) {
             root.kb_zone = 0;
@@ -361,8 +381,10 @@ export component LibraryPage {
         if root.kb_zone == 0 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if (root.kb_zone == 0) {
             root.kb_zone = root.kb_filter_on() ? 1 : 3;
+            if root.kb_zone == 3 { root.tv_sort_focus(); }
         } else if (root.kb_zone == 1) {
             root.kb_zone = 3;
+            root.tv_sort_focus();
         } else if (root.kb_zone == 3) {
             if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); }
         } else if (root.kb_zone == 2 && root.kb_idx + root.cols < root.library.length) {
@@ -373,6 +395,8 @@ export component LibraryPage {
     function kb_left() {
         if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0)) { root.kb_zone = 0; return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.max(0, root.toolbar_control - 1); return; }
+        // TV rail model: Left does not step the vertical rail.
+        if InterfaceStyle.tv && root.kb_zone == 0 { return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -385,7 +409,7 @@ export component LibraryPage {
     }
 
     function kb_right() {
-        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; } return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.min(3, root.toolbar_control + 1); return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
@@ -400,6 +424,7 @@ export component LibraryPage {
 
     function kb_enter() {
         if (root.kb_zone == 3) {
+            if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
             if (root.toolbar_control == 0) { root.open_sort_menu(); }
             else if (root.toolbar_control == 3) { root.toggle_search(); }
             else { root.list_view = root.toolbar_control == 2; }
@@ -415,6 +440,7 @@ export component LibraryPage {
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
             else if root.kb_nav == 6 { NavState.search_picked(); }
+            else if root.kb_nav == 7 { NavState.profile_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             root.kb_cycle_filter(1);
@@ -437,14 +463,14 @@ export component LibraryPage {
         }
     }
     changed list_view => {
-        lib_scroll.stop();
+        lib_scroll.stop(); glide_timer.running = false;
         if !root.restoring_viewport {
             lib_scroll.content-y = 0px;
             root.kb_follow();
         }
     }
-    changed query => { lib_scroll.stop(); }
-    changed sort_index => { lib_scroll.stop(); }
+    changed query => { lib_scroll.stop(); glide_timer.running = false; }
+    changed sort_index => { lib_scroll.stop(); glide_timer.running = false; }
     // The grid has actually measured: `cols`/`item-width` are the divisors of
     // every row calculation below, so a scroll adjustment must not run while
     // they are still 0 — it would compute a nonsense row and jump the listing.
@@ -468,13 +494,43 @@ export component LibraryPage {
         }
         let top = root.grid-top + Math.floor(root.kb_idx / root.cols) * root.row_stride;
         let bot = top + root.row_stride;
-        let vy = lib_scroll.content-y;
+        // Mid-glide, measure from where the glide lands, so a held D-pad
+        // never leaves the focused row below the fold.
+        let vy = glide_timer.running ? root.glide_target : lib_scroll.content-y;
         let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
         let min_y = Math.min(0px, vh - lib_scroll.content-height);
         if (top < root.header_cover - vy) {
-            lib_scroll.content-y = root.header_cover - top;
+            root.glide_scroll_y(root.header_cover - top);
         } else if (bot > vh - vy) {
-            lib_scroll.content-y = Math.max(min_y, vh - bot);
+            root.glide_scroll_y(Math.max(min_y, vh - bot));
+        }
+    }
+    // TV D-pad glide (NovaTheme.anim-scroll, as on Home's rails). The kit's
+    // LibraryScroll pins its native offset to 0 ms animations, so a short
+    // frame timer eases the offset instead; it runs only during the 240 ms
+    // glide and never with motion off.
+    private property <length> glide_from;
+    private property <length> glide_target;
+    private property <duration> glide_start;
+    function glide_scroll_y(y: length) {
+        if !InterfaceStyle.tv || NovaTheme.anim-scroll <= 0ms {
+            glide_timer.running = false;
+            lib_scroll.content-y = y;
+            return;
+        }
+        root.glide_from = lib_scroll.content-y;
+        root.glide_target = y;
+        root.glide_start = animation-tick();
+        glide_timer.running = true;
+    }
+    glide_timer := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            let t = Math.min(1, Math.max(0, (animation-tick() - root.glide_start) / NovaTheme.anim-scroll));
+            let e = 1 - (1 - t) * (1 - t) * (1 - t);
+            lib_scroll.content-y = root.glide_from + (root.glide_target - root.glide_from) * e;
+            if t >= 1 { self.running = false; }
         }
     }
 
@@ -528,7 +584,7 @@ export component LibraryPage {
         }
     }
     changed library_filter_category => {
-        lib_scroll.stop();
+        lib_scroll.stop(); glide_timer.running = false;
         if (root.library_filter_category == "") {
             root.kb_f = -1;
         }
@@ -759,10 +815,12 @@ export component LibraryPage {
                             }
 
                             // TV: the focused poster grows and wears the white ring.
-                            if InterfaceStyle.tv: TvFocusRing {
-                                x: -7px; y: -7px + library_lift.y; width: parent.width + 14px; height: parent.height + 14px;
-                                shown: root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
-                                transform-scale: self.shown ? TvFocus.card-scale : 1.0;
+                            if InterfaceStyle.tv: NvFocusRing {
+                                y: self.x + library_lift.y;
+                                visible-focus: root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
+                                radius: Theme.card_corner_radius;
+                                target-width: library_lift.width; target-height: library_lift.height;
+                                transform-scale: self.visible-focus ? TvFocus.card-scale : 1.0;
                                 animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
                             }
                             if !InterfaceStyle.tv: NvFocusRing {
@@ -809,7 +867,11 @@ export component LibraryPage {
                                 }
 
                                 // The shared quiet pill (dark fill, colour dot); TV keeps the fill.
-                                if card.status != "" && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
+                                // A grid already filtered by this status says it once in
+                                // the selected chip; repeating it on every poster is noise.
+                                // Bucket names and `status_key` share the stored English value.
+                                if card.status != "" && card.status_key != root.library_filter_category
+                                    && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
                                     // Category colors must not depend on translated captions.
                                     status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
                                         : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
@@ -1011,7 +1073,7 @@ export component LibraryPage {
                                 // install. A horizontal rail keeps every pill at its natural size.
                                 filter_rail := Flickable {
                                     visible: root.category_names.length > 0;
-                                    height: root.category_names.length > 0 ? 44px : 0px;
+                                    height: root.category_names.length > 0 ? (InterfaceStyle.tv ? 56px : 44px) : 0px;
                                     vertical-stretch: 0;
                                     content-width: filter_chips.preferred-width;
                                     content-height: self.height;
@@ -1027,6 +1089,10 @@ export component LibraryPage {
                                         alignment: start;
                                         LibraryFilterChip {
                                             touch_feedback: root.touch_menus;
+                                            // TV (tv.html): selection is an accent wash, and
+                                            // the D-pad's chip (which it also selects) turns white.
+                                            tonal: InterfaceStyle.tv;
+                                            focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 1 && self.selected;
                                             label: @tr("All");
                                             selected: root.library_filter_category == "";
                                             picked => { root.library_filter_picked(""); }
@@ -1034,6 +1100,8 @@ export component LibraryPage {
                                         }
                                         for name[i] in root.category_names: LibraryFilterChip {
                                             touch_feedback: root.touch_menus;
+                                            tonal: InterfaceStyle.tv;
+                                            focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 1 && self.selected;
                                             label: i < root.category_labels.length ? root.category_labels[i] : name;
                                             selected: root.library_filter_category == name;
                                             picked => { root.library_filter_picked(name); }
@@ -1047,12 +1115,28 @@ export component LibraryPage {
                                     height: InterfaceStyle.tv ? 56px : 44px;
                                     vertical-stretch: 0;
                                     spacing: 10px;
+                                    // TV: tv.html's sort chip row (see `tv_sort_codes`);
+                                    // the sort button, view switch and search button
+                                    // below collapse to nothing.
+                                    if InterfaceStyle.tv: HorizontalLayout {
+                                        spacing: 14px;
+                                        alignment: start;
+                                        for code[i] in root.tv_sort_codes: LibraryFilterChip {
+                                            tonal: true;
+                                            selected: root.sort_index == code;
+                                            focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == i;
+                                            label: (i < root.tv_sort_labels.length ? root.tv_sort_labels[i] : "")
+                                                + (root.sort_index == code ? (root.sort_descending ? " ↓" : " ↑") : "");
+                                            picked => { root.toolbar_control = i; root.tv_pick_sort(i); }
+                                        }
+                                    }
                                     library_sort := Rectangle {
+                                        visible: !InterfaceStyle.tv;
                                         property <bool> kb_focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 0;
                                         // Shrinks (eliding its label) so narrow phones keep
                                         // the view switch and search button on screen.
-                                        preferred-width: Math.min(sort_label.preferred-width + 56px, 220px);
-                                        min-width: 48px;
+                                        preferred-width: InterfaceStyle.tv ? 0px : Math.min(sort_label.preferred-width + 56px, 220px);
+                                        min-width: InterfaceStyle.tv ? 0px : 48px;
                                         horizontal-stretch: 0;
                                         border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
                                         border-width: self.kb_focused ? 3px : 1px;
@@ -1074,7 +1158,8 @@ export component LibraryPage {
                                     }
                                     Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                     Rectangle {
-                                        width: 88px;
+                                        visible: !InterfaceStyle.tv;
+                                        width: InterfaceStyle.tv ? 0px : 88px;
                                         height: InterfaceStyle.tv ? 56px : 44px;
                                         border-radius: 22px;
                                         border-width: 1px;
@@ -1111,7 +1196,8 @@ export component LibraryPage {
                                         }
                                     }
                                     library_search_button := Rectangle {
-                                        width: 44px;
+                                        visible: !InterfaceStyle.tv;
+                                        width: InterfaceStyle.tv ? 0px : 44px;
                                         height: InterfaceStyle.tv ? 56px : 44px;
                                         border-radius: 22px;
                                         border-width: 1px;
@@ -1330,5 +1416,17 @@ export component LibraryPage {
             closed => { root.sort_menu_open = false; nav_scope.focus(); }
         }
 
+    }
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.kb_active && !root.card_menu_open && !root.sort_menu_open && !root.search_open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.kb_zone == 2 ? [
+            { key: @tr("OK"), label: @tr("Open") },
+            { key: @tr("Hold OK"), label: @tr("Watched, status, remove") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.kb_zone == 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : root.kb_zone == 1 ? [{ key: @tr("OK"), label: @tr("Apply") }, { key: "↓", label: @tr("Titles") }]
+            : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
 }

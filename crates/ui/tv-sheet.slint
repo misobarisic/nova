@@ -1,0 +1,133 @@
+// TV long-press (Hold OK) card menu: a plain side panel on the right edge
+// (tv.html's `.sheet`). Weak TV boxes are the target, so it is one solid
+// panel: no scrim over the page, no blur, no drop shadow; it slides in by
+// moving `x` only. Rows focus like every TV control: white fill, dark text.
+// The caller owns `open`; Back and outside taps report `closed()`.
+import { Theme, SheetItem, Anim, NovaTheme, SettingsStyle } from "@NovaUiShared";
+
+export component TvSideSheet inherits Rectangle {
+    in property <bool> open: false;
+    in property <string> sheet_title;
+    in property <string> sheet_subtitle;
+    in property <[SheetItem]> items;
+    // Optional per-row tone: 1 draws the row destructive.
+    in property <[int]> item_tones;
+    // Screen margins (TV overscan) on the panel's own edges.
+    in property <length> safe-top: 0px;
+    in property <length> safe-right: 0px;
+    in property <length> safe-bottom: 0px;
+    callback picked(int);
+    callback closed();
+
+    width: 100%;
+    height: 100%;
+    visible: root.open || root.shown;
+
+    // Kept drawn while it slides out.
+    private property <bool> shown: false;
+    private property <int> index: 0;
+    private property <length> panel_w: Math.min(720px, root.width * 0.45);
+    changed open => {
+        if root.open {
+            root.shown = true;
+            root.index = 0;
+            scope.focus();
+        } else { hide_t.restart(); }
+    }
+    hide_t := Timer {
+        interval: Anim.transition_slide;
+        running: false;
+        triggered => { self.stop(); root.shown = root.open; }
+    }
+
+    scope := FocusScope {
+        enabled: root.open;
+        key-pressed(e) => {
+            if e.text == Key.UpArrow || e.text == Key.DownArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.index = Math.clamp(root.index + (e.text == Key.UpArrow ? -1 : 1), 0, Math.max(0, root.items.length - 1));
+                accept
+            } else if e.text == Key.Return || e.text == " " {
+                // The OK that opened the sheet is still held: its repeats
+                // must not pick the first row.
+                if !e.repeat && root.index < root.items.length && root.items[root.index].enabled { root.picked(root.index); }
+                accept
+            } else if e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace {
+                if !e.repeat { root.closed(); }
+                accept
+            } else if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                accept
+            } else { reject }
+        }
+    }
+
+    // Outside taps close (pointer and touch); the page keeps its own art.
+    TouchArea {
+        clicked => { if root.open { root.closed(); } }
+    }
+
+    panel := Rectangle {
+        width: root.panel_w + root.safe-right;
+        height: 100%;
+        x: root.open ? root.width - self.width : root.width;
+        animate x { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: ease-out; }
+        background: Theme.current.nav_rail;
+        // Eats taps on the panel itself.
+        TouchArea { }
+
+        VerticalLayout {
+            padding-top: root.safe-top + 40px;
+            padding-bottom: root.safe-bottom + 24px;
+            padding-left: 56px;
+            padding-right: root.safe-right + 40px;
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: root.sheet_title;
+                font-size: NovaTheme.fs-page;
+                font-weight: NovaTheme.title-weight;
+                color: Theme.current.text_bright;
+                overflow: elide;
+            }
+            if root.sheet_subtitle != "": Text {
+                text: root.sheet_subtitle;
+                font-size: NovaTheme.fs-meta;
+                color: Theme.current.text_muted;
+                overflow: elide;
+            }
+            Rectangle { height: 20px; }
+
+            for it[i] in root.items: Rectangle {
+                property <bool> focused: root.index == i;
+                property <bool> danger: i < root.item_tones.length && root.item_tones[i] == 1;
+                height: 76px;
+                border-radius: NovaTheme.r-md;
+                background: self.focused ? Theme.current.text_bright : transparent;
+                transform-scale: self.focused ? 1.02 : 1.0;
+                animate transform-scale { duration: NovaTheme.anim-focus; easing: ease-out; }
+                opacity: it.enabled ? 1.0 : 0.45;
+                accessible-role: button;
+                accessible-label: it.label;
+                accessible-enabled: it.enabled;
+                accessible-action-default => { if root.open && it.enabled { root.picked(i); } }
+                Text {
+                    x: 22px;
+                    width: parent.width - 44px;
+                    text: it.label;
+                    font-size: NovaTheme.fs-body;
+                    font-weight: parent.focused ? 600 : 400;
+                    color: parent.focused ? Theme.current.artwork_canvas
+                        : parent.danger ? Theme.current.text_destructive : Theme.current.text_secondary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea {
+                    enabled: root.open && it.enabled;
+                    mouse-cursor: pointer;
+                    clicked => { root.picked(i); }
+                }
+            }
+        }
+    }
+}

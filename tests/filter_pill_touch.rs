@@ -96,7 +96,10 @@ fn touch_release_and_cancel_clear_both_pills_while_mouse_hover_still_works() {
             palette.control_hover = slint::Color::from_rgb_u8(24, 24, 24);
         }
         app.global::<Theme>().set_current(palette.clone());
-        for library in [true, false] {
+        // Stream pills draw the shared NvChip, whose ControlTouchArea follows
+        // the global touch-feedback switch; only the library chip keeps its
+        // own fill logic to check here.
+        for library in [true] {
             let position = LogicalPosition::new(80.0, if library { 40.0 } else { 120.0 });
             let fill = || {
                 if library {

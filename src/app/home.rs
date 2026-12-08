@@ -437,7 +437,7 @@ impl HomeShowcaseArtwork {
         now: std::time::Instant,
     ) -> (Option<String>, Option<SharedPixelBuffer<Rgba8Pixel>>, bool) {
         self.request_with(preview, now, |url| {
-            decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None)))
+            decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
         })
     }
 
@@ -1025,11 +1025,23 @@ impl Bridge {
     pub(super) fn install_prepared_home_catalog_rows(&self, mut groups: Vec<HomeCatalogGroup>) {
         let policy =
             profile_policy::TitlePolicySnapshot::capture(&profiles::ProfileStore::capture());
+        // "Not interested" (TV Hold OK) reuses the profile's synced set of
+        // dismissed recommendation identities: one hide list for every
+        // Home catalog row, not a second store.
+        let hidden = self
+            .shared
+            .lock()
+            .unwrap()
+            .cache_settings
+            .home_recommendations_hidden
+            .clone();
         for group in &mut groups {
             group.previews.retain(|m| {
                 policy
                     .as_ref()
                     .is_ok_and(|policy| policy.allows(&m.type_, &m.id))
+                    && (hidden.is_empty()
+                        || !hidden.contains(&watch_history::title_key(&m.type_, &m.id)))
             });
         }
         let Some(app) = self.app() else { return };
@@ -1293,7 +1305,7 @@ impl Bridge {
             if let Some(url) = prefetch.filter(|url| !url.is_empty()) {
                 // Warm the ordinary image cache without changing visible
                 // state. The next index change can commit cached pixels.
-                net::fetch_image(url, ImageUse::Fixed(None), |_| {});
+                net::fetch_image(url, effects::screen_backdrop(), |_| {});
             }
         }
     }
@@ -1394,9 +1406,9 @@ impl Bridge {
             app.set_home_featured_description(SharedString::from(
                 first.description.as_deref().unwrap_or_default(),
             ));
-            let backdrop = home_showcase_art_urls(&first)
-                .iter()
-                .find_map(|url| decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None))));
+            let backdrop = home_showcase_art_urls(&first).iter().find_map(|url| {
+                decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
+            });
             app.set_home_featured_backdrop(backdrop.map(Image::from_rgba8).unwrap_or_default());
             app.set_home_featured_index(index as i32);
             app.set_home_featured_count(count as i32);
@@ -1786,9 +1798,10 @@ impl Bridge {
             url: url.clone(),
             preferred_url,
         };
-        // Keep the add-on-provided source resolution for the large hero rather
-        // than using the smaller detail-banner derivative.
-        net::fetch_image(url.clone(), ImageUse::Fixed(None), move |pixels| {
+        // The add-on's own artwork rather than the smaller detail-banner
+        // derivative, decoded at the screen's size: sources run to 3840px and
+        // a full-size decode is wasted under the scrims on a TV box.
+        net::fetch_image(url.clone(), effects::screen_backdrop(), move |pixels| {
             let _ = crate::app::profiles::invoke_from_event_loop(move || {
                 bridge.finish_home_showcase_artwork_request(request, pixels);
             });
@@ -2029,8 +2042,36 @@ impl Bridge {
         self.open_home_showcase(true);
     }
 
+    /// TV Home: add the featured slide (`kind` 0) or a catalog card (`kind` 1,
+    /// flat index into the catalog rows) to the library without opening
+    /// Detail.
+    pub(super) fn home_add_to_library(&self, kind: i32, index: i32) {
+        let preview = {
+            let state = self.shared.lock().unwrap();
+            if kind == 0 {
+                state.home_showcase_displayed.clone()
+            } else {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| state.home_catalog_row_items.get(index).cloned())
+            }
+        };
+        if let Some(preview) = preview {
+            self.add_preview_to_library(&preview);
+            self.refresh_home_watch_action();
+        }
+    }
+
     pub(super) fn refresh_home_watch_action(&self) {
         let preview = self.shared.lock().unwrap().home_showcase_displayed.clone();
+        // The TV hero's "+" turns into ✓ once the slide's title is saved.
+        let in_library = preview
+            .as_ref()
+            .is_some_and(|preview| self.library_contains(&preview.type_, &preview.id));
+        if let Some(app) = self.app() {
+            app.global::<crate::HomeBridge>()
+                .set_featured_in_library(in_library);
+        }
         let label = if let Some(preview) = preview {
             let videos = if preview.type_ == "movie" {
                 None
@@ -2499,6 +2540,30 @@ impl Bridge {
     pub(super) fn refresh_home_history_models(&self) {
         let groups = self.shared.lock().unwrap().home_catalog_row_groups.clone();
         self.install_home_catalog_rows(groups);
+    }
+
+    /// TV Home's Hold OK "Mark as watched" on a catalog card, which need
+    /// not be saved. A series whose episode list was never fetched cannot
+    /// be marked blind: open it instead, so Detail loads the episodes and
+    /// its own watched actions apply.
+    pub(super) fn home_mark_title_watched(&self, type_: &str, id: &str) {
+        if type_.is_empty() || id.is_empty() {
+            return;
+        }
+        if self.mark_title_watched(type_, id, true) != Some(false) {
+            return;
+        }
+        let preview = self
+            .shared
+            .lock()
+            .unwrap()
+            .home_catalog_row_items
+            .iter()
+            .find(|preview| preview.type_ == type_ && preview.id == id)
+            .cloned();
+        if let Some(preview) = preview {
+            self.open_preview(preview, 0, false, None, false);
+        }
     }
 
     pub(super) fn refresh_prepared_home_history_models(&self) {
@@ -5255,7 +5320,7 @@ mod tests {
             .insert("novaSourceUrl".into(), serde_json::json!(source.addon_url));
         native.poster = Some("https://images.example/home-native-fixture.jpg".into());
         decoded_cache_insert(
-            &image_cache_key(native.poster.as_ref().unwrap(), ImageUse::Fixed(None)),
+            &image_cache_key(native.poster.as_ref().unwrap(), effects::screen_backdrop()),
             SharedPixelBuffer::new(2, 2),
         );
         let mut cached = HomeShowcaseCache::default();
@@ -5276,7 +5341,7 @@ mod tests {
         decoded_cache_insert(
             &image_cache_key(
                 detail.preview.background.as_ref().unwrap(),
-                ImageUse::Fixed(None),
+                effects::screen_backdrop(),
             ),
             SharedPixelBuffer::new(3, 2),
         );

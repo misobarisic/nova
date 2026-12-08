@@ -25,14 +25,22 @@ has an accent highlight. Layouts at least 1000 logical pixels wide show that
 day's episodes and subsequent releases beside the grid; smaller layouts show
 cards below it so all seven date columns remain readable.
 Week shows seven days and grouped release cards. Timeline is a continuous dated
-list, without month boundaries or Previous/Next month buttons. It initially
+list without month boundaries; its Previous/Next step the anchor a week at a
+time and restart the list there. Phones (narrower than 700 logical px) open on
+Timeline with the week strip above it; Month stays one tap away. It initially
 starts at the selected day (today on first entry); scrolling near the bottom
 loads another 60 releases, crossing empty months and years. Earlier releases
 adds the previous 60 while preserving the visible card's position; scroll up
 to read them. Initial selection, Today and the day outline use the device’s local
 civil date, including near UTC day/month boundaries. Search/scope/view changes
 reset the loaded window. These transient limits are not persisted. Artwork
-remains viewport-driven. Month and Week retain their Previous/Next controls.
+remains viewport-driven. Month and Week page by month and week.
+Agenda rows show the local air time when the addon's release timestamp carries
+a time of day (not midnight) on the row's date, and a "New" badge for releases
+from the last seven days. The desktop header puts search and Reminders/Export
+behind icon buttons; phones show Month/Timeline, scope and the period only.
+TV shows the week strip, the selected day's wide cards and a Later row, with
+previous/next week, Today and reminders chips in the header.
 Next episode retains Home's future-only, caught-up semantics.
 Release cards always use show posters in Home's 2:3 proportions rather than
 episode thumbnails, independently of Home's episode artwork setting.

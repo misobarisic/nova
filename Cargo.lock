@@ -129,7 +129,7 @@ dependencies = [
 [[package]]
 name = "addons"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "percent-encoding",
  "reqwest",
@@ -2246,7 +2246,7 @@ dependencies = [
 [[package]]
 name = "ferri-pdf-rav1d"
 version = "1.1.2"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "assert_matches",
  "atomig",
@@ -5835,7 +5835,7 @@ dependencies = [
 [[package]]
 name = "nova-android"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "jni 0.21.1",
 ]
@@ -5843,7 +5843,7 @@ dependencies = [
 [[package]]
 name = "nova-backup"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "nova-storage",
  "serde",
@@ -5855,7 +5855,7 @@ dependencies = [
 [[package]]
 name = "nova-cache"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "image",
  "libc",
@@ -5912,7 +5912,7 @@ dependencies = [
 [[package]]
 name = "nova-download"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "aws-lc-rs",
  "httpdate",
@@ -5928,7 +5928,7 @@ dependencies = [
 [[package]]
 name = "nova-image"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "avif-parse",
  "ferri-pdf-rav1d",
@@ -5974,7 +5974,7 @@ dependencies = [
 [[package]]
 name = "nova-net"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "rustls",
  "webpki-roots",
@@ -5995,7 +5995,7 @@ dependencies = [
 [[package]]
 name = "nova-playback-api"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "serde",
 ]
@@ -6058,7 +6058,7 @@ dependencies = [
 [[package]]
 name = "nova-storage"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "libc",
  "redb",
@@ -6086,7 +6086,7 @@ dependencies = [
 [[package]]
 name = "nova-sync"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6156,7 +6156,7 @@ dependencies = [
 [[package]]
 name = "nova-ui-base"
 version = "0.1.0"
-source = "git+https://github.com/misobarisic/nova-kit?rev=974284c710c6ed26043a409f399e2e46893ee441#974284c710c6ed26043a409f399e2e46893ee441"
+source = "git+https://github.com/misobarisic/nova-kit?rev=8a0e173604d31b3f26443e2a162cb8b5622cb1ba#8a0e173604d31b3f26443e2a162cb8b5622cb1ba"
 dependencies = [
  "serde",
 ]

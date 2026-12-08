@@ -6073,3 +6073,185 @@ msgstr "Naslov u tijeku"
 
 msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
 msgstr "Na vrhu početne stranice prikaži istaknute kataloge u nastavku ili naslov koji gledate. Kad jedan nema što prikazati, prikazuje se drugi."
+
+msgid "Reduce effects"
+msgstr "Smanji efekte"
+
+msgid "Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device."
+msgstr "Mijenja slike bez prijelaza te uklanja sjene, uvećanje fokusa i animirano pomicanje za glađe kretanje na sporijim uređajima. Automatski se uključuje na Android uređajima s malo memorije. Ovaj izbor vrijedi samo za ovaj uređaj."
+msgid "Keep watching"
+msgstr "Nastavi gledati"
+
+msgid "Audio and subtitles"
+msgstr "Zvuk i titlovi"
+msgid "Trailer"
+msgstr "Najava"
+msgid "Queue"
+msgstr "Red"
+
+msgid "Party"
+msgstr "Zajedno"
+msgid "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
+msgstr "Pravila koja u red stavljaju nove epizode serija koje pratite. Postavite ih jednom; rade u pozadini."
+
+msgid "No rules yet"
+msgstr "Još nema pravila"
+
+msgid "{n} rule"
+msgid_plural "{n} rules"
+msgstr[0] "{n} pravilo"
+msgstr[1] "{n} pravila"
+msgstr[2] "{n} pravila"
+
+msgid "Manage rules"
+msgstr "Upravljaj pravilima"
+
+msgid "Player loading screen"
+msgstr "Zaslon učitavanja reproduktora"
+
+msgid "Episode artwork while loading"
+msgstr "Slika epizode tijekom učitavanja"
+
+msgid "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
+msgstr "Prikaži sliku epizode iza reproduktora dok se izvor učitava. Isključite za prikaz postera serije."
+# TV shell: rail avatar, Home legend and hero (sidenav.slint, home.slint)
+msgid "{} · switch profile"
+msgstr "{} · promijenite profil"
+
+msgid "In library"
+msgstr "U biblioteci"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Go"
+msgstr "Otvorite"
+
+msgid "Menu"
+msgstr "Izbornik"
+
+msgid "Hold OK"
+msgstr "Držite OK"
+
+msgid "To start"
+msgstr "Na početak"
+
+msgid "New"
+msgstr "Novo"
+
+msgid "Show day"
+msgstr "Prikaži dan"
+# Player: Up Next still and countdown, TV sheet search, episode artwork setting (player.slint, home-module.slint)
+msgid "Up next in {} s"
+msgstr "Sljedeća za {} s"
+
+msgid "Search online…"
+msgstr "Pretraži na mreži…"
+
+msgid "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
+msgstr "Prikaži sliku epizode dok se izvor učitava, na kartici sljedeće epizode i u zajedničkom gledanju. Isključite za poster serije tijekom učitavanja."
+msgid "Already use Nova on another device?"
+msgstr "Već koristite Novu na drugom uređaju?"
+
+msgid "Pair with it"
+msgstr "Uparite uređaje"
+msgid "Actions"
+msgstr "Radnje"
+
+msgid "Apply"
+msgstr "Primijenite"
+
+msgid "Apply filter"
+msgstr "Primijenite filtar"
+
+msgid "Expand or collapse"
+msgstr "Proširite ili sažmite"
+
+msgid "Filter"
+msgstr "Filtrirajte"
+
+msgid "Keyboard"
+msgstr "Tipkovnica"
+
+msgid "Mark as watched"
+msgstr "Označite kao pogledano"
+
+msgid "Not interested"
+msgstr "Ne zanima me"
+
+msgid "Open season"
+msgstr "Otvorite sezonu"
+
+msgid "Play episode"
+msgstr "Reproducirajte epizodu"
+
+msgid "Results"
+msgstr "Rezultati"
+
+msgid "Show day"
+msgstr "Prikažite dan"
+
+msgid "Titles"
+msgstr "Naslovi"
+
+msgid "Watched, status, remove"
+msgstr "Pogledano, status, uklanjanje"
+
+msgid "Press key"
+msgstr "Pritisnite tipku"
+msgid "You"
+msgstr "Vi"
+
+msgid "Sources"
+msgstr "Izvori"
+
+msgid "Storage and Nova"
+msgstr "Pohrana i Nova"
+
+msgid "{n} section"
+msgid_plural "{n} sections"
+msgstr[0] "{n} odjeljak"
+msgstr[1] "{n} odjeljka"
+msgstr[2] "{n} odjeljaka"
+
+msgid "Sync and devices"
+msgstr "Sinkronizacija i uređaji"
+
+msgid "Tracking services"
+msgstr "Servisi za praćenje"
+
+msgid "Language and layout"
+msgstr "Jezik i raspored"
+
+msgid "Caches"
+msgstr "Predmemorija"
+
+msgid "Network"
+msgstr "Mreža"
+
+msgid "Player internals"
+msgstr "Napredne postavke reproduktora"
+
+msgid "Sync details"
+msgstr "Detalji sinkronizacije"
+
+msgid "Video decoder and advanced playback options"
+msgstr "Video dekoder i napredne mogućnosti reprodukcije"
+
+msgid "Logs"
+msgstr "Zapisnici"
+
+msgid "Recent app log to copy, share or clear"
+msgstr "Nedavni zapisnik aplikacije za kopiranje, dijeljenje ili brisanje"
+
+msgid "Share"
+msgstr "Podijelite"
+
+msgid "Open folder"
+msgstr "Otvorite mapu"
+
+msgid "Loading…"
+msgstr "Učitavanje…"
+
+msgid "The log is empty."
+msgstr "Zapisnik je prazan."

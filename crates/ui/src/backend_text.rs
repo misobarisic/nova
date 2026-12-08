@@ -60,6 +60,32 @@ pub fn party_buffered_status(status: &str, seconds: f64) -> String {
     }
 }
 
+/// Settings → Advanced → Logs summary: how many lines are shown and where
+/// the file lives (`"Last 500 lines · /path/to/nova.log"`).
+pub fn logs_summary(lines: usize, path: &str) -> String {
+    if croatian() {
+        let n = lines as u64;
+        format!(
+            "{} {lines} {} · {path}",
+            plural(n, "Posljednji", "Posljednja", "Posljednjih"),
+            plural(n, "redak", "retka", "redaka"),
+        )
+    } else if lines == 1 {
+        format!("Last line · {path}")
+    } else {
+        format!("Last {lines} lines · {path}")
+    }
+}
+
+/// Settings → Advanced → Logs, desktop "Open folder" result.
+pub fn logs_folder_opened(path: &str) -> String {
+    if croatian() {
+        format!("Mapa zapisnika otvorena: {path}")
+    } else {
+        format!("Log folder opened: {path}")
+    }
+}
+
 pub fn screenshot_saved(path: &str) -> String {
     if croatian() {
         format!("Snimka zaslona spremljena: {path}")
@@ -789,6 +815,15 @@ pub fn tr(english: &str) -> &str {
             "Ovaj zapis nije moguće reproducirati (mpv nije mogao pokrenuti reprodukciju)."
         }
         "Open in browser" => "Otvori u pregledniku",
+        // TV Streams: the Best match card's reason line.
+        "Your watch party picked this source" => "Grupa za gledanje odabrala je ovaj izvor",
+        "You played this last time" => "Ovo ste reproducirali prošli put",
+        "Same release as the last episode you played" => {
+            "Isto izdanje kao posljednja epizoda koju ste reproducirali"
+        }
+        "Same quality and source as the last episode you played" => {
+            "Ista kvaliteta i izvor kao posljednja epizoda koju ste reproducirali"
+        }
         "Could not open this link in your browser." => {
             "Poveznicu nije moguće otvoriti u pregledniku."
         }
@@ -1570,6 +1605,15 @@ pub fn tr(english: &str) -> &str {
         "Diagnostics copied." => "Dijagnostika je kopirana.",
         "Could not copy diagnostics." => "Nije moguće kopirati dijagnostiku.",
         "Diagnostics are not available yet." => "Dijagnostika još nije dostupna.",
+        // ---- Settings → Advanced → Logs ------------------------------
+        "Log copied." => "Zapisnik je kopiran.",
+        "Could not copy the log." => "Nije moguće kopirati zapisnik.",
+        "Log cleared." => "Zapisnik je obrisan.",
+        "Could not clear the log." => "Nije moguće obrisati zapisnik.",
+        "Could not read the log." => "Nije moguće pročitati zapisnik.",
+        "No app can share the log." => "Nijedna aplikacija ne može podijeliti zapisnik.",
+        "Could not open the log folder." => "Nije moguće otvoriti mapu zapisnika.",
+        "Nova log" => "Zapisnik aplikacije Nova",
         // ---- Downloads -------------------------------------------------
         "Queued" => "Čeka",
         "Preparing…" => "Priprema…",
@@ -2780,6 +2824,11 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
             Some(1) => tr("Small").into(),
             _ => tr("Normal").into(),
         },
+        "reduce_effects" => match value.as_i64() {
+            Some(1) => tr("On").into(),
+            Some(2) => tr("Off").into(),
+            _ => tr("Automatic").into(),
+        },
         "interface_mode" => match value.as_str() {
             Some("standard") => tr("Standard").into(),
             Some("tv") => tr("TV").into(),
@@ -3246,6 +3295,30 @@ mod tests {
                 "Uključeno"
             );
         });
+    }
+
+    #[test]
+    fn stream_rules_line_lists_only_set_rules_in_both_languages() {
+        let mut rules = nova_config::StreamFilterRules {
+            enabled: true,
+            resolution_priority: vec![1080, 720],
+            audio_languages: vec!["en".into()],
+            ..Default::default()
+        };
+        with_language(Language::English, || {
+            assert_eq!(
+                stream_rules_line(&rules),
+                "Your rules: 1080p first · English audio · cached first"
+            );
+        });
+        with_language(Language::Croatian, || {
+            assert_eq!(
+                stream_rules_line(&rules),
+                "Vaša pravila: prvo 1080p · zvuk: English · prvo predmemorirano"
+            );
+        });
+        rules.enabled = false;
+        assert_eq!(stream_rules_line(&rules), "");
     }
 
     #[test]
@@ -3989,6 +4062,153 @@ fn stream_resolution_list(heights: &[u16], preferred: bool) -> String {
         .join(if preferred { " → " } else { ", " })
 }
 
+/// TV Streams' episode panel: the active (resolved) Universal filter rules
+/// as one short line, "Your rules: 1080p first · English audio · cached
+/// first". Only rules that are set appear; disabled or empty rules give an
+/// empty string, which hides the line. The Settings form keeps the full
+/// `stream_filter_summary`.
+pub fn stream_rules_line(rules: &nova_config::StreamFilterRules) -> String {
+    use nova_config::stream_filters::{SortCriterion, SortDirection};
+    if !rules.enabled {
+        return String::new();
+    }
+    let hr = croatian();
+    let heights = |list: &[u16]| {
+        list.iter()
+            .map(|height| format!("{height}p"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let codecs = |list: &[nova_config::stream_filters::VideoCodec]| {
+        list.iter()
+            .copied()
+            .map(stream_filter_codec_label)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(&first) = rules.resolution_priority.first() {
+        parts.push(if rules.require_preferred_resolution {
+            let list = heights(&rules.resolution_priority);
+            if hr {
+                format!("samo {list}")
+            } else {
+                format!("{list} only")
+            }
+        } else if hr {
+            format!("prvo {first}p")
+        } else {
+            format!("{first}p first")
+        });
+    }
+    if let Some(height) = rules.max_height {
+        parts.push(if hr {
+            format!("do {height}p")
+        } else {
+            format!("up to {height}p")
+        });
+    }
+    if !rules.excluded_resolutions.is_empty() {
+        let list = heights(&rules.excluded_resolutions);
+        parts.push(if hr {
+            format!("bez {list}")
+        } else {
+            format!("no {list}")
+        });
+    }
+    if let Some(bytes) = rules.max_bytes {
+        let size = stream_size(bytes);
+        parts.push(if hr {
+            format!("do {size}")
+        } else {
+            format!("up to {size}")
+        });
+    }
+    if !rules.video_codecs.is_empty() {
+        let list = codecs(&rules.video_codecs);
+        parts.push(if hr {
+            format!("samo {list}")
+        } else {
+            format!("{list} only")
+        });
+    } else if let Some(&first) = rules.codec_priority.first() {
+        let codec = stream_filter_codec_label(first);
+        parts.push(if hr {
+            format!("prvo {codec}")
+        } else {
+            format!("{codec} first")
+        });
+    }
+    if !rules.excluded_video_codecs.is_empty() {
+        let list = codecs(&rules.excluded_video_codecs);
+        parts.push(if hr {
+            format!("bez {list}")
+        } else {
+            format!("no {list}")
+        });
+    }
+    if !rules.audio_languages.is_empty() {
+        // `language_label` is "English (en)"; the line keeps the name only.
+        let names = rules
+            .audio_languages
+            .iter()
+            .map(|code| {
+                let label = nova_config::playback_preferences::language_label(code);
+                label.split(" (").next().unwrap_or_default().to_owned()
+            })
+            .collect::<Vec<_>>()
+            .join(" / ");
+        parts.push(match (hr, rules.require_audio_language) {
+            (false, false) => format!("{names} audio"),
+            (false, true) => format!("{names} audio only"),
+            (true, false) => format!("zvuk: {names}"),
+            (true, true) => format!("samo zvuk: {names}"),
+        });
+    }
+    // Cached sources rank ahead of resolution in the user's sort order.
+    let position = |criterion| {
+        rules
+            .sort_order
+            .iter()
+            .position(|rule| rule.criterion == criterion)
+    };
+    let cached_desc = rules.sort_order.iter().any(|rule| {
+        rule.criterion == SortCriterion::Cached && rule.direction == SortDirection::Desc
+    });
+    if cached_desc
+        && position(SortCriterion::Cached)
+            < position(SortCriterion::Resolution).or(Some(usize::MAX))
+    {
+        parts.push(
+            if hr {
+                "prvo predmemorirano"
+            } else {
+                "cached first"
+            }
+            .into(),
+        );
+    }
+    if !rules.retain_unknown {
+        parts.push(
+            if hr {
+                "bez nepoznatih podataka"
+            } else {
+                "unknown details hidden"
+            }
+            .into(),
+        );
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    let line = parts.join(" · ");
+    if hr {
+        format!("Vaša pravila: {line}")
+    } else {
+        format!("Your rules: {line}")
+    }
+}
+
 pub fn stream_filter_summary(rules: &nova_config::StreamFilterRules) -> String {
     if !rules.enabled {
         return tr("Disabled").into();
@@ -4235,4 +4455,10 @@ pub fn last_time_partial(episode: &str, fraction: f32) -> String {
     } else {
         format!("In progress: {episode} · {percent}%")
     }
+}
+
+/// A release's local air time on a Calendar agenda row (24-hour clock in
+/// both languages, as the preview draws it).
+pub fn release_time(hour: u32, minute: u32) -> String {
+    format!("{hour:02}:{minute:02}")
 }

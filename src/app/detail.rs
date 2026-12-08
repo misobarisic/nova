@@ -2892,10 +2892,12 @@ impl Bridge {
             // Prefer a ready episode thumbnail without first resizing the
             // poster it replaces. Large cached images are resized on a worker,
             // so opening the selector never waits for a Triangle resample.
+            // Settings → Home "Episode artwork while loading" off keeps the poster.
+            let episode_art = active_cache_settings().player_episode_artwork;
             let pixels = app
                 .get_episode_rows()
                 .row_data(local_index)
-                .filter(|row| row.has_thumb)
+                .filter(|row| episode_art && row.has_thumb)
                 .and_then(|row| row.thumb.to_rgba8())
                 .or_else(|| app.get_selected_poster().to_rgba8());
             app.set_player_poster(Image::default());
@@ -2974,6 +2976,11 @@ impl Bridge {
     }
 
     fn load_player_episode_backdrop(&self, series_id: String, episode_id: String, url: String) {
+        // The loading screen keeps the series poster when episode artwork is
+        // off (Settings → Home, "Episode artwork while loading").
+        if !nova_config::active_cache_settings().player_episode_artwork {
+            return;
+        }
         {
             let state = self.shared.lock().unwrap();
             if state
@@ -3160,26 +3167,33 @@ impl Bridge {
     // Manual episode edits only need this modal-local label. Rebuilding the
     // offscreen queue/Home surface belongs to the background projection path.
     fn refresh_watch_action_label(&self) {
-        let label = {
+        let (label, resume_line) = {
             let state = self.shared.lock().unwrap();
             let Some(modal) = state.modal_item.as_ref() else {
                 return;
             };
             if !catalog_detail::ready(&state, modal) {
-                text::tr("Choose an episode").into()
+                (text::tr("Choose an episode").into(), String::new())
             } else if modal.type_ == "movie"
                 || (!state.catalog_detail.active()
                     && !modal.episodes_loading
                     && modal.seasons.is_empty())
             {
-                watch_action_label(&modal.id, None, &state.progress)
+                (
+                    watch_action_label(&modal.id, None, &state.progress),
+                    String::new(),
+                )
             } else {
                 let videos = catalog_detail::view_videos(&state, modal);
-                watch_action_label(&modal.id, Some(&videos), &state.progress)
+                (
+                    watch_action_label(&modal.id, Some(&videos), &state.progress),
+                    tv_resume_line(&modal.id, &videos, &state.progress),
+                )
             }
         };
         if let Some(app) = self.app() {
             app.set_detail_watch_label(label.into());
+            app.set_detail_resume_line(resume_line.into());
         }
     }
 
@@ -3486,6 +3500,8 @@ impl Bridge {
         self.publish_stream_refresh_gate();
         if !searching {
             self.season_download_list_ready();
+            // TV Up Next "Play now" waits for every add-on, then picks.
+            self.resolve_play_now();
         }
     }
 
@@ -3606,6 +3622,12 @@ impl Bridge {
         if let Some(app) = self.app() {
             app.global::<crate::StreamFiltersBridge>()
                 .set_hidden_count(hidden.min(i32::MAX as usize) as i32);
+            // TV Streams' panel: the rules behind this ranking, one line.
+            let line = text::stream_rules_line(&rules);
+            let bridge = app.global::<crate::DetailBridge>();
+            if bridge.get_stream_rules_line().as_str() != line {
+                bridge.set_stream_rules_line(line.into());
+            }
         }
         if hidden > 0 {
             if filtered.is_empty() && pending_count == 0 {
@@ -3660,20 +3682,20 @@ impl Bridge {
                 stream_recommendation_usable(row) && row.choice_id.as_deref() == Some(id)
             })
         });
-        let recommended_id = if has_exact {
+        // Kept beyond the pick: the Best match card's reason line names
+        // which remembered facts this row matched.
+        let preference = if has_exact {
             None
         } else {
-            series_id
-                .as_deref()
-                .and_then(|id| {
-                    self.last_stream
-                        .series_preference(id, nova_config::now_secs())
-                })
-                .and_then(|preference| {
-                    recommended_stream(&displayed, last_used.as_deref(), &preference)
-                })
-                .and_then(|index| displayed[index].choice_id.clone())
+            series_id.as_deref().and_then(|id| {
+                self.last_stream
+                    .series_preference(id, nova_config::now_secs())
+            })
         };
+        let recommended_id = preference
+            .as_ref()
+            .and_then(|preference| recommended_stream(&displayed, last_used.as_deref(), preference))
+            .and_then(|index| displayed[index].choice_id.clone());
         promote_last_stream(
             &mut displayed,
             last_used
@@ -3721,6 +3743,23 @@ impl Bridge {
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
                 let facts = super::streams::stream_row_facts(&row.card);
+                let last_used = last_used_index == Some(index);
+                let party_recommended = party_media.as_ref().is_some_and(|media| {
+                    party_source::recommended(party_room.as_ref(), media, &row.source)
+                });
+                let recommended = recommended_id
+                    .as_deref()
+                    .is_some_and(|id| row.choice_id.as_deref() == Some(id));
+                // The same facts that set the row's badge, most specific first.
+                let reason = if party_recommended {
+                    text::tr("Your watch party picked this source")
+                } else if last_used {
+                    text::tr("You played this last time")
+                } else if let Some(preference) = preference.as_ref().filter(|_| recommended) {
+                    text::tr(preference.recommendation_reason(row))
+                } else {
+                    ""
+                };
                 StreamRow {
                     id: SharedString::from(&row.id),
                     reveal_new: false,
@@ -3733,13 +3772,10 @@ impl Bridge {
                     lines,
                     is_download: row.download.is_some(),
                     external_link: matches!(row.source, StreamSource::ExternalUrl(_)),
-                    last_used: last_used_index == Some(index),
-                    party_recommended: party_media.as_ref().is_some_and(|media| {
-                        party_source::recommended(party_room.as_ref(), media, &row.source)
-                    }),
-                    recommended: recommended_id
-                        .as_deref()
-                        .is_some_and(|id| row.choice_id.as_deref() == Some(id)),
+                    last_used,
+                    party_recommended,
+                    recommended,
+                    reason: reason.into(),
                     download_progress: row
                         .download
                         .as_ref()
@@ -3802,7 +3838,7 @@ impl Bridge {
         let (displayed, stream_rows, hint) = self.compute_stream_view();
         // Reorder pills alongside All's rows, preserving the selected addon
         // by identity. Avoid rebuilding unchanged models on progress ticks.
-        let (addons, loading, filter) = {
+        let (addons, loading, counts, filter) = {
             let state = self.shared.lock().unwrap();
             let addons: Vec<SharedString> =
                 state.stream_addons.iter().map(SharedString::from).collect();
@@ -3816,8 +3852,27 @@ impl Bridge {
                         .any(|owner| state.stream_owner_labels.get(owner).unwrap_or(owner) == label)
                 })
                 .collect();
-            (addons, loading, state.stream_filter)
+            // TV filter chips carry counts (tv.html): every resolved row per
+            // addon before the addon filter narrows the list; index 0 is All.
+            let mut counts = vec![state.stream_all.len().min(i32::MAX as usize) as i32];
+            counts.extend(state.stream_addons.iter().map(|label| {
+                state
+                    .stream_all
+                    .iter()
+                    .filter(|stream| &stream.addon == label)
+                    .count()
+                    .min(i32::MAX as usize) as i32
+            }));
+            (addons, loading, counts, state.stream_filter)
         };
+        let bridge = app.global::<crate::DetailBridge>();
+        if !bridge
+            .get_stream_addon_counts()
+            .iter()
+            .eq(counts.iter().copied())
+        {
+            bridge.set_stream_addon_counts(Rc::new(VecModel::from(counts)).into());
+        }
         if !app.get_stream_addons().iter().eq(addons.iter().cloned()) {
             app.set_stream_addons(Rc::new(VecModel::from(addons)).into());
         }
@@ -3935,6 +3990,8 @@ impl Bridge {
             app.set_streams(Rc::new(VecModel::<StreamRow>::from(vec![])).into());
             app.set_stream_addons(Rc::new(VecModel::<SharedString>::from(vec![])).into());
             app.set_stream_loading(Rc::new(VecModel::<bool>::from(vec![])).into());
+            app.global::<crate::DetailBridge>()
+                .set_stream_addon_counts(Rc::new(VecModel::<i32>::from(vec![])).into());
             app.set_streams_searching(false);
             app.set_stream_filter(0);
             app.set_stream_page(0);
@@ -3947,6 +4004,7 @@ impl Bridge {
     }
 
     pub(super) fn stream_picked(&self, index: usize) {
+        next_episode::cancel_play_now();
         {
             let state = self.shared.lock().unwrap();
             let owner = profiles::ProfileStore::capture();
@@ -4563,6 +4621,38 @@ fn source_stream_lookup(
         episode_title: (!video.label().is_empty()).then(|| video.label()),
         released: video.released.clone(),
     })
+}
+
+/// TV Detail's line under the hero buttons, "S1 E3 · 24 min left": the
+/// primary action's episode when it has a partial resume position (the same
+/// remaining-time text Home's Continue cards use). Empty otherwise.
+fn tv_resume_line(
+    series_id: &str,
+    videos: &[Video],
+    map: &HashMap<String, EpisodeProgress>,
+) -> String {
+    let Some(video) = watch_now_episode(series_id, videos, map) else {
+        return String::new();
+    };
+    let Some(record) = map.get(&progress_map_key(series_id, &video.id)) else {
+        return String::new();
+    };
+    if record.watched
+        || !(record.position_secs > 0.0
+            && record.position_secs.is_finite()
+            && record.duration_secs.is_finite()
+            && record.duration_secs > record.position_secs)
+    {
+        return String::new();
+    }
+    let left =
+        text::minutes_left(((record.duration_secs - record.position_secs) / 60.0).ceil() as u64);
+    let episode = episode_se_label(video);
+    if episode.is_empty() {
+        left
+    } else {
+        format!("{episode} · {left}")
+    }
 }
 
 #[cfg(test)]

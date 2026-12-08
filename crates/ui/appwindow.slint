@@ -8,17 +8,21 @@ import { CatalogSourceChooser } from "catalog-source-chooser.slint";
 import { BackupPanel } from "backup.slint";
 import { OfflineBridge, BackupBridge } from "@NovaUiShared";
 export { OfflineBridge, BackupBridge }
+// Settings → Advanced → Logs: a page over Settings, like Data (no motion).
+import { LogsPanel } from "logs.slint";
+import { LogsBridge } from "@NovaUiShared";
+export { LogsBridge }
 import { CompletionRatingPrompt } from "completion-rating.slint";
 import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
 import { PartyPage, PartyPlayerBadge } from "party.slint";
 import { RemoteControlsPage, RemoteDevicesPage, RemoteReplacementDialog } from "remote-controls.slint";
 import { LibraryBindings, MoreBindings, AboutBindings, DownloadsBindings } from "collection-bindings.slint";
-import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
+import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
 // Types and globals have one shared compiled definition. Page visual trees
 // live in independent factory products, never imported into AppWindow.
 
-export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
+export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
 // Bundle the same UI family on desktop and Android, including a real bold face.
 import "../../assets/fonts/Roboto-Regular.ttf";
 import "../../assets/fonts/Roboto-Bold.ttf";
@@ -695,6 +699,7 @@ export component AppWindow inherits Window {
         home_resume_hero <=> root.home_resume_hero;
         calendar_episode_artwork <=> root.calendar_episode_artwork;
         downloads_episode_artwork <=> root.downloads_episode_artwork;
+        player_episode_artwork <=> root.player_episode_artwork;
         home_devices_enabled <=> root.home_devices_enabled;
         remote_control_enabled <=> root.remote_control_enabled;
         home_catalog_candidate_names <=> root.home_catalog_candidate_names;
@@ -950,10 +955,12 @@ export component AppWindow inherits Window {
         triggered => { root.finish_backup_exit(); }
     }
     property <int> back_focus_request: 0;
+    property <int> logs_focus_request;
     changed back_focus_request => {
         if MoreBridge.pin_open { root.profile_pin_focus_request += 1; }
         else if MoreBridge.policy_open { root.profile_policy_focus_request += 1; }
         else if BackupBridge.open { root.backup_focus_request += 1; }
+        else if LogsBridge.open { root.logs_focus_request += 1; }
         else if !root.completion_prompt_visible && !root.playback_end_menu_shown { system_back_scope.focus(); }
     }
     // Factory construction temporarily blocks focus changes. Recover native
@@ -966,6 +973,7 @@ export component AppWindow inherits Window {
         if MoreBridge.policy_open { if system_back_scope.has-focus { root.profile_policy_focus_request += 1; } return; }
         if BackupBridge.open { if system_back_scope.has-focus { root.backup_focus_request += 1; } return; }
         if root.backup_visual_retained { return; }
+        if LogsBridge.open { if system_back_scope.has-focus { root.logs_focus_request += 1; } return; }
         // The wizard retains the underlying page visually. Its Rust callback
         // excludes inputs already owned by the wizard before recovering focus
         // from that underlying page, rather than relying on baseline ownership.
@@ -997,6 +1005,7 @@ export component AppWindow inherits Window {
         if MoreBridge.pin_open { root.profile_pin_focus_request += 1; return; }
         if MoreBridge.policy_open { root.profile_policy_focus_request += 1; return; }
         if BackupBridge.open { root.backup_focus_request += 1; return; }
+        if LogsBridge.open { root.logs_focus_request += 1; return; }
         // A late underlying-page mount must not take the active dialog's keys.
         if root.completion_prompt_visible || root.playback_end_menu_shown { return; }
         // Incoming page init can replace focus before outgoing page teardown.
@@ -1368,7 +1377,10 @@ export component AppWindow inherits Window {
     in-out property <length> about_licenses_scroll_y: 0px;
     // More owns transient navigation state while its children share stationary chrome.
     in-out property <bool> more_open: false;
-    changed more_open => { if !root.more_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; } }
+    changed more_open => {
+        if !root.more_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; }
+        else if root.tv_profiles_pending && !root.profiles_require_selection { root.show_tv_profiles(); }
+    }
     in-out property <bool> bookmarks_open <=> BookmarksBridge.open;
     changed bookmarks_open => { if root.more_open { root.preserve_back_focus(); page_release_timer.start(); } else if root.bookmarks_open { root.more_index_return(); } }
     in-out property <bool> journal_open <=> JournalBridge.open;
@@ -1477,6 +1489,7 @@ export component AppWindow inherits Window {
     function route_page(index: int, from_more: bool) {
         if root.profiles_require_selection { return; }
         root.profiles_open = false;
+        root.tv_profiles_pending = false;
         SmartCollectionsBridge.editor_open = false;
         SettingsSync.open = false;
         JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false;
@@ -1518,6 +1531,26 @@ export component AppWindow inherits Window {
         // owns the actual visible origin for rebuilt navigation feedback.
         NavState.from = previous_nav;
         if (from_more) { more_entry_tick.start(); }
+    }
+    // TV rail avatar (NavState.profile_picked, wired in run.rs): the profile
+    // picker inside More, as More's own Profiles entry opens it.
+    // From a More child page (Settings, About) More comes back through its
+    // animated return first; the picker then opens once More is shown
+    // (ui/finish2-tvstreams2: `tv_profiles_pending`, read in `changed more_open`).
+    private property <bool> tv_profiles_pending: false;
+    public function tv_open_profiles() {
+        root.tv_profiles_pending = false;
+        root.navigate_section(3);
+        if root.profiles_require_selection { return; }
+        if !root.more_open { root.tv_profiles_pending = root.more_return_pending; return; }
+        root.show_tv_profiles();
+    }
+    function show_tv_profiles() {
+        root.tv_profiles_pending = false;
+        root.more_choice = 2;
+        root.more_focus_zone = 1;
+        root.more_selected = "more:profiles";
+        root.profiles_open = true;
     }
     function open_more() {
         if root.profiles_require_selection { return; }
@@ -1739,6 +1772,7 @@ export component AppWindow inherits Window {
             return;
         }
         if root.backup_visual_retained { return; }
+        if LogsBridge.open { LogsBridge.closed(); return; }
         // Startup selection owns Back even before the first page focus event.
         // The Profiles page may cancel its editor, but cannot leave the picker.
         if root.profiles_require_selection { root.page_back_request += 1; }
@@ -1774,6 +1808,8 @@ export component AppWindow inherits Window {
     // Device-local presentation preference, persisted separately from synced settings.
     in-out property <int> interface_mode_index <=> SettingsBridge.interface_mode_index;
     in-out property <int> screen_margins_index <=> SettingsBridge.screen_margins_index;
+    // Reduce effects (device-local): 0 Automatic, 1 On, 2 Off.
+    in-out property <int> reduce_effects_index <=> SettingsBridge.reduce_effects_index;
     // Language picker index, applied to Slint's catalogs by src/app/i18n.rs.
     in-out property <int> language_index: 0;
     // Language names shown in the picker, each in its own language
@@ -1830,6 +1866,8 @@ export component AppWindow inherits Window {
     in-out property <bool> home_resume_hero: false;
     in-out property <bool> calendar_episode_artwork: false;
     in-out property <bool> downloads_episode_artwork: false;
+    // Player loading screen: episode still (default) or series poster.
+    in-out property <bool> player_episode_artwork: true;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];
@@ -1916,6 +1954,8 @@ export component AppWindow inherits Window {
     in-out property <string> stream_episode_number: "";
     in-out property <string> stream_episode_title: "";
     in-out property <string> detail_watch_label: @tr("Start");
+    // TV Detail resume line (ui/finish-detail), set with the watch label.
+    in-out property <string> detail_resume_line: "";
     // True while the streams view was entered directly (Home Continue
     // deep-link) without visiting the episode list: system back then closes
     // the modal instead of revealing the skipped list.
@@ -2695,6 +2735,9 @@ export component AppWindow inherits Window {
                 } accept
             }
             else if root.backup_visual_retained && !root.backup_open { accept }
+            else if LogsBridge.open && !MoreBridge.pin_open && !MoreBridge.policy_open && (e.text == Key.Back || e.text == Key.Escape) {
+                if !e.repeat { LogsBridge.closed(); } accept
+            }
             else if CatalogGroupingBridge.chooser_visual_retained && !CatalogGroupingBridge.chooser_open { if e.text == Key.Back { root.system_back_held = true; } accept }
             else if CatalogGroupingBridge.chooser_open && (e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace) {
                 if !e.repeat && (e.text != Key.Back || !root.system_back_held) { if e.text == Key.Back { root.system_back_held = true; } CatalogGroupingBridge.back_request += 1; } accept
@@ -2898,6 +2941,7 @@ export component AppWindow inherits Window {
         stream_episode_number: root.stream_episode_number;
         stream_episode_title: root.stream_episode_title;
         watch_label: root.detail_watch_label;
+        resume_line: root.detail_resume_line;
         deep_stream: root.detail_deep_stream;
         system_back_request: root.page_back_request;
         popup_open: root.categories_modal || root.library_duplicates_open;
@@ -3314,6 +3358,16 @@ export component AppWindow inherits Window {
             opacity: root.backup_alpha;
             active: root.backup_open;
             focus-request: root.backup_focus_request;
+            width: 100%; height: 100%;
+            safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+        }
+    }
+    if LogsBridge.open: logs_host := Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
+        logs_page := LogsPanel {
+            active: LogsBridge.open;
+            focus-request: root.logs_focus_request;
             width: 100%; height: 100%;
             safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
             safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;

@@ -32,6 +32,8 @@ export component OnboardingModule inherits Window {
         safe_left <=> OnboardingBridge.safe_left;
         safe_right <=> OnboardingBridge.safe_right;
         system_back_request <=> OnboardingBridge.system_back_request;
+        posters: OnboardingBridge.collage_posters;
+        pair_device() => { OnboardingBridge.pair_device(); }
         add_addon(url) => { OnboardingBridge.add_addon(url); }
         cinemeta() => { OnboardingBridge.cinemeta(); }
         setting_edited(field) => { OnboardingBridge.setting_edited(field); }

@@ -278,6 +278,7 @@ impl Bridge {
             app.set_episode_context(episode_se_label(video).into());
             app.set_stream_episode_number(episode_se_label(video).into());
             app.set_stream_episode_title("".into());
+            clear_stream_episode_panel(app);
         } else {
             apply_stream_episode_context(app, video);
         }
