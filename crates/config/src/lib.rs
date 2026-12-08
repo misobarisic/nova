@@ -269,101 +269,9 @@ impl AccentColor {
     }
 }
 
-/// Corner shape of media and detail cards (Settings → Appearance).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CardStyle {
-    #[default]
-    Rounded,
-    Soft,
-    Square,
-}
-
-impl CardStyle {
-    pub fn from_index(index: i32) -> Self {
-        match index {
-            1 => Self::Soft,
-            2 => Self::Square,
-            _ => Self::Rounded,
-        }
-    }
-
-    pub fn index(self) -> i32 {
-        match self {
-            Self::Rounded => 0,
-            Self::Soft => 1,
-            Self::Square => 2,
-        }
-    }
-
-    /// Corner radius in logical pixels.
-    pub fn radius(self) -> u32 {
-        match self {
-            Self::Rounded => 12,
-            Self::Soft => 6,
-            Self::Square => 0,
-        }
-    }
-
-    /// The one-time reading of the old free `card_corner_radius` setting.
-    pub fn from_legacy_radius(radius: u32) -> Self {
-        match radius {
-            0 => Self::Square,
-            1..=7 => Self::Soft,
-            _ => Self::Rounded,
-        }
-    }
-}
-
-/// Corner shape of shared buttons, chips, filter pills and icon buttons.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ButtonStyle {
-    #[default]
-    Pill,
-    Rounded,
-    Square,
-}
-
-impl ButtonStyle {
-    pub fn from_index(index: i32) -> Self {
-        match index {
-            1 => Self::Rounded,
-            2 => Self::Square,
-            _ => Self::Pill,
-        }
-    }
-
-    pub fn index(self) -> i32 {
-        match self {
-            Self::Pill => 0,
-            Self::Rounded => 1,
-            Self::Square => 2,
-        }
-    }
-
-    /// Corner radius in logical pixels; controls cap it at half their height,
-    /// so Pill is fully round (and round icon buttons stay circles).
-    pub fn radius(self) -> u32 {
-        match self {
-            Self::Pill => BUTTON_PILL_RADIUS,
-            Self::Rounded => 8,
-            Self::Square => 2,
-        }
-    }
-
-    /// The one-time reading of the old free `button_corner_radius` setting.
-    pub fn from_legacy_radius(radius: u32) -> Self {
-        match radius {
-            0..=2 => Self::Square,
-            3..=15 => Self::Rounded,
-            _ => Self::Pill,
-        }
-    }
-}
-
-/// Radius large enough for every control to cap at half its height.
-pub const BUTTON_PILL_RADIUS: u32 = 100;
+// The card and button style presets are the shared Cinema ones (Settings →
+// Appearance); nova-kit owns their radii, indices and persisted names.
+pub use nova_ui_base::cinema::{BUTTON_PILL_RADIUS, ButtonStyle, CardStyle};
 
 /// Shared surface palette, independent of the accent used for actions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1418,7 +1326,7 @@ impl CacheSettings {
 
     /// Gap between cards in logical pixels: today's 8, or 4 when compact.
     pub fn card_gap(&self) -> u32 {
-        if self.compact_cards { 4 } else { 8 }
+        nova_ui_base::cinema::card_gap(self.compact_cards)
     }
 
     /// Desktop external playback is suspended until its progress tracking is

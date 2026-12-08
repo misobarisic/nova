@@ -730,14 +730,18 @@ shadow colors, scrim tints and shared control geometry (`card_corner_radius`,
 `Theme.current` is replaced on the UI thread by `nova_ui::apply_theme`.
 Nova's look is the "Cinema" design language: warm charcoal surfaces, one solid
 accent-filled primary per view, a neutral white focus ring, no gradients on
-controls. `crates/ui/src/cinema.rs::apply_cinema` derives Nova's palette from
-nova-kit's `Theme.standard` (which stays navy for nova-reader) before the accent
-and background style apply; `NovaTheme` in `crates/ui-shared/globals.slint`
-holds the tokens the kit palette has no role for (type scale, spacing, focus
-geometry, status-pill colours, warm Home/Detail artwork fades in
-`crates/ui-shared/assets/cinema/`), and `crates/ui/nv-controls.slint` the shared
-building blocks (`NvFocusRing`, `NvButton`, `NvIconButton`, `NvChip`,
-`NvStatusPill`, `NvSectionHeader`, `NvOverline`).
+controls. It is nova-kit's default, shared with nova-reader: `Theme.standard`
+is the Cinema palette, the kit's scrims fade to its canvas, and
+`nova_ui_base::cinema` holds the accent presets, the `CardStyle`/`ButtonStyle`
+presets (re-exported by `nova-config`) and the `cinema_apply_accent!`,
+`cinema_apply_background_tint!` and `cinema_apply_true_black!` derivations that
+`nova_ui::apply_theme` runs before replacing `Theme.current`. `NovaTheme` in
+`crates/ui-shared/globals.slint` layers Nova's TV sizes and Nova-only roles
+(quality badge, the Home/Detail fade aliases) over the kit's `Cinema` tokens
+(type scale, spacing, focus geometry, status-pill colours), and
+`crates/ui/nv-controls.slint` holds the shared building blocks (`NvFocusRing`,
+`NvButton`, `NvIconButton`, `NvChip`, `NvStatusPill`, `NvSectionHeader`,
+`NvOverline`).
 `AccentColor` in `crates/config/src/lib.rs` selects Purple, Orange, Blue, Teal,
 Rose, Cyan, Amber (the default for new installs; settings saved without the
 field stay Purple) or Lime. Accent fills, selected states and progress change
