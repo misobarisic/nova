@@ -59,15 +59,15 @@ fn landing_heading_clears_the_controls_fade() {
         app.set_settings_navigation_scroll(0.0);
         settle(&app);
         let fade = item(&app, "SettingsPage::landing_controls_fade");
-        let shortcut = ElementHandle::find_by_accessible_label(&app, "Experience")
+        let shortcut = ElementHandle::find_by_accessible_label(&app, "You")
             .find(|control| control.accessible_role() == Some(AccessibleRole::Button))
-            .expect("Experience shortcut");
+            .expect("You shortcut");
         assert!(
             fade.absolute_position().y >= shortcut.absolute_position().y + shortcut.size().height,
             "{width}x{height}: fade must start below the shortcut buttons"
         );
         let heading = ElementHandle::find_by_element_type_name(&app, "Text")
-            .find(|text| text.accessible_label().as_deref() == Some("Experience"))
+            .find(|text| text.accessible_label().as_deref() == Some("You"))
             .expect("first settings group heading");
         assert!(
             heading.absolute_position().y >= fade.absolute_position().y + fade.size().height,

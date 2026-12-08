@@ -46,7 +46,7 @@ export component SettingsPage {
     // Narrow More group rows open the overview as that group's page: only
     // its sections are listed under the group's title until a search widens it.
     private property <int> landing_group: -1;
-    private property <string> landing_title: root.landing_group == 0 ? @tr("Experience") : root.landing_group == 1 ? @tr("Library and services") : root.landing_group == 2 ? @tr("Storage and network") : @tr("Settings");
+    private property <string> landing_title: root.landing_group == 0 ? @tr("You") : root.landing_group == 1 ? @tr("Watching") : root.landing_group == 2 ? @tr("Sources") : root.landing_group == 3 ? @tr("Storage") : root.landing_group == 4 ? @tr("Advanced") : @tr("Settings");
     // A group page is a plain list under its title, like Reader's settings
     // pages: no intro, view selector, search or repeated group heading.
     private property <bool> group_page: root.landing_group >= 0;
@@ -675,86 +675,78 @@ export component SettingsPage {
         return (id >= 0 && id <= 3) || id == 6;
     }
 
-    function destination_index(id: int) -> int {
-        if (id == 13) { return 0; }
-        if (id == 3) { return 1; }
-        if (id == 14) { return 2; }
-        if (id == 6) { return 3; }
-        if (id == 5) { return 4; }
-        if (id == 0) { return 5; }
-        if (id == 1) { return 6; }
-        if (id == 7) { return 7; }
-        if (id == 12) { return 8; }
-        if (id == 2) { return 9; }
-        if (id == 8) { return 10; }
-        if (id == 9) { return 11; }
-        if (id == 4) { return 12; }
-        if (id == 15) { return 13; }
-        return 0;
-    }
+    function destination_index(id: int) -> int { return IndexValue.index_of(id); }
     function land_title(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].title; }
     function land_desc(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].description; }
+    // The landing follows the index's groups (index.html): 0 You, 1
+    // Watching, 2 Sources, 3 Storage, then Advanced (4), folded behind a
+    // disclosure row whose keyboard id is 30 until opened or searched.
+    private property <bool> advanced_open: SettingsContent.index_advanced_open;
     function land_avail(id: int) -> bool {
+        if id == 30 { return root.advanced_head; }
         let entry = SettingsDestinations.entries[root.destination_index(id)];
         if (root.landing_group >= 0 && !root.search_active && entry.group != root.landing_group) { return false; }
+        if (!root.search_active && IndexValue.advanced(id) && !root.advanced_open) { return false; }
         return id != 7 && root.land_platform_avail(id) && (!root.search_active ? entry.parent < 0 : SettingsSearch.target(id).key != "" || root.search_matches(root.search_query, entry.title + " " + root.land_desc(id) + " " + entry.terms + " " + entry.aliases));
     }
+    private property <bool> advanced_head: !root.search_active && (root.landing_group < 0 || root.landing_group == 4) && (root.show_image_cache || root.show_torrents);
+    private property <int> advanced_count: (root.show_image_cache ? 1 : 0) + (root.show_torrents ? 1 : 0);
     function group_available(group: int) -> bool {
         if (root.landing_group >= 0 && !root.search_active && group != root.landing_group) { return false; }
-        if (group == 0) { return root.land_avail(13) || root.land_avail(3) || root.land_avail(14) || root.land_avail(6) || root.land_avail(5); }
-        if (group == 1) { return root.land_avail(0) || root.land_avail(1) || root.land_avail(7) || root.land_avail(12); }
-        if (group == 2) { return root.land_avail(2) || root.land_avail(8) || root.land_avail(9) || root.land_avail(4) || root.land_avail(15); }
+        if (group == 0) { return root.land_avail(12); }
+        if (group == 1) { return root.land_avail(14) || root.land_avail(6) || root.land_avail(13) || root.land_avail(3) || root.land_avail(5); }
+        if (group == 2) { return root.land_avail(0) || root.land_avail(1); }
+        if (group == 3) { return root.land_avail(8) || root.land_avail(9) || root.land_avail(15); }
+        if (group == 4) { return root.advanced_head || root.land_avail(2) || root.land_avail(4); }
         return false;
     }
+    // Keyboard positions in visual order: the entries before Advanced, the
+    // Advanced head, then the Advanced entries.
+    function land_pos(id: int) -> int {
+        if id == 30 { return 12; }
+        let i = root.destination_index(id);
+        return i >= 12 ? i + 1 : i;
+    }
+    function land_at(p: int) -> int {
+        if p == 12 { return 30; }
+        return SettingsDestinations.entries[p > 12 ? p - 1 : p].id;
+    }
+    // Next available landing row from position `p` in `dir`, or -1.
+    function land_step(p: int, dir: int) -> int {
+        let p1 = p + dir; if (p1 < 0 || p1 > 14) { return -1; } if (root.land_avail(root.land_at(p1))) { return root.land_at(p1); }
+        let p2 = p1 + dir; if (p2 < 0 || p2 > 14) { return -1; } if (root.land_avail(root.land_at(p2))) { return root.land_at(p2); }
+        let p3 = p2 + dir; if (p3 < 0 || p3 > 14) { return -1; } if (root.land_avail(root.land_at(p3))) { return root.land_at(p3); }
+        let p4 = p3 + dir; if (p4 < 0 || p4 > 14) { return -1; } if (root.land_avail(root.land_at(p4))) { return root.land_at(p4); }
+        let p5 = p4 + dir; if (p5 < 0 || p5 > 14) { return -1; } if (root.land_avail(root.land_at(p5))) { return root.land_at(p5); }
+        let p6 = p5 + dir; if (p6 < 0 || p6 > 14) { return -1; } if (root.land_avail(root.land_at(p6))) { return root.land_at(p6); }
+        let p7 = p6 + dir; if (p7 < 0 || p7 > 14) { return -1; } if (root.land_avail(root.land_at(p7))) { return root.land_at(p7); }
+        let p8 = p7 + dir; if (p8 < 0 || p8 > 14) { return -1; } if (root.land_avail(root.land_at(p8))) { return root.land_at(p8); }
+        let p9 = p8 + dir; if (p9 < 0 || p9 > 14) { return -1; } if (root.land_avail(root.land_at(p9))) { return root.land_at(p9); }
+        let p10 = p9 + dir; if (p10 < 0 || p10 > 14) { return -1; } if (root.land_avail(root.land_at(p10))) { return root.land_at(p10); }
+        let p11 = p10 + dir; if (p11 < 0 || p11 > 14) { return -1; } if (root.land_avail(root.land_at(p11))) { return root.land_at(p11); }
+        let p12 = p11 + dir; if (p12 < 0 || p12 > 14) { return -1; } if (root.land_avail(root.land_at(p12))) { return root.land_at(p12); }
+        let p13 = p12 + dir; if (p13 < 0 || p13 > 14) { return -1; } if (root.land_avail(root.land_at(p13))) { return root.land_at(p13); }
+        let p14 = p13 + dir; if (p14 < 0 || p14 > 14) { return -1; } if (root.land_avail(root.land_at(p14))) { return root.land_at(p14); }
+        let p15 = p14 + dir; if (p15 < 0 || p15 > 14) { return -1; } if (root.land_avail(root.land_at(p15))) { return root.land_at(p15); }
+        return -1;
+    }
     function land_first() -> int {
-        if (root.land_avail(13)) { return 13; }
-        if (root.land_avail(3)) { return 3; }
-        if (root.land_avail(14)) { return 14; }
-        if (root.land_avail(6)) { return 6; }
-        if (root.land_avail(5)) { return 5; }
-        if (root.land_avail(0)) { return 0; }
-        if (root.land_avail(1)) { return 1; }
-        if (root.land_avail(7)) { return 7; }
-        if (root.land_avail(12)) { return 12; }
-        if (root.land_avail(2)) { return 2; }
-        if (root.land_avail(8)) { return 8; }
-        if (root.land_avail(9)) { return 9; }
-        if (root.land_avail(4)) { return 4; }
-        if (root.land_avail(15)) { return 15; }
-        return 13;
+        let f = root.land_step(-1, 1);
+        return f < 0 ? 13 : f;
     }
     function land_next(id: int) -> int {
-        if (root.destination_index(id) < root.destination_index(13) && root.land_avail(13)) { return 13; }
-        if (root.destination_index(id) < root.destination_index(3) && root.land_avail(3)) { return 3; }
-        if (root.destination_index(id) < root.destination_index(14) && root.land_avail(14)) { return 14; }
-        if (root.destination_index(id) < root.destination_index(6) && root.land_avail(6)) { return 6; }
-        if (root.destination_index(id) < root.destination_index(5) && root.land_avail(5)) { return 5; }
-        if (root.destination_index(id) < root.destination_index(0) && root.land_avail(0)) { return 0; }
-        if (root.destination_index(id) < root.destination_index(1) && root.land_avail(1)) { return 1; }
-        if (root.destination_index(id) < root.destination_index(7) && root.land_avail(7)) { return 7; }
-        if (root.destination_index(id) < root.destination_index(12) && root.land_avail(12)) { return 12; }
-        if (root.destination_index(id) < root.destination_index(2) && root.land_avail(2)) { return 2; }
-        if (root.destination_index(id) < root.destination_index(8) && root.land_avail(8)) { return 8; }
-        if (root.destination_index(id) < root.destination_index(9) && root.land_avail(9)) { return 9; }
-        if (root.destination_index(id) < root.destination_index(4) && root.land_avail(4)) { return 4; }
-        if (root.destination_index(id) < root.destination_index(15) && root.land_avail(15)) { return 15; }
-        return id;
+        let n = root.land_step(root.land_pos(id), 1);
+        return n < 0 ? id : n;
     }
     function land_prev(id: int) -> int {
-        if (root.destination_index(id) > root.destination_index(4) && root.land_avail(4)) { return 4; }
-        if (root.destination_index(id) > root.destination_index(9) && root.land_avail(9)) { return 9; }
-        if (root.destination_index(id) > root.destination_index(8) && root.land_avail(8)) { return 8; }
-        if (root.destination_index(id) > root.destination_index(2) && root.land_avail(2)) { return 2; }
-        if (root.destination_index(id) > root.destination_index(12) && root.land_avail(12)) { return 12; }
-        if (root.destination_index(id) > root.destination_index(7) && root.land_avail(7)) { return 7; }
-        if (root.destination_index(id) > root.destination_index(1) && root.land_avail(1)) { return 1; }
-        if (root.destination_index(id) > root.destination_index(0) && root.land_avail(0)) { return 0; }
-        if (root.destination_index(id) > root.destination_index(5) && root.land_avail(5)) { return 5; }
-        if (root.destination_index(id) > root.destination_index(6) && root.land_avail(6)) { return 6; }
-        if (root.destination_index(id) > root.destination_index(14) && root.land_avail(14)) { return 14; }
-        if (root.destination_index(id) > root.destination_index(3) && root.land_avail(3)) { return 3; }
-        if (root.destination_index(id) > root.destination_index(13) && root.land_avail(13)) { return 13; }
-        return id;
+        let n = root.land_step(root.land_pos(id), -1);
+        return n < 0 ? id : n;
+    }
+    changed advanced_open => { if !root.land_avail(root.kb_land) { root.kb_land = root.land_first(); } }
+    // Enter or a tap on a landing row: the Advanced head folds, sections open.
+    function land_activate(id: int) {
+        if id == 30 { SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open; return; }
+        root.open_search_result(id);
     }
     changed search_query => { SettingsContent.clear_search_target(); root.kb_land = root.land_first(); land_scroll.content-y = 0px; }
 
@@ -794,6 +786,7 @@ export component SettingsPage {
         root.reset_pending = true;
         root.kb_clamp_all();
         root.kb_zone = root.page_first_zone();
+        if id == 7 { root.kb_sync = root.kb_sync_first(); }
     }
 
     function open_search_result(id: int) {
@@ -1075,24 +1068,10 @@ export component SettingsPage {
         else if (y + h + land_scroll.content-y > land_scroll.visible-height) { land_scroll.content-y = land_scroll.visible-height - y - h; }
     }
     function jump_section(group: int) {
-        if (group == 0) {
-            if (root.land_avail(13)) { root.kb_land = 13; }
-            else if (root.land_avail(3)) { root.kb_land = 3; }
-            else if (root.land_avail(6)) { root.kb_land = 6; }
-            else if (root.land_avail(5)) { root.kb_land = 5; }
-        }
-        if (group == 1) {
-            if (root.land_avail(0)) { root.kb_land = 0; }
-            else if (root.land_avail(1)) { root.kb_land = 1; }
-            else if (root.land_avail(7)) { root.kb_land = 7; }
-            else if (root.land_avail(12)) { root.kb_land = 12; }
-        }
-        if (group == 2) {
-            if (root.land_avail(2)) { root.kb_land = 2; }
-            else if (root.land_avail(8)) { root.kb_land = 8; }
-            else if (root.land_avail(9)) { root.kb_land = 9; }
-            else if (root.land_avail(4)) { root.kb_land = 4; }
-        }
+        // First row of the group (index order); Storage starts at Downloads.
+        let start = group == 0 ? 1 : group == 1 ? 2 : group == 2 ? 7 : 9;
+        let first = root.land_step(start - 1, 1);
+        if (first >= 0) { root.kb_land = first; }
         root.kb_zone = 8; root.kb_active = true; root.reveal_request += 1; nav_scope.focus();
     }
     private property <int> grouping_count: CatalogGroupingBridge.rows.length;
@@ -1232,6 +1211,11 @@ export component SettingsPage {
             else { root.kb_zone = 0; }
             return;
         }
+        if (root.kb_zone == 11) {
+            let previous = root.kb_sync_step(root.kb_sync, -1);
+            if (previous >= 0) { root.kb_sync = previous; } else { root.kb_zone = 0; root.kb_nudge(150px); }
+            return;
+        }
         if (root.kb_zone == 16) {
             if (root.kb_home > 0) {
                 root.kb_home -= 1;
@@ -1325,6 +1309,114 @@ export component SettingsPage {
         }
     }
 
+    // ---- Settings → Sync keyboard rows (zone 11) -------------------------
+    // Stable row numbers in visual order: 0 Accept and 1 Deny (pairing
+    // request), 2 Enable, 3 Allow remote control, 4 Device name field,
+    // 5 Copy, 6 Sync now, 7 Auto-sync interval (Advanced), 8 Background
+    // sync, 9 Local network discovery, 10 Ask before accepting, 11 Create
+    // invite, 12 Copy code, 20 + i invite i's Cancel, 40 invite code field,
+    // 41 Join, 42 Scan QR code, 43 endpoint ID field and 44 Add (Advanced),
+    // 60 + i peer i's Remove. The page draws the ring from the same numbers.
+    property <int> kb_sync <=> SettingsContent.kb_sync;
+    private property <int> sync_invite_n: SettingsBridge.sync_invites.length;
+    private property <int> sync_peer_n: SettingsBridge.sync_peers.length;
+    function kb_sync_avail(r: int) -> bool {
+        if r == 0 || r == 1 { return SettingsBridge.sync_pair_prompt_visible; }
+        if r == 2 { return true; }
+        if !SettingsBridge.sync_enabled { return false; }
+        if r == 7 || r == 43 || r == 44 { return SettingsContent.advanced_visible; }
+        if r == 12 { return SettingsBridge.sync_invite_ticket != ""; }
+        if r == 42 { return SettingsBridge.sync_qr_scan_available; }
+        if r >= 3 && r <= 11 { return true; }
+        if r == 40 || r == 41 { return true; }
+        if r >= 20 && r < 20 + root.sync_invite_n { return true; }
+        if r >= 60 && r < 60 + root.sync_peer_n { return true; }
+        return false;
+    }
+    function kb_sync_pos(r: int) -> int {
+        if r <= 12 { return r; }
+        if r < 40 { return 13 + r - 20; }
+        if r < 60 { return 13 + root.sync_invite_n + r - 40; }
+        return 18 + root.sync_invite_n + r - 60;
+    }
+    function kb_sync_at(p: int) -> int {
+        if p <= 12 { return p; }
+        if p < 13 + root.sync_invite_n { return 20 + p - 13; }
+        if p < 18 + root.sync_invite_n { return 40 + p - 13 - root.sync_invite_n; }
+        return 60 + p - 18 - root.sync_invite_n;
+    }
+    // Next available row from `r` in `dir`, or -1. Gaps are at most a few
+    // rows (Advanced rows, Copy code, Scan QR), so a short unroll suffices.
+    function kb_sync_step(r: int, dir: int) -> int {
+        let last = 17 + root.sync_invite_n + root.sync_peer_n;
+        let p1 = root.kb_sync_pos(r) + dir; if (p1 < 0 || p1 > last) { return -1; } if (root.kb_sync_avail(root.kb_sync_at(p1))) { return root.kb_sync_at(p1); }
+        let p2 = p1 + dir; if (p2 < 0 || p2 > last) { return -1; } if (root.kb_sync_avail(root.kb_sync_at(p2))) { return root.kb_sync_at(p2); }
+        let p3 = p2 + dir; if (p3 < 0 || p3 > last) { return -1; } if (root.kb_sync_avail(root.kb_sync_at(p3))) { return root.kb_sync_at(p3); }
+        let p4 = p3 + dir; if (p4 < 0 || p4 > last) { return -1; } if (root.kb_sync_avail(root.kb_sync_at(p4))) { return root.kb_sync_at(p4); }
+        let p5 = p4 + dir; if (p5 < 0 || p5 > last) { return -1; } if (root.kb_sync_avail(root.kb_sync_at(p5))) { return root.kb_sync_at(p5); }
+        return -1;
+    }
+    function kb_sync_first() -> int { return SettingsBridge.sync_pair_prompt_visible ? 0 : 2; }
+    // Rows can vanish under the ring (sync turned off, a peer removed, the
+    // prompt answered): fall back to the nearest row above, else Enable.
+    function kb_sync_settle() {
+        if root.kb_sync_avail(root.kb_sync) { return; }
+        let up = root.kb_sync_step(root.kb_sync, -1);
+        root.kb_sync = up >= 0 ? up : 2;
+    }
+    private property <bool> sync_on: SettingsBridge.sync_enabled;
+    private property <bool> sync_prompt: SettingsBridge.sync_pair_prompt_visible;
+    private property <bool> sync_adv: SettingsContent.advanced_visible;
+    private property <bool> sync_ticket: SettingsBridge.sync_invite_ticket != "";
+    changed sync_on => { root.kb_sync_settle(); }
+    changed sync_prompt => { root.kb_sync_settle(); }
+    changed sync_adv => { root.kb_sync_settle(); }
+    changed sync_ticket => { root.kb_sync_settle(); }
+    changed sync_invite_n => { root.kb_sync_settle(); }
+    changed sync_peer_n => { root.kb_sync_settle(); }
+    function kb_sync_enter() {
+        let r = root.kb_sync;
+        if r == 0 || r == 1 { SettingsBridge.sync_respond_pair(SettingsBridge.sync_pair_prompt_id, r == 0); }
+        else if r == 2 { SettingsBridge.sync_enabled = !SettingsBridge.sync_enabled; SettingsBridge.sync_changed(); }
+        else if r == 3 { SettingsBridge.remote_control_enabled = !SettingsBridge.remote_control_enabled; SettingsContent.schedule_setting("remote_control_enabled"); }
+        else if r == 4 { root.kb_edit = 20; }
+        else if r == 5 { SettingsBridge.sync_copy_identity(); }
+        else if r == 6 { SettingsBridge.sync_now(); }
+        else if r == 7 { root.kb_sync_interval(1, true); }
+        else if r == 8 { SettingsBridge.sync_background = !SettingsBridge.sync_background; SettingsBridge.sync_background_changed(SettingsBridge.sync_background); }
+        else if r == 9 { SettingsBridge.sync_local_discovery = !SettingsBridge.sync_local_discovery; SettingsBridge.sync_local_discovery_changed(SettingsBridge.sync_local_discovery); }
+        else if r == 10 { SettingsBridge.sync_pair_confirm = !SettingsBridge.sync_pair_confirm; SettingsBridge.sync_pair_confirm_changed(SettingsBridge.sync_pair_confirm); }
+        else if r == 11 { SettingsBridge.sync_create_invite(); }
+        else if r == 12 { SettingsBridge.sync_copy_ticket(SettingsBridge.sync_invite_ticket); }
+        else if r >= 20 && r < 20 + root.sync_invite_n { SettingsBridge.sync_cancel_invite(SettingsBridge.sync_invites[r - 20].id); }
+        else if r == 40 { root.kb_edit = 21; }
+        else if r == 41 { SettingsBridge.sync_join_invite(SettingsBridge.sync_join_input); }
+        else if r == 42 { SettingsBridge.sync_scan_qr(); }
+        else if r == 43 { root.kb_edit = 22; }
+        else if r == 44 { SettingsBridge.sync_add_peer(SettingsBridge.sync_peer_input); }
+        else if r >= 60 && r < 60 + root.sync_peer_n {
+            let peer = SettingsBridge.sync_peers[r - 60];
+            SettingsContent.sync_remove_prompt_id = peer.id;
+            SettingsContent.sync_remove_prompt_name = peer.name == "" ? peer.id : peer.name;
+            SettingsContent.sync_remove_prompt_visible = true;
+        }
+    }
+    // Left/Right: Accept ⇄ Deny and Copy ⇄ Sync now sit side by side; the
+    // interval steps its segments; switches flip as on the other pages.
+    function kb_sync_side(dir: int) {
+        let r = root.kb_sync;
+        if r == 0 || r == 1 { root.kb_sync = dir > 0 ? 1 : 0; }
+        else if r == 5 || r == 6 { root.kb_sync = dir > 0 ? 6 : 5; }
+        else if r == 40 || r == 41 { root.kb_sync = dir > 0 ? 41 : 40; }
+        else if r == 43 || r == 44 { root.kb_sync = dir > 0 ? 44 : 43; }
+        else if r == 7 { root.kb_sync_interval(dir, false); }
+        else if r == 2 || r == 3 || r == 8 || r == 9 || r == 10 { root.kb_sync_enter(); }
+    }
+    function kb_sync_interval(dir: int, wrap: bool) {
+        let i = wrap ? Math.mod(SettingsBridge.sync_interval_index + dir + 4, 4) : Math.clamp(SettingsBridge.sync_interval_index + dir, 0, 3);
+        if i != SettingsBridge.sync_interval_index { SettingsBridge.sync_interval_index = i; SettingsBridge.sync_interval_picked(i); }
+    }
+
     // ---- Advanced disclosure in the keyboard zones ----------------------
     // Pages with power-user rows end in the Advanced disclosure. It is one
     // extra stop after a zone's last row: Down from the last row lands on it,
@@ -1335,8 +1427,8 @@ export component SettingsPage {
     property <bool> kb_adv_closed: false;
     property <bool> adv_shown: !InterfaceStyle.tv && root.sub_open && SettingsContent.search_target_key == ""
         && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 7 || root.sel == 14);
-    // Zones whose rows the disclosure follows (Sync has no keyboard rows).
-    property <bool> adv_zone: (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6)
+    // Zones whose rows the disclosure follows.
+    property <bool> adv_zone: (root.sel == 7 && root.kb_zone == 11) || (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6)
         || (root.sel == 5 && root.kb_zone == 9) || (root.sel == 6 && root.kb_zone == 10) || (root.sel == 14 && root.kb_zone == 17);
     property <bool> kb_adv_focused: root.kb_active && root.adv_shown && root.adv_zone
         && (root.kb_adv || (root.kb_zone == 9 && !SettingsContent.advanced_visible && root.kb_pr == SettingsContent.kb_player_stream_filters_row()));
@@ -1346,12 +1438,14 @@ export component SettingsPage {
     changed kb_pr => { root.kb_adv = false; }
     changed kb_anr => { root.kb_adv = false; }
     changed kb_theme => { root.kb_adv = false; }
+    changed kb_sync => { root.kb_adv = false; }
     function kb_zone_row() -> int {
         if root.kb_zone == 5 { return root.kb_hr; }
         if root.kb_zone == 6 { return root.kb_dr; }
         if root.kb_zone == 9 { return root.kb_pr; }
         if root.kb_zone == 10 { return root.kb_anr; }
         if root.kb_zone == 17 { return root.kb_theme; }
+        if root.kb_zone == 11 { return root.kb_sync; }
         return -100;
     }
     function kb_zone_first_row() {
@@ -1360,6 +1454,7 @@ export component SettingsPage {
         else if root.kb_zone == 9 { root.kb_pr = 0; }
         else if root.kb_zone == 10 { root.kb_anr = 0; }
         else if root.kb_zone == 17 { root.kb_theme = 0; }
+        else if root.kb_zone == 11 { root.kb_sync = root.kb_sync_first(); }
     }
     function kb_adv_activate() {
         SettingsBridge.advanced = !SettingsBridge.advanced;
@@ -1398,7 +1493,11 @@ export component SettingsPage {
             nav_scope.focus();
             return;
         }
-        if (root.kb_zone == 17) {
+        if (root.kb_zone == 11) {
+            // The last row stays put: kb_down then steps onto Advanced.
+            let next = root.kb_sync_step(root.kb_sync, 1);
+            if (next >= 0) { root.kb_sync = next; }
+        } else if (root.kb_zone == 17) {
             root.kb_theme = !SettingsContent.advanced_visible ? Math.min(4, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 8 ? 10 : Math.min(10, root.kb_theme + 1);
         } else if (root.kb_zone == 16) {
             if (root.kb_home + 1 < root.kb_home_n()) {
@@ -1943,6 +2042,7 @@ export component SettingsPage {
         if root.kb_adv { return; }
         if root.tv_rail && root.kb_zone == 0 { return; }
         if root.tv_rail && root.kb_zone == 8 { root.kb_zone = 0; return; }
+        if root.kb_zone == 11 { root.kb_sync_side(-1); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
@@ -2021,6 +2121,7 @@ export component SettingsPage {
     function kb_right() {
         if root.kb_adv { return; }
         if root.tv_rail && root.kb_zone == 0 { root.tv_enter_page(); return; }
+        if root.kb_zone == 11 { root.kb_sync_side(1); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
@@ -2098,6 +2199,7 @@ export component SettingsPage {
 
     function kb_enter() {
         if root.kb_adv { root.kb_adv_activate(); return; }
+        if root.kb_zone == 11 { root.kb_sync_enter(); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }
@@ -2119,7 +2221,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 8) {
-            root.open_search_result(root.kb_land);
+            root.land_activate(root.kb_land);
         } else if (root.kb_zone == 0) {
             if (root.phone_layout) {
                 root.system_back();
@@ -2478,13 +2580,27 @@ export component SettingsPage {
                                 vertical-stretch: 1;
                                 spacing: 8px;
 
-                                for group[g] in [@tr("Experience"), @tr("Library and services"), @tr("Storage and network")]: group_section := VerticalLayout {
+                                for group[g] in [@tr("You"), @tr("Watching"), @tr("Sources"), @tr("Storage"), ""]: group_section := VerticalLayout {
                                     vertical-stretch: 0; spacing: 8px;
-                                    if root.group_available(g) && (!root.group_page || root.search_active): IndexGroupLabel { text: group; }
+                                    // Advanced (the last group) has its disclosure row instead of a label.
+                                    if root.group_available(g) && group != "" && (!root.group_page || root.search_active): IndexGroupLabel { text: group; }
                                     // Cinema: a grouped panel of 56px rows with the
                                     // section's current value (or the search match)
                                     // on the right, as on the More index.
                                     if root.group_available(g): IndexGroup {
+                                        if g == 4 && root.advanced_head: SettingsLink {
+                                            destination-id: "settings:advanced";
+                                            icon-kind: 15;
+                                            title: @tr("Advanced");
+                                            trailing: @tr("{n} section" | "{n} sections" % root.advanced_count);
+                                            disclosure: true; expanded: root.advanced_open;
+                                            dense: root.two_pane;
+                                            focused: root.kb_active && root.kb_zone == 8 && root.kb_land == 30;
+                                            interactive: !root.sub_open || root.two_pane;
+                                            picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = 30; root.land_activate(30); }
+                                            reveal-request: root.reveal_request;
+                                            reveal(y, h) => { root.reveal_navigation(y - land_scroll.absolute-position.y - land_scroll.content-y, h); }
+                                        }
                                         for entry in SettingsDestinations.entries: VerticalLayout {
                                             vertical-stretch: 0;
                                             if entry.group == g && root.land_avail(entry.id): destination_link := SettingsLink {
@@ -2504,7 +2620,7 @@ export component SettingsPage {
                                         }
                                     }
                                 }
-                                if !root.group_available(0) && !root.group_available(1) && !root.group_available(2): VerticalLayout {
+                                if !root.group_available(0) && !root.group_available(1) && !root.group_available(2) && !root.group_available(3) && !root.group_available(4): VerticalLayout {
                                     vertical-stretch: 0; spacing: 12px;
                                     Text { text: @tr("No settings found."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                                     PillButton { label: @tr("Clear search"); clicked => { root.search_query = ""; } }
@@ -2600,7 +2716,7 @@ export component SettingsPage {
                             width: 100%;
                             height: 44px;
                             spacing: 4px;
-                            for group[i] in [@tr("Experience"), @tr("Services"), @tr("Storage")]: PillButton {
+                            for group[i] in [@tr("You"), @tr("Watching"), @tr("Sources"), @tr("Storage")]: PillButton {
                                 label: group; compact: true; visible: !root.group_page; enabled: (!root.sub_open || root.two_pane) && root.group_available(i);
                                 clicked => { root.jump_section(i); }
                             }

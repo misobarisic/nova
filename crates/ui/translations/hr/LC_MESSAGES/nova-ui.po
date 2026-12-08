@@ -6135,3 +6135,18 @@ msgstr "Držite OK"
 
 msgid "To start"
 msgstr "Na početak"
+
+msgid "You"
+msgstr "Vi"
+
+msgid "Sources"
+msgstr "Izvori"
+
+msgid "Storage and Nova"
+msgstr "Pohrana i Nova"
+
+msgid "{n} section"
+msgid_plural "{n} sections"
+msgstr[0] "{n} odjeljak"
+msgstr[1] "{n} odjeljka"
+msgstr[2] "{n} odjeljaka"

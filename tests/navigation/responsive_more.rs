@@ -236,12 +236,9 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     );
     key(&app, slint::platform::Key::Back);
     assert!(app.get_more_open() && !app.get_show_settings());
-    // Narrow More lists Settings as group rows that open the overview scoped
-    // to that group; searching widens it to every section again.
-    click(&app, button(&app, "Experience"));
-    assert!(app.get_show_settings());
-    assert_no_bar(&app);
-    assert!(!app.global::<nova::SettingsBridge>().get_standalone_sync());
+    // Narrow More lists the Settings sections itself (index.html's You ·
+    // Watching · Sources · Storage and Nova groups). Searching lists the
+    // Sync tool, never a second Sync section row.
     app.set_settings_search_query("Sync".into());
     settle(&app);
     assert!(
@@ -250,23 +247,18 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
             .find_first()
             .is_none()
     );
-    app.set_settings_search_query("Display".into());
+    app.set_settings_search_query("".into());
     settle(&app);
+    // A section opens over the index; Back returns to More, then Home.
     click(&app, button(&app, "Display"));
-    assert!(app.get_settings_detail_open());
+    assert!(app.get_show_settings() && app.get_settings_detail_open());
     assert_no_bar(&app);
+    assert!(!app.global::<nova::SettingsBridge>().get_standalone_sync());
     key(&app, slint::platform::Key::Back);
-    assert!(app.get_show_settings() && !app.get_settings_detail_open());
-    assert_no_bar(&app);
-    // Back returns a submenu to More, then the root page to Home.
-    click(&app, button(&app, "Back"));
     assert!(app.get_more_open());
     assert!(!app.get_show_settings());
     key(&app, slint::platform::Key::Back);
     assert!(app.get_show_home());
-    // The query is shared with the More index, which would otherwise keep
-    // filtering its rows to the Display match.
-    app.set_settings_search_query("".into());
 
     open_more(&app);
     // A fresh keyboard choice starts at Calendar; child returns retain it.
@@ -274,8 +266,10 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     app.set_more_focus_zone(1);
     // Keyboard selection belongs to the More page: from the Calendar
     // shortcut, Down skips the other shortcuts (Queue, Bookmarks, Party) to
-    // Downloads, Stats, Devices, Sync, Profiles, three Settings groups, About.
-    for _ in 0..9 {
+    // You (Profiles, Sync, Devices, Integrations), Watching (Theme, Look and
+    // feel, Home, Display, Player, Stats), Sources (Addons, Categories) and
+    // Storage and Nova (Downloads, Data, About).
+    for _ in 0..15 {
         key(&app, slint::platform::Key::DownArrow);
     }
     key(&app, slint::platform::Key::Return);
@@ -329,13 +323,13 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
         "desktop More is a sidebar destination without a header Back arrow"
     );
     // 700px is wide but below the two-pane breakpoint: the rail owns Calendar
-    // and Downloads, and the index lists seven tools, three Settings group
-    // rows and About.
+    // and Downloads, and the index lists the tools and Settings sections in
+    // index.html's groups, then the folded Advanced head.
     assert!(!app.get_more_two_pane());
     assert_eq!(
         ElementHandle::find_by_element_type_name(&app, "IndexRow").count(),
-        11,
-        "wide More includes journal, queue and bookmarks alongside the existing destinations"
+        20,
+        "wide More lists tools, Settings sections, About and the Advanced head"
     );
     // Measure without the reveal scroll so rows below the fold compare in
     // one coordinate space.
@@ -346,40 +340,45 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
             .absolute_position()
             .y
     };
-    let calendar_y = row_y("Calendar");
-    let downloads_y = row_y("Downloads");
-    let more_y = row_y("More");
-    let experience_y = row_y("Experience");
-    let services_y = row_y("Library and services");
-    let storage_y = row_y("Storage and network");
-    let about_y = row_y("About");
-    assert!(calendar_y < downloads_y && downloads_y < more_y);
-    assert!(experience_y < services_y && services_y < storage_y && storage_y < about_y);
-    let devices_y = row_y("Devices");
-    let party_y = row_y("Watch party");
-    let profiles_y = row_y("Profiles");
-    let sync_y = row_y("Sync");
-    let journal_y = row_y("Stats");
-    let queue_y = row_y("Watch queue");
-    let bookmarks_y = row_y("Bookmarks");
-    assert!(
-        queue_y < bookmarks_y
-            && bookmarks_y < journal_y
-            && journal_y < party_y
-            && party_y < devices_y
-            && devices_y < sync_y
-            && sync_y < profiles_y
-            && profiles_y < experience_y
-    );
+    // The rail's Calendar sits above its More; rail labels (Home, Downloads)
+    // also name index rows, so the order check skips them.
+    assert!(row_y("Calendar") < row_y("More"));
+    let order = [
+        "Profiles",
+        "Sync",
+        "Devices",
+        "Watch party",
+        "Integrations",
+        "Theme",
+        "Look and feel",
+        "Display",
+        "Player",
+        "Watch queue",
+        "Bookmarks",
+        "Stats",
+        "Addons",
+        "Categories",
+        "Data",
+        "About",
+        "Advanced",
+    ];
+    for pair in order.windows(2) {
+        assert!(
+            row_y(pair[0]) < row_y(pair[1]),
+            "{} above {}",
+            pair[0],
+            pair[1]
+        );
+    }
     // Keyboard order follows the visual order: Watch party, Devices, Sync,
-    // Profiles, then the Settings group rows (choices 20-22).
+    // Profiles going up; Integrations, Theme going down.
     app.set_more_focus_zone(1);
     app.set_more_choice(5);
-    for choice in [4, 3, 2, 20, 21] {
+    for choice in [112, 114] {
         key(&app, slint::platform::Key::DownArrow);
         assert_eq!(app.get_more_choice(), choice);
     }
-    for choice in [20, 2, 3, 4, 5] {
+    for choice in [112, 5, 4, 3, 2] {
         key(&app, slint::platform::Key::UpArrow);
         assert_eq!(app.get_more_choice(), choice);
     }
@@ -388,10 +387,10 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     key(&app, slint::platform::Key::Back);
     assert!(app.get_more_open() && !app.get_profiles_open());
     assert_eq!(backgrounds.get(), 0);
-    for label in ["Experience", "About", "Devices", "Watch party"] {
+    for label in ["Display", "About", "Devices", "Watch party"] {
         assert_ne!(button(&app, label).accessible_enabled(), Some(false));
     }
-    click(&app, button(&app, "Experience"));
+    click(&app, button(&app, "Display"));
     assert!(app.get_show_settings());
     assert!(!app.get_more_open());
     click(
@@ -404,7 +403,7 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
         app.get_more_open(),
         "Settings rail More opens the full page"
     );
-    click(&app, button(&app, "Experience"));
+    click(&app, button(&app, "Display"));
     assert!(app.get_show_settings() && !app.get_more_open());
     assert_eq!(
         ElementHandle::find_by_accessible_label(&app, "Back").count(),

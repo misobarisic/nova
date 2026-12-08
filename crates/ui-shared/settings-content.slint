@@ -9,6 +9,10 @@ export global SettingsContent {
     // Settings group (0–2) the More index asked the overview to open at;
     // consumed by the shell when it is built, -1 when none.
     in-out property <int> landing_group_request: -1;
+    // The index's Advanced group (Image cache, P2P) is folded away until
+    // opened; More and the Settings landing share the state so it stays put
+    // between them. Searching shows matches regardless.
+    in-out property <bool> index_advanced_open: false;
     in-out property <component-factory> tracking_factory;
     in-out property <component-factory> addons_factory;
     in-out property <component-factory> categories_factory;
@@ -74,6 +78,9 @@ export global SettingsContent {
     // Inline two-step confirm: resetting changes synced fields on paired devices.
     in-out property <bool> theme_restore_confirm: false;
     in-out property <int> kb_tr: 0;
+    // Settings → Sync keyboard row (zone 11); the numbering lives with the
+    // shell's `kb_sync_avail` in crates/ui/settings.slint.
+    in-out property <int> kb_sync: 2;
     in-out property <bool> player_language_input_focused: false;
     in-out property <string> sync_remove_prompt_id: "";
     in-out property <string> sync_remove_prompt_name: "";

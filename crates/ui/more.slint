@@ -85,7 +85,7 @@ export component MorePage inherits Rectangle {
     // local input ownership there; narrow layouts also wait for the push.
     private property <bool> landing-active: root.active && !root.profiles_require_selection && !root.local-open
         && (root.split || !root.profile-motion || (root.local-slide <= 0.0 && root.local-alpha <= 0.0));
-    changed landing-active => { if root.landing-active { entry_focus.start(); } }
+    changed landing-active => { if root.landing-active { root.settle_choice(); entry_focus.start(); } }
     // Write endpoints while their current duration is in force. A hidden,
     // unevaluated binding must not replay old motion when animations turn on.
     function update_profile_transition() {
@@ -137,19 +137,19 @@ export component MorePage inherits Rectangle {
     private property <int> last_back: 0;
     in-out property <int> kb_zone: 1;
     in-out property <int> kb_nav: 3;
-    // Keyboard selection. Tool IDs are stable: 0 Calendar, 1 Downloads,
-    // 2 Profiles, 3 Sync, 4 Devices, 5 Watch party, 7 About, 8 Stats, 9 Watch
-    // queue, 10 Bookmarks; 20–22 are the Settings group rows and 100 + id a
-    // Settings section. 6 (the former Settings link) maps onto the first
-    // Settings row.
+    // Keyboard selection. Tool IDs are stable: 0 Calendar, 2 Profiles,
+    // 3 Sync, 4 Devices, 5 Watch party, 7 About, 8 Stats, 9 Watch queue,
+    // 10 Bookmarks; 30 is the Advanced head and 100 + id a Settings section.
+    // Retired IDs (1 Downloads, 6 the Settings link, 20–22 the Settings
+    // group rows) settle onto the first Settings row.
     in-out property <int> choice: 0;
     private property <int> reveal_request: 0;
     callback home_picked();
     callback discover_picked();
     callback library_picked();
     callback sync_picked();
-    // Opens the Settings overview (group rows); a pending group request in
-    // `SettingsContent.landing_group_request` scrolls it to that group.
+    // Opens the Settings overview. The index lists the sections itself now,
+    // so it no longer raises this; kept for AppWindow's binding.
     callback settings_picked();
     // Opens one Settings section beside or over the index.
     callback settings_section_picked(int);
@@ -162,12 +162,8 @@ export component MorePage inherits Rectangle {
     // lands on a section keeps its reveal target.
     private property <string> query: SettingsBridge.search_query;
     private property <bool> search_active: root.query != "" && !SettingsBridge.search_matches(root.query, "");
-    // Settings destinations are listed directly beside the index and while
-    // searching; otherwise the three group rows lead to the Settings overview.
-    private property <bool> dests_mode: root.split || root.search_active;
     pure function matches(terms: string) -> bool { return !root.search_active || SettingsBridge.search_matches(root.query, terms); }
     private property <string> t_calendar: @tr("Calendar");
-    private property <string> t_downloads: @tr("Downloads");
     private property <string> t_queue: @tr("Watch queue");
     private property <string> t_bookmarks: @tr("Bookmarks");
     private property <string> t_journal: @tr("Stats");
@@ -178,7 +174,6 @@ export component MorePage inherits Rectangle {
     private property <string> t_about: @tr("About");
     pure function tool_avail(c: int) -> bool {
         if c == 0 { return root.narrow && root.matches(root.t_calendar + " " + @tr("Upcoming episodes from your library")); }
-        if c == 1 { return root.narrow && root.matches(root.t_downloads + " " + @tr("Watch your saved episodes")); }
         if c == 9 { return root.matches(root.t_queue + " " + @tr("Line up tonight's movies and episodes")); }
         if c == 10 { return root.matches(root.t_bookmarks + " " + @tr("Return to saved scenes and notes")); }
         if c == 8 { return root.matches(root.t_journal + " " + @tr("Dated sessions, rewatches and your year in stories")); }
@@ -189,161 +184,166 @@ export component MorePage inherits Rectangle {
         if c == 7 { return root.matches(root.t_about + " " + @tr("Information about Nova")); }
         return false;
     }
-    // Groups count only the rows they draw (shortcut tools leave them).
-    private property <bool> watching_avail: (!root.tiles && (root.tool_avail(0) || root.tool_avail(9) || root.tool_avail(10))) || root.tool_avail(1) || root.tool_avail(8);
-    private property <bool> together_avail: (!root.tiles && root.tool_avail(5)) || root.tool_avail(4) || root.tool_avail(3) || root.tool_avail(2);
-    // Settings destinations mirror the Settings overview (`settings.slint`):
-    // the same order, platform gates and search rules. Sync is listed with
-    // the tools instead of with Settings.
-    pure function dest_index(id: int) -> int {
-        if (id == 13) { return 0; }
-        if (id == 3) { return 1; }
-        if (id == 14) { return 2; }
-        if (id == 6) { return 3; }
-        if (id == 5) { return 4; }
-        if (id == 0) { return 5; }
-        if (id == 1) { return 6; }
-        if (id == 7) { return 7; }
-        if (id == 12) { return 8; }
-        if (id == 2) { return 9; }
-        if (id == 8) { return 10; }
-        if (id == 9) { return 11; }
-        if (id == 4) { return 12; }
-        if (id == 15) { return 13; }
-        return 0;
-    }
-    pure function dest_at(i: int) -> int {
-        if (i == 0) { return 13; }
-        if (i == 1) { return 3; }
-        if (i == 2) { return 14; }
-        if (i == 3) { return 6; }
-        if (i == 4) { return 5; }
-        if (i == 5) { return 0; }
-        if (i == 6) { return 1; }
-        if (i == 7) { return 7; }
-        if (i == 8) { return 12; }
-        if (i == 9) { return 2; }
-        if (i == 10) { return 8; }
-        if (i == 11) { return 9; }
-        if (i == 12) { return 4; }
-        return 15;
-    }
+    // Settings destinations are listed in the index itself (the preview's
+    // grouped list), in `SettingsDestinations` order and with its platform
+    // gates and search rules. Sync is the tool row, not the section row.
     pure function dest_platform(id: int) -> bool {
         if (id == 2) { return SettingsBridge.show_image_cache; }
         if (id == 4) { return SettingsBridge.show_torrents; }
         return true;
     }
-    pure function dest_title(id: int) -> string { return SettingsDestinations.entries[root.dest_index(id)].title; }
+    pure function dest_title(id: int) -> string { return SettingsDestinations.entries[IndexValue.index_of(id)].title; }
+    private property <bool> advanced_open: SettingsContent.index_advanced_open;
     pure function dest_avail(id: int) -> bool {
-        if id == 7 || !root.dests_mode || !root.dest_platform(id) { return false; }
-        let entry = SettingsDestinations.entries[root.dest_index(id)];
-        if !root.search_active { return entry.parent < 0; }
+        if id == 7 || !root.dest_platform(id) { return false; }
+        let entry = SettingsDestinations.entries[IndexValue.index_of(id)];
+        if !root.search_active { return entry.parent < 0 && (root.advanced_open || !IndexValue.advanced(id)); }
         return SettingsSearch.target(id).key != "" || SettingsBridge.search_matches(root.query, entry.title + " " + entry.description + " " + entry.terms + " " + entry.aliases);
-    }
-    pure function dest_group_avail(g: int) -> bool {
-        if (g == 0) { return root.dest_avail(13) || root.dest_avail(3) || root.dest_avail(14) || root.dest_avail(6) || root.dest_avail(5); }
-        if (g == 1) { return root.dest_avail(0) || root.dest_avail(1) || root.dest_avail(12); }
-        if (g == 2) { return root.dest_avail(2) || root.dest_avail(8) || root.dest_avail(9) || root.dest_avail(4) || root.dest_avail(15); }
-        return false;
     }
     pure function dest_hint(id: int) -> string {
         let target = SettingsSearch.target(id);
         return root.search_active && target.key != "" ? target.title : "";
     }
-    private property <bool> any_avail: root.watching_avail || root.together_avail || !root.dests_mode
-        || root.dest_group_avail(0) || root.dest_group_avail(1) || root.dest_group_avail(2) || root.tool_avail(7);
+    pure function dest_trailing(id: int) -> string { return root.dest_hint(id) != "" ? root.dest_hint(id) : IndexValue.section(id); }
+    pure function dest_row_title(id: int) -> string {
+        let entry = SettingsDestinations.entries[IndexValue.index_of(id)];
+        return entry.parent < 0 ? entry.title : root.dest_title(entry.parent) + " › " + entry.title;
+    }
+    pure function dest_stable(id: int) -> string { return SettingsDestinations.entries[IndexValue.index_of(id)].stable-id; }
+    // The Advanced head shows while any Advanced section exists here; a
+    // search lists the matches directly instead.
+    private property <bool> advanced_head: !root.search_active && (root.dest_platform(2) || root.dest_platform(4));
+    private property <int> advanced_count: (root.dest_platform(2) ? 1 : 0) + (root.dest_platform(4) ? 1 : 0);
 
     // ---- Keyboard traversal over the visual order -----------------------
     // Phones (not while searching) lead with a row of tool shortcuts:
     // Calendar, Watch queue, Bookmarks and Watch party, which then leave
     // their groups. Left/Right walk the shortcuts.
     private property <bool> tiles: root.narrow && !root.search_active;
-    // Slots: 0 Calendar, 1 Watch queue, 2 Bookmarks, 3 Watch party (shortcut),
-    // 4 Downloads, 5 Stats, 6 Watch party (row), 7 Devices, 8 Sync,
-    // 9 Profiles, 10–23 Settings sections, 24–26 Settings group rows, 27 About.
+    // Slots follow index.html's groups:
+    //  0–3 shortcuts: Calendar, Watch queue, Bookmarks, Watch party;
+    //  You: 4 Profiles, 5 Sync, 6 Devices, 7 Watch party (row), 8 Integrations;
+    //  Watching: 9 Theme, 10 Look and feel, 11 Home, 12 Display, 13 Player,
+    //   14 Calendar, 15 Watch queue, 16 Bookmarks (rows), 17 Stats;
+    //  Sources: 18 Addons, 19 Categories;
+    //  Storage and Nova: 20 Downloads, 21 Downloaded episodes, 22 Data, 23 About;
+    //  24 the Advanced head, 25 Image cache, 26 P2P.
     pure function slot_choice(s: int) -> int {
-        if (s == 0) { return 0; }
-        if (s == 1) { return 9; }
-        if (s == 2) { return 10; }
-        if (s == 3 || s == 6) { return 5; }
-        if (s == 4) { return 1; }
-        if (s == 5) { return 8; }
-        if (s == 7) { return 4; }
-        if (s == 8) { return 3; }
-        if (s == 9) { return 2; }
-        if (s >= 10 && s <= 23) { return 100 + root.dest_at(s - 10); }
-        if (s >= 24 && s <= 26) { return 20 + s - 24; }
-        return 7;
+        if (s == 0 || s == 14) { return 0; }
+        if (s == 1 || s == 15) { return 9; }
+        if (s == 2 || s == 16) { return 10; }
+        if (s == 3 || s == 7) { return 5; }
+        if (s == 4) { return 2; }
+        if (s == 5) { return 3; }
+        if (s == 6) { return 4; }
+        if (s == 8) { return 112; }
+        if (s == 9) { return 114; }
+        if (s == 10) { return 106; }
+        if (s == 11) { return 113; }
+        if (s == 12) { return 103; }
+        if (s == 13) { return 105; }
+        if (s == 17) { return 8; }
+        if (s == 18) { return 100; }
+        if (s == 19) { return 101; }
+        if (s == 20) { return 108; }
+        if (s == 21) { return 109; }
+        if (s == 22) { return 115; }
+        if (s == 23) { return 7; }
+        if (s == 24) { return 30; }
+        if (s == 25) { return 102; }
+        if (s == 26) { return 104; }
+        return 2;
     }
     pure function choice_slot(c: int) -> int {
-        if (c == 0) { return 0; }
-        if (c == 9) { return 1; }
-        if (c == 10) { return 2; }
-        if (c == 5) { return root.tiles ? 3 : 6; }
-        if (c == 1) { return 4; }
-        if (c == 8) { return 5; }
-        if (c == 4) { return 7; }
-        if (c == 3) { return 8; }
-        if (c == 2) { return 9; }
-        if (c >= 100) { return 10 + root.dest_index(c - 100); }
-        if (c >= 20 && c <= 22) { return 24 + c - 20; }
-        if (c == 6) { return root.dests_mode ? 10 : 24; }
-        if (c == 7) { return 27; }
-        return 1;
+        if (c == 0) { return root.tiles ? 0 : 14; }
+        if (c == 9) { return root.tiles ? 1 : 15; }
+        if (c == 10) { return root.tiles ? 2 : 16; }
+        if (c == 5) { return root.tiles ? 3 : 7; }
+        if (c == 2) { return 4; }
+        if (c == 3) { return 5; }
+        if (c == 4) { return 6; }
+        if (c == 112) { return 8; }
+        if (c == 114) { return 9; }
+        if (c == 106) { return 10; }
+        if (c == 113) { return 11; }
+        if (c == 103) { return 12; }
+        if (c == 105) { return 13; }
+        if (c == 8) { return 17; }
+        if (c == 100) { return 18; }
+        if (c == 101) { return 19; }
+        if (c == 108) { return 20; }
+        if (c == 109) { return 21; }
+        if (c == 115) { return 22; }
+        if (c == 7) { return 23; }
+        if (c == 30) { return 24; }
+        if (c == 102) { return 25; }
+        if (c == 104) { return 26; }
+        // Retired choices (the Downloads row, the Settings link and group
+        // rows) land on the first Settings row.
+        return 9;
     }
     pure function slot_avail(s: int) -> bool {
-        if (s == 3) { return root.tiles && root.tool_avail(5); }
-        if (s == 6) { return !root.tiles && root.tool_avail(5); }
+        if (s <= 3) { return root.tiles && root.tool_avail(root.slot_choice(s)); }
+        if (s == 7 || (s >= 14 && s <= 16)) { return !root.tiles && root.tool_avail(root.slot_choice(s)); }
+        if (s == 24) { return root.advanced_head; }
         let c = root.slot_choice(s);
         if (c >= 100) { return root.dest_avail(c - 100); }
-        if (c >= 20) { return !root.dests_mode; }
         return root.tool_avail(c);
     }
     // Next available slot in `dir`, or `s` itself when none remains.
     pure function step_slot(s: int, dir: int) -> int {
-        let s1 = s + dir; if (s1 < 0 || s1 > 27) { return s; } if (root.slot_avail(s1)) { return s1; }
-        let s2 = s1 + dir; if (s2 < 0 || s2 > 27) { return s; } if (root.slot_avail(s2)) { return s2; }
-        let s3 = s2 + dir; if (s3 < 0 || s3 > 27) { return s; } if (root.slot_avail(s3)) { return s3; }
-        let s4 = s3 + dir; if (s4 < 0 || s4 > 27) { return s; } if (root.slot_avail(s4)) { return s4; }
-        let s5 = s4 + dir; if (s5 < 0 || s5 > 27) { return s; } if (root.slot_avail(s5)) { return s5; }
-        let s6 = s5 + dir; if (s6 < 0 || s6 > 27) { return s; } if (root.slot_avail(s6)) { return s6; }
-        let s7 = s6 + dir; if (s7 < 0 || s7 > 27) { return s; } if (root.slot_avail(s7)) { return s7; }
-        let s8 = s7 + dir; if (s8 < 0 || s8 > 27) { return s; } if (root.slot_avail(s8)) { return s8; }
-        let s9 = s8 + dir; if (s9 < 0 || s9 > 27) { return s; } if (root.slot_avail(s9)) { return s9; }
-        let s10 = s9 + dir; if (s10 < 0 || s10 > 27) { return s; } if (root.slot_avail(s10)) { return s10; }
-        let s11 = s10 + dir; if (s11 < 0 || s11 > 27) { return s; } if (root.slot_avail(s11)) { return s11; }
-        let s12 = s11 + dir; if (s12 < 0 || s12 > 27) { return s; } if (root.slot_avail(s12)) { return s12; }
-        let s13 = s12 + dir; if (s13 < 0 || s13 > 27) { return s; } if (root.slot_avail(s13)) { return s13; }
-        let s14 = s13 + dir; if (s14 < 0 || s14 > 27) { return s; } if (root.slot_avail(s14)) { return s14; }
-        let s15 = s14 + dir; if (s15 < 0 || s15 > 27) { return s; } if (root.slot_avail(s15)) { return s15; }
-        let s16 = s15 + dir; if (s16 < 0 || s16 > 27) { return s; } if (root.slot_avail(s16)) { return s16; }
-        let s17 = s16 + dir; if (s17 < 0 || s17 > 27) { return s; } if (root.slot_avail(s17)) { return s17; }
-        let s18 = s17 + dir; if (s18 < 0 || s18 > 27) { return s; } if (root.slot_avail(s18)) { return s18; }
-        let s19 = s18 + dir; if (s19 < 0 || s19 > 27) { return s; } if (root.slot_avail(s19)) { return s19; }
-        let s20 = s19 + dir; if (s20 < 0 || s20 > 27) { return s; } if (root.slot_avail(s20)) { return s20; }
-        let s21 = s20 + dir; if (s21 < 0 || s21 > 27) { return s; } if (root.slot_avail(s21)) { return s21; }
-        let s22 = s21 + dir; if (s22 < 0 || s22 > 27) { return s; } if (root.slot_avail(s22)) { return s22; }
-        let s23 = s22 + dir; if (s23 < 0 || s23 > 27) { return s; } if (root.slot_avail(s23)) { return s23; }
-        let s24 = s23 + dir; if (s24 < 0 || s24 > 27) { return s; } if (root.slot_avail(s24)) { return s24; }
-        let s25 = s24 + dir; if (s25 < 0 || s25 > 27) { return s; } if (root.slot_avail(s25)) { return s25; }
-        let s26 = s25 + dir; if (s26 < 0 || s26 > 27) { return s; } if (root.slot_avail(s26)) { return s26; }
-        let s27 = s26 + dir; if (s27 < 0 || s27 > 27) { return s; } if (root.slot_avail(s27)) { return s27; }
-        let s28 = s27 + dir; if (s28 < 0 || s28 > 27) { return s; } if (root.slot_avail(s28)) { return s28; }
+        let s1 = s + dir; if (s1 < 0 || s1 > 26) { return s; } if (root.slot_avail(s1)) { return s1; }
+        let s2 = s1 + dir; if (s2 < 0 || s2 > 26) { return s; } if (root.slot_avail(s2)) { return s2; }
+        let s3 = s2 + dir; if (s3 < 0 || s3 > 26) { return s; } if (root.slot_avail(s3)) { return s3; }
+        let s4 = s3 + dir; if (s4 < 0 || s4 > 26) { return s; } if (root.slot_avail(s4)) { return s4; }
+        let s5 = s4 + dir; if (s5 < 0 || s5 > 26) { return s; } if (root.slot_avail(s5)) { return s5; }
+        let s6 = s5 + dir; if (s6 < 0 || s6 > 26) { return s; } if (root.slot_avail(s6)) { return s6; }
+        let s7 = s6 + dir; if (s7 < 0 || s7 > 26) { return s; } if (root.slot_avail(s7)) { return s7; }
+        let s8 = s7 + dir; if (s8 < 0 || s8 > 26) { return s; } if (root.slot_avail(s8)) { return s8; }
+        let s9 = s8 + dir; if (s9 < 0 || s9 > 26) { return s; } if (root.slot_avail(s9)) { return s9; }
+        let s10 = s9 + dir; if (s10 < 0 || s10 > 26) { return s; } if (root.slot_avail(s10)) { return s10; }
+        let s11 = s10 + dir; if (s11 < 0 || s11 > 26) { return s; } if (root.slot_avail(s11)) { return s11; }
+        let s12 = s11 + dir; if (s12 < 0 || s12 > 26) { return s; } if (root.slot_avail(s12)) { return s12; }
+        let s13 = s12 + dir; if (s13 < 0 || s13 > 26) { return s; } if (root.slot_avail(s13)) { return s13; }
+        let s14 = s13 + dir; if (s14 < 0 || s14 > 26) { return s; } if (root.slot_avail(s14)) { return s14; }
+        let s15 = s14 + dir; if (s15 < 0 || s15 > 26) { return s; } if (root.slot_avail(s15)) { return s15; }
+        let s16 = s15 + dir; if (s16 < 0 || s16 > 26) { return s; } if (root.slot_avail(s16)) { return s16; }
+        let s17 = s16 + dir; if (s17 < 0 || s17 > 26) { return s; } if (root.slot_avail(s17)) { return s17; }
+        let s18 = s17 + dir; if (s18 < 0 || s18 > 26) { return s; } if (root.slot_avail(s18)) { return s18; }
+        let s19 = s18 + dir; if (s19 < 0 || s19 > 26) { return s; } if (root.slot_avail(s19)) { return s19; }
+        let s20 = s19 + dir; if (s20 < 0 || s20 > 26) { return s; } if (root.slot_avail(s20)) { return s20; }
+        let s21 = s20 + dir; if (s21 < 0 || s21 > 26) { return s; } if (root.slot_avail(s21)) { return s21; }
+        let s22 = s21 + dir; if (s22 < 0 || s22 > 26) { return s; } if (root.slot_avail(s22)) { return s22; }
+        let s23 = s22 + dir; if (s23 < 0 || s23 > 26) { return s; } if (root.slot_avail(s23)) { return s23; }
+        let s24 = s23 + dir; if (s24 < 0 || s24 > 26) { return s; } if (root.slot_avail(s24)) { return s24; }
+        let s25 = s24 + dir; if (s25 < 0 || s25 > 26) { return s; } if (root.slot_avail(s25)) { return s25; }
+        let s26 = s25 + dir; if (s26 < 0 || s26 > 26) { return s; } if (root.slot_avail(s26)) { return s26; }
+        let s27 = s26 + dir; if (s27 < 0 || s27 > 26) { return s; } if (root.slot_avail(s27)) { return s27; }
         return s;
     }
-    pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 1 : f; }
-    pure function last_slot() -> int { let l = root.step_slot(28, -1); return l > 27 ? 27 : l; }
+    pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 4 : f; }
+    pure function last_slot() -> int { let l = root.step_slot(27, -1); return l > 26 ? 23 : l; }
+    // Whether any slot in `a`..`b` (one group) is drawn.
+    pure function range_avail(a: int, b: int) -> bool { let s = root.step_slot(a - 1, 1); return s >= a && s <= b; }
+    private property <bool> you_avail: root.range_avail(4, 8);
+    private property <bool> watching_avail: root.range_avail(9, 17);
+    private property <bool> sources_avail: root.range_avail(18, 19);
+    private property <bool> storage_avail: root.range_avail(20, 23);
+    private property <bool> advanced_avail: root.range_avail(24, 26);
+    private property <bool> any_avail: root.range_avail(0, 26);
     function move_choice(delta: int) {
         let current = root.choice_slot(root.choice);
         let next = root.slot_avail(current) ? root.step_slot(current, delta) : (delta > 0 ? root.first_slot() : root.last_slot());
         root.choice = root.slot_choice(next);
     }
+    // Also maps retired or duplicate choices onto the row that draws them.
     function settle_choice() {
-        if !root.slot_avail(root.choice_slot(root.choice)) { root.choice = root.slot_choice(root.first_slot()); }
+        let s = root.choice_slot(root.choice);
+        root.choice = root.slot_choice(root.slot_avail(s) ? s : root.first_slot());
     }
     changed choice => { root.reveal_request += 1; }
-    changed dests_mode => { root.settle_choice(); }
     changed tiles => { root.settle_choice(); }
+    changed advanced_open => { root.settle_choice(); }
     // Keep the keyboard row visible inside the index scroller.
     function reveal_abs(y: length, h: length) {
         if !root.kb_active || root.kb_zone != 1 || !root.landing-active { return; }
@@ -366,18 +366,16 @@ export component MorePage inherits Rectangle {
         root.choice = 100 + id; root.kb_zone = 1;
         // Data opens the backup sheet rather than a page, as in Settings.
         if id == 15 { BackupBridge.opened(); return; }
-        root.selected = SettingsDestinations.entries[root.dest_index(id)].stable-id;
+        root.selected = root.dest_stable(id);
         root.settings_section_picked(id);
     }
-    function open_group(g: int) {
-        root.choice = 20 + g; root.kb_zone = 1;
-        SettingsContent.landing_group_request = g;
-        root.settings_picked();
+    function toggle_advanced() {
+        root.choice = 30; root.kb_zone = 1;
+        SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open;
     }
     function activate_choice() {
         let c = root.choice;
         if c == 0 { root.calendar_picked(); }
-        else if c == 1 { root.downloads_picked(); }
         else if c == 2 { root.open_profiles(); }
         else if c == 3 { root.open_sync(); }
         else if c == 4 { root.open_devices(); }
@@ -386,9 +384,8 @@ export component MorePage inherits Rectangle {
         else if c == 8 { root.open_journal(); }
         else if c == 9 { root.open_queue(); }
         else if c == 10 { root.open_bookmarks(); }
+        else if c == 30 { root.toggle_advanced(); }
         else if c >= 100 { root.open_destination(c - 100); }
-        else if c >= 20 && c <= 22 { root.open_group(c - 20); }
-        else if c == 6 { if root.dests_mode { root.open_destination(13); } else { root.open_group(0); } }
     }
 
     changed system_back_request => {
@@ -586,8 +583,77 @@ export component MorePage inherits Rectangle {
                     accepted(q) => { root.choice = root.slot_choice(root.first_slot()); root.kb_zone = 1; root.kb_active = true; nav_scope.focus(); }
                 }
 
-                if root.watching_avail: IndexGroupLabel { text: @tr("Your watching"); }
+                // index.html's groups: You · Watching · Sources · Storage and
+                // Nova, then the folded Advanced group. Tools sit with the
+                // group they belong to; on phones the shortcut row above
+                // replaces their rows.
+                if root.you_avail: IndexGroupLabel { text: @tr("You"); }
+                if root.you_avail: IndexGroup {
+                    if root.tool_avail(2): IndexRow {
+                        destination-id: "more:profiles"; icon: @image-url("../../assets/icons/menus/profiles.svg"); title: root.t_profiles; chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == "more:profiles"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 2; reveal-request: root.reveal_request;
+                        picked => { root.open_profiles(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.tool_avail(3): IndexRow {
+                        destination-id: "more:sync"; icon: @image-url("../../assets/icons/menus/sync.svg"); title: root.t_sync; chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == "more:sync"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 3; reveal-request: root.reveal_request;
+                        picked => { root.open_sync(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.tool_avail(4): IndexRow {
+                        destination-id: "more:devices"; icon: @image-url("../../assets/icons/menus/devices.svg"); title: root.t_devices; chevron: !root.split; dense: root.split;
+                        trailing: RemoteBridge.devices.length > 0 ? "" + RemoteBridge.devices.length : "";
+                        interactive: root.index_live; selected: root.selected == "more:devices"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 4; reveal-request: root.reveal_request;
+                        picked => { root.open_devices(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.tool_avail(5) && !root.tiles: IndexRow {
+                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: root.t_party; chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == "more:party"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 5; reveal-request: root.reveal_request;
+                        picked => { root.open_party(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(12): IndexRow {
+                        destination-id: root.dest_stable(12); icon-kind: 12; title: root.dest_row_title(12); trailing: root.dest_trailing(12); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(12); focused: root.kb_active && root.kb_zone == 1 && root.choice == 112; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(12); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                }
+
+                if root.watching_avail: IndexGroupLabel { text: @tr("Watching"); }
                 if root.watching_avail: IndexGroup {
+                    if root.dest_avail(14): IndexRow {
+                        destination-id: root.dest_stable(14); icon-kind: 14; title: root.dest_row_title(14); trailing: root.dest_trailing(14); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(14); focused: root.kb_active && root.kb_zone == 1 && root.choice == 114; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(14); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(6): IndexRow {
+                        destination-id: root.dest_stable(6); icon-kind: 6; title: root.dest_row_title(6); trailing: root.dest_trailing(6); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(6); focused: root.kb_active && root.kb_zone == 1 && root.choice == 106; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(6); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(13): IndexRow {
+                        destination-id: root.dest_stable(13); icon-kind: 13; title: root.dest_row_title(13); trailing: root.dest_trailing(13); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(13); focused: root.kb_active && root.kb_zone == 1 && root.choice == 113; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(13); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(3): IndexRow {
+                        destination-id: root.dest_stable(3); icon-kind: 3; title: root.dest_row_title(3); trailing: root.dest_trailing(3); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(3); focused: root.kb_active && root.kb_zone == 1 && root.choice == 103; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(3); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(5): IndexRow {
+                        destination-id: root.dest_stable(5); icon-kind: 5; title: root.dest_row_title(5); trailing: root.dest_trailing(5); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(5); focused: root.kb_active && root.kb_zone == 1 && root.choice == 105; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(5); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
                     if root.tool_avail(0) && !root.tiles: IndexRow {
                         destination-id: "more:calendar"; icon: @image-url("../../assets/icons/menus/calendar.svg"); title: root.t_calendar; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 0; reveal-request: root.reveal_request;
@@ -606,12 +672,6 @@ export component MorePage inherits Rectangle {
                         picked => { root.open_bookmarks(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    if root.tool_avail(1): IndexRow {
-                        destination-id: "more:downloads"; icon: @image-url("../../assets/icons/menus/download.svg"); title: root.t_downloads; chevron: !root.split; dense: root.split;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 1; reveal-request: root.reveal_request;
-                        picked => { root.choice = 1; root.kb_zone = 1; root.downloads_picked(); }
-                        reveal(y, h) => { root.reveal_abs(y, h); }
-                    }
                     if root.tool_avail(8): IndexRow {
                         destination-id: "more:journal"; icon: @image-url("../../assets/icons/menus/journal.svg"); title: root.t_journal; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == "more:journal"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 8; reveal-request: root.reveal_request;
@@ -620,87 +680,73 @@ export component MorePage inherits Rectangle {
                     }
                 }
 
-                if root.together_avail: IndexGroupLabel { text: @tr("Together"); }
-                if root.together_avail: IndexGroup {
-                    if root.tool_avail(5) && !root.tiles: IndexRow {
-                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: root.t_party; chevron: !root.split; dense: root.split;
-                        interactive: root.index_live; selected: root.selected == "more:party"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 5; reveal-request: root.reveal_request;
-                        picked => { root.open_party(); }
+                if root.sources_avail: IndexGroupLabel { text: @tr("Sources"); }
+                if root.sources_avail: IndexGroup {
+                    if root.dest_avail(0): IndexRow {
+                        destination-id: root.dest_stable(0); icon-kind: 0; title: root.dest_row_title(0); trailing: root.dest_trailing(0); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(0); focused: root.kb_active && root.kb_zone == 1 && root.choice == 100; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(0); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    if root.tool_avail(4): IndexRow {
-                        destination-id: "more:devices"; icon: @image-url("../../assets/icons/menus/devices.svg"); title: root.t_devices; chevron: !root.split; dense: root.split;
-                        trailing: RemoteBridge.devices.length > 0 ? "" + RemoteBridge.devices.length : "";
-                        interactive: root.index_live; selected: root.selected == "more:devices"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 4; reveal-request: root.reveal_request;
-                        picked => { root.open_devices(); }
-                        reveal(y, h) => { root.reveal_abs(y, h); }
-                    }
-                    if root.tool_avail(3): IndexRow {
-                        destination-id: "more:sync"; icon: @image-url("../../assets/icons/menus/sync.svg"); title: root.t_sync; chevron: !root.split; dense: root.split;
-                        interactive: root.index_live; selected: root.selected == "more:sync"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 3; reveal-request: root.reveal_request;
-                        picked => { root.open_sync(); }
-                        reveal(y, h) => { root.reveal_abs(y, h); }
-                    }
-                    if root.tool_avail(2): IndexRow {
-                        destination-id: "more:profiles"; icon: @image-url("../../assets/icons/menus/profiles.svg"); title: root.t_profiles; chevron: !root.split; dense: root.split;
-                        interactive: root.index_live; selected: root.selected == "more:profiles"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 2; reveal-request: root.reveal_request;
-                        picked => { root.open_profiles(); }
+                    if root.dest_avail(1): IndexRow {
+                        destination-id: root.dest_stable(1); icon-kind: 1; title: root.dest_row_title(1); trailing: root.dest_trailing(1); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(1); focused: root.kb_active && root.kb_zone == 1 && root.choice == 101; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(1); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                 }
 
-                // Settings sections, grouped as on the Settings overview.
-                if root.dests_mode: VerticalLayout {
-                    vertical-stretch: 0; spacing: root.split ? 8px : 12px;
-                    for group[g] in [@tr("Settings · Experience"), @tr("Settings · Library and services"), @tr("Settings · Storage and network")]: VerticalLayout {
-                        vertical-stretch: 0; spacing: root.split ? 8px : 12px;
-                        if root.dest_group_avail(g): IndexGroupLabel { text: group; }
-                        if root.dest_group_avail(g): IndexGroup {
-                                    for entry in SettingsDestinations.entries: VerticalLayout {
-                                vertical-stretch: 0; spacing: 0px;
-                                if entry.group == g && root.dest_avail(entry.id): IndexRow {
-                                    destination-id: entry.stable-id; icon-kind: entry.id;
-                                    title: entry.parent < 0 ? entry.title : root.dest_title(entry.parent) + " › " + entry.title;
-                                    trailing: root.dest_hint(entry.id) != "" ? root.dest_hint(entry.id) : IndexValue.section(entry.id); chevron: !root.split; dense: root.split;
-                                    interactive: root.index_live; selected: root.selected == entry.stable-id;
-                                    focused: root.kb_active && root.kb_zone == 1 && root.choice == 100 + entry.id; reveal-request: root.reveal_request;
-                                    picked => { root.open_destination(entry.id); }
-                                    reveal(y, h) => { root.reveal_abs(y, h); }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Group rows lead to the Settings overview at that group.
-                if !root.dests_mode: IndexGroupLabel { text: @tr("Settings"); }
-                if !root.dests_mode: IndexGroup {
-                    IndexRow {
-                        destination-id: "more:settings-experience"; icon-kind: 13; title: @tr("Experience"); trailing: @tr("Home, Theme…"); chevron: true;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 20; reveal-request: root.reveal_request;
-                        picked => { root.open_group(0); }
+                if root.storage_avail: IndexGroupLabel { text: @tr("Storage and Nova"); }
+                if root.storage_avail: IndexGroup {
+                    if root.dest_avail(8): IndexRow {
+                        destination-id: root.dest_stable(8); icon-kind: 8; title: root.dest_row_title(8); trailing: root.dest_trailing(8); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(8); focused: root.kb_active && root.kb_zone == 1 && root.choice == 108; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(8); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    IndexRow {
-                        destination-id: "more:settings-services"; icon-kind: 0; title: @tr("Library and services"); trailing: @tr("Addons…"); chevron: true;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 21; reveal-request: root.reveal_request;
-                        picked => { root.open_group(1); }
+                    if root.dest_avail(9): IndexRow {
+                        destination-id: root.dest_stable(9); icon-kind: 9; title: root.dest_row_title(9); trailing: root.dest_trailing(9); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(9); focused: root.kb_active && root.kb_zone == 1 && root.choice == 109; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(9); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                    IndexRow {
-                        destination-id: "more:settings-storage"; icon-kind: 4; title: @tr("Storage and network"); trailing: @tr("Cache…"); chevron: true;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 22; reveal-request: root.reveal_request;
-                        picked => { root.open_group(2); }
+                    if root.dest_avail(15): IndexRow {
+                        destination-id: root.dest_stable(15); icon-kind: 15; title: root.dest_row_title(15); trailing: root.dest_trailing(15); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(15); focused: root.kb_active && root.kb_zone == 1 && root.choice == 115; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(15); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
-                }
-
-                if root.tool_avail(7): IndexGroupLabel { text: "Nova"; }
-                if root.tool_avail(7): IndexGroup {
-                    IndexRow {
+                    if root.tool_avail(7): IndexRow {
                         destination-id: "more:about"; icon: @image-url("../../assets/icons/menus/about.svg"); title: root.t_about; chevron: !root.split; dense: root.split;
                         trailing: AboutBridge.app_version;
                         interactive: root.index_live; selected: root.selected == "more:about"; focused: root.kb_active && root.kb_zone == 1 && root.choice == 7; reveal-request: root.reveal_request;
                         picked => { root.open_about(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                }
+
+                // Advanced: a disclosure row over the rarely needed sections
+                // (the preview's "Rarely needed" group). Search lists any
+                // matches here without the head.
+                if root.advanced_avail: IndexGroup {
+                    if root.advanced_head: IndexRow {
+                        destination-id: "more:advanced"; icon-kind: 15; title: @tr("Advanced");
+                        trailing: @tr("{n} section" | "{n} sections" % root.advanced_count);
+                        disclosure: true; expanded: root.advanced_open; dense: root.split;
+                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 30; reveal-request: root.reveal_request;
+                        picked => { root.toggle_advanced(); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(2): IndexRow {
+                        destination-id: root.dest_stable(2); icon-kind: 2; title: root.dest_row_title(2); trailing: root.dest_trailing(2); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(2); focused: root.kb_active && root.kb_zone == 1 && root.choice == 102; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(2); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(4): IndexRow {
+                        destination-id: root.dest_stable(4); icon-kind: 4; title: root.dest_row_title(4); trailing: root.dest_trailing(4); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(4); focused: root.kb_active && root.kb_zone == 1 && root.choice == 104; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(4); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                 }

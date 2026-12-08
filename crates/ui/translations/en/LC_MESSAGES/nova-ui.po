@@ -2310,3 +2310,17 @@ msgstr "To start"
 
 msgid "Add to library"
 msgstr "Add to library"
+
+msgid "You"
+msgstr "You"
+
+msgid "Sources"
+msgstr "Sources"
+
+msgid "Storage and Nova"
+msgstr "Storage and Nova"
+
+msgid "{n} section"
+msgid_plural "{n} sections"
+msgstr[0] "{n} section"
+msgstr[1] "{n} sections"
