@@ -1,7 +1,7 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
-import { NvFocusRing, NvButton } from "nv-controls.slint";
+import { NvFocusRing, NvButton, NvChip } from "nv-controls.slint";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
@@ -387,7 +387,8 @@ export component DetailPage {
     in property <bool> popup_open: false;
 
     // ---- 6-button keyboard nav (arrows + Enter + Backspace) ----
-    // Zones: 0 top bar, 1 tabs, 2 hero actions, 3 episode content.
+    // Zones: 0 top bar, 1 tabs, 2 hero actions, 3 episode content,
+    // 4 (TV) the Overview extras below the episodes.
     // The fullscreen selector owns stream navigation separately.
     // Enter activates; Backspace steps back. The filter field uses edit
     // mode like Discover's search.
@@ -401,6 +402,14 @@ export component DetailPage {
     in-out property <int> kb_ep: 0;
     in-out property <int> kb_s: 0;
     property <bool> kb_edit <=> DetailContent.kb_edit;
+    // TV extras zone (kb_zone 4): the section (-1 the offline rule chip,
+    // then DetailExtrasPanel's 0 trailers, 1 cast, 2 directors, 3 writers,
+    // 4 similar titles) and the item in it. Local: a new visit resets
+    // kb_zone, and entering the zone sets both.
+    private property <int> kb_xs: -1;
+    private property <int> kb_xi: 0;
+    // TV shows the extras on Overview (movies) or after the episodes.
+    property <bool> x_zone: InterfaceStyle.tv && (root.detail_tab == 0 || root.detail_tab == 3);
     // Keyboard modality (bound to AppWindow, see DiscoverPage).
     in-out property <bool> kb_active;
     function tv_context() -> bool {
@@ -409,8 +418,10 @@ export component DetailPage {
                 let entry = root.episode_rows[root.kb_ep];
                 root.open_ep_menu(root.episode_page_start + root.kb_ep, entry.watched, entry.progress); return true;
             }
-            if (root.kb_ci == 0 && root.kb_s >= 0 && root.kb_s < root.season_cards.length) {
-                root.open_season_menu(root.kb_s, root.season_cards[root.kb_s].watched); return true;
+            // The focused season is the selected one (Left/Right switches);
+            // kb_s is the stream selector's index.
+            if (root.kb_ci == 0 && root.season_combo_idx >= 0 && root.season_combo_idx < root.season_cards.length) {
+                root.open_season_menu(root.season_combo_idx, root.season_cards[root.season_combo_idx].watched); return true;
             }
         }
         if (root.in_library && root.kb_zone <= 2) { root.open_library_menu(); return true; }
@@ -455,6 +466,130 @@ export component DetailPage {
 
     private property <bool> grouping_scope_active: CatalogGroupingBridge.detail_scope_active;
     changed grouping_scope_active => { if !root.grouping_scope_active && root.kb_ci < 0 { root.kb_ci = 0; } }
+    function x_count(sec: int) -> int {
+        if (!root.x_zone) { return 0; }
+        // -1: the offline rule (series) or watch queue (movie) chip.
+        if (sec == -1) { return root.detail_tab == 3 || root.is_movie ? 1 : 0; }
+        if (sec == 0) { return root.selected_details.trailers.length; }
+        if (sec == 1) { return root.selected_details.cast.length; }
+        if (sec == 2) { return root.selected_details.directors.length; }
+        if (sec == 3) { return root.selected_details.writers.length; }
+        if (sec == 4) { return root.selected_details.related.length; }
+        return 0;
+    }
+
+    // Columns per section, matching DetailExtrasPanel's grids.
+    function x_cols(sec: int) -> int {
+        if (sec >= 1 && sec <= 3) { return root.narrow ? 2 : 3; }
+        if (sec == 4) { return root.narrow ? 2 : 4; }
+        return 1;
+    }
+
+    // The next / previous section with items (-9 when there is none).
+    // Slint has no loops, hence the unrolled walk.
+    function x_next(sec: int) -> int {
+        if (sec < -1 && root.x_count(-1) > 0) { return -1; }
+        if (sec < 0 && root.x_count(0) > 0) { return 0; }
+        if (sec < 1 && root.x_count(1) > 0) { return 1; }
+        if (sec < 2 && root.x_count(2) > 0) { return 2; }
+        if (sec < 3 && root.x_count(3) > 0) { return 3; }
+        if (sec < 4 && root.x_count(4) > 0) { return 4; }
+        return -9;
+    }
+
+    function x_prev(sec: int) -> int {
+        if (sec > 4 && root.x_count(4) > 0) { return 4; }
+        if (sec > 3 && root.x_count(3) > 0) { return 3; }
+        if (sec > 2 && root.x_count(2) > 0) { return 2; }
+        if (sec > 1 && root.x_count(1) > 0) { return 1; }
+        if (sec > 0 && root.x_count(0) > 0) { return 0; }
+        if (sec > -1 && root.x_count(-1) > 0) { return -1; }
+        return -9;
+    }
+
+    // Down from the content above: land on the first extras item.
+    function x_enter() -> bool {
+        let first = root.x_next(-2);
+        if (first == -9) { return false; }
+        root.kb_zone = 4;
+        root.kb_xs = first;
+        root.kb_xi = 0;
+        return true;
+    }
+
+    // Up out of the extras: back to the episodes' last card, or the hero.
+    function x_leave() {
+        if (root.det_content() == 2) {
+            root.kb_zone = 3;
+            root.kb_ci = 2;
+            root.kb_ep = Math.max(0, root.episode_rows.length - 1);
+            root.kb_nudge(160px);
+        } else {
+            root.kb_zone = 2;
+            root.kb_nudge(160px);
+        }
+    }
+
+    // Keep a focused extras item on screen (absolute y and height).
+    function kb_reveal(item_y: length, item_h: length) {
+        if (!root.kb_active || root.kb_zone != 4) { return; }
+        let top = item_y - det_scroll.absolute-position.y;
+        let pad = 96px;
+        let min_y = Math.min(0px, det_scroll.height - det_scroll.content-height);
+        if (top < pad) {
+            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y + pad - top));
+        } else if (top + item_h > det_scroll.height - pad) {
+            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y - (top + item_h - det_scroll.height + pad)));
+        }
+    }
+
+    function x_down() {
+        let cols = root.x_cols(root.kb_xs);
+        let n = root.x_count(root.kb_xs);
+        if (root.kb_xi + cols < n) {
+            root.kb_xi += cols;
+        } else if (Math.floor(root.kb_xi / cols) < Math.floor((n - 1) / cols)) {
+            // A partial last row: land on its last item.
+            root.kb_xi = n - 1;
+        } else {
+            let next = root.x_next(root.kb_xs);
+            if (next != -9) {
+                root.kb_xi = Math.min(Math.mod(root.kb_xi, cols), Math.min(root.x_cols(next), root.x_count(next)) - 1);
+                root.kb_xs = next;
+            }
+        }
+    }
+
+    function x_up() {
+        let cols = root.x_cols(root.kb_xs);
+        if (root.kb_xi >= cols) {
+            root.kb_xi -= cols;
+            return;
+        }
+        let prev = root.x_prev(root.kb_xs);
+        if (prev == -9) {
+            root.x_leave();
+            return;
+        }
+        let pc = root.x_cols(prev);
+        let pn = root.x_count(prev);
+        root.kb_xi = Math.min(pn - 1, Math.floor((pn - 1) / pc) * pc + Math.min(Math.mod(root.kb_xi, cols), pc - 1));
+        root.kb_xs = prev;
+    }
+
+    function x_activate() {
+        let i = root.kb_xi;
+        if (i < 0 || i >= root.x_count(root.kb_xs)) { return; }
+        if (root.kb_xs == -1) {
+            if (root.detail_tab == 0 && root.is_movie) { QueueBridge.add_detail(); } else { OfflineBridge.detail_toggle(); }
+        }
+        else if (root.kb_xs == 0) { root.detail_extra_picked(1, root.selected_details.trailers[i].target); }
+        else if (root.kb_xs == 1) { root.detail_extra_picked(0, root.selected_details.cast[i]); }
+        else if (root.kb_xs == 2) { root.detail_extra_picked(0, root.selected_details.directors[i]); }
+        else if (root.kb_xs == 3) { root.detail_extra_picked(0, root.selected_details.writers[i]); }
+        else if (root.kb_xs == 4) { root.detail_extra_picked(2, root.selected_details.related[i].target); }
+    }
+
     function det_zone_down() {
         let old_zone = root.kb_zone;
         if (root.kb_zone == 0) {
@@ -466,13 +601,25 @@ export component DetailPage {
             if (root.det_content() != 0) {
                 root.kb_zone = 3;
                 if root.det_content() == 2 && CatalogGroupingBridge.detail_scope_active { root.kb_ci = -1; }
+            } else if (root.x_enter()) {
+                // TV movie: the extras follow the hero directly.
+                return;
             }
+        } else if (root.kb_zone == 4) {
+            root.x_down();
         } else {
             // Inside episode content, Down moves one grid row.
             if (root.det_content() == 2 && root.kb_ci == 2) {
                 if (root.kb_ep + root.ep_cols < root.episode_rows.length) {
                     root.kb_ep += root.ep_cols;
                     root.kb_nudge(-90px);
+                } else if (root.x_zone && Math.floor(root.kb_ep / root.ep_cols) < Math.floor((root.episode_rows.length - 1) / root.ep_cols)) {
+                    // TV: a partial last row takes its last card first.
+                    root.kb_ep = root.episode_rows.length - 1;
+                    root.kb_nudge(-90px);
+                } else if (root.x_enter()) {
+                    // TV: past the last row, on to the extras.
+                    return;
                 }
             } else if (root.det_content() == 2 && root.kb_ci < 2) {
                 root.kb_ci += 1;
@@ -484,6 +631,10 @@ export component DetailPage {
 
     function det_zone_up() {
         let old_zone = root.kb_zone;
+        if (root.kb_zone == 4) {
+            root.x_up();
+            return;
+        }
         if (root.kb_zone == 3) {
             if (root.det_content() == 2 && root.kb_ci == 2) {
                 if (root.kb_ep >= root.ep_cols) {
@@ -534,6 +685,8 @@ export component DetailPage {
             if (root.kb_ep > 0) {
                 root.kb_ep -= 1;
             }
+        } else if (root.kb_zone == 4) {
+            if (root.kb_xi > 0) { root.kb_xi -= 1; }
         }
     }
 
@@ -560,6 +713,8 @@ export component DetailPage {
             if (root.kb_ep + 1 < root.episode_rows.length) {
                 root.kb_ep += 1;
             }
+        } else if (root.kb_zone == 4) {
+            if (root.kb_xi + 1 < root.x_count(root.kb_xs)) { root.kb_xi += 1; }
         }
     }
 
@@ -593,6 +748,8 @@ export component DetailPage {
             if (root.hero_library_focused) { root.add_to_library(); }
             else if (root.hero_trailer_focused && root.tv_trailer) { root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
             else { root.watch_now(); }
+        } else if (root.kb_zone == 4) {
+            root.x_activate();
         } else {
             if (root.det_content() == 2) {
                 if root.kb_ci == -1 && CatalogGroupingBridge.detail_scope_active { CatalogGroupingBridge.detail_all_seasons(); }
@@ -1433,13 +1590,24 @@ export component DetailPage {
                                     TrackingButton {text:OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");selected:OfflineBridge.detail_enabled;clicked=>{OfflineBridge.detail_toggle();}}
                                     Rectangle {horizontal-stretch:1;}
                                 }
-                                if root.is_movie: HorizontalLayout {
+                                if root.is_movie && !InterfaceStyle.tv: HorizontalLayout {
                                     TrackingButton {
                                         text: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
                                         selected: QueueBridge.detail_queued;
                                         clicked => { QueueBridge.add_detail(); }
                                     }
                                     Rectangle { horizontal-stretch: 1; }
+                                }
+                                // TV: a chip the extras zone (section -1) rings.
+                                if root.is_movie && InterfaceStyle.tv: HorizontalLayout {
+                                    alignment: start;
+                                    NvChip {
+                                        label: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
+                                        selected: QueueBridge.detail_queued;
+                                        focused: root.kb_active && root.kb_zone == 4 && root.kb_xs == -1;
+                                        changed focused => { if self.focused { root.kb_reveal(self.absolute-position.y, self.height); } }
+                                        clicked => { QueueBridge.add_detail(); }
+                                    }
                                 }
 
 
@@ -1551,7 +1719,10 @@ export component DetailPage {
                                 narrow: root.narrow;
                                 is_movie: root.is_movie;
                                 available-width: root.episode_content_w;
+                                tv_section: root.kb_active && root.kb_zone == 4 ? root.kb_xs : -1;
+                                tv_index: root.kb_xi;
                                 picked(kind,target) => { root.detail_extra_picked(kind,target); }
+                                reveal(y, h) => { root.kb_reveal(y, h); }
                             }
 
                             // ---- Stub tabs (no addon data) ------------
@@ -1588,9 +1759,17 @@ export component DetailPage {
                                 spacing: 24px;
                                 alignment: start;
                                 padding-top: 32px;
+                                // A chip like the season row, so the D-pad
+                                // (extras section -1) can ring it.
                                 HorizontalLayout {
-                                    TrackingButton { text: OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline"); selected: OfflineBridge.detail_enabled; clicked => { OfflineBridge.detail_toggle(); } }
-                                    Rectangle { horizontal-stretch: 1; }
+                                    alignment: start;
+                                    NvChip {
+                                        label: OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");
+                                        selected: OfflineBridge.detail_enabled;
+                                        focused: root.kb_active && root.kb_zone == 4 && root.kb_xs == -1;
+                                        changed focused => { if self.focused { root.kb_reveal(self.absolute-position.y, self.height); } }
+                                        clicked => { OfflineBridge.detail_toggle(); }
+                                    }
                                 }
                                 tv_extras := DetailExtrasPanel {
                                     section: 0;
@@ -1598,7 +1777,10 @@ export component DetailPage {
                                     narrow: root.narrow;
                                     is_movie: root.is_movie;
                                     available-width: root.episode_content_w;
+                                    tv_section: root.kb_active && root.kb_zone == 4 ? root.kb_xs : -1;
+                                    tv_index: root.kb_xi;
                                     picked(kind, target) => { root.detail_extra_picked(kind, target); }
+                                    reveal(y, h) => { root.kb_reveal(y, h); }
                                 }
                             }
                         }
