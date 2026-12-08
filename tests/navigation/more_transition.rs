@@ -210,7 +210,13 @@ fn more_subpages_slide_fade_and_accept_back_during_entry() {
             app.show().unwrap();
             app.set_more_open(true);
             let _ = page(&app, "MorePage").size();
-            assert_shared_back(&app);
+            // More is a bottom-bar root on phones (Cinema redesign): no header
+            // Back of its own; its subpages carry the shared Back below.
+            assert!(
+                !ElementHandle::find_by_accessible_label(&app, "Back")
+                    .any(|e| e.accessible_role() == Some(AccessibleRole::Button)),
+                "phone More has no header Back"
+            );
             i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
             tap(&app, button(&app, label));
             let start = page(&app, component);
@@ -524,7 +530,8 @@ fn more_return_animates_wide_and_motion_toggle_finishes_pending_return() {
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
     calendar_from_more(&app);
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
-    assert!(page(&app, "CalendarPage").absolute_position().x > 64.0);
+    // The entering page starts right of the 76px labelled rail (Cinema).
+    assert!(page(&app, "CalendarPage").absolute_position().x > 76.0);
     assert_eq!(
         ElementHandle::find_by_element_type_name(&app, "SideNav").count(),
         1

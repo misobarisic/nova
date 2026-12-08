@@ -17,14 +17,17 @@ fn marker(app: &nova::AppWindow, wide: bool) -> ElementHandle {
                 .is_none(),
             "the flat phone bar has no selection pill"
         );
+        // The five-tab phone bar: Home, Discover, Library, Downloads, More.
         let index = if app.get_more_open() {
-            3
+            4
         } else if app.get_show_home() {
             0
         } else if app.get_show_library() {
             2
-        } else if app.get_show_settings() || app.get_show_about() {
+        } else if app.get_show_downloads() {
             3
+        } else if app.get_show_settings() || app.get_show_about() {
+            4
         } else {
             1
         };
@@ -61,7 +64,13 @@ fn icon(app: &nova::AppWindow, wide: bool, index: usize) -> ElementHandle {
             "icon_more",
         ][index]
     } else {
-        ["icon_home", "icon_discover", "icon_library", "icon_more"][index]
+        [
+            "icon_home",
+            "icon_discover",
+            "icon_library",
+            "icon_downloads",
+            "icon_more",
+        ][index]
     };
     ElementHandle::find_by_element_id(app, &format!("{component}::{name}"))
         .next()
@@ -74,7 +83,7 @@ fn idle(app: &nova::AppWindow, wide: bool, ms: u64) {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(1));
         let m = marker(app, wide);
         let _ = (m.absolute_position(), m.size());
-        for index in 0..if wide { 6 } else { 4 } {
+        for index in 0..if wide { 6 } else { 5 } {
             let _ = icon(app, wide, index).size();
         }
     }
@@ -123,6 +132,7 @@ fn click(app: &nova::AppWindow, wide: bool, index: usize) {
             "BottomNav::tab_home",
             "BottomNav::tab_discover",
             "BottomNav::tab_library",
+            "BottomNav::tab_downloads",
             "BottomNav::tab_more",
         ][index];
         ElementHandle::find_by_element_id(app, id).next().unwrap()
@@ -215,7 +225,7 @@ fn nav_icons_pop_while_highlights_snap() {
             size > 24.5 && size <= 26.0,
             "selected icon pops: wide={wide}, size={size}"
         );
-        for index in 0..if wide { 6 } else { 4 } {
+        for index in 0..if wide { 6 } else { 5 } {
             if index != target {
                 assert_eq!(icon(&app, wide, index).size().width, 24.0);
             }
@@ -324,7 +334,7 @@ fn nav_icons_pop_while_highlights_snap() {
                     (panel.absolute_position().y + panel.size().height - 900.0).abs() < 0.5,
                     "bottom bar must reach the window edge on page {page}"
                 );
-                for name in ["home", "discover", "library", "more"] {
+                for name in ["home", "discover", "library", "downloads", "more"] {
                     let label = ElementHandle::find_by_element_id(
                         &app,
                         &format!("BottomNav::label_{name}"),
@@ -456,7 +466,7 @@ fn transparent_bar_overlays_content_and_keeps_navigation_reachable() {
     assert!((content_height() - opaque_height - 68.0).abs() < 0.5);
     assert!((center(&icon(&app, false, 0)).y - before.y).abs() < 0.5);
     // Exercise real hit testing through the zero-height layout slot.
-    click(&app, false, 3);
+    click(&app, false, 4);
     idle(&app, false, 20);
     assert!(app.get_more_open());
     app.set_kb_active(true);

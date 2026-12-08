@@ -597,27 +597,38 @@ fn long_download_actions_preserve_readable_episode_and_transfer_text() {
                     .match_id("DownloadEpisodeRow::episode_action")
                     .find_first()
                     .unwrap();
-                assert!(
-                    button.size().width >= 100.0,
-                    "{language} {width}: action label cramped: {:?}",
-                    button.size()
+                // Cinema: a finished episode plays from one round icon action,
+                // so the long label never takes row width. It stays the
+                // button's accessible name in every language.
+                assert_eq!(
+                    (button.size().width, button.size().height),
+                    (44.0, 44.0),
+                    "{language} {width}: round play action"
+                );
+                assert_eq!(
+                    button.accessible_label().as_deref(),
+                    Some(action),
+                    "{language} {width}: the localized action names the icon"
+                );
+                // With no label to make room for, compact rows no longer stack:
+                // the title lane sits beside the badge, up to the action.
+                assert_eq!(
+                    row.size().height,
+                    82.0,
+                    "{language} {width}: icon rows keep one line of height"
                 );
                 assert!(
-                    text.size().width >= 180.0,
+                    text.size().width >= 100.0,
                     "{language} {width}: metadata lane cramped: {:?}",
                     text.size()
                 );
-                if row.size().width < 480.0 {
-                    assert!(
-                        text.absolute_position().y + text.size().height
-                            <= button.absolute_position().y
-                    );
-                } else {
-                    assert!(
-                        text.absolute_position().x + text.size().width
-                            <= button.absolute_position().x
-                    );
-                }
+                assert!(
+                    (text.absolute_position().x + text.size().width + 8.0
+                        - button.absolute_position().x)
+                        .abs()
+                        < 0.5,
+                    "{language} {width}: metadata lane ends 8px before the action"
+                );
                 assert!(
                     button.absolute_position().x + button.size().width
                         <= row.absolute_position().x + row.size().width - 51.5

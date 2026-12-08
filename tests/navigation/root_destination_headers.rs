@@ -48,18 +48,21 @@ fn root_headings_align_with_discover_without_nested_header_padding() {
             }
             let title = element(&app, "PageHeader::title_text");
             let p = title.absolute_position();
+            // More is a bottom-bar root on phones (Cinema redesign): it has no
+            // Back, so only Calendar and Downloads offset their narrow title.
+            let back = width < 700 && section != 3;
             assert!(
                 (p.y - title_y).abs() < 1.0,
                 "section {section} at {width}: title top matches Discover"
             );
             assert!(
-                (p.x - page_left - if width < 700 { 56.0 } else { 0.0 }).abs() < 1.0,
+                (p.x - page_left - if back { 56.0 } else { 0.0 }).abs() < 1.0,
                 "section {section} at {width}: only narrow Back offsets the title"
             );
             assert_eq!(title.size().height, 44.0);
             assert_eq!(
                 ElementHandle::find_by_accessible_label(&app, "Back").count(),
-                usize::from(width < 700)
+                usize::from(back)
             );
             if section != 3 {
                 let caption = element(&app, "PageHeader::description");

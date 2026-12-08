@@ -184,10 +184,12 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     switch(&app, 0);
     settle(&app);
     open_more(&app);
+    // More is a bottom-bar root on phones (Cinema redesign): no header Back;
+    // system Back still returns Home.
     assert_eq!(
         ElementHandle::find_by_accessible_label(&app, "Back").count(),
-        1,
-        "phone More retains its header Back arrow"
+        0,
+        "phone More has no header Back arrow"
     );
     // A held Android Back cannot dismiss More and then background Home.
     for _ in 0..2 {

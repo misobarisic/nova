@@ -22,6 +22,9 @@ fn key(app: &nova_ui::AppWindow, key: SharedString) {
         .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: key });
     settle(app);
 }
+// TV mode's default Normal screen margin at a 600px-tall window: 3.5%.
+const TV_INSET_600: f32 = 600. * 0.035;
+
 fn button(app: &nova_ui::AppWindow, label: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(app, label)
         .find(|element| element.accessible_role() == Some(AccessibleRole::Button))
@@ -422,6 +425,9 @@ fn backup_tv_reviews_every_row_and_pages_long_details_before_import() {
     ui.on_apply_import(move || *calls.borrow_mut() += 1);
     app.window().show().unwrap();
     settle(&app);
+    // TV pages keep the default Normal screen margin (3.5% of the height, 21px
+    // here) inside each edge, then the panel's own 18px padding.
+    let (top, visible) = (TV_INSET_600 + 18., 600. - 2. * TV_INSET_600 - 36.);
     // Back, presets and mode precede the first preview row.
     for _ in 0..5 {
         key(&app, slint::platform::Key::DownArrow.into());
@@ -430,12 +436,12 @@ fn backup_tv_reviews_every_row_and_pages_long_details_before_import() {
         .filter(|element| element.accessible_role() == Some(AccessibleRole::Text))
         .max_by(|a, b| a.size().height.total_cmp(&b.size().height))
         .unwrap();
-    assert!(long_row.size().height > 564.);
+    assert!(long_row.size().height > visible);
     assert!(
-        (long_row.absolute_position().y - 18.).abs() < 2.,
+        (long_row.absolute_position().y - top).abs() < 2.,
         "long reviews begin at their first line"
     );
-    let pages = ((long_row.size().height - 564.) / (564. * 0.75)).ceil() as usize;
+    let pages = ((long_row.size().height - visible) / (visible * 0.75)).ceil() as usize;
     for _ in 0..pages {
         let before = long_row.absolute_position().y;
         key(&app, slint::platform::Key::DownArrow.into());
@@ -452,15 +458,15 @@ fn backup_tv_reviews_every_row_and_pages_long_details_before_import() {
             .filter(|element| element.accessible_role() == Some(AccessibleRole::Text))
             .max_by(|a, b| a.size().height.total_cmp(&b.size().height))
             .unwrap();
-        assert!(row.absolute_position().y >= 17.);
-        assert!(row.absolute_position().y + row.size().height <= 583.);
+        assert!(row.absolute_position().y >= top - 1.);
+        assert!(row.absolute_position().y + row.size().height <= top + visible + 1.);
         key(&app, slint::platform::Key::Return.into());
         assert_eq!(*imported.borrow(), 0, "review rows never activate Import");
     }
     key(&app, slint::platform::Key::DownArrow.into());
     let apply = button(&app, "Import reviewed changes");
-    assert!(apply.absolute_position().y >= 18.);
-    assert!(apply.absolute_position().y + apply.size().height <= 582.);
+    assert!(apply.absolute_position().y >= top);
+    assert!(apply.absolute_position().y + apply.size().height <= top + visible);
     key(&app, slint::platform::Key::Return.into());
     assert_eq!(*imported.borrow(), 1);
     // Reverse traversal starts at the end of the oversized row and lets Up
@@ -632,8 +638,9 @@ fn backup_import_exposes_one_include_switch_per_source_profile() {
             .find(|element| element.accessible_role() == Some(AccessibleRole::Checkbox))
             .unwrap();
         assert_eq!(toggle.accessible_checked(), Some(checked));
-        assert!(toggle.absolute_position().y >= 18.);
-        assert!(toggle.absolute_position().y + toggle.size().height <= 582.);
+        // The TV screen margin (21px at 600px) sits inside the 18px padding.
+        assert!(toggle.absolute_position().y >= TV_INSET_600 + 18.);
+        assert!(toggle.absolute_position().y + toggle.size().height <= 600. - TV_INSET_600 - 18.);
         key(&app, slint::platform::Key::Return.into());
     }
     assert_eq!(&*toggled.borrow(), &["p1", "p2"]);
@@ -808,6 +815,19 @@ fn backup_canvas_and_content_follow_the_full_viewport_through_resize_and_motion(
     }
     fn full_viewport(app: &nova_ui::AppWindow, safe: i_slint_core::lengths::LogicalEdges) {
         let viewport = app.window().size().to_logical(app.window().scale_factor());
+        // TV adds the default Normal screen margin (5% / 3.5% of the window)
+        // wherever it exceeds the platform safe area.
+        let safe = if app.global::<nova_ui::InterfaceStyle>().get_tv() {
+            let (x, y) = (viewport.width * 0.05, viewport.height * 0.035);
+            i_slint_core::lengths::LogicalEdges {
+                top: safe.top.max(y),
+                bottom: safe.bottom.max(y),
+                left: safe.left.max(x),
+                right: safe.right.max(x),
+            }
+        } else {
+            safe
+        };
         let host = element(app, "AppWindow::backup_host");
         let page = element(app, "AppWindow::backup_page");
         let scroll = element(app, "BackupPanel::scroll");

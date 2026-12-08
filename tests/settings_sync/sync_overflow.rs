@@ -226,6 +226,9 @@ fn settings_sync_subpage_has_no_horizontal_overflow() {
     app.set_sync_enabled(true);
     // Exercise the Android-only scanner button layout too.
     app.set_sync_qr_scan_available(true);
+    // Advanced (collapsed by default) adds the endpoint-ID card, whose
+    // heading and field must fit the phone widths as well.
+    app.global::<nova::SettingsBridge>().set_advanced(true);
     let long_id = "a".repeat(64);
     app.set_sync_identity(s(long_id.as_str()));
     app.set_sync_invite_ticket(s(
@@ -382,6 +385,9 @@ fn sync_inspector_explanations_wrap_across_phone_and_landscape_sizes() {
     app.set_show_settings(true);
     app.invoke_more_bridge_sync_picked();
     app.set_settings_detail_open(true);
+    // The inspector sits in Sync's power-user rows, behind the Advanced
+    // section that Settings now keeps collapsed by default.
+    app.global::<nova::SettingsBridge>().set_advanced(true);
     app.window().set_size(slint::PhysicalSize::new(1280, 1000));
     app.show().unwrap();
     let settle = || {
@@ -458,6 +464,9 @@ fn render_sync_inspector_previews() {
     app.set_show_settings(true);
     app.invoke_more_bridge_sync_picked();
     app.set_settings_detail_open(true);
+    // The inspector sits in Sync's power-user rows, behind the Advanced
+    // section that Settings now keeps collapsed by default.
+    app.global::<nova::SettingsBridge>().set_advanced(true);
     app.window().set_size(slint::PhysicalSize::new(1280, 900));
     app.show().unwrap();
     let step = Rc::new(std::cell::Cell::new(0usize));
@@ -549,6 +558,9 @@ fn inspector_cards_keep_intrinsic_height_without_spreading_text() {
     app.set_animations(false);
     app.set_anim_transitions(false);
     app.set_show_home(false);
+    // The inspector sits in Sync's power-user rows, behind the Advanced
+    // section that Settings now keeps collapsed by default.
+    app.global::<nova::SettingsBridge>().set_advanced(true);
     app.invoke_more_bridge_sync_picked();
     app.show().unwrap();
     let settle = || {

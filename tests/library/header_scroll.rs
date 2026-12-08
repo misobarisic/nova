@@ -28,9 +28,10 @@ fn settle(app: &nova::AppWindow) {
 /// independent of native Flickable momentum.
 fn drag_up(app: &nova::AppWindow, from: LogicalPosition, dy: f32) {
     use slint::platform::{PointerEventButton, WindowEvent};
-    // Transparent navigation reserves zero layout height while its real 68px
-    // tap targets overlay the scroll viewport. Begin above that tap bar so
-    // these gestures exercise scrolling rather than navigation hit testing.
+    // The solid phone bar (the default) reserves its 68px below the viewport;
+    // the optional transparent bar reserves none while its tap targets overlay
+    // the viewport. Begin above that tap bar either way so these gestures
+    // exercise scrolling rather than navigation hit testing.
     let window = app.window().size();
     let from = LogicalPosition::new(
         from.x,

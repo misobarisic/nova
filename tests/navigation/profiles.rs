@@ -732,6 +732,19 @@ fn pin_keypad_tv_digits_back_and_phone_safe_bounds() {
         };
         i_slint_core::window::WindowInner::from_pub(app.window())
             .set_window_item_safe_area(safe_area);
+        // TV also keeps the default Normal screen margin (5% / 3.5% of the
+        // window) wherever it is wider than the platform cutout.
+        let safe_area = if tv {
+            let (x, y) = (width as f32 * 0.05, height as f32 * 0.035);
+            i_slint_core::lengths::LogicalEdges {
+                top: safe_area.top.max(y),
+                bottom: safe_area.bottom.max(y),
+                left: safe_area.left.max(x),
+                right: safe_area.right.max(x),
+            }
+        } else {
+            safe_area
+        };
         ui.set_pin_open(true);
         settle(&app);
         let first = button(&app, "1");

@@ -121,6 +121,9 @@ fn scoped_setting_badges_and_comparison_modal_fit_and_dispatch() {
         });
     app.set_cache_images(true);
     app.set_cache_enabled(true);
+    // Image cache Quality is an Advanced row; Settings keeps that section
+    // collapsed by default and shows a one-line storage summary instead.
+    app.global::<nova::SettingsBridge>().set_advanced(true);
     app.set_settings_selected_id(2);
     app.set_settings_detail_open(true);
     app.window().show().unwrap();
