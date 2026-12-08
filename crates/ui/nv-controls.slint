@@ -141,6 +141,9 @@ export component NvChip inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <bool> focused;
+    // Pointer hover (ui/finish-detail: the stream filter bar's Refresh
+    // tooltip reads it). Additive; nothing else depends on it.
+    out property <bool> hovered: touch.has-hover;
     callback clicked();
     accessible-role: button;
     accessible-label: root.label;
