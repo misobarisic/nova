@@ -496,23 +496,32 @@ attaches APKs and GitHub-generated notes.
 
 ## TV redesign: what the first pass left
 
-Status: the 2026-12-07 TV pass (branch `ui/tv-redesign`, spec in the approved
-`tv.html` preview) built the Home hero that follows focus, the slim expanding
-rail, the TV focus ring/scale, Detail's hero and tabs, quality-led stream rows,
+Status: the TV pass (branch `ui/tv-redesign`, spec in the approved `tv.html`
+preview) built the Home hero (the title in progress by default, then the focused
+card), the slim expanding rail with a TV-only Search item, the TV focus
+ring/scale, the on-screen keyboard Search page beside live results, Detail's
+one-line meta, season chips and still episode cards, quality-led stream rows,
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
-- **Search**: an on-screen 6-column keyboard (a–z, 0–9, Space/Delete/Clear) beside
-  live poster results, recent searches and a voice button. Today TV search uses
-  the platform IME through Discover's search field. Add the rail's Search item
-  at the top (it needs a new rail slot; keep `NavState.step` and the section IDs
-  for phone/desktop).
-- **Rail on other pages**: Home has the vertical rail model (Left at a row's
-  first card opens it, Up/Down step, Right returns). Discover, Library, Calendar,
-  Downloads, More and Settings still step zone 0 with Left/Right.
-- **Detail**: one scrolling page instead of tabs (seasons as chips, an episodes
-  row, cast row, More like this) with a Trailer button; the hero keeps its
-  backdrop while rows scroll.
+- **Settings**: the two-pane layout is the existing one; its rows, links and
+  switches are nova-kit components (`SettingsRow`, `SettingsLink`, `SettingsCard`),
+  so tv.html's large white-focus rows and 76px switches need TV variants in the
+  kit (shared with nova-reader) or Nova-side wrappers.
+- **Rail**: no profile avatar at the top yet; Search is section 6 only in the
+  TV order of `NavState.step`. Home has the vertical rail model; Discover,
+  Library, Calendar, Downloads, More and Settings still step zone 0 with
+  Left/Right in places.
+- **Home**: the OK / Hold OK / Back legend, the hero's "+" (add to library) and
+  long-press side sheet are not built.
+- **Detail**: still has tabs (Overview, Episodes, Cast & crew, More like this);
+  tv.html's single scrolling page (cast and More like this as rows under the
+  episodes), the Trailer button, the "S1 E3 · 24 min left" line under the
+  buttons and a "Season 1 · 10 episodes" heading are not built. Episodes stay a
+  grid, not a horizontal row.
+- **Search**: no voice button; recent searches show only when the keyboard
+  column has room (1080p, not 720p). Results are a plain poster grid without
+  pagination (`search_can_load_more` is ignored).
 - **Streams**: grouping chips (By addon / By quality / Sorted) with group
   headers; today the first row is labelled Best match and addon filter pills
   remain.
@@ -522,10 +531,8 @@ gated on `InterfaceStyle.tv`:
 - **Library, Discover, Calendar, Downloads, profile picker**: posters already
   use the ring and scale; chip rows with accent-wash selection, the week strip
   and the profile picker's large avatars are still the earlier TV styling.
-- **Featured row**: the showcase now feeds the hero (Up from the first row); a
-  separate 640px featured row was not added.
-- **Shared tokens**: switch `TvFocusRing` to the shared FocusRing from
-  `ui/redesign` once it lands, keeping the TV sizes gated.
+- **Shared tokens**: switch `TvFocusRing` to `NvFocusRing` (nv-controls) with
+  the TV sizes gated.
 - **Device checks**: overscan on real TVs (the Screen margins default), the
   hero's backdrop fetch cost while a D-pad is held, focus-ring legibility on
   bright artwork and the 1.1 scale's clipping inside row viewports.
