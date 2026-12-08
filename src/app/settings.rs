@@ -904,8 +904,13 @@ impl Bridge {
             let home_art_changed = state.cache_settings.home_landscape_cards
                 != settings.home_landscape_cards
                 || state.cache_settings.home_episode_artwork != settings.home_episode_artwork;
+            let downloads_art_changed = state.cache_settings.downloads_episode_artwork
+                != settings.downloads_episode_artwork;
             state.cache_settings = settings.clone();
             drop(state);
+            if downloads_art_changed && !spoiler_changed {
+                self.refresh_downloads_page();
+            }
             if home_art_changed && !spoiler_changed {
                 set_active_cache_settings(settings.clone());
                 self.apply_home_to_ui();

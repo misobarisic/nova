@@ -6004,3 +6004,6 @@ msgstr "Slike epizoda u Kalendaru"
 
 msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
 msgstr "Prikaži slike objavljenih epizoda u Kalendaru. Nadolazeće epizode i one zaštićene od spojlera zadržavaju poster serije."
+
+msgid "Ready to watch"
+msgstr "Spremno za gledanje"

@@ -2198,3 +2198,6 @@ msgstr "Episode artwork in Calendar"
 
 msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
 msgstr "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+
+msgid "Ready to watch"
+msgstr "Ready to watch"
