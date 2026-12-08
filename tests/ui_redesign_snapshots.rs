@@ -1,9 +1,9 @@
 //! Opt-in phone and desktop screenshots of the Cinema redesign, for design
 //! review against the HTML preview (not an assertion suite).
 //!
-//! Renders Home, Detail, Library and Settings at 412x915 (phone) and 1440x900
-//! (desktop) with the testing backend's software renderer and Nova's real
-//! theme (`apply_theme`), and writes PNGs to `NOVA_SNAP_DIR` (default
+//! Renders Home, Detail, Library, Settings, More and Profiles at 412x915
+//! (phone) and 1440x900 (desktop) with the testing backend's software
+//! renderer and Nova's real theme (`apply_theme`), and writes PNGs to `NOVA_SNAP_DIR` (default
 //! `/tmp/claude-1000/nova-design/impl`). Run with:
 //!
 //! `cargo test --test ui_redesign_snapshots -- --ignored --nocapture`
@@ -302,6 +302,39 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("settings-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_more_open(true);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("more-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_more_open(true);
+    app.set_profiles_open(true);
+    let profiles: Vec<nova::ProfileRow> = [
+        ("Ana", "A", true, (120, 72, 40), (255, 214, 170)),
+        ("Marko", "M", false, (34, 80, 110), (190, 226, 255)),
+        ("Kids", "K", false, (60, 100, 60), (210, 245, 200)),
+    ]
+    .into_iter()
+    .map(|(name, initial, active, bg, fg)| nova::ProfileRow {
+        id: s(&name.to_lowercase()),
+        name: s(name),
+        active,
+        initial: s(initial),
+        avatar_background: slint::Color::from_rgb_u8(bg.0, bg.1, bg.2),
+        avatar_foreground: slint::Color::from_rgb_u8(fg.0, fg.1, fg.2),
+    })
+    .collect();
+    app.set_profiles(Rc::new(VecModel::from(profiles)).into());
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("profiles-{form}"));
     app.hide().unwrap();
 }
 
