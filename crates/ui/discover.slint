@@ -407,16 +407,21 @@ component DiscoverHeader {
 
         // Both widths use the same field. Replacing a touch-focused input on
         // rotation loses the window's Back capture chain (and its keyboard).
+        // TV browse has no field (tv.html: Search is on the rail); it
+        // returns with the search results. Hidden and clipped to nothing
+        // rather than removed: `focus_request` reaches the field by id.
+        Rectangle {
+            property <bool> shown: !InterfaceStyle.tv || root.search_mode;
+            visible: self.shown;
+            clip: true;
+            vertical-stretch: 0;
+            height: !self.shown ? 0px : InterfaceStyle.tv ? 58px : 48px;
         HorizontalLayout {
             width: 100%;
+            height: InterfaceStyle.tv ? 58px : 48px;
             vertical-stretch: 0;
             spacing: root.search_mark_gap;
-            // TV browse has no field (tv.html: Search is on the rail); it
-            // returns with the search results. Hidden rather than removed:
-            // `focus_request` reaches the field by id.
-            visible: !InterfaceStyle.tv || root.search_mode;
             // Cinema: search first, a 48px field (desktop caps its width).
-            height: !self.visible ? 0px : InterfaceStyle.tv ? 58px : 48px;
 
             KbMark { on: root.search_mark_on; active: root.kb_active; }
             search_line := SearchField {
@@ -452,6 +457,7 @@ component DiscoverHeader {
                 triggered => { search_line.focus(); }
             }
 
+        }
         }
 
         if root.search_mode: Dropdown {
