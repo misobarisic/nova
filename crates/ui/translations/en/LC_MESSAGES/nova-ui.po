@@ -2183,3 +2183,6 @@ msgstr "Hide power-user options"
 
 msgid "Player internals, caches and fine tuning"
 msgstr "Player internals, caches and fine tuning"
+
+msgid "Search titles, people, episodes"
+msgstr "Search titles, people, episodes"

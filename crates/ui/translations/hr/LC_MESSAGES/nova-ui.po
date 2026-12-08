@@ -5989,3 +5989,6 @@ msgstr "Sakrij opcije za napredne korisnike"
 
 msgid "Player internals, caches and fine tuning"
 msgstr "Unutrašnjost playera, predmemorije i fino podešavanje"
+
+msgid "Search titles, people, episodes"
+msgstr "Pretražite naslove, osobe, epizode"
