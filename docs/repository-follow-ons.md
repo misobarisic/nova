@@ -22,9 +22,12 @@ chromeless rows, one round play/pause action), Calendar agenda rows, and the
 
 Still to bring across:
 
-- **Calendar**: a week strip with an agenda by default on phones; on desktop
-  posters inside month cells and the agenda beside the grid. Only the agenda
-  rows are restyled.
+- **Calendar**: phones still open on Month (the preview opens on the week
+  strip + Timeline; changing the default view was left out as a behaviour
+  change), the desktop header keeps the search field and the text
+  Reminders/Export button instead of icon buttons, and agenda rows have no air
+  time or New badge (no data for them). TV keeps the vertical agenda instead
+  of tv.html's day row of wide cards plus a Later row.
 - **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
   centred, a 6px timeline with chapter ticks and a thumbnail preview, a
   labelled Next episode button and Skip intro as the one filled button.
@@ -568,9 +571,10 @@ gated on `InterfaceStyle.tv`:
 - **Player**: seek thumbnails need preview frames from the backend (none exist);
   an Up Next card that takes focus near the end; audio/subtitle choices as a
   two-column side sheet instead of the settings panel's pages.
-- **Library, Discover, Calendar, Downloads, profile picker**: posters already
-  use the ring and scale; chip rows with accent-wash selection, the week strip
-  and the profile picker's large avatars are still the earlier TV styling.
+- **Library, Discover, Downloads, profile picker**: posters already
+  use the ring and scale; chip rows with accent-wash selection and the profile
+  picker's large avatars are still the earlier TV styling (Calendar's chips
+  and week tiles are done).
 - **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
   its own component; Library/Discover posters, Detail tabs and the keyboard keys
   still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The
