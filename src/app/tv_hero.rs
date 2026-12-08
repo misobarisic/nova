@@ -190,7 +190,7 @@ impl Bridge {
         let cached = info
             .backdrop_urls
             .iter()
-            .find_map(|url| decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None))));
+            .find_map(|url| decoded_cache_get(&image_cache_key(url, effects::screen_backdrop())));
         hero.set_backdrop(cached.clone().map(Image::from_rgba8).unwrap_or_default());
         hero.set_key(info.key.as_str().into());
         if cached.is_none()
@@ -198,7 +198,8 @@ impl Bridge {
         {
             let weak = app.as_weak();
             let key = info.key.clone();
-            net::fetch_image(url, ImageUse::Fixed(None), move |pixels| {
+            // Screen-sized: this decodes for every card the focus rests on.
+            net::fetch_image(url, effects::screen_backdrop(), move |pixels| {
                 let Some(pixels) = pixels else { return };
                 let _ = crate::app::profiles::invoke_from_event_loop(move || {
                     let Some(app) = weak.upgrade() else { return };

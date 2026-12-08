@@ -491,7 +491,7 @@ fn home_fallback_completion_upgrades_newly_supplied_preferred_background() {
             }
             set_decoded_cache_budget(1);
             decoded_cache_insert(
-                &image_cache_key(background, ImageUse::Fixed(None)),
+                &image_cache_key(background, super::effects::screen_backdrop()),
                 SharedPixelBuffer::new(7, 4),
             );
             let generation = bridge.shared.lock().unwrap().home_showcase_list_generation;

@@ -437,7 +437,7 @@ impl HomeShowcaseArtwork {
         now: std::time::Instant,
     ) -> (Option<String>, Option<SharedPixelBuffer<Rgba8Pixel>>, bool) {
         self.request_with(preview, now, |url| {
-            decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None)))
+            decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
         })
     }
 
@@ -1293,7 +1293,7 @@ impl Bridge {
             if let Some(url) = prefetch.filter(|url| !url.is_empty()) {
                 // Warm the ordinary image cache without changing visible
                 // state. The next index change can commit cached pixels.
-                net::fetch_image(url, ImageUse::Fixed(None), |_| {});
+                net::fetch_image(url, effects::screen_backdrop(), |_| {});
             }
         }
     }
@@ -1394,9 +1394,9 @@ impl Bridge {
             app.set_home_featured_description(SharedString::from(
                 first.description.as_deref().unwrap_or_default(),
             ));
-            let backdrop = home_showcase_art_urls(&first)
-                .iter()
-                .find_map(|url| decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None))));
+            let backdrop = home_showcase_art_urls(&first).iter().find_map(|url| {
+                decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
+            });
             app.set_home_featured_backdrop(backdrop.map(Image::from_rgba8).unwrap_or_default());
             app.set_home_featured_index(index as i32);
             app.set_home_featured_count(count as i32);
@@ -1786,9 +1786,10 @@ impl Bridge {
             url: url.clone(),
             preferred_url,
         };
-        // Keep the add-on-provided source resolution for the large hero rather
-        // than using the smaller detail-banner derivative.
-        net::fetch_image(url.clone(), ImageUse::Fixed(None), move |pixels| {
+        // The add-on's own artwork rather than the smaller detail-banner
+        // derivative, decoded at the screen's size: sources run to 3840px and
+        // a full-size decode is wasted under the scrims on a TV box.
+        net::fetch_image(url.clone(), effects::screen_backdrop(), move |pixels| {
             let _ = crate::app::profiles::invoke_from_event_loop(move || {
                 bridge.finish_home_showcase_artwork_request(request, pixels);
             });
@@ -5255,7 +5256,7 @@ mod tests {
             .insert("novaSourceUrl".into(), serde_json::json!(source.addon_url));
         native.poster = Some("https://images.example/home-native-fixture.jpg".into());
         decoded_cache_insert(
-            &image_cache_key(native.poster.as_ref().unwrap(), ImageUse::Fixed(None)),
+            &image_cache_key(native.poster.as_ref().unwrap(), effects::screen_backdrop()),
             SharedPixelBuffer::new(2, 2),
         );
         let mut cached = HomeShowcaseCache::default();
@@ -5276,7 +5277,7 @@ mod tests {
         decoded_cache_insert(
             &image_cache_key(
                 detail.preview.background.as_ref().unwrap(),
-                ImageUse::Fixed(None),
+                effects::screen_backdrop(),
             ),
             SharedPixelBuffer::new(3, 2),
         );
