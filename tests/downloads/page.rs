@@ -117,10 +117,12 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
         app.window().set_size(slint::PhysicalSize::new(width, 900));
         app.window().show().unwrap();
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(50));
+        // Downloads is a phone-bar tab: opened directly it keeps the bar on
+        // narrow layouts (the wide rail takes over from 700px).
         assert_eq!(
             ElementHandle::find_by_element_type_name(&app, "BottomNav").count(),
-            0,
-            "Downloads hides the phone bar and retains its header Back control"
+            usize::from(width < 700),
+            "Downloads keeps the phone bar and retains its header Back control"
         );
         assert_eq!(
             ElementHandle::find_by_element_type_name(&app, "SideNav").count(),

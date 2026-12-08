@@ -134,7 +134,18 @@ fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
         let app2 = app.as_weak();
         after(500, move || {
             let app = app2.upgrade().unwrap();
-            if filter_row.absolute_position().x >= before_x - 30.0 {
+            // Cinema chips hug their values, so the row may overflow the
+            // rail by less than the 120px drag: require it to overflow, then
+            // to pan by that overflow (capped at the old 30px threshold).
+            let overflow = filter_row.size().width - rail.size().width;
+            if overflow < 4.0 {
+                failures1.borrow_mut().push(format!(
+                    "filter row must overflow its rail to test dragging: rail width {}, row width {}",
+                    rail.size().width,
+                    filter_row.size().width
+                ));
+            }
+            if filter_row.absolute_position().x > before_x - (overflow.min(30.0) - 1.0).max(1.0) {
                 failures1.borrow_mut().push(format!("dragging the filter rail did not pan its dropdowns: x {before_x} -> {}, rail width {}, row width {}", filter_row.absolute_position().x, rail.size().width, filter_row.size().width));
             }
             if app.get_discover_scroll_y().abs() > 1.0 {

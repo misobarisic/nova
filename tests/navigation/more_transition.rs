@@ -611,9 +611,10 @@ fn canonical_direct_routes_and_modal_interruptions() {
             ElementHandle::find_by_element_type_name(&app, "MorePage").count(),
             0
         );
+        // Picked directly, Downloads is the phone bar's tab and keeps it.
         assert_eq!(
             ElementHandle::find_by_element_type_name(&app, "BottomNav").count(),
-            0
+            usize::from(width < 700)
         );
         app.set_system_back_request(app.get_system_back_request() + 1);
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));

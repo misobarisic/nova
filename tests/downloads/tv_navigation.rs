@@ -171,18 +171,14 @@ fn failed_downloads_offer_reselection_in_groups_and_transfers() {
     app.invoke_navigate_section(5);
     app.show().unwrap();
     settle(&app);
-    // Transfers now lead the page, so scope the pointer check to the series
-    // card rather than taking the first recovery action in tree order.
-    let recovery = ElementHandle::find_by_element_type_name(&app, "DownloadSeriesCard")
+    // Transfers lead the page, so at 720p the visible recovery action is the
+    // transfer's; the series card's is reached by D-pad below.
+    let recovery = ElementHandle::find_by_accessible_label(&app, "Choose another stream")
         .next()
-        .expect("failed series card")
-        .query_descendants()
-        .match_predicate(|item| item.accessible_label().as_deref() == Some("Choose another stream"))
-        .find_first()
-        .expect("failed episode recovery action");
+        .expect("failed transfer recovery action");
     assert!(recovery.size().height >= 56.0);
     recovery.mock_single_click(slint::platform::PointerEventButton::Left);
-    assert_eq!(actions.borrow().last(), Some(&("group-episode".into(), 2)));
+    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 2)));
     app.recover_back_focus();
     // Search -> filters -> sort -> failed transfer (drawn first).
     for _ in 0..3 {
