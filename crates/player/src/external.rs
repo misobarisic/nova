@@ -691,13 +691,16 @@ fn apply_system_bars() -> Result<(), String> {
         // work. A present-but-null controller means the view is not attached
         // yet: report it so the next re-assert retries instead of pretending
         // the change went through.
-        match window.get_insets_controller(env) {
+        // Safety: the same `android.view.Window` object, seen through the
+        // binding of its API-30 methods (see `NovaWindowApi30`).
+        let modern = unsafe { env.as_cast_unchecked::<NovaWindowApi30>(&window) };
+        match modern.get_insets_controller(env) {
             Ok(controller) if !controller.is_null() => {
                 let types = NovaWindowInsetsType::system_bars(env)?;
                 if transition {
                     // Restoring visible bars must retain edge-to-edge drawing.
                     // Safe-area insets still protect the catalog's controls.
-                    if let Err(e) = window.set_decor_fits_system_windows(env, false) {
+                    if let Err(e) = modern.set_decor_fits_system_windows(env, false) {
                         alog(&format!(
                             "system UI: setDecorFitsSystemWindows failed: {e:?}"
                         ));
@@ -772,15 +775,27 @@ bind_java_type! {
     NovaWindow => "android.view.Window",
     type_map = {
         NovaView => "android.view.View",
-        NovaWindowInsetsController => "android.view.WindowInsetsController",
     },
     methods {
         fn get_decor_view { name = "getDecorView", sig = () -> NovaView, },
-        fn get_insets_controller { name = "getInsetsController", sig = () -> NovaWindowInsetsController, },
         fn set_status_bar_color { name = "setStatusBarColor", sig = (color: jint), },
-        fn set_decor_fits_system_windows { name = "setDecorFitsSystemWindows", sig = (decor_fits: jboolean), },
         fn add_flags { name = "addFlags", sig = (mask: jint), },
         fn clear_flags { name = "clearFlags", sig = (mask: jint), },
+    }
+}
+
+// jni resolves every method of a bound type together on first use, so one
+// missing method fails them all. These two exist only on API 30+; binding
+// them with the rest made every `NovaWindow` call (and the legacy immersive
+// fallback) fail on Android 8-10. Kept apart so only this lookup can fail.
+bind_java_type! {
+    NovaWindowApi30 => "android.view.Window",
+    type_map = {
+        NovaWindowInsetsController => "android.view.WindowInsetsController",
+    },
+    methods {
+        fn get_insets_controller { name = "getInsetsController", sig = () -> NovaWindowInsetsController, },
+        fn set_decor_fits_system_windows { name = "setDecorFitsSystemWindows", sig = (decor_fits: jboolean), },
     }
 }
 

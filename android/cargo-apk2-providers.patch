@@ -1,0 +1,35 @@
+diff --git a/ndk-build2/src/manifest.rs b/ndk-build2/src/manifest.rs
+--- a/ndk-build2/src/manifest.rs
++++ b/ndk-build2/src/manifest.rs
+@@ -183,6 +183,31 @@
+     // even when no Activity or JobService is alive.
+     #[serde(rename = "receiver", default)]
+     pub receivers: Vec<Service>,
++    // A ContentProvider that hands the downloaded update APK to the system
++    // installer (android/java/dev/misob/nova/NovaUpdateProvider.java).
++    #[serde(rename = "provider", default)]
++    pub providers: Vec<Provider>,
++}
++
++/// Android provider element, reduced to what Nova's update provider needs.
++#[derive(Clone, Debug, Default, Deserialize, Serialize)]
++pub struct Provider {
++    #[serde(rename(serialize = "@android:name"))]
++    #[serde(default)]
++    pub name: String,
++    #[serde(rename(serialize = "@android:authorities"))]
++    #[serde(default)]
++    pub authorities: String,
++    #[serde(
++        rename(serialize = "@android:exported"),
++        skip_serializing_if = "Option::is_none"
++    )]
++    pub exported: Option<bool>,
++    #[serde(
++        rename(serialize = "@android:grantUriPermissions"),
++        skip_serializing_if = "Option::is_none"
++    )]
++    pub grant_uri_permissions: Option<bool>,
+ }
+ 
+ /// Android [activity 元素](https://developer.android.com/guide/topics/manifest/activity-element).

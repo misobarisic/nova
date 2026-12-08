@@ -39,6 +39,45 @@ Still to bring across, in this order:
 - **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
   `NvFocusRing` and the profile tiles.
 
+## Cold start
+
+Reviewed on 2026-12-07 with the `src/startup_trace.rs` timeline. Torrent, sync
+and downloads already start after the first frame, Home rows and the showcase
+appear from the device cache before the network, and rows from addons with no
+cached titles now appear as each addon answers.
+
+- **redb repairs the whole database on every launch** (largest finding). The
+  `nova-storage` `Database` lives in a `static OnceLock`, so it is never
+  dropped, and no commit enables quick-repair; redb therefore finds no
+  allocator state at the next open and walks every page (`Database::new` in
+  redb 3.1.3). A copy of a 185 MB desktop `nova.redb` opened in 130–200 ms with
+  a warm page cache and 1.0–1.2 s with the file evicted from it; after one
+  quick-repair commit the same file opened in 2.4 ms, evicted or not. On a phone this is likely the largest
+  single pre-frame cost; `storage_open` in the timeline shows it. Fix in
+  nova-kit: `WriteTransaction::set_quick_repair(true)` on the storage commits
+  (one extra two-phase flush, ~3 ms here), or at least an empty quick-repair
+  commit from `lifecycle::flush` (Android Pause/Stop) and desktop exit. Only
+  the last commit counts, so the per-commit setting is the robust one.
+- **Synchronous bootstrap before the first frame.** `run()` still installs
+  addons, reads the library and progress maps, replays the sync projection and
+  builds Home models on the UI thread before `app.run()`. Measure each section
+  on a device (`library_progress_read`, `sync_projection_restore`,
+  `home_and_library_models`) before moving any of them; a possible next step
+  is to show the Home skeleton first and fill it from a worker snapshot.
+- **Home cache write on the UI thread.** `finish_home_catalog_rows_refresh` and
+  `finish_home_showcase_refresh` still serialize and commit their caches on the
+  UI thread (`write_json` goes through the sync snapshot path, which has not
+  been audited for worker threads). The showcase still re-reads its cache there.
+- **Library size and relocations.** Measure the gap between the two
+  `NovaActivity.onCreate` lines on a device; if it is large, check
+  `readelf -d libnova.so` for `RELR`/packed relocations and the size of
+  `.data.rel.ro`, and consider `-z pack-relative-relocs`.
+- **Android font enumeration.** Check whether fontique scans `/system/fonts`
+  on the first text layout (first-frame time minus `event_loop_entered`).
+- **Network pool.** Home rows and the showcase share the 4 `media-net` workers
+  with metadata enrichment; check whether both request the same catalog URLs
+  before raising the worker count.
+
 ## Android screenshot subtitle backgrounds in HW and SW
 
 Status: deferred at the user's request on 2026-10-13; current capture behavior
@@ -454,3 +493,112 @@ materials for each APK, with ABI and hash provenance. Review applicable
 GPL/LGPL distribution requirements for the shipped combination, including
 any installation information that applies. The current release workflow only
 attaches APKs and GitHub-generated notes.
+
+## Android in-app updater follow-ons
+
+- Untested on a device: the dialog on phone and TV, the install-permission round
+  trip, the system installer handoff and the provider URI grant (only compiled
+  and unit-tested so far).
+- Pre-releases: the lookup uses GitHub's `/releases/latest`, which never returns
+  one, so "offer pre-releases when already on one" is not implemented.
+- The manifest keeps `REQUEST_INSTALL_PACKAGES` and the provider in builds without
+  `update-check`; a packager-specific manifest would drop them.
+- The About page's release button still reads "View release" (it opens the
+  update dialog on Android); a bridge property would let it say "Update".
+- Release notes are shown as truncated plain text; a scrolling or full
+  markdown view could follow.
+- A verified APK is not reused after "Cancel"; the next Update downloads again.
+
+## Windows in-app updater follow-ons
+
+- Untested on Windows hardware: the helper start, the wait for the old exe, the
+  swap under antivirus/SmartScreen, and the relaunch (only host unit tests and
+  the Windows GNU `cargo check`).
+- The swap helper has no UI; a failed update is only visible as
+  `update-error.log` beside `nova.exe`.
+- No per-user (`%LOCALAPPDATA%`) staging: an unwritable install folder falls back
+  to the release page.
+## 32-bit Android TV crashes (armeabi-v7a)
+
+Crashes on a 32-bit Android TV have been reported for a long while, without a
+device log. A code read and an `armv7-linux-androideabi` check found no
+confirmed 32-bit ABI fault; the remaining suspects need a log from the device.
+
+Ruled out by reading or inspecting the build:
+
+- mpv FFI: 32-bit builds regenerate `libmpv2-sys` bindings with bindgen
+  (`crates/player/Cargo.toml`); the hand-written render structs hold only
+  `int`s and pointers. `rquickjs` also uses bindgen on Android.
+- Remux FFI: every offset/limit is `int64_t`/`i64` on both sides, free space
+  is multiplied in `uint64_t`, and all three callbacks catch panics.
+- Large files: the patched librqbit RAM store bounds reads in `u64` before
+  narrowing (`torrent_state/streaming.rs`); piece indexes are `u32`.
+- Native media bundle (nova-vendor v0.1.2, armv7): ARMv7-A, VFPv3, NEON,
+  no text relocations, and every imported libc/libm/libandroid symbol exists
+  at API 26 (`min_sdk_version`). cargo-apk2 compiles and links at the min
+  SDK, so the shell's API-34 `CC_*`/linker variables do not reach APKs.
+- JNI: all 16 `native` methods match their Rust exports, including `jlong`s.
+
+Open suspects, most likely first:
+
+1. **Memory pressure on 1-2 GiB boxes.** mpv's default packet cache is
+   150 MiB ahead plus 50 MiB behind, beside Skia, decoder surfaces and the
+   64 MiB torrent RAM buffer. A low-memory kill leaves no tombstone (the app
+   just vanishes); a failed allocation inside mpv/FFmpeg aborts. 32-bit
+   builds now cap the packet cache at 64 + 16 MiB (`packet_cache_limits`).
+2. **Rust panics on the UI thread or inside an `extern` callback.** These
+   abort the process. Rust's default hook prints to stderr, which Android
+   discards; `diagnostics::init` now also writes each panic to logcat (tag
+   `Nova`, priority F). Allocation-failure aborts ("memory allocation of N
+   bytes failed") still bypass the hook and appear only as SIGABRT.
+3. **GLES 2.0-only GPUs** (Mali-400/450 class). `gl_state.rs` saves and
+   restores ES3 state (samplers, `TEXTURE_2D_ARRAY`, DRAW/READ framebuffer
+   bindings). Android's GLES wrapper logs "called unimplemented OpenGL ES API"
+   instead of crashing, but the framebuffer restore then fails silently. The
+   player logs `GL driver: version=... renderer=...` once per process.
+4. **Process recreated into `QrScanActivity`.** Only the job services loaded
+   `libnova` through `System.loadLibrary`; a recreated scanner would throw
+   `UnsatisfiedLinkError` from `nativeOnFrame`. It now loads the library.
+
+Not a crash, fixed on the way: on API 26-29 the `NovaWindow` JNI binding in
+`crates/player/src/external.rs` declared the API-30 `getInsetsController` and
+`setDecorFitsSystemWindows`. jni 0.22 resolves a type's methods together, so
+every `NovaWindow` call failed there and playback never hid the system bars,
+not even through the legacy fallback. The two methods now have their own
+binding (`NovaWindowApi30`).
+
+### What to capture from the TV
+
+Release libraries are stripped, so a native backtrace needs the exact APK
+version and an unstripped `libnova.so` from the same build; archiving symbols
+in CI is a follow-on. With `adb` connected (`adb connect <tv-ip>:5555` after
+enabling network debugging):
+
+```sh
+# Device and ABI facts
+adb shell getprop ro.product.cpu.abilist     # armeabi-v7a only = 32-bit userspace
+adb shell getprop ro.build.version.sdk       # API level (26 = Android 8.0)
+adb shell getprop ro.opengles.version        # 131072 = GLES 2.0, 196608 = 3.0
+adb shell getprop ro.config.low_ram          # true on Android Go / low-RAM builds
+adb shell getprop dalvik.vm.heapgrowthlimit  # Java memory class
+adb shell dumpsys package dev.misob.nova | grep -i -E 'primaryCpuAbi|versionName'
+adb shell cat /proc/meminfo | head -5
+adb shell dumpsys SurfaceFlinger | grep -i GLES
+
+# Reproduce, then collect
+adb logcat -c
+adb logcat -s Nova:* nova-player:* DEBUG:* libc:* AndroidRuntime:*  # live
+adb logcat -b crash -d                       # Java exceptions and native aborts
+adb logcat -b events -d | grep -E 'am_kill|am_proc_died|am_low_memory|am_crash'
+adb shell dumpsys meminfo dev.misob.nova     # while playing
+adb bugreport nova-bugreport.zip             # includes tombstones without root
+```
+
+How to read them: `Fatal signal 6 (SIGABRT)` after a `Nova` F line is a Rust
+panic; SIGABRT without one is an allocation failure or a native abort (look
+for an `mpv`/`libc` line before it). `Fatal signal 4 (SIGILL)` is an
+instruction the SoC lacks. `Fatal signal 11 (SIGSEGV)` with frames in
+`libmpv.so`/`libav*.so` is the media stack, in `libGLES*`/`libmali` the
+driver. An `am_kill` or `lowmemorykiller` line without a tombstone is a
+low-memory kill. `dlopen failed: cannot locate symbol` at launch is an API
+level mismatch.

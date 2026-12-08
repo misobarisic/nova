@@ -34,6 +34,7 @@ import { OnboardingHost } from "onboarding-host.slint";
 import { SettingsHost } from "settings-host.slint";
 import { AboutHost } from "about-host.slint";
 import { UpdateNotice } from "update-notice.slint";
+import { UpdateDialog } from "update-dialog.slint";
 import { CalendarHost } from "calendar-host.slint";
 import { DownloadsHost } from "downloads-host.slint";
 import { MoreHost } from "more-host.slint";
@@ -130,6 +131,9 @@ export component AppWindow inherits Window {
     public function party_bridge_leave() { root.party_leave(); }
     callback party_choose_media();
     public function party_bridge_choose_media() { root.party_choose_media(); }
+    // Watch party opened from More: closing it lands on the More index, whose
+    // wide two-pane layout leaves the right side blank until a row is picked.
+    public function party_page_in_more() -> bool { return root.party_page_open && root.more_service_route == 9; }
     callback party_reveal_spoilers();
     public function party_bridge_reveal_spoilers() { root.party_reveal_spoilers(); }
     callback party_choose_stream();
@@ -1569,7 +1573,7 @@ export component AppWindow inherits Window {
     in-out property <bool> update_available: false;
     in-out property <string> update_latest_version: "";
     in-out property <bool> update_notice_visible: false;
-    out property <bool> update_notice_shown: root.update_checks_enabled && root.update_available && root.update_notice_visible
+    out property <bool> update_surfaces_free: root.update_checks_enabled
         && !root.player_open && !root.onboarding_visible && !root.profiles_require_selection && !root.modal_visible
         && !root.completion_prompt_visible && !root.resume_prompt_visible
         && !root.party_page_open && !root.remote_devices_open && !root.remote_controls_open
@@ -1578,6 +1582,16 @@ export component AppWindow inherits Window {
         && !(root.home_page_mounted && HomeBridge.card_menu_open)
         && !(root.library_page_mounted && LibraryBridge.card_menu_open)
         && !SettingsBridge.addon_config_open && !SettingsSync.open;
+    out property <bool> update_notice_shown: root.update_available && root.update_notice_visible && root.update_surfaces_free;
+    // Android's in-app updater: a modal dialog instead of the passive notice.
+    in-out property <bool> update_in_app: false;
+    in-out property <bool> update_dialog_visible: false;
+    in-out property <int> update_dialog_phase: 0;
+    in-out property <string> update_dialog_notes: "";
+    in-out property <string> update_dialog_message: "";
+    in-out property <float> update_progress: 0;
+    out property <bool> update_dialog_shown: root.update_in_app && root.update_available && root.update_dialog_visible && root.update_surfaces_free;
+    callback update_dialog_action(int);
     callback update_check_requested();
     callback update_automatic_changed(bool);
     callback update_release_requested();
@@ -2661,6 +2675,9 @@ export component AppWindow inherits Window {
             } else if root.remote_controls_visual_retained && !root.remote_controls_open {
                 // A retained outgoing surface has no session/input authority.
                 accept
+            } else if root.update_dialog_shown {
+                // The dialog's own FocusScope handles its keys; nothing behind it may react.
+                reject
             } else if root.update_notice_shown && (e.text == Key.Menu || (e.text == Key.Tab && !update_notice.actions_focused)) {
                 if !e.repeat { update_notice.focus_actions(); }
                 accept
@@ -3203,6 +3220,19 @@ export component AppWindow inherits Window {
     if root.remote_replacement_token != "": RemoteReplacementDialog {
         width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+    }
+
+    if root.update_dialog_shown: UpdateDialog {
+        width: 100%; height: 100%;
+        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
+        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        installed_version: root.app_version;
+        latest_version: root.update_latest_version;
+        notes: root.update_dialog_notes;
+        message: root.update_dialog_message;
+        phase: root.update_dialog_phase;
+        progress: root.update_progress;
+        action(index) => { root.update_dialog_action(index); }
     }
 
     update_notice := UpdateNotice {

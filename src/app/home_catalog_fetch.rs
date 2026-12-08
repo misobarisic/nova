@@ -247,28 +247,43 @@ impl Job {
 }
 
 #[derive(Clone)]
-struct Completion<F> {
+struct Completion<F, P> {
     results: Arc<Mutex<Vec<(usize, home::HomeShowcaseBatch)>>>,
     remaining: Arc<AtomicUsize>,
     finish: F,
+    /// Called with every batch delivered so far (in target order) before the
+    /// join completes, so one slow addon does not hold back the other rows.
+    partial: Option<P>,
 }
 
-impl<F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone> Completion<F> {
+impl<F, P> Completion<F, P>
+where
+    F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone,
+    P: Fn(Vec<home::HomeShowcaseBatch>) + Clone,
+{
+    /// Runs on the UI thread only, so deliveries never interleave.
     fn deliver(self, index: usize, batch: home::HomeShowcaseBatch) {
-        self.results.lock().unwrap().push((index, batch));
+        let mut results = self.results.lock().unwrap();
+        results.push((index, batch));
         if self.remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
-            let mut batches = std::mem::take(&mut *self.results.lock().unwrap());
+            let mut batches = std::mem::take(&mut *results);
+            drop(results);
             batches.sort_by_key(|(index, _)| *index);
             (self.finish)(batches.into_iter().map(|(_, batch)| batch).collect());
+        } else if let Some(partial) = &self.partial {
+            let mut batches = results.clone();
+            drop(results);
+            batches.sort_by_key(|(index, _)| *index);
+            partial(batches.into_iter().map(|(_, batch)| batch).collect());
         }
     }
 }
 
-fn request<F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static>(
-    mut job: Job,
-    url: String,
-    complete: Completion<F>,
-) {
+fn request<F, P>(mut job: Job, url: String, complete: Completion<F, P>)
+where
+    F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static,
+    P: Fn(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static,
+{
     net::fetch_bytes(url, move |response| {
         // No Shared/Slint access or enrichment on network workers. Parsing and
         // projection use only the captured source and the local evidence index.
@@ -281,6 +296,7 @@ fn request<F: FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static>(
             .cursor
             .decide(job.mode, job.supports_skip, job.desired, visible);
         let _ = profiles::invoke_from_event_loop(move || {
+            crate::startup_trace::mark("home.first_catalog_response");
             if !job.current() {
                 // Only this source's addon changed (replaced package, became
                 // unavailable): finish the join with a failed batch so the
@@ -316,6 +332,26 @@ pub(super) fn fetch(
     scope: Scope,
     finish: impl FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static,
 ) {
+    fetch_progressive(
+        bridge,
+        targets,
+        desired,
+        scope,
+        None::<fn(Vec<home::HomeShowcaseBatch>)>,
+        finish,
+    );
+}
+
+/// `fetch` that also reports the batches delivered so far after each source
+/// completes (except the last, which goes to `finish`).
+pub(super) fn fetch_progressive(
+    bridge: &Bridge,
+    targets: Vec<(HomeCatalogSource, String)>,
+    desired: usize,
+    scope: Scope,
+    partial: Option<impl Fn(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static>,
+    finish: impl FnOnce(Vec<home::HomeShowcaseBatch>) + Clone + Send + 'static,
+) {
     if targets.is_empty() {
         finish(vec![]);
         return;
@@ -338,6 +374,7 @@ pub(super) fn fetch(
         results: Arc::default(),
         remaining: Arc::new(AtomicUsize::new(targets.len())),
         finish,
+        partial,
     };
     for (index, (source, url)) in targets.into_iter().enumerate() {
         let owner = installed

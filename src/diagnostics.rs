@@ -16,6 +16,10 @@ pub(crate) fn init() {
         let writer = std::io::stderr;
         #[cfg(target_os = "android")]
         let writer = android::Logcat;
+        // Rust's default panic hook writes to stderr, which Android discards:
+        // without this a crashing panic only leaves a bare SIGABRT in logcat.
+        #[cfg(target_os = "android")]
+        android::install_panic_logcat();
         // Respect an embedding application's existing global subscriber.
         let _ = tracing_subscriber::fmt()
             .with_env_filter(filter(&value))
@@ -76,21 +80,58 @@ mod android {
     impl Drop for Event {
         fn drop(&mut self) {
             // No Activity/stdout redirection is needed in a job-only process.
-            // Keep each line below logcat's limit, including on UTF-8 text.
-            let text = String::from_utf8_lossy(&self.bytes);
-            for line in text.lines() {
-                let mut end = line.len().min(3500);
-                while !line.is_char_boundary(end) {
-                    end -= 1;
-                }
-                let line = CString::new(line[..end].replace('\0', "\\0")).expect("NUL escaped");
-                // SAFETY: both strings remain NUL-terminated and live for the
-                // synchronous liblog call; no pointer is retained by Android.
-                unsafe {
-                    __android_log_write(self.priority, c"Nova".as_ptr(), line.as_ptr());
-                }
+            write_lines(self.priority, &String::from_utf8_lossy(&self.bytes));
+        }
+    }
+
+    /// Keep each line below logcat's limit, including on UTF-8 text.
+    fn write_lines(priority: c_int, text: &str) {
+        for line in text.lines() {
+            let mut end = line.len().min(3500);
+            while !line.is_char_boundary(end) {
+                end -= 1;
+            }
+            let Ok(line) = CString::new(line[..end].replace('\0', "\\0")) else {
+                continue;
+            };
+            // SAFETY: both strings remain NUL-terminated and live for the
+            // synchronous liblog call; no pointer is retained by Android.
+            unsafe {
+                __android_log_write(priority, c"Nova".as_ptr(), line.as_ptr());
             }
         }
+    }
+
+    /// Forward every panic to logcat (tag `Nova`, priority FATAL) before the
+    /// previous hook runs. Writes straight to liblog rather than through
+    /// `tracing`, so a panic inside the subscriber or a filtered level cannot
+    /// hide it. `adb logcat -s Nova:F` then shows the thread, location and
+    /// message that preceded a `Fatal signal 6 (SIGABRT)` tombstone.
+    pub(super) fn install_panic_logcat() {
+        const ANDROID_LOG_FATAL: c_int = 7;
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let thread = std::thread::current();
+            let payload = info
+                .payload()
+                .downcast_ref::<&str>()
+                .copied()
+                .or_else(|| info.payload().downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("<non-string payload>");
+            let location = info
+                .location()
+                .map(ToString::to_string)
+                .unwrap_or_else(|| "?".into());
+            write_lines(
+                ANDROID_LOG_FATAL,
+                &format!(
+                    "panic in thread '{}' at {location} (pointer width {}): {payload}",
+                    thread.name().unwrap_or("<unnamed>"),
+                    usize::BITS,
+                ),
+            );
+            previous(info);
+        }));
     }
 }
 

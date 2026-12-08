@@ -3203,6 +3203,24 @@ msgstr "Instalirana verzija"
 msgid "Later"
 msgstr "Kasnije"
 
+msgid "Update"
+msgstr "Ažuriraj"
+
+msgid "Open settings"
+msgstr "Otvori postavke"
+
+msgid "Try again"
+msgstr "Pokušaj ponovno"
+
+msgid "Skip this version"
+msgstr "Preskoči ovu verziju"
+
+msgid "Open release page"
+msgstr "Otvori stranicu izdanja"
+
+msgid "Restart now"
+msgstr "Ponovno pokreni sada"
+
 msgid "HW uses copy-back decoding with a software fallback. SW uses software decoding."
 msgstr "HW koristi hardversko dekodiranje uz kopiranje u radnu memoriju i po potrebi softversko dekodiranje. SW koristi softversko dekodiranje."
 

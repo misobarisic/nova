@@ -25,19 +25,32 @@ impl From<reqwest::Error> for Error {
     }
 }
 
-/// Runs on the caller's worker. No tokens, telemetry, downloads or installation.
-pub fn fetch_latest(etag: Option<&str>, version: &str) -> Result<Response, Error> {
+fn client(
+    version: &str,
+    timeout: Duration,
+    redirect: reqwest::redirect::Policy,
+) -> Result<reqwest::blocking::Client, Error> {
     let builder = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(15))
+        .timeout(timeout)
         .user_agent(format!("Nova/{version}"))
-        .redirect(reqwest::redirect::Policy::none());
+        .redirect(redirect);
     #[cfg(target_os = "android")]
     let builder =
         builder.tls_backend_preconfigured(super::imp::tls_config().map_err(|message| Error {
             message,
             retry_at: None,
         })?);
-    let client = builder.build()?;
+    Ok(builder.build()?)
+}
+
+/// Runs on the caller's worker. No tokens or telemetry; the release body is
+/// bounded, and downloads are a separate, explicit call ([`download`]).
+pub fn fetch_latest(etag: Option<&str>, version: &str) -> Result<Response, Error> {
+    let client = client(
+        version,
+        Duration::from_secs(15),
+        reqwest::redirect::Policy::none(),
+    )?;
     let mut request = client
         .get(ENDPOINT)
         .header("Accept", "application/vnd.github+json")
@@ -90,6 +103,66 @@ pub fn fetch_latest(etag: Option<&str>, version: &str) -> Result<Response, Error
         retry_at: None,
     })?;
     Ok(Response::Release { body, etag })
+}
+
+/// Streams `url` into `dest`, reporting `(done, total)` bytes. Runs on the
+/// caller's worker; `cancelled` is polled between chunks. Only https is
+/// followed (GitHub release assets redirect to its CDN), at most 5 hops, and
+/// at most `max_bytes` are written. The caller verifies size and checksum.
+pub fn download(
+    url: &str,
+    dest: &std::path::Path,
+    max_bytes: u64,
+    version: &str,
+    cancelled: &std::sync::atomic::AtomicBool,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<u64, Error> {
+    use std::io::{Read, Write};
+    use std::sync::atomic::Ordering;
+    let fail = |message: &str| Error {
+        message: message.into(),
+        retry_at: None,
+    };
+    let policy = reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5 || attempt.url().scheme() != "https" {
+            attempt.error("unsafe redirect")
+        } else {
+            attempt.follow()
+        }
+    });
+    // The timeout bounds the whole transfer, so allow a slow link a long while.
+    let client = client(version, Duration::from_secs(30 * 60), policy)?;
+    let mut response = client.get(url).send()?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(fail(&format!("download returned {}", response.status())));
+    }
+    let total = response.content_length().unwrap_or(0);
+    if total > max_bytes {
+        return Err(fail("download is larger than allowed"));
+    }
+    let mut file = std::fs::File::create(dest).map_err(|e| fail(&e.to_string()))?;
+    let mut buffer = vec![0u8; 64 * 1024];
+    let mut done = 0u64;
+    loop {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err(fail("cancelled"));
+        }
+        let n = response
+            .read(&mut buffer)
+            .map_err(|e| fail(&e.to_string()))?;
+        if n == 0 {
+            break;
+        }
+        done += n as u64;
+        if done > max_bytes {
+            return Err(fail("download is larger than allowed"));
+        }
+        file.write_all(&buffer[..n])
+            .map_err(|e| fail(&e.to_string()))?;
+        progress(done, total);
+    }
+    file.flush().map_err(|e| fail(&e.to_string()))?;
+    Ok(done)
 }
 
 fn cooldown(now: u64, retry_after: Option<u64>, reset: Option<u64>) -> u64 {
