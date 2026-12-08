@@ -634,6 +634,28 @@ gated on `InterfaceStyle.tv`:
   (1080p, not 720p). Results page in as the D-pad nears the last row.
 - **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
   Best match card and grouping chips are not built.
+- **Settings**: the two-pane layout is the existing one; its rows, links and
+  switches are nova-kit components (`SettingsRow`, `SettingsLink`, `SettingsCard`),
+  so tv.html's large white-focus rows and 76px switches need TV variants in the
+  kit (shared with nova-reader) or Nova-side wrappers.
+- **Rail**: the profile avatar opens More's profile picker only once More is
+  open; from a More child page (Settings, About) mid-return it lands on the
+  More index instead. The remote legend is on Home only; other pages
+  (Streams, Detail, Library ...) have none yet.
+- **Home**: the hero "+" is on the featured rotation only (the title in
+  progress is in the library); adding skips the duplicate-title prompt that
+  Detail shows. Hold OK on a catalog card offers Open / Add to library; the
+  preview's Mark as watched / Not interested are not built.
+- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
+  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
+  "S1 E3 · 24 min left" line under the buttons are not built.
+- **Search**: no voice button; recent searches show only when the keyboard
+  column has room (1080p, not 720p). Results are a plain poster grid without
+  pagination (`search_can_load_more` is ignored).
+- **Streams**: the grouping chips are the addon filters without counts (the
+  page only holds the filtered rows); the Best match card has no "why" line
+  (no reason in `StreamRow`); tv.html's right-hand episode panel and
+  per-row Download / ⋯ as separate D-pad stops are not built.
 - **Player**: seek thumbnails need preview frames from the backend (none exist);
   an Up Next card that takes focus near the end; audio/subtitle choices as a
   two-column side sheet instead of the settings panel's pages.
@@ -657,6 +679,11 @@ gated on `InterfaceStyle.tv`:
   D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows and the
   Library and Discover grids (there a 16 ms timer eases the native scroll
   offset during the 240 ms glide).
+- **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
+  `TvFocusRing` remains in Library and Discover posters, Detail (tabs and the
+  two hero buttons) and the player's two round controls. The
+  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows only, not
+  the Library and Discover grids.
 - **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
   catalog card (the TvHero stand-in is not reached); check on a device.
 - **Device checks**: overscan on real TVs (the Screen margins default), the

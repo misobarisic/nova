@@ -821,6 +821,15 @@ impl Bridge {
         let active = profiles::active_context().id;
         if let Some(app) = self.app() {
             app.set_profiles_remember_last(remember_last);
+            // The TV rail's avatar shows the active profile.
+            if let Some(row) = rows.iter().find(|row| row.id == active) {
+                let row = profile_row(row, &active);
+                let nav = app.global::<crate::NavState>();
+                nav.set_profile_initial(row.initial);
+                nav.set_profile_name(row.name);
+                nav.set_profile_background(row.avatar_background);
+                nav.set_profile_foreground(row.avatar_foreground);
+            }
             app.set_profiles(
                 Rc::new(VecModel::from(
                     rows.iter()

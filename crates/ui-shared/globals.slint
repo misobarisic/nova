@@ -73,11 +73,13 @@ export global NavState {
             let next = Math.mod(slot + direction + 5, 5);
             return next == 3 ? 5 : next == 4 ? 3 : next;
         }
-        // TV adds Search (6) at the top of the rail; the ends do not wrap.
+        // TV adds the profile avatar (7) and Search (6) at the top of the
+        // rail; the ends do not wrap. Without a published profile the
+        // avatar is not drawn, so the rail starts at Search.
         if (InterfaceStyle.tv) {
-            let tslot = section == 6 ? 0 : section == 3 ? 6 : section >= 4 ? section : section + 1;
-            let tnext = Math.max(0, Math.min(6, tslot + direction));
-            return tnext == 0 ? 6 : tnext == 6 ? 3 : tnext >= 4 ? tnext : tnext - 1;
+            let tslot = section == 7 ? 0 : section == 6 ? 1 : section == 3 ? 7 : section >= 4 ? section + 1 : section + 2;
+            let tnext = Math.max(self.profile-initial == "" ? 1 : 0, Math.min(7, tslot + direction));
+            return tnext == 0 ? 7 : tnext == 1 ? 6 : tnext == 7 ? 3 : tnext >= 5 ? tnext - 1 : tnext - 2;
         }
         let slot = section == 3 ? 5 : section >= 4 ? section - 1 : section;
         let next = Math.mod(slot + direction + 6, 6);
@@ -86,6 +88,15 @@ export global NavState {
 
     // TV rail: Search opens Discover's on-screen keyboard page.
     callback search_picked();
+
+    // TV rail: the active profile's avatar at the top of the rail (section
+    // 7). Rust publishes it with the profile list (profile_actions.rs);
+    // picking it opens the profile picker, as More → Profiles does.
+    in-out property <string> profile-initial;
+    in-out property <string> profile-name;
+    in-out property <color> profile-background;
+    in-out property <color> profile-foreground;
+    callback profile_picked();
 
     callback calendar_picked();
     callback downloads_picked();

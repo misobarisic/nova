@@ -425,22 +425,32 @@ export component MorePage inherits Rectangle {
                 accept
             } else if (e.text == Key.UpArrow) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 0) { root.kb_zone = 1; root.choice = root.slot_choice(root.last_slot()); }
+                // TV rail model: Up/Down step the vertical rail, Right
+                // enters the list and Left at the list returns to the rail.
+                if (InterfaceStyle.tv && !root.narrow && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, -1, false); }
+                else if (root.kb_zone == 0) { root.kb_zone = 1; root.choice = root.slot_choice(root.last_slot()); }
                 else { root.move_choice(-1); }
                 accept
             } else if (e.text == Key.DownArrow || e.text == Key.Tab) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                let cur = root.choice_slot(root.choice);
-                if (root.kb_zone == 1 && cur != root.last_slot()) {
+                // TV (wide): Down walks the rail; otherwise HEAD's shortcut tiles logic.
+                if (InterfaceStyle.tv && !root.narrow && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); }
+                else if (root.kb_zone == 1 && root.choice_slot(root.choice) != root.last_slot()) {
+                    let cur = root.choice_slot(root.choice);
                     // From any shortcut, Down goes to the first row below them.
                     if (root.tiles && cur < 3 && root.slot_avail(cur)) { root.choice = root.slot_choice(root.step_slot(3, 1)); }
                     else { root.move_choice(1); }
                 }
-                else { root.kb_zone = 0; }
+                else if (!InterfaceStyle.tv || root.narrow) { root.kb_zone = 0; }
                 accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, root.narrow); }
+                if (InterfaceStyle.tv && !root.narrow) {
+                    // The vertical TV rail: Right enters the page, Left returns to it.
+                    if (root.kb_zone == 0 && e.text == Key.RightArrow) { root.kb_zone = 1; }
+                    else if (root.kb_zone == 1 && e.text == Key.LeftArrow) { root.kb_zone = 0; }
+                }
+                else if (root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, root.narrow); }
                 else if (root.tiles && root.choice_slot(root.choice) <= 3) {
                     let next = root.step_slot(root.choice_slot(root.choice), e.text == Key.LeftArrow ? -1 : 1);
                     if (next <= 3) { root.choice = root.slot_choice(next); }
@@ -455,6 +465,7 @@ export component MorePage inherits Rectangle {
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (!root.narrow && root.kb_nav == 4) { NavState.calendar_picked(); }
                     else if (root.kb_nav == 6) { NavState.search_picked(); }
+                    else if (root.kb_nav == 7) { NavState.profile_picked(); }
                     // Downloads is on both the phone bar and the wide rail.
                     else if (root.kb_nav == 5) { NavState.downloads_picked(); }
                 }

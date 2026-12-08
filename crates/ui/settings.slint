@@ -1195,6 +1195,15 @@ export component SettingsPage {
         if (root.kb_zone == 8) { root.reveal_request += 1; }
     }
 
+    // TV rail model (two-pane, not the phone layout): in zone 0 Up/Down step
+    // the vertical rail and Right enters the page as Down did; Left from the
+    // category list returns to the rail.
+    property <bool> tv_rail: InterfaceStyle.tv && !root.phone_layout;
+    function tv_enter_page() {
+        if (root.sub_open && !root.two_pane) { root.kb_zone = root.page_first_zone(); }
+        else { root.kb_zone = 8; root.kb_land = root.land_first(); }
+        root.kb_nudge(-150px);
+    }
     function kb_up() {
         if root.kb_adv {
             root.kb_adv = false;
@@ -1205,6 +1214,7 @@ export component SettingsPage {
             root.kb_adv_closed = false;
             return;
         }
+        if root.tv_rail && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, false); return; }
         // Keep a Simple-view search reveal alive while navigating its editor.
         if SettingsBridge.advanced { SettingsContent.clear_search_target(); }
         if root.kb_zone == 18 { root.kb_zone = 0; return; }
@@ -1360,6 +1370,7 @@ export component SettingsPage {
     }
 
     function kb_down() {
+        if root.tv_rail && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, 1, false); return; }
         if root.kb_adv { return; }
         let zone = root.kb_zone;
         let row = root.kb_zone_row();
@@ -1930,6 +1941,8 @@ export component SettingsPage {
 
     function kb_left() {
         if root.kb_adv { return; }
+        if root.tv_rail && root.kb_zone == 0 { return; }
+        if root.tv_rail && root.kb_zone == 8 { root.kb_zone = 0; return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
@@ -2007,6 +2020,7 @@ export component SettingsPage {
 
     function kb_right() {
         if root.kb_adv { return; }
+        if root.tv_rail && root.kb_zone == 0 { root.tv_enter_page(); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
@@ -2119,6 +2133,7 @@ export component SettingsPage {
                 root.more_picked();
             } else if root.kb_nav == 4 { NavState.calendar_picked(); }
             else if root.kb_nav == 6 { NavState.search_picked(); }
+            else if root.kb_nav == 7 { NavState.profile_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             if (root.kb_actl == 0) {

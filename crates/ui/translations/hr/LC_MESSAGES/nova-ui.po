@@ -6114,3 +6114,24 @@ msgstr "Slika epizode tijekom učitavanja"
 
 msgid "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
 msgstr "Prikaži sliku epizode iza reproduktora dok se izvor učitava. Isključite za prikaz postera serije."
+# TV shell: rail avatar, Home legend and hero (sidenav.slint, home.slint)
+msgid "{} · switch profile"
+msgstr "{} · promijenite profil"
+
+msgid "In library"
+msgstr "U biblioteci"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Go"
+msgstr "Otvorite"
+
+msgid "Menu"
+msgstr "Izbornik"
+
+msgid "Hold OK"
+msgstr "Držite OK"
+
+msgid "To start"
+msgstr "Na početak"

@@ -1520,6 +1520,16 @@ export component AppWindow inherits Window {
         NavState.from = previous_nav;
         if (from_more) { more_entry_tick.start(); }
     }
+    // TV rail avatar (NavState.profile_picked, wired in run.rs): the profile
+    // picker inside More, as More's own Profiles entry opens it.
+    public function tv_open_profiles() {
+        root.navigate_section(3);
+        if root.profiles_require_selection || !root.more_open { return; }
+        root.more_choice = 2;
+        root.more_focus_zone = 1;
+        root.more_selected = "more:profiles";
+        root.profiles_open = true;
+    }
     function open_more() {
         if root.profiles_require_selection { return; }
         root.profiles_open = false;

@@ -78,7 +78,9 @@ component SideItem inherits Rectangle {
     callback picked();
 
     accessible-role: button;
-    accessible-label: root.kind == 0 ? @tr("Home") : root.kind == 1 ? @tr("Discover") : root.kind == 2 ? @tr("Library") : root.kind == 3 ? @tr("More") : root.kind == 4 ? @tr("Calendar") : root.kind == 6 ? @tr("Search") : @tr("Downloads");
+    // 7 is the TV-only profile avatar: the active profile, which opens the
+    // profile picker.
+    accessible-label: root.kind == 7 ? @tr("{} · switch profile", NavState.profile-name) : root.kind == 0 ? @tr("Home") : root.kind == 1 ? @tr("Discover") : root.kind == 2 ? @tr("Library") : root.kind == 3 ? @tr("More") : root.kind == 4 ? @tr("Calendar") : root.kind == 6 ? @tr("Search") : @tr("Downloads");
 
     // Phone/desktop: a 76px labelled rail, icon over a 12px label (Cinema).
     height: InterfaceStyle.tv ? 72px : 64px;
@@ -147,6 +149,20 @@ component SideItem inherits Rectangle {
             width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
             fill: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.accent_soft : Theme.current.text_muted;
+        }
+        // The avatar keeps the profile's own colours (as on the profile
+        // picker); the focused pill still turns white around it.
+        if root.kind == 7: Rectangle {
+            x: InterfaceStyle.tv ? 16px : (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 44px; height: 44px; border-radius: 22px;
+            background: NavState.profile-background;
+            Text {
+                text: NavState.profile-initial;
+                font-size: 22px; font-weight: 700;
+                color: NavState.profile-foreground;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
         }
         if root.kind == 5: icon_download := IcDownload {
             x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
@@ -251,13 +267,13 @@ export component SideNav inherits Rectangle {
     rail_scroll := ScrollView {
         x: 0px; y: 0px; width: 100%; height: 100%;
         content-width: self.visible-width;
-        content-height: Math.max(self.visible-height, (InterfaceStyle.tv ? 448px : 400px) + root.safe-top + root.safe-bottom);
+        content-height: Math.max(self.visible-height, (InterfaceStyle.tv ? 520px : 400px) + root.safe-top + root.safe-bottom);
         mouse-drag-pan-enabled: true;
     panel := Rectangle {
         x: root.safe-left;
         y: root.safe-top;
         width: InterfaceStyle.tv ? (root.tv_expanded ? 320px : NavMetrics.rail-width - 8px) : root.width - root.safe-left;
-        height: Math.max(root.height - root.safe-top - root.safe-bottom, InterfaceStyle.tv ? 448px : 400px);
+        height: Math.max(root.height - root.safe-top - root.safe-bottom, InterfaceStyle.tv ? 520px : 400px);
         background: InterfaceStyle.tv ? (root.tv_expanded ? Theme.current.nav_rail : transparent) : root.panel-background;
         border-radius: InterfaceStyle.tv ? 24px : 0px;
         border-width: 0px;
@@ -288,6 +304,14 @@ export component SideNav inherits Rectangle {
             // a little air from the panel's edges.
             padding-top: 8px;
             padding-bottom: 8px;
+
+            // TV: the profile avatar heads the rail (section 7).
+            if InterfaceStyle.tv && NavState.profile-initial != "": SideItem {
+                expanded: root.tv_expanded;
+                kind: 7;
+                kb_focused: root.kb_zone == 0 && root.kb_nav == 7 && root.kb_active;
+                picked => { root.kb_active = false; NavState.profile_picked(); }
+            }
 
             if InterfaceStyle.tv: SideItem {
                 expanded: root.tv_expanded;

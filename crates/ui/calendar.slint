@@ -387,6 +387,9 @@ export component CalendarPage inherits Rectangle {
             if root.tv-nav == 0 { root.home_picked(); } else if root.tv-nav == 1 { root.discover_picked(); }
             else if root.tv-nav == 2 { root.library_picked(); } else if root.tv-nav == 3 { root.more_picked(); }
             else if root.tv-nav == 5 { NavState.downloads_picked(); }
+            // The TV rail's Search and profile avatar.
+            else if root.tv-nav == 6 { NavState.search_picked(); }
+            else if root.tv-nav == 7 { NavState.profile_picked(); }
         } else if root.tv-zone == 0 {
             if root.tv-control == 0 { root.tv-search-request += 1; }
             else if root.tv-control < 4 { root.view = root.tv-control - 1; root.refreshed(); }

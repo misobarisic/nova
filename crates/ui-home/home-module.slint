@@ -90,6 +90,9 @@ export component HomeModule inherits Window {
         featured_picked() => { HomeBridge.featured_picked(); }
         featured_watch_now() => { HomeBridge.featured_watch_now(); }
         featured_step(arg0) => { HomeBridge.featured_step(arg0); }
+        // TV: hero "+" and the card sheet's Add to Library (wired in run.rs).
+        add_to_library(kind, index) => { HomeBridge.add_to_library(kind, index); }
+        featured_in_library <=> HomeBridge.featured_in_library;
         exit_to_background() => { HomeBridge.exit_to_background(); }
     }
 }

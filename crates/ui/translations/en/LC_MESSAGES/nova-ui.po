@@ -2274,3 +2274,39 @@ msgstr "Episode artwork while loading"
 
 msgid "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
 msgstr "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
+# TV shell: rail avatar, Home legend and hero (sidenav.slint, home.slint)
+msgid "{} · switch profile"
+msgstr "{} · switch profile"
+
+msgid "In library"
+msgstr "In library"
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Go"
+msgstr "Go"
+
+msgid "Close"
+msgstr "Close"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Open"
+msgstr "Open"
+
+msgid "Hold OK"
+msgstr "Hold OK"
+
+msgid "More options"
+msgstr "More options"
+
+msgid "Back"
+msgstr "Back"
+
+msgid "To start"
+msgstr "To start"
+
+msgid "Add to library"
+msgstr "Add to library"

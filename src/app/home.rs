@@ -2030,8 +2030,36 @@ impl Bridge {
         self.open_home_showcase(true);
     }
 
+    /// TV Home: add the featured slide (`kind` 0) or a catalog card (`kind` 1,
+    /// flat index into the catalog rows) to the library without opening
+    /// Detail.
+    pub(super) fn home_add_to_library(&self, kind: i32, index: i32) {
+        let preview = {
+            let state = self.shared.lock().unwrap();
+            if kind == 0 {
+                state.home_showcase_displayed.clone()
+            } else {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| state.home_catalog_row_items.get(index).cloned())
+            }
+        };
+        if let Some(preview) = preview {
+            self.add_preview_to_library(&preview);
+            self.refresh_home_watch_action();
+        }
+    }
+
     pub(super) fn refresh_home_watch_action(&self) {
         let preview = self.shared.lock().unwrap().home_showcase_displayed.clone();
+        // The TV hero's "+" turns into ✓ once the slide's title is saved.
+        let in_library = preview
+            .as_ref()
+            .is_some_and(|preview| self.library_contains(&preview.type_, &preview.id));
+        if let Some(app) = self.app() {
+            app.global::<crate::HomeBridge>()
+                .set_featured_in_library(in_library);
+        }
         let label = if let Some(preview) = preview {
             let videos = if preview.type_ == "movie" {
                 None

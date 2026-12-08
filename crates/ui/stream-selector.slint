@@ -6,7 +6,7 @@ import { NvFocusRing, NvChip } from "nv-controls.slint";
 import { PillButton } from "settings-controls.slint";
 import { MenuSheet } from "menusheet.slint";
 import { CardMenu } from "title-menu.slint";
-import { IcMoreHoriz, IcChevronLeft, IcDownload } from "icons.slint";
+import { IcMoreHoriz, IcChevronLeft, IcDownload, IcCheck } from "icons.slint";
 
 // One filter pill in the horizontal addon bar above the stream list. The
 // visible chip is the shared `NvChip` (outlined; selected = accent wash with
@@ -54,6 +54,8 @@ export component StreamFilterPill inherits Rectangle {
     in property <bool> loading;
     callback picked();
     callback reveal_requested(length, length);
+    // Read by the Refresh glyph's colour (TV focus).
+    property <bool> tv_focus: InterfaceStyle.tv && root.focused;
 
     // The chip's own padding holds the busy dot, so a pill keeps one width
     // whether or not its query is in flight (the bar never reflows as
@@ -103,7 +105,7 @@ export component StreamFilterPill inherits Rectangle {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         width: 24px; height: 24px;
         source: @image-url("../../assets/icons/addons/refresh-cw.svg");
-        colorize: Theme.current.text_secondary;
+        colorize: root.tv_focus ? Theme.current.artwork_canvas : Theme.current.text_secondary;
         transform-rotation: root.refresh_rotation;
     }
     // Busy dot in the chip's trailing padding.
@@ -256,12 +258,16 @@ component StreamList {
             // width, so the `st.lines` heuristic alone under-counts on
             // narrow screens and clips. Keep it as a floor for the first
             // paint (before `row_measure` has a width).
-            min-height: root.cinema ? Math.max(root.tv ? 96px : 64px, row_measure.preferred-height + 24px) : Math.max(
+            // TV rows fit the 76px quality block (tv.html: 124px rows).
+            min-height: root.cinema ? Math.max(root.tv ? 124px : 64px, row_measure.preferred-height + 24px) : Math.max(
                 (InterfaceStyle.tv ? 112px : 72px),
                 max(st.lines * (InterfaceStyle.tv ? 26px : 18px) + 56px,
                     row_measure.preferred-height + 24px),
             );
             property <bool> focused: root.kb_active && root.kb_focus == i + root.page_start;
+            // TV: the recommended row is the Best match card (tv.html
+            // `.srow.best`): an accent-washed raised card with an edge.
+            property <bool> best: root.tv && (st.recommended || st.party_recommended);
             changed focused => { if (self.focused) { reveal_t.start(); } }
             changed y => { if (self.focused) { reveal_t.start(); } }
             changed height => { if (self.focused) { reveal_t.start(); } }
@@ -304,21 +310,47 @@ component StreamList {
                 y: !stream_row.reveal_motion || stream_row.item_revealed ? 0px : 12px;
                 animate opacity { duration: stream_row.reveal_motion ? Anim.transition_fade : 0ms; delay: stream_row.reveal_motion ? stream_row.item_reveal_delay : 0ms; easing: ease-out; }
                 animate y { duration: stream_row.reveal_motion ? Anim.transition_slide : 0ms; delay: stream_row.reveal_motion ? stream_row.item_reveal_delay : 0ms; easing: ease-out; }
-                background: root.cinema
-                    ? (stream_row.focused || (root.touch_menus ? touch_st.pressed : touch_st.has-hover) ? Theme.current.stream_card : transparent)
+                // TV rows are raised cards (tv.html); off TV the row is flat
+                // until hovered or focused.
+                background: stream_row.best ? Theme.current.stream_card.mix(Theme.current.selection_wash, 0.7)
+                    : root.cinema
+                    ? (root.tv || stream_row.focused || (root.touch_menus ? touch_st.pressed : touch_st.has-hover) ? Theme.current.stream_card : transparent)
                     : st.is_download || st.last_used || st.recommended || st.party_recommended ? Theme.current.stream_download : (stream_row.focused ? Theme.current.selection_wash : Theme.current.stream_card);
                 border-radius: Theme.card_corner_radius;
                 // Black cards need an edge against the black canvas; keyboard
                 // focus retains its stronger accent ring in either theme.
                 // Cinema rows focus with the shared outside ring (below).
-                border-width: stream_row.focused && !root.cinema ? 2px : (Theme.true_black && !root.cinema ? 1px : 0px);
+                border-width: stream_row.best ? 2px : stream_row.focused && !root.cinema ? 2px : (Theme.true_black && !root.cinema ? 1px : 0px);
                 animate background { duration: Anim.hover_fast; }
-                border-color: stream_row.focused ? Theme.current.focus_ring : Theme.current.border_soft;
+                border-color: stream_row.best ? Theme.current.selection_wash : stream_row.focused ? Theme.current.focus_ring : Theme.current.border_soft;
                 clip: true;
 
                 // Quality leads the Cinema row: 4K as the light pill, the
                 // rest outlined.
-                if root.cinema && st.quality != "": quality_badge := Rectangle {
+                // TV: tv.html's quality block, the class ("4K", "HD", "SD")
+                // over the resolution, centred on the row's left.
+                if root.tv && st.quality != "": Rectangle {
+                    x: 22px; y: (parent.height - self.height) / 2;
+                    width: 120px; height: 76px;
+                    border-radius: NovaTheme.r-sm;
+                    background: st.quality == "4K" ? NovaTheme.quality-4k : Theme.current.control_hover;
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: st.quality == "4K" ? "4K" : st.quality == "1080p" || st.quality == "720p" ? "HD" : "SD";
+                            color: st.quality == "4K" ? NovaTheme.quality-4k-ink : Theme.current.text_primary;
+                            font-size: 32px; font-weight: 700;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: st.quality == "4K" ? "2160P" : st.quality == "1080p" ? "1080P" : st.quality == "720p" ? "720P" : st.quality == "576p" ? "576P" : st.quality == "480p" ? "480P" : st.quality;
+                            color: st.quality == "4K" ? NovaTheme.quality-4k-ink.transparentize(0.25) : Theme.current.text_muted;
+                            font-size: 16px; font-weight: 700; letter-spacing: 1px;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+                if !root.tv && root.cinema && st.quality != "": quality_badge := Rectangle {
                     x: root.tv ? 20px : 12px; y: root.tv ? 20px : 14px;
                     width: root.tv ? 76px : 52px; height: root.tv ? 40px : 28px;
                     border-radius: NovaTheme.r-xs;
@@ -338,7 +370,7 @@ component StreamList {
                     min-width: 0px;
                     padding-top: 12px;
                     padding-bottom: 12px;
-                    padding-left: root.cinema ? (root.tv ? 116px : 80px) : 16px;
+                    padding-left: root.cinema ? (root.tv ? 168px : 80px) : 16px;
                     padding-right: root.tv ? 24px : 16px;
                     // Explicit so the hidden `row_measure` (same spacing)
                     // matches this layout's content height exactly.
@@ -517,15 +549,15 @@ component StreamList {
                     m_title := Text {
                         x: 0px;
                         y: 0px;
-                        // Card padding plus the menu gutter: 96 + 92 (TV 140 + 124).
-                        width: Math.max(0px, mrow.width - (root.tv ? 264px : 188px));
+                        // Card padding plus the menu gutter: 96 + 92 (TV 192 + 124).
+                        width: Math.max(0px, mrow.width - (root.tv ? 316px : 188px));
                         text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
                         font-size: root.tv ? 24px : 15px; font-weight: 700;
                         wrap: word-wrap; max-lines: 3; overflow: elide;
                     }
 
                     row_measure := VerticalLayout {
-                        width: Math.max(0px, mrow.width - (root.cinema ? (root.tv ? 140px : 96px) : 32px));
+                        width: Math.max(0px, mrow.width - (root.cinema ? (root.tv ? 192px : 96px) : 32px));
                         spacing: root.cinema ? 4px : 6px;
 
                         if root.cinema: Rectangle { height: Math.max(root.tv ? 44px : 32px, m_title.preferred-height); }
