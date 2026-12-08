@@ -28,9 +28,11 @@ Still to bring across:
 - **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
   centred, a 6px timeline with chapter ticks and a thumbnail preview, a
   labelled Next episode button and Skip intro as the one filled button.
-- **Onboarding**: the poster collage and the plain column with Add add-on /
-  Add Cinemeta side by side.
-- **Episode cards**: the preview's image above separate text.
+- **Onboarding**: the collage is plain 2:3 tiles (no artwork exists before
+  the first add-on); the preview's "Pair with it" link is not built (no
+  pairing step in onboarding today).
+- **Episode cards**: the still sits above the text everywhere; TV cards use
+  the shared focus ring without the 1.1 card scale.
 - **Settings landing**: grouped panels with 56px rows and values on the right;
   the phone More page's tool shortcuts row. The Advanced disclosure is pointer
   and touch only on non-TV pages except Player (keyboard focus not wired);
@@ -45,10 +47,8 @@ Still to bring across:
   episode thumbnail with no setting (full screen, titled); release reminders,
   party and next-episode carry no artwork. Detail's own episode list keeps its
   separate `show_unwatched_thumbs`.
-- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
-  hero Resume and the stream filter chips are still hand-built rather than
-  `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
-  that status; the kit's menu sheet closes as slowly as it opens (kit change,
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): Library pills show even
+  when the grid is filtered by that status; the kit's menu sheet closes as slowly as it opens (kit change,
   shared with nova-reader); the Advanced row is focusable by Tab but not in the
   settings keyboard zones; the arrival curve is written inline because Slint
   cannot share an `easing` property across the UI libraries; the TV items
@@ -557,9 +557,10 @@ gated on `InterfaceStyle.tv`:
   Left/Right in places.
 - **Home**: the OK / Hold OK / Back legend, the hero's "+" (add to library) and
   long-press side sheet are not built.
-- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
-  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
-  "S1 E3 · 24 min left" line under the buttons are not built.
+- **Detail**: the single scrolling page (no tabs), Trailer button and resume
+  line are built; the Overview extras below the episodes (cast, More like
+  this) are still pointer-only, not D-pad zones, and the season picker is the
+  phone/desktop card wall rather than tv.html's chips.
 - **Search**: no voice button; recent searches show only when the keyboard
   column has room (1080p, not 720p). Results are a plain poster grid without
   pagination (`search_can_load_more` is ignored).
