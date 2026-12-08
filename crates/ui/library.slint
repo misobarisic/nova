@@ -1048,7 +1048,7 @@ export component LibraryPage {
                                 // install. A horizontal rail keeps every pill at its natural size.
                                 filter_rail := Flickable {
                                     visible: root.category_names.length > 0;
-                                    height: root.category_names.length > 0 ? 44px : 0px;
+                                    height: root.category_names.length > 0 ? (InterfaceStyle.tv ? 56px : 44px) : 0px;
                                     vertical-stretch: 0;
                                     content-width: filter_chips.preferred-width;
                                     content-height: self.height;
@@ -1065,7 +1065,7 @@ export component LibraryPage {
                                         LibraryFilterChip {
                                             touch_feedback: root.touch_menus;
                                             // TV (tv.html): selection is an accent wash, and
-                                            // the D-pad's chip (which it also selects) is ringed.
+                                            // the D-pad's chip (which it also selects) turns white.
                                             tonal: InterfaceStyle.tv;
                                             focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 1 && self.selected;
                                             label: @tr("All");
