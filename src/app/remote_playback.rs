@@ -2573,16 +2573,28 @@ impl Bridge {
             let rows = r
                 .visible_offers
                 .iter()
-                .map(|o| StreamRow {
-                    id: o.id.clone().into(),
-                    last_used: offer_hint(&o.id) == OfferHint::LastUsed,
-                    recommended: offer_hint(&o.id) == OfferHint::Recommended,
-                    metadata: o.name.clone().into(),
-                    text: o.description.clone().into(),
-                    title: o.description.clone().into(),
-                    size: o.size.clone().into(),
-                    lines: Bridge::estimate_stream_lines(&o.description),
-                    ..Default::default()
+                .map(|o| {
+                    // Same Cinema row facts as local streams: release title,
+                    // meta line, the addon's remaining text and its name.
+                    let card =
+                        super::streams::stream_card_from_parts(&o.name, &o.description, &o.size);
+                    let facts = super::streams::stream_row_facts(&card);
+                    StreamRow {
+                        id: o.id.clone().into(),
+                        last_used: offer_hint(&o.id) == OfferHint::LastUsed,
+                        recommended: offer_hint(&o.id) == OfferHint::Recommended,
+                        metadata: o.name.clone().into(),
+                        text: o.description.clone().into(),
+                        title: super::streams::breakable_release_title(&card.title).into(),
+                        description: card.description.clone().into(),
+                        size: o.size.clone().into(),
+                        lines: Bridge::estimate_stream_lines(&o.description),
+                        quality: facts.quality.into(),
+                        addon: facts.addon.into(),
+                        meta: facts.meta.into(),
+                        extra: facts.extra.into(),
+                        ..Default::default()
+                    }
                 })
                 .collect::<Vec<_>>();
             (rows, names, total, r.remote_filter, r.remote_page)

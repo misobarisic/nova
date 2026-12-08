@@ -283,6 +283,14 @@ pub(crate) fn stream_card_text(stream: &addons::Stream) -> StreamCardText {
     card
 }
 
+/// Card text for a stream known only by its label and detail text, such as
+/// a remote receiver's offer, so it gets the same Cinema row facts.
+pub(crate) fn stream_card_from_parts(label: &str, detail: &str, size: &str) -> StreamCardText {
+    let mut card = split_stream_card(&tidy_stream_text(label), tidy_stream_text(detail).trim());
+    card.size = size.to_owned();
+    card
+}
+
 fn split_stream_card(label: &str, detail: &str) -> StreamCardText {
     if detail.is_empty() {
         let (title, metadata) = label.split_once('\n').unwrap_or((label, ""));
