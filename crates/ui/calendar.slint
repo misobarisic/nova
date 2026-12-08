@@ -1,4 +1,4 @@
-import { Theme, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge } from "@NovaUiShared";
+import { Theme, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge, NovaTheme } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
@@ -85,10 +85,11 @@ component ReleaseCard inherits Rectangle {
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
     callback picked(string);
     height: InterfaceStyle.tv ? 136px : 112px;
-    background: Theme.current.control;
+    // Cinema agenda rows: no card, a hover wash and the white focus ring.
+    background: InterfaceStyle.tv ? Theme.current.control : release_touch.has-hover ? NovaTheme.hover-wash : transparent;
     border-radius: Theme.card_corner_radius;
-    border-width: (scope.has-focus || root.tv-focused) ? 2px : 1px;
-    border-color: (scope.has-focus || root.tv-focused) ? Theme.current.accent : Theme.current.control_hover;
+    border-width: (scope.has-focus || root.tv-focused) ? 2px : InterfaceStyle.tv ? 1px : 0px;
+    border-color: (scope.has-focus || root.tv-focused) ? (InterfaceStyle.tv ? Theme.current.accent : Theme.current.focus_ring) : Theme.current.control_hover;
     accessible-role: button;
     accessible-label: root.release.title + " " + root.release.subtitle;
     HorizontalLayout {
@@ -104,11 +105,11 @@ component ReleaseCard inherits Rectangle {
             clip: true;
             Image { width: 100%; height: 100%; source: root.release.poster; image-fit: cover; }
         }
-        VerticalLayout { spacing: 3px; Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.date; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; } }
+        VerticalLayout { alignment: center; spacing: 3px; Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: InterfaceStyle.tv ? 400 : 700; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 18px : NovaTheme.fs-meta; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.date; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 18px : NovaTheme.fs-meta; overflow: elide; } }
         Text { width: 12px; text: "›"; color: Theme.current.text_muted; vertical-alignment: center; }
     }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(root.release.key); } accept } else { reject } } }
-    TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.release.key); } }
+    release_touch := TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.release.key); } }
 }
 component PlannerViews inherits Rectangle {
     in property <int> current;
