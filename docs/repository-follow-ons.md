@@ -62,6 +62,12 @@ Still to bring across:
   `src/app/settings.rs` and `tests/settings_controls/theme.rs` (free radii and
   spacing replaced by styles; keyboard steps over three choices), and Downloads
   layout tests that read the episode action's label or size.
+- **Stream text emoji**: in `tests/ui_redesign_snapshots.rs` (testing backend,
+  software renderer) the emoji and flags in the long addon text draw as gaps;
+  to be checked on a device. Release titles wrap at zero-width breaks that
+  `streams::breakable_release_title` adds after separators, and their height
+  comes from the hidden `m_title` in the row: a padded nested layout or
+  `char-wrap` text is measured as one line.
 - **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
   `NvFocusRing` and the profile tiles.
 
