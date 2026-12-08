@@ -2310,3 +2310,9 @@ msgstr "To start"
 
 msgid "Add to library"
 msgstr "Add to library"
+
+msgid "Already use Nova on another device?"
+msgstr "Already use Nova on another device?"
+
+msgid "Pair with it"
+msgstr "Pair with it"

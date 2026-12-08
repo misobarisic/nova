@@ -6135,3 +6135,9 @@ msgstr "Držite OK"
 
 msgid "To start"
 msgstr "Na početak"
+
+msgid "Already use Nova on another device?"
+msgstr "Već koristite Novu na drugom uređaju?"
+
+msgid "Pair with it"
+msgstr "Uparite uređaje"

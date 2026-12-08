@@ -105,6 +105,75 @@ impl Bridge {
     }
 }
 
+/// Collage tiles a large window shows (the UI caps its wall at 42 tiles);
+/// split between Cinemeta's top movies and top series.
+const COLLAGE_POSTERS: usize = 30;
+
+impl Bridge {
+    /// Real posters for the welcome collage: Cinemeta's top movies and series
+    /// (the add-on "Add Cinemeta" installs), fetched for this screen alone
+    /// without installing anything. Posters go through the shared image
+    /// pipeline (display-size decode, disk cache); any failure, or no network,
+    /// leaves the plain tiles.
+    pub(super) fn load_onboarding_collage(&self) {
+        for type_ in ["movie", "series"] {
+            let url = format!("{DEFAULT_ADDON}/catalog/{type_}/top.json");
+            let bridge = self.clone();
+            net::fetch_bytes(url, move |response| {
+                let posters: Vec<String> = response
+                    .ok()
+                    .and_then(|bytes| Addon::parse_catalog(&bytes).ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter_map(|preview| preview.poster)
+                    .filter(|poster| !poster.is_empty())
+                    .take(COLLAGE_POSTERS / 2)
+                    .collect();
+                for poster in posters {
+                    let bridge = bridge.clone();
+                    net::fetch_image(poster, Some(DISPLAY_POSTER_SIDE), move |pixels| {
+                        let Some(pixels) = pixels else { return };
+                        let _ = profiles::invoke_from_event_loop(move || {
+                            bridge.add_onboarding_poster(pixels);
+                        });
+                    });
+                }
+            });
+        }
+    }
+
+    fn add_onboarding_poster(&self, pixels: SharedPixelBuffer<Rgba8Pixel>) {
+        let Some(app) = self.app() else { return };
+        // Finished or skipped while the artwork was on its way.
+        if !app.get_onboarding_visible() {
+            return;
+        }
+        let ui = app.global::<crate::OnboardingBridge>();
+        let model = ui.get_collage_posters();
+        if let Some(rows) = model.as_any().downcast_ref::<VecModel<Image>>() {
+            if rows.row_count() < COLLAGE_POSTERS {
+                rows.push(Image::from_rgba8(pixels));
+            }
+        } else {
+            ui.set_collage_posters(slint::ModelRc::new(VecModel::from(vec![
+                Image::from_rgba8(pixels),
+            ])));
+        }
+    }
+
+    /// "Pair with it": a paired device brings its add-ons and settings, so
+    /// finish setup (saving what was chosen so far) and open Settings → Sync,
+    /// where the invite ticket is entered.
+    pub(super) fn onboarding_pair_device(&self) {
+        self.finish_onboarding();
+        let Some(app) = self.app() else { return };
+        // A failed save keeps the wizard up with its error.
+        if !app.get_onboarding_visible() {
+            app.invoke_navigate_section(10);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
