@@ -39,20 +39,27 @@ What still differs from the preview:
   the first add-on); the preview's "Pair with it" link is not built.
 - **Episode cards**: the still sits above the text everywhere (the brief's
   choice; the phone/desktop preview shows the still beside the text).
-- **Settings landing**: the groups keep today's IA (Your watching / Together /
-  three Settings groups / Nova) rather than the preview's You · Watching ·
-  Sources · Storage and Nova; values exist only where a bridge already
-  publishes one. Settings → Sync has no keyboard zone, so its Advanced
-  disclosure is reachable by Tab only.
+- **Settings landing**: values exist only where a bridge already publishes
+  one. The preview's Advanced rows that have no Nova page (Player internals,
+  Network, Logs, Sync details) are not built; Advanced holds Image cache and
+  P2P. Section titles keep their names (Theme and Look and feel rather than
+  one Appearance row, Display rather than Language and layout; no Subtitles
+  section). Sync's text fields and inspector are Tab/pointer only inside its
+  keyboard zone; Enter on a field row focuses it.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
   genre) so keyboard zones stay put.
 - **Episode artwork elsewhere**: release reminders, party and next-episode
   carry no artwork. Detail's own episode list keeps its separate
   `show_unwatched_thumbs`.
 - **Design critique leftovers** (`docs/design-critique-cinema.md`): the kit's
-  menu sheet closes as slowly as it opens (kit change); the arrival curve is
-  written inline because Slint cannot share an `easing` property across the
-  UI libraries.
+  menu sheet closes as slowly as it opens. It lives only in nova-kit
+  (`crates/ui-base/slint/menusheet.slint`; Nova's file re-exports it): give
+  the reveal a direction-dependent duration, `animate reveal_progress {
+  duration: root.revealed ? Anim.transition_slide : Anim.transition_slide *
+  0.6; easing: ease-out; }`, the backdrop the same (`root.revealed ?
+  Anim.transition_fade : Anim.transition_fade * 0.6`) and `exit_t.interval:
+  Anim.transition_slide * 0.6`. The arrival curve is written inline because
+  Slint cannot share an `easing` property across the UI libraries.
 - **Tests**: the redesign moved geometry the UI suites read (episode cards,
   player OSD, Settings/More rows and keyboard walks, profile picker, stream
   pills, Downloads' desktop panel); `ui_redesign_snapshots` and
@@ -553,12 +560,8 @@ TV sizes (stream rows and episode cards stay the phone/desktop ones),
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
-- **Settings**: Landing/More rows are 72px with the white focus fill and
-  switches are 76px (Nova-side `ToggleSwitch`), but option rows are the kit's
-  `SettingsRow`: tv.html's raised option cards that turn white on focus need
-  an additive focused/TV variant in the kit (its text colours are fixed) plus
-  a `focused` binding on each row in the submenu modules. Kit-internal
-  switches (cache and sync controls) keep the kit's 56px switch.
+- **Settings**: option rows without a keyboard row of their own (Theme's
+  accent row, Tracking, List services, Stremio) never take the white TV card.
 - **Rail**: the profile avatar opens More's profile picker only once More is
   open; from a More child page (Settings, About) mid-return it lands on the
   More index instead. The remote legend is on Home only.
