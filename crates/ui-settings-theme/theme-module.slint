@@ -113,86 +113,42 @@ export component SettingsThemeModule inherits Window {
                     }
                 }
             } }
+            // Shape styles: three fixed choices each (no free radii).
+            SettingsCard { SettingsRow {
+                setting-key: "card_style";
+                row-title: @tr("Card style");
+                row-desc: @tr("Choose the corners of posters and cards. Rounded is the default.");
+                Segmented {
+                    labels: [@tr("Rounded"), @tr("Soft"), @tr("Square")];
+                    current_index: SettingsBridge.card_style_index;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
+                    picked(i) => { SettingsContent.pick_card_radius(i); }
+                }
+            } }
+            SettingsCard { SettingsRow {
+                setting-key: "button_style";
+                row-title: @tr("Button style");
+                row-desc: @tr("Choose the shape of buttons, chips and filters. Pill is the default.");
+                Segmented {
+                    labels: [@tr("Pill"), @tr("Rounded"), @tr("Square")];
+                    current_index: SettingsBridge.button_style_index;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
+                    picked(i) => { SettingsContent.pick_button_radius(i); }
+                }
+            } }
+            SettingsCard { SettingsRow {
+                setting-key: "compact_cards";
+                row-title: @tr("Compact");
+                row-desc: @tr("Place cards closer together.");
+                ToggleSwitch {
+                    name: @tr("Compact");
+                    checked: SettingsBridge.compact_cards;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
+                    toggled => { SettingsContent.pick_card_spacing(SettingsBridge.compact_cards ? 0 : 1); }
+                }
+            } }
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;
-                SettingsCard { SettingsRow {
-                    setting-key: "card_corner_radius";
-                    row-title: @tr("Card corner radius");
-                    row-desc: @tr("Choose how rounded cards look. Soft is the default.");
-                    if !SettingsContent.narrow: Segmented {
-                        labels: [@tr("Square"), @tr("Subtle"), @tr("Soft"), @tr("Rounded"), @tr("Extra rounded")];
-                        current_index: SettingsContent.radius_preset_index;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsContent.pick_card_radius(i); }
-                    }
-                    if SettingsContent.narrow: VerticalLayout {
-                        spacing: 8px;
-                        Segmented {
-                            labels: [@tr("Square"), @tr("Subtle"), @tr("Soft")];
-                            current_index: SettingsContent.radius_preset_index < 3 ? SettingsContent.radius_preset_index : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_card_radius(i); }
-                        }
-                        Segmented {
-                            labels: [@tr("Rounded"), @tr("Extra rounded")];
-                            current_index: SettingsContent.radius_preset_index >= 3 ? SettingsContent.radius_preset_index - 3 : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_card_radius(i + 3); }
-                        }
-                    }
-                } }
-                SettingsCard { SettingsRow {
-                    setting-key: "button_corner_radius";
-                    row-title: @tr("Button corner radius");
-                    row-desc: @tr("Choose how rounded buttons look. Soft is the default.");
-                    if !SettingsContent.narrow: Segmented {
-                        labels: [@tr("Square"), @tr("Subtle"), @tr("Soft"), @tr("Rounded"), @tr("Extra rounded")];
-                        current_index: SettingsContent.button_radius_preset_index;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsContent.pick_button_radius(i); }
-                    }
-                    if SettingsContent.narrow: VerticalLayout {
-                        spacing: 8px;
-                        Segmented {
-                            labels: [@tr("Square"), @tr("Subtle"), @tr("Soft")];
-                            current_index: SettingsContent.button_radius_preset_index < 3 ? SettingsContent.button_radius_preset_index : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_button_radius(i); }
-                        }
-                        Segmented {
-                            labels: [@tr("Rounded"), @tr("Extra rounded")];
-                            current_index: SettingsContent.button_radius_preset_index >= 3 ? SettingsContent.button_radius_preset_index - 3 : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_button_radius(i + 3); }
-                        }
-                    }
-                } }
-                SettingsCard { SettingsRow {
-                    setting-key: "card_spacing";
-                    row-title: @tr("Card spacing");
-                    row-desc: @tr("Choose how much space sits between cards. Compact is the default.");
-                    if !SettingsContent.narrow: Segmented {
-                        labels: [@tr("None"), @tr("Tight"), @tr("Compact"), @tr("Comfortable"), @tr("Spacious")];
-                        current_index: SettingsContent.spacing_preset_index;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsContent.pick_card_spacing(i); }
-                    }
-                    if SettingsContent.narrow: VerticalLayout {
-                        spacing: 8px;
-                        Segmented {
-                            labels: [@tr("None"), @tr("Tight"), @tr("Compact")];
-                            current_index: SettingsContent.spacing_preset_index < 3 ? SettingsContent.spacing_preset_index : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_card_spacing(i); }
-                        }
-                        Segmented {
-                            labels: [@tr("Comfortable"), @tr("Spacious")];
-                            current_index: SettingsContent.spacing_preset_index >= 3 ? SettingsContent.spacing_preset_index - 3 : -1;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsContent.pick_card_spacing(i + 3); }
-                        }
-                    }
-                } }
                 SettingsCard { SettingsRow {
                     setting-key: "status_bar_gradient";
                     row-title: @tr("Status bar gradient");

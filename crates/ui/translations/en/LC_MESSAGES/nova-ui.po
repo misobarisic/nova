@@ -2150,3 +2150,54 @@ msgstr "Portrait"
 
 msgid "Landscape"
 msgstr "Landscape"
+
+msgid "Card style"
+msgstr "Card style"
+
+msgid "Choose the corners of posters and cards. Rounded is the default."
+msgstr "Choose the corners of posters and cards. Rounded is the default."
+
+msgid "Button style"
+msgstr "Button style"
+
+msgid "Choose the shape of buttons, chips and filters. Pill is the default."
+msgstr "Choose the shape of buttons, chips and filters. Pill is the default."
+
+msgid "Pill"
+msgstr "Pill"
+
+msgid "Place cards closer together."
+msgstr "Place cards closer together."
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "Hide advanced settings"
+msgstr "Hide advanced settings"
+
+msgid "Show advanced settings"
+msgstr "Show advanced settings"
+
+msgid "Hide power-user options"
+msgstr "Hide power-user options"
+
+msgid "Player internals, caches and fine tuning"
+msgstr "Player internals, caches and fine tuning"
+
+msgid "Search titles, people, episodes"
+msgstr "Search titles, people, episodes"
+
+msgid "Episode artwork in Downloads"
+msgstr "Episode artwork in Downloads"
+
+msgid "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+msgstr "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+
+msgid "Episode artwork in Calendar"
+msgstr "Episode artwork in Calendar"
+
+msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+msgstr "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+
+msgid "Ready to watch"
+msgstr "Ready to watch"

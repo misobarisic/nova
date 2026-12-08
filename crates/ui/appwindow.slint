@@ -692,6 +692,8 @@ export component AppWindow inherits Window {
         home_upcoming_enabled <=> root.home_upcoming_enabled;
         home_episode_artwork <=> root.home_episode_artwork;
         home_landscape_cards <=> root.home_landscape_cards;
+        calendar_episode_artwork <=> root.calendar_episode_artwork;
+        downloads_episode_artwork <=> root.downloads_episode_artwork;
         home_devices_enabled <=> root.home_devices_enabled;
         remote_control_enabled <=> root.remote_control_enabled;
         home_catalog_candidate_names <=> root.home_catalog_candidate_names;
@@ -764,6 +766,9 @@ export component AppWindow inherits Window {
         accent_color <=> root.accent_color;
         background_style_index <=> root.background_style_index;
         card_corner_radius <=> root.card_corner_radius;
+        card_style_index <=> root.card_style_index;
+        button_style_index <=> root.button_style_index;
+        compact_cards <=> root.compact_cards;
         button_corner_radius <=> root.button_corner_radius;
         card_spacing <=> root.card_spacing;
         status_bar_gradient <=> root.status_bar_gradient;
@@ -1742,9 +1747,12 @@ export component AppWindow inherits Window {
     // Master + per-category animation switches (Settings → Look and feel).
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
-    in-out property <int> accent_color: 6;
-    in-out property <float> card_corner_radius: 10;
-    in-out property <float> button_corner_radius: 8;
+    in-out property <int> accent_color: 0;
+    in-out property <float> card_corner_radius: 12;
+    in-out property <int> card_style_index: 0;
+    in-out property <int> button_style_index: 0;
+    in-out property <bool> compact_cards: false;
+    in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
     in-out property <float> status_bar_gradient: 80;
     in-out property <bool> transparent_navbar: false;
@@ -1816,6 +1824,8 @@ export component AppWindow inherits Window {
     in-out property <bool> home_upcoming_enabled: true;
     in-out property <bool> home_episode_artwork: false;
     in-out property <bool> home_landscape_cards: false;
+    in-out property <bool> calendar_episode_artwork: false;
+    in-out property <bool> downloads_episode_artwork: false;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];
@@ -3305,7 +3315,7 @@ export component AppWindow inherits Window {
         y: root.height - root.ui-inset-bottom - self.height - 18px;
         width: Math.max(1px,root.width - root.ui-inset-left - root.ui-inset-right - 36px);
         height: policy_search_actions.preferred-height + 24px;
-        background: Theme.current.popup; border-radius: Theme.button_corner_radius;
+        background: Theme.current.popup; border-radius: Math.min(Theme.button_corner_radius, 16px);
         policy_search_actions := HorizontalLayout { x:12px; y:12px; width:parent.width - 24px; spacing:12px;
             if root.modal_visible: PillButton { label:@tr("Allow this title"); wrap_label:true; clicked => { MoreBridge.policy_allow_selected_title(); } }
             PillButton { label:@tr("Done choosing titles"); wrap_label:true; clicked => { MoreBridge.policy_finish_title_search(); } }

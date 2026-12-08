@@ -170,7 +170,26 @@ struct Release {
     label: String,
     badge: String,
     se_label: String,
+    /// The episode still, for Settings → Calendar episode artwork.
+    thumbnail: String,
 }
+/// A Calendar row's artwork: the episode still when the setting asks for it
+/// and the episode has aired, has a still and is not spoiler-protected;
+/// otherwise the series poster.
+fn calendar_art_url(
+    poster_url: &str,
+    thumbnail: &str,
+    episode_artwork: bool,
+    protected: bool,
+    released: bool,
+) -> String {
+    if episode_artwork && !protected && released && !thumbnail.trim().is_empty() {
+        thumbnail.trim().to_string()
+    } else {
+        poster_url.to_string()
+    }
+}
+
 struct CalendarView {
     indices: Vec<usize>,
     by_day: std::collections::BTreeMap<i64, std::ops::Range<usize>>,
@@ -270,6 +289,7 @@ fn build_calendar_projection(input: &[InputTitle], release_today: i64) -> Calend
                     .join(" "),
                 badge: episode_badge(draft),
                 se_label: episode_se_label(draft),
+                thumbnail: draft.thumbnail.as_deref().unwrap_or("").trim().into(),
             });
         }
         if available > 0
@@ -349,6 +369,7 @@ struct RenderStamp {
     reveals: u64,
     images: u64,
     artwork_allowed: bool,
+    episode_artwork: bool,
 }
 #[derive(Default)]
 pub(super) struct State {
@@ -970,6 +991,7 @@ impl Bridge {
             reveals: spoiler::reveal_revision(),
             images: image_settings_revision(),
             artwork_allowed: app.get_page_artwork_allowed(),
+            episode_artwork: app.get_calendar_episode_artwork(),
         }
     }
     fn request_calendar(
@@ -1218,8 +1240,23 @@ impl Bridge {
                     let key = serde_json::to_string(&(&title.key.0, &title.key.1, &row.episode_id))
                         .unwrap_or_default();
                     let artwork_key = format!("{list}{key}");
+                    let protected = stamp.spoiler
+                        && !watched.get(index).copied().unwrap_or(false)
+                        && !reveals.contains(&(
+                            title.key.0.clone(),
+                            title.key.1.clone(),
+                            row.episode_id.clone(),
+                        ));
+                    let art_url = calendar_art_url(
+                        &title.poster_url,
+                        &row.thumbnail,
+                        stamp.episode_artwork,
+                        protected,
+                        row.air_days <= stamp.local_day,
+                    );
+                    let episode_art = art_url != title.poster_url;
                     let identity = super::page_artwork::Identity::new(
-                        title.poster_url.clone(),
+                        art_url,
                         ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)),
                     );
                     let (poster, is_loaded) = if retained.contains(&artwork_key) {
@@ -1236,13 +1273,6 @@ impl Bridge {
                     } else {
                         (Image::default(), false)
                     };
-                    let protected = stamp.spoiler
-                        && !watched.get(index).copied().unwrap_or(false)
-                        && !reveals.contains(&(
-                            title.key.0.clone(),
-                            title.key.1.clone(),
-                            row.episode_id.clone(),
-                        ));
                     let label = if !row.label.is_empty() {
                         row.label.as_str()
                     } else if !row.se_label.is_empty() {
@@ -1272,6 +1302,7 @@ impl Bridge {
                         group: group.into(),
                         poster,
                         is_loaded,
+                        episode_art,
                     }
                 })
                 .collect::<Vec<_>>()
@@ -1412,6 +1443,16 @@ fn calendar_releases(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calendar_art_prefers_released_unprotected_episode_stills_only_when_asked() {
+        let (poster, still) = ("poster.jpg", " still.jpg ");
+        assert_eq!(calendar_art_url(poster, still, true, false, true), "still.jpg");
+        assert_eq!(calendar_art_url(poster, still, false, false, true), poster);
+        assert_eq!(calendar_art_url(poster, still, true, true, true), poster);
+        assert_eq!(calendar_art_url(poster, still, true, false, false), poster);
+        assert_eq!(calendar_art_url(poster, "  ", true, false, true), poster);
+    }
     fn input(kind: &str, id: &str, name: &str, videos: Vec<Video>) -> InputTitle {
         let scope = nova_config::progress::active_progress_policy(id);
         InputTitle {

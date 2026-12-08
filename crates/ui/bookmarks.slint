@@ -20,7 +20,7 @@ component SceneAction inherits Rectangle {
     width: self.preferred-width;
     height: Math.max(root.target, action_label.preferred-height + 16px);
     horizontal-stretch: 0; vertical-stretch: 0;
-    border-radius: Theme.button_corner_radius;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     border-width: action_focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 1px;
     border-color: action_focus.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : Theme.current.control_border;
     background: root.primary ? (touch.feedback-active ? Theme.current.accent_hover : Theme.current.accent)

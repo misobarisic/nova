@@ -366,11 +366,13 @@ export struct TrackingSetupRow { title:string, season:string, coverage:string, s
 export { SettingSyncInfo } from "@NovaUiBase/sync-types.slint";
 
 export struct CalendarDay { cell: CalCell, preview: string, weekday: string }
-export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool }
+export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool, episode_art: bool }
 
 export struct DownloadEpisode {
     id: string, title: string, badge: string, details: string,
     state: int, progress: float, action_label: string, action_kind: int,
+    // Episode still (Settings → Downloads episode artwork); empty identity = none.
+    artwork: image, artwork_identity: string,
 }
 
 export struct DownloadGroup {

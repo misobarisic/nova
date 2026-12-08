@@ -60,7 +60,7 @@ export component NvButton inherits Rectangle {
     min-width: root.stretch ? 0px : row.preferred-width + 2 * root.pad;
     preferred-width: row.preferred-width + 2 * root.pad;
     height: root.dense ? NovaTheme.button-height-dense : NovaTheme.button-height;
-    border-radius: Math.min(Theme.button_corner_radius + 4px, self.height / 2);
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     opacity: root.enabled ? 1 : 0.45;
     background: root.kind == 0 ? (touch.pressed ? Theme.current.accent_pressed : touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button)
         : root.kind == 3 ? (touch.feedback-active ? Theme.current.hero_control_hover : Theme.current.hero_control)
@@ -116,7 +116,7 @@ export component NvIconButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     width: InterfaceStyle.tv ? 64px : 48px;
     height: self.width;
-    border-radius: self.width / 2;
+    border-radius: Math.min(Theme.button_corner_radius, self.width / 2);
     background: root.glass ? (touch.feedback-active ? Theme.current.hero_control_hover : Theme.current.hero_control) : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
     border-width: root.glass ? 0px : 1px;
     border-color: NovaTheme.line-strong;
@@ -139,7 +139,7 @@ export component NvChip inherits Rectangle {
     height: NovaTheme.chip-height;
     min-width: lbl.preferred-width + 32px;
     preferred-width: lbl.preferred-width + 32px;
-    border-radius: self.height / 2;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     background: root.selected ? Theme.current.selection_wash : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
     border-width: root.selected ? 0px : 1px;
     border-color: NovaTheme.line-strong;

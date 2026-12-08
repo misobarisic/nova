@@ -14,7 +14,7 @@ import { SearchField } from "searchfield.slint";
 component RemoteSpeedHold inherits Rectangle {
     in property <bool> enabled;
     height: InterfaceStyle.tv ? 56px : 44px;
-    border-radius: Theme.button_corner_radius;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     background: RemoteBridge.speed_preview_token != "" ? Theme.current.accent : Theme.current.settings_control;
     accessible-role: button;
     accessible-label: @tr("Hold for 2× speed");

@@ -61,6 +61,23 @@ export component SettingsDownloadsModule inherits Window {
                         }
                     }
                 } }
+            SectionHeader { label: @tr("Artwork"); }
+            SettingsCard { SettingsRow {
+                    setting-key: "downloads_episode_artwork";
+                    row-title: @tr("Episode artwork in Downloads");
+                    row-desc: @tr("Show episode images on transfers and downloaded episodes. Turn off to use show posters.");
+                    ToggleSwitch {
+                        name: @tr("Episode artwork in Downloads");
+                        checked <=> SettingsBridge.downloads_episode_artwork;
+                        focused: SettingsBridge.kb_zone == 12 && SettingsContent.kb_dl == 2 && SettingsBridge.kb_active;
+                        toggled => {
+                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                            SettingsBridge.kb_zone = 12;
+                            SettingsContent.kb_dl = 2;
+                            SettingsContent.schedule_setting("downloads_episode_artwork");
+                        }
+                    }
+                } }
         }
     }
 }

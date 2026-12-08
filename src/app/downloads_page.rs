@@ -76,6 +76,8 @@ struct EpisodeFacts {
     numbers: Option<(u32, u32)>,
     label: String,
     numbered_label: String,
+    /// The episode still (Settings → Downloads episode artwork).
+    thumbnail: String,
 }
 #[derive(Default)]
 struct EpisodeIndex {
@@ -93,6 +95,7 @@ impl EpisodeIndex {
                     numbers: video.season.zip(video.episode.or(video.number)),
                     label: video.label(),
                     numbered_label: episode_se_label(&video),
+                    thumbnail: video.thumbnail.as_deref().unwrap_or("").trim().into(),
                 });
         }
         Self { by_id }
@@ -174,9 +177,15 @@ fn update_episode_model(
     {
         return Rc::new(VecModel::from(rows)).into();
     }
-    for (i, row) in rows.into_iter().enumerate() {
+    for (i, mut row) in rows.into_iter().enumerate() {
         let old = model.row_data(i).unwrap();
-        if old.title != row.title
+        // Keep delivered stills across refreshes for the same URL/recipe.
+        if old.artwork_identity == row.artwork_identity && row.artwork.size().width == 0 {
+            row.artwork = old.artwork.clone();
+        }
+        if old.artwork_identity != row.artwork_identity
+            || old.artwork != row.artwork
+            || old.title != row.title
             || old.badge != row.badge
             || old.details != row.details
             || old.state != row.state
@@ -188,6 +197,14 @@ fn update_episode_model(
         }
     }
     model.clone()
+}
+
+/// The episode still for a Downloads row, or `None` for the poster-only row:
+/// only when the setting asks for it, the still exists and no spoiler
+/// protection hides the episode.
+fn downloads_episode_art_url(thumbnail: &str, episode_artwork: bool, protected: bool) -> Option<String> {
+    let thumbnail = thumbnail.trim();
+    (episode_artwork && !protected && !thumbnail.is_empty()).then(|| thumbnail.to_string())
 }
 
 fn update_group_model(
@@ -698,12 +715,46 @@ impl Bridge {
             })
             .collect();
         let mut artwork_identities = Vec::new();
+        let episode_artwork = self
+            .shared
+            .lock()
+            .unwrap()
+            .cache_settings
+            .downloads_episode_artwork;
         let retained: HashSet<String> = self
             .shared
             .lock()
             .unwrap()
             .page_artwork
             .retained_keys(super::page_artwork::Page::Downloads);
+        // Episode stills for transfer and episode rows, when chosen and not
+        // spoiler-protected; the series card keeps its poster.
+        let mut episode_identities = Vec::new();
+        let mut episode_art = |job: &DownloadJob, video: Option<&EpisodeFacts>| {
+            let url = downloads_episode_art_url(
+                video.map_or("", |facts| facts.thumbnail.as_str()),
+                episode_artwork,
+                protected_jobs.contains(&job.id),
+            );
+            let Some(url) = url else {
+                return (Image::default(), SharedString::default());
+            };
+            let key = super::page_artwork::episode_artwork_key(&job.id);
+            let identity = super::page_artwork::Identity::new(
+                url,
+                ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)),
+            );
+            let artwork = if retained.contains(&key) {
+                decoded_cache_get(&identity.cache_key)
+                    .map(Image::from_rgba8)
+                    .unwrap_or_default()
+            } else {
+                Image::default()
+            };
+            let artwork_identity = SharedString::from(identity.cache_key.clone());
+            episode_identities.push((key, identity));
+            (artwork, artwork_identity)
+        };
         let mut counts = vec![0i32; 4];
         let mut bytes = 0u64;
         let mut series = HashSet::new();
@@ -747,7 +798,10 @@ impl Bridge {
             if job.phase != DownloadPhase::Completed {
                 if matches {
                     transfer_rows.insert(job.id.clone(), (transfers.len(), job.phase));
+                    let (artwork, artwork_identity) = episode_art(job, video);
                     transfers.push(DownloadEpisode {
+                        artwork,
+                        artwork_identity,
                         id: job.id.clone().into(),
                         title: format!("{parent_title} · {title}").into(),
                         badge: "↓".into(),
@@ -906,7 +960,10 @@ impl Bridge {
                         let (view, fraction) = viewing_state(
                             progress.get(&progress_map_key(&job.media_id, &job.request_id)),
                         );
+                        let (artwork, artwork_identity) = episode_art(job, video);
                         DownloadEpisode {
+                            artwork,
+                            artwork_identity,
                             id: job.id.clone().into(),
                             title: if protected_jobs.contains(&job.id) {
                                 protected_episode_label(video, &job.request_id)
@@ -968,6 +1025,7 @@ impl Bridge {
                 .invalidate();
             return;
         }
+        artwork_identities.extend(episode_identities);
         self.shared.lock().unwrap().page_artwork.reconcile(
             super::page_artwork::Page::Downloads,
             format!("{query}:{filter}:{recent}"),
@@ -1005,6 +1063,17 @@ impl Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downloads_episode_art_needs_the_setting_a_still_and_no_spoiler_protection() {
+        assert_eq!(
+            downloads_episode_art_url(" still.jpg ", true, false).as_deref(),
+            Some("still.jpg")
+        );
+        assert_eq!(downloads_episode_art_url("still.jpg", false, false), None);
+        assert_eq!(downloads_episode_art_url("still.jpg", true, true), None);
+        assert_eq!(downloads_episode_art_url(" ", true, false), None);
+    }
 
     #[derive(Debug, PartialEq)]
     struct EpisodeOracle {
