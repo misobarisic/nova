@@ -384,6 +384,7 @@ export component DownloadsPage inherits Rectangle {
             if root.tv-nav == 0 { root.home_picked(); } else if root.tv-nav == 1 { root.discover_picked(); }
             else if root.tv-nav == 2 { root.library_picked(); } else if root.tv-nav == 3 { root.more_picked(); }
             else if root.tv-nav == 4 { NavState.calendar_picked(); }
+            else if root.tv-nav == 6 { NavState.search_picked(); }
         } else if root.tv-zone == 0 { download_search.focus(); }
         else if root.tv-zone == 1 { root.filter_changed(root.tv-filter); }
         else if root.tv-zone == 2 { if root.smart-button-selected {OfflineBridge.open_requested();}else{root.sort_changed(!root.sort_recent);} }

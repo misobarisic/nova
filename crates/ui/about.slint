@@ -190,6 +190,7 @@ export component AboutPage inherits Rectangle {
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (root.kb_nav == 3) { root.more_picked(); }
                     else if root.kb_nav == 4 { NavState.calendar_picked(); }
+            else if root.kb_nav == 6 { NavState.search_picked(); }
                     else { NavState.downloads_picked(); }
                 } else if (!root.licenses_open) {
                     if root.about_action == 0 { root.open_licenses(); }

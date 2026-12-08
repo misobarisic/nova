@@ -1,54 +1,70 @@
-// TV on-screen keyboard for search (InterfaceStyle.tv). A remote cannot type,
-// and the platform IME covers the results, so TV search types here: a 6-column
-// grid (a–z, 0–9) and a row of Space, Delete, Clear and Search. Every key
-// edits `text` and reports it, so results update while typing.
-import { Theme, TvText } from "@NovaUiShared";
+// TV search (InterfaceStyle.tv): a remote cannot type and the platform IME
+// covers the results, so TV search types here. TvKeyboard is the left column
+// (field, a 6-column a–z/0–9 grid, Space/Delete/Clear, recent searches);
+// results update live while typing. TvSearchPanel puts it beside a poster
+// grid of the results and moves the focus between the two.
+import { Theme, TvText, MediaCard, NovaTheme } from "@NovaUiShared";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
 
 component TvKey inherits Rectangle {
     in property <string> label;
     in property <bool> focused;
-    in property <bool> primary;
+    in property <image> icon;
     callback clicked();
     accessible-role: button;
     accessible-label: root.label;
-    border-radius: 12px;
-    background: root.focused ? Theme.current.text_bright : root.primary ? Theme.current.accent : Theme.current.control_hover;
+    border-radius: 10px;
+    background: root.focused ? Theme.current.text_bright : Theme.current.control_hover;
     transform-scale: root.focused ? TvFocus.control-scale : 1.0;
     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-    Text {
-        text: root.label;
-        font-size: 26px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        color: root.focused ? Theme.current.artwork_canvas : root.primary ? Theme.current.on_accent : Theme.current.text_bright;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        if root.icon.width > 0: Image {
+            width: 24px;
+            source: root.icon;
+            colorize: root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
+            image-fit: contain;
+        }
+        Text {
+            text: root.label;
+            font-size: 24px;
+            font-weight: 700;
+            vertical-alignment: center;
+            color: root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
+        }
     }
-    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 12px; shown: root.focused; }
+    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 10px; shown: root.focused; }
     TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 export component TvKeyboard inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
+    in property <[string]> history;
+    // Whether the keyboard holds the focus (rings are drawn only then).
+    in property <bool> active: true;
     callback edited(string);
-    callback submitted(string);
+    callback history-picked(int);
     callback closed();
+    // Right at the grid's last column: the results take the focus.
+    callback right-edge();
+    // Left at the first column: the rail.
+    callback left-edge();
     public function focus_keys() { scope.focus(); }
 
     property <[string]> keys: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
     property <[string]> labels: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-    // 0–35 the grid; 36 Space, 37 Delete, 38 Clear, 39 Search.
-    property <int> idx: 0;
-    property <length> key-w: 76px;
-    property <length> key-h: 64px;
+    // 0–35 the grid; 36 Space, 37 Delete, 38 Clear; 40+ recent searches.
+    in-out property <int> idx: 0;
     property <length> gap: 12px;
-    property <length> action-w: (6 * root.key-w + 5 * root.gap - 3 * root.gap) / 4;
-
-    width: 6 * root.key-w + 5 * root.gap + 48px;
-    height: 100%;
-    background: Theme.current.nav_rail;
-    border-radius: 24px;
+    property <length> key-w: (root.width - 5 * root.gap) / 6;
+    // 7 key rows and the field share the height; recent searches fit below
+    // only when there is room (1080p), not at 720p.
+    property <length> key-h: Math.max(44px, Math.min(66px, (root.height - 76px - 7 * 16px - (root.history-room ? 0px : 0px)) / 7 - 4px));
+    property <bool> history-room: root.height - 76px - 7 * (66px + 16px) >= 3 * 66px + 56px;
+    property <length> wide-w: 2 * root.key-w + root.gap;
+    property <int> history-shown: root.history-room ? Math.min(3, root.history.length) : 0;
 
     function press(i: int) {
         if (i < 36) { root.text += root.keys[i]; root.edited(root.text); }
@@ -58,20 +74,30 @@ export component TvKeyboard inherits Rectangle {
             if (root.text != "") { root.text = TvText.drop-last(root.text); root.edited(root.text); }
         }
         else if (i == 38) { root.text = ""; root.edited(root.text); }
-        else { root.submitted(root.text); }
+        else if (i >= 40) { root.history-picked(i - 40); }
     }
 
     function move(dx: int, dy: int) {
         if (root.idx < 36) {
             let col = Math.mod(root.idx, 6);
             let row = Math.floor(root.idx / 6);
-            if (dx != 0) { root.idx = row * 6 + Math.max(0, Math.min(5, col + dx)); }
+            if (dx > 0 && col == 5) { root.right-edge(); }
+            else if (dx < 0 && col == 0) { root.left-edge(); }
+            else if (dx != 0) { root.idx = row * 6 + Math.max(0, Math.min(5, col + dx)); }
             else if (dy < 0 && row > 0) { root.idx -= 6; }
-            else if (dy > 0) { root.idx = row < 5 ? root.idx + 6 : 36 + Math.min(3, Math.floor(col * 4 / 6)); }
-        } else {
+            else if (dy > 0) { root.idx = row < 5 ? root.idx + 6 : 36 + Math.min(2, Math.floor(col / 2)); }
+        } else if (root.idx < 40) {
             let a = root.idx - 36;
-            if (dx != 0) { root.idx = 36 + Math.max(0, Math.min(3, a + dx)); }
-            else if (dy < 0) { root.idx = 30 + Math.min(5, Math.round(a * 6 / 4)); }
+            if (dx > 0 && a == 2) { root.right-edge(); }
+            else if (dx < 0 && a == 0) { root.left-edge(); }
+            else if (dx != 0) { root.idx = 36 + Math.max(0, Math.min(2, a + dx)); }
+            else if (dy < 0) { root.idx = 30 + a * 2; }
+            else if (dy > 0 && root.history-shown > 0) { root.idx = 40; }
+        } else {
+            let h = root.idx - 40;
+            if (dx > 0) { root.right-edge(); }
+            else if (dy < 0) { root.idx = h == 0 ? 37 : root.idx - 1; }
+            else if (dy > 0 && h + 1 < root.history-shown) { root.idx += 1; }
         }
     }
 
@@ -84,22 +110,30 @@ export component TvKeyboard inherits Rectangle {
             else if (e.text == Key.Return) { if (!e.repeat) { root.press(root.idx); } accept }
             else if (e.text == Key.Back || e.text == Key.Escape) { root.closed(); accept }
             else if (e.text == Key.Backspace) { root.press(37); accept }
+            else if (e.text == " ") { root.press(36); accept }
+            else if (e.text >= "a" && e.text <= "z" && e.text.character-count == 1) { root.text += e.text; root.edited(root.text); accept }
+            else if (e.text >= "0" && e.text <= "9" && e.text.character-count == 1) { root.text += e.text; root.edited(root.text); accept }
             else { reject }
         }
     }
 
     VerticalLayout {
-        padding: 24px;
-        spacing: 20px;
+        spacing: 16px;
         alignment: start;
         Rectangle {
-            height: 72px;
-            border-radius: 16px;
-            background: Theme.current.artwork_canvas;
+            height: 76px;
+            border-radius: 12px;
+            background: Theme.current.control_hover;
+            Image {
+                x: 24px; y: (parent.height - self.height) / 2;
+                width: 28px; height: 28px;
+                source: @image-url("../../assets/icons/menus/search.svg");
+                colorize: Theme.current.text_muted;
+            }
             Text {
-                x: 20px;
-                width: parent.width - 40px;
-                text: root.text == "" ? root.placeholder : root.text + "│";
+                x: 68px;
+                width: parent.width - 88px;
+                text: root.text == "" ? root.placeholder : root.text + "|";
                 color: root.text == "" ? Theme.current.text_muted : Theme.current.text_bright;
                 font-size: 28px;
                 vertical-alignment: center;
@@ -112,17 +146,231 @@ export component TvKeyboard inherits Rectangle {
             for c in 6: TvKey {
                 width: root.key-w;
                 label: root.labels[r * 6 + c];
-                focused: root.idx == r * 6 + c;
+                focused: root.active && root.idx == r * 6 + c;
                 clicked => { root.idx = r * 6 + c; root.press(root.idx); }
             }
         }
         HorizontalLayout {
             spacing: root.gap;
             height: root.key-h;
-            TvKey { width: root.action-w; label: @tr("Space"); focused: root.idx == 36; clicked => { root.press(36); } }
-            TvKey { width: root.action-w; label: @tr("Delete"); focused: root.idx == 37; clicked => { root.press(37); } }
-            TvKey { width: root.action-w; label: @tr("Clear"); focused: root.idx == 38; clicked => { root.press(38); } }
-            TvKey { width: root.action-w; label: @tr("Search"); primary: true; focused: root.idx == 39; clicked => { root.press(39); } }
+            TvKey { width: root.wide-w; label: @tr("Space"); focused: root.active && root.idx == 36; clicked => { root.press(36); } }
+            TvKey { width: root.wide-w; label: @tr("Delete"); focused: root.active && root.idx == 37; clicked => { root.press(37); } }
+            TvKey { width: root.wide-w; label: @tr("Clear"); focused: root.active && root.idx == 38; clicked => { root.press(38); } }
+        }
+        if root.history-shown > 0: VerticalLayout {
+            padding-top: 20px;
+            spacing: 6px;
+            Text {
+                text: @tr("Recent searches");
+                font-size: 20px;
+                font-weight: 700;
+                color: Theme.current.text_muted;
+            }
+            for q[i] in root.history: Rectangle {
+                visible: i < root.history-shown;
+                height: i < root.history-shown ? 60px : 0px;
+                border-radius: 30px;
+                property <bool> focused: root.active && root.idx == 40 + i;
+                background: self.focused ? Theme.current.text_bright : transparent;
+                transform-scale: self.focused ? TvFocus.control-scale : 1.0;
+                animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                Image {
+                    x: 24px; y: (parent.height - self.height) / 2;
+                    width: 24px; height: 24px;
+                    source: @image-url("../../assets/icons/menus/search.svg");
+                    colorize: parent.focused ? Theme.current.artwork_canvas : Theme.current.text_muted;
+                }
+                Text {
+                    x: 68px; width: parent.width - 88px;
+                    text: q;
+                    font-size: 24px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    color: parent.focused ? Theme.current.artwork_canvas : Theme.current.text_primary;
+                }
+                TouchArea { clicked => { root.history-picked(i); } }
+            }
+        }
+    }
+}
+
+// The TV search page: keyboard left, live poster results right. Covers the
+// page it opens over (Discover) and hands picks back through callbacks.
+export component TvSearchPanel inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <[string]> history;
+    in property <[MediaCard]> results;
+    in property <bool> loading;
+    in property <length> left-inset;
+    in property <length> top-inset;
+    in property <length> right-inset;
+    in property <length> bottom-inset;
+    callback edited(string);
+    callback history-picked(int);
+    callback closed();
+    callback left-edge();
+    callback picked(string, int);
+    // Results the backend should load posters for (first, last).
+    callback visible-range(int, int);
+    // Mounted with the page; `open` focuses the keys each time it shows.
+    in property <bool> open;
+    changed open => { if (root.open) { root.focus_keys(); } }
+    public function focus_keys() { root.on-results = false; root.on-rail = false; kb.focus_keys(); }
+    // Back: from the results to the keys, from the keys out.
+    public function back() { if (root.on-results) { root.focus_keys(); } else { root.closed(); } }
+
+    property <bool> on-results: false;
+    // The rail holds the focus (no ring on the keys meanwhile).
+    property <bool> on-rail: false;
+    property <int> ri: 0;
+    property <length> kb-w: Math.min(640px, Math.max(480px, (root.width + 200px) / 3 - root.left-inset));
+    property <length> results-x: root.left-inset + root.kb-w + 64px;
+    property <length> results-w: root.width - root.results-x - root.right-inset;
+    property <length> card-w: root.height > 800px ? 190px : 150px;
+    property <length> card-gap: 28px;
+    property <length> row-h: root.card-w * 1.5 + 96px;
+    property <int> cols: Math.max(1, Math.floor((root.results-w + root.card-gap) / (root.card-w + root.card-gap)));
+    property <int> focus-row: Math.floor(root.ri / root.cols);
+    property <length> grid-top: root.top-inset + 80px;
+    property <int> rows-fit: Math.max(1, Math.floor((root.height - root.grid-top - root.bottom-inset) / root.row-h));
+    property <int> first-row: Math.max(0, root.focus-row - root.rows-fit + 1);
+    changed results => {
+        root.ri = Math.max(0, Math.min(root.ri, root.results.length - 1));
+        if (root.results.length == 0 && root.on-results) { root.focus_keys(); }
+        root.report-range();
+    }
+    changed first-row => { root.report-range(); }
+    function report-range() {
+        if (root.results.length > 0) {
+            root.visible-range(
+                Math.max(0, (root.first-row - 1) * root.cols),
+                Math.min(root.results.length - 1, (root.first-row + root.rows-fit + 2) * root.cols - 1));
+        }
+    }
+
+    background: Theme.current.artwork_canvas;
+    TouchArea {}
+
+    kb := TvKeyboard {
+        x: root.left-inset;
+        y: root.top-inset;
+        width: root.kb-w;
+        height: root.height - self.y - root.bottom-inset;
+        text <=> root.text;
+        placeholder: root.placeholder;
+        history: root.history;
+        active: !root.on-results && !root.on-rail;
+        edited(t) => { root.ri = 0; root.edited(t); }
+        history-picked(i) => { root.ri = 0; root.history-picked(i); }
+        closed => { root.closed(); }
+        left-edge => { root.on-rail = true; root.left-edge(); }
+        right-edge => {
+            if (root.results.length > 0) {
+                root.on-results = true;
+                root.ri = Math.min(root.ri, root.results.length - 1);
+                results-scope.focus();
+            }
+        }
+    }
+
+    if root.text != "": Text {
+        x: root.results-x;
+        y: root.top-inset;
+        height: 56px;
+        width: root.results-w;
+        vertical-alignment: center;
+        text: root.loading && root.results.length == 0 ? @tr("Searching…")
+            : root.results.length == 0 ? @tr("No results")
+            : @tr("Results for “{}”", root.text);
+        font-size: 32px;
+        font-weight: 700;
+        color: Theme.current.text_bright;
+        overflow: elide;
+    }
+
+    results-scope := FocusScope {
+        x: root.results-x;
+        width: 0px; height: 0px;
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) {
+                if (Math.mod(root.ri, root.cols) == 0) { root.focus_keys(); } else { root.ri -= 1; }
+                accept
+            }
+            if (e.text == Key.RightArrow) {
+                if (Math.mod(root.ri, root.cols) < root.cols - 1 && root.ri + 1 < root.results.length) { root.ri += 1; }
+                accept
+            }
+            if (e.text == Key.UpArrow) { if (root.ri >= root.cols) { root.ri -= root.cols; } accept }
+            if (e.text == Key.DownArrow) {
+                if (root.ri + root.cols < root.results.length) { root.ri += root.cols; }
+                else if (root.focus-row < Math.floor((root.results.length - 1) / root.cols)) { root.ri = root.results.length - 1; }
+                accept
+            }
+            if (e.text == Key.Return) { if (!e.repeat) { root.picked(root.results[root.ri].id, root.ri); } accept }
+            if (e.text == Key.Back || e.text == Key.Escape) { root.focus_keys(); accept }
+            reject
+        }
+    }
+
+    Rectangle {
+        x: root.results-x - 24px;
+        y: root.grid-top - 24px;
+        width: root.results-w + 24px;
+        height: root.height - self.y;
+        clip: true;
+        for card[i] in root.results: Rectangle {
+            property <int> grid-row: Math.floor(i / root.cols);
+            property <bool> focused: root.on-results && root.ri == i;
+            visible: self.grid-row >= root.first-row - 1 && self.grid-row <= root.first-row + root.rows-fit;
+            x: 24px + Math.mod(i, root.cols) * (root.card-w + root.card-gap);
+            y: 24px + (self.grid-row - root.first-row) * root.row-h;
+            animate y { duration: TvFocus.duration; easing: ease-out; }
+            width: root.card-w;
+            height: root.row-h;
+            z: self.focused ? 1 : 0;
+            poster := Rectangle {
+                width: root.card-w;
+                height: root.card-w * 1.5;
+                y: 0px;
+                border-radius: NovaTheme.r-md;
+                background: Theme.current.card;
+                clip: true;
+                transform-scale: parent.focused ? TvFocus.card-scale : 1.0;
+                animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                Image { width: 100%; height: 100%; source: card.poster; image-fit: cover; }
+                if !card.is_loaded: Text {
+                    x: 14px; width: parent.width - 28px; height: 100%;
+                    text: card.title; wrap: word-wrap; vertical-alignment: center;
+                    font-size: 22px; font-weight: 700; color: Theme.current.text_muted;
+                }
+            }
+            TvFocusRing {
+                x: poster.x - 7px - root.card-w * (TvFocus.card-scale - 1) / 2;
+                y: poster.y - 7px - poster.height * (TvFocus.card-scale - 1) / 2;
+                width: root.card-w * TvFocus.card-scale + 14px;
+                height: poster.height * TvFocus.card-scale + 14px;
+                radius: NovaTheme.r-md * TvFocus.card-scale;
+                shown: parent.focused;
+            }
+            Text {
+                y: poster.height + (parent.focused ? 26px : 12px);
+                width: root.card-w;
+                text: card.title;
+                font-size: 22px;
+                font-weight: parent.focused ? 700 : 500;
+                color: parent.focused ? Theme.current.text_bright : Theme.current.text_primary;
+                overflow: elide;
+            }
+            Text {
+                y: poster.height + (parent.focused ? 56px : 42px);
+                width: root.card-w;
+                text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + (card.media_type == "movie" ? @tr("Movie") : card.media_type == "" ? "" : @tr("Series"));
+                font-size: 20px;
+                color: Theme.current.text_muted;
+                overflow: elide;
+            }
+            TouchArea { clicked => { root.picked(card.id, i); } }
         }
     }
 }

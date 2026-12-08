@@ -1,7 +1,7 @@
 import { InterfaceStyle, Theme, Anim, NavMetrics, NavState } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
-import { IcCalendar, IcDownload } from "icons.slint";
+import { IcCalendar, IcDownload, IcSearch } from "icons.slint";
 
 
 // Wide navigation keeps compact icons in Standard mode and visible labels on TV.
@@ -78,7 +78,7 @@ component SideItem inherits Rectangle {
     callback picked();
 
     accessible-role: button;
-    accessible-label: root.kind == 0 ? @tr("Home") : root.kind == 1 ? @tr("Discover") : root.kind == 2 ? @tr("Library") : root.kind == 3 ? @tr("More") : root.kind == 4 ? @tr("Calendar") : @tr("Downloads");
+    accessible-label: root.kind == 0 ? @tr("Home") : root.kind == 1 ? @tr("Discover") : root.kind == 2 ? @tr("Library") : root.kind == 3 ? @tr("More") : root.kind == 4 ? @tr("Calendar") : root.kind == 6 ? @tr("Search") : @tr("Downloads");
 
     // Phone/desktop: a 76px labelled rail, icon over a 12px label (Cinema).
     height: InterfaceStyle.tv ? 72px : 64px;
@@ -135,6 +135,13 @@ component SideItem inherits Rectangle {
             colorize: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.accent_soft : Theme.current.text_muted;
         }
         if root.kind == 4: icon_calendar := IcCalendar {
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
+            y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
+            height: self.width;
+            fill: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.accent_soft : Theme.current.text_muted;
+        }
+        if root.kind == 6: icon_search := IcSearch {
             x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: InterfaceStyle.tv ? (parent.height - self.height) / 2 : 17px - self.height / 2;
             width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
@@ -273,6 +280,14 @@ export component SideNav inherits Rectangle {
             // a little air from the panel's edges.
             padding-top: 8px;
             padding-bottom: 8px;
+
+            if InterfaceStyle.tv: SideItem {
+                expanded: root.tv_expanded;
+                kind: 6;
+                active: root.active == 6;
+                kb_focused: root.kb_zone == 0 && root.kb_nav == 6 && root.kb_active;
+                picked => { root.kb_active = false; NavState.search_picked(); }
+            }
 
             SideItem {
                 expanded: root.tv_expanded;

@@ -60,10 +60,19 @@ export global NavState {
             let next = Math.mod(slot + direction + 5, 5);
             return next == 3 ? 5 : next == 4 ? 3 : next;
         }
+        // TV adds Search (6) at the top of the rail; the ends do not wrap.
+        if (InterfaceStyle.tv) {
+            let tslot = section == 6 ? 0 : section == 3 ? 6 : section >= 4 ? section : section + 1;
+            let tnext = Math.max(0, Math.min(6, tslot + direction));
+            return tnext == 0 ? 6 : tnext == 6 ? 3 : tnext >= 4 ? tnext : tnext - 1;
+        }
         let slot = section == 3 ? 5 : section >= 4 ? section - 1 : section;
         let next = Math.mod(slot + direction + 6, 6);
         return next == 5 ? 3 : next >= 3 ? next + 1 : next;
     }
+
+    // TV rail: Search opens Discover's on-screen keyboard page.
+    callback search_picked();
 
     callback calendar_picked();
     callback downloads_picked();

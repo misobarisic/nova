@@ -632,14 +632,28 @@ that follows the focused card. The page reports the focus after a 250ms
 debounce through the shared `TvHero` global (`globals.slint`);
 `src/app/tv_hero.rs` resolves synopsis, meta line and backdrop from the catalog
 previews behind the rows or the My Library entry, fetches a missing backdrop and
-drops it when focus has moved on (`TvHero.key`). The hero shows the featured
-slide on its own buttons (zone 6, Up from the first row) and before any card was
-focused. Rows start under the hero at half the screen; the focused row's heading
+drops it when focus has moved on (`TvHero.key`). Before any card is focused and
+on its own buttons (zone 6, Up from the first row) the hero shows the title in
+progress (the first Continue row, published through `TvHero.focused(1, 0)`) with
+Resume and Details; only with nothing in progress does the featured slide take
+it, with Previous/Next. Rows start under the hero at half the screen; the focused row's heading
 is anchored there and its focused card holds the first slot (`rail_show`,
 `kb_scroll_to`). Each row remembers its card (Continue/New episodes in the page,
 catalog rows through `TvHero.remember/recall`). Left at a row's first card opens
 the rail; Up/Down step it, Right returns. Back first returns to the start of the
 first row, then leaves the app.
+
+TV Search (`crates/ui/tv-keyboard.slint`): `TvSearchPanel` covers Discover
+beside the icon rail while `DiscoverBridge.tv_search_open` (AppWindow
+`discover_tv_search_open`) is set: `TvKeyboard` on the left (field, 6-column
+a–z/0–9 grid, Space/Delete/Clear, recent searches when there is room) and a
+live poster grid of `search_results` on the right. Right at the last key column
+enters the results, Left at the first column opens the rail, Back goes results →
+keys → closed (Discover's `system_back_request`). The rail's Search item is TV
+only: section 6 at the top of `NavState.step`'s TV order (Search, Home, Discover,
+Library, Calendar, Downloads, More; the ends do not wrap), routed through
+`NavState.search_picked` in `src/app/run.rs` (Discover + the page). Discover's
+own search control opens the same page.
 
 TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
 with the focus ring, an outlined library button and pill tabs. TV stream rows

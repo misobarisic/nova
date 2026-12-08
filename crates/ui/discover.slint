@@ -1,4 +1,4 @@
-import { TvKeyboard } from "tv-keyboard.slint";
+import { TvSearchPanel } from "tv-keyboard.slint";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { InterfaceStyle, MediaCard, NavMetrics, NavState, Theme, Anim } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
@@ -816,7 +816,7 @@ component DiscoverGrid {
 
 export component DiscoverPage {
     // Called after publication only while AppWindow retains baseline focus.
-    public function focus_shell() { if root.searchable && (root.search_focused || root.kb_edit) { root.search_focus_request += 1; } else { nav_scope.focus(); } }
+    public function focus_shell() { if InterfaceStyle.tv && root.tv_keyboard_open { tv_search.focus_keys(); return; } if root.searchable && (root.search_focused || root.kb_edit) { root.search_focus_request += 1; } else { nav_scope.focus(); } }
     private property <int> search_focus_request;
 
     // Custom components placed in a Window are sized by their preferred size;
@@ -1044,6 +1044,8 @@ export component DiscoverPage {
         if (root.last_system_back_request >= 0
             && root.system_back_request != root.last_system_back_request) {
             root.last_system_back_request = root.system_back_request;
+            // TV search page: results → keys → closed, before the page's own Back.
+            if (InterfaceStyle.tv && root.tv_keyboard_open) { tv_search.back(); return; }
             root.system_back();
         }
     }
@@ -1176,6 +1178,7 @@ export component DiscoverPage {
 
     function kb_right() {
         if root.kb_zone == 4 { return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 && root.tv_keyboard_open { tv_search.focus_keys(); return; }
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_zone = root.kb_addon_on() ? 1 : 2; return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
@@ -1212,6 +1215,7 @@ export component DiscoverPage {
                 root.library_picked();
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
+            else if root.kb_nav == 6 { NavState.search_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             root.kb_cycle_addon(1);
@@ -1907,7 +1911,9 @@ export component DiscoverPage {
     // so no page content lands under it.
     if !root.narrow: rail := SideNav {
         viewport-width: root.nav-viewport-width;
-        active: 1;
+        active: InterfaceStyle.tv && root.tv_keyboard_open ? 6 : 1;
+        // TV: the expanded rail paints over the search page too.
+        z: InterfaceStyle.tv ? 10 : 0;
         safe-top: root.safe-top;
         safe-left: root.safe-left;
         safe-bottom: root.safe-bottom;
@@ -1923,26 +1929,35 @@ export component DiscoverPage {
 
     // TV search keyboard: left of the results, which keep updating as keys
     // are pressed. Back or Search returns to the page's own focus.
-    if InterfaceStyle.tv && root.tv_keyboard_open: TvKeyboard {
-        x: root.rail_w + root.safe-left + 24px;
-        y: root.safe-top + 24px;
-        height: Math.min(parent.height - self.y - root.safe-bottom - 24px, 760px);
-        text: root.search_text;
+    tv_search := TvSearchPanel {
+        visible: InterfaceStyle.tv && root.tv_keyboard_open;
+        // The icon rail stays visible beside it (Search marked active).
+        x: root.rail_w + root.safe-left;
+        width: parent.width - self.x;
+        height: parent.height;
+        open: self.visible;
+        left-inset: 24px;
+        top-inset: root.safe-top + 24px;
+        right-inset: root.safe-right + 24px;
+        bottom-inset: root.safe-bottom + 16px;
+        text <=> root.search_text;
         placeholder: @tr("Search movies, shows…");
-        init => { self.focus_keys(); }
+        history: root.search_history;
+        results: root.search_results;
+        loading: root.search_loading;
         edited(t) => {
-            root.search_text = t;
             root.search_scroll_y = 0px;
             root.search_edited(t);
         }
-        submitted(t) => {
-            root.tv_keyboard_open = false;
-            root.search_scroll_y = 0px;
-            root.search_submitted(t);
-            nav_scope.focus();
-        }
+        history-picked(i) => { root.search_history_selected(i); }
+        picked(id, i) => { root.item_selected(id, i); }
+        left-edge => { root.kb_active = true; root.kb_zone = 0; root.kb_nav = 6; nav_scope.focus(); }
+        visible-range(f, l) => { root.visible_range(f, l); }
         closed => {
             root.tv_keyboard_open = false;
+            if (root.search_text != "") { root.search_submitted(root.search_text); }
+            root.kb_active = true;
+            root.kb_zone = 0;
             nav_scope.focus();
         }
     }

@@ -530,6 +530,7 @@ export component AppWindow inherits Window {
         search_scope <=> root.search_scope;
         search_results_open <=> root.discover_search_open;
         search_focused <=> root.discover_search_focused;
+        tv_search_open <=> root.discover_tv_search_open;
         search_addon_combo_idx <=> root.search_addon_combo_idx;
         search_type_combo_idx <=> root.search_type_combo_idx;
         search_catalog_combo_idx <=> root.search_catalog_combo_idx;
@@ -1172,6 +1173,8 @@ export component AppWindow inherits Window {
     in-out property <string> search_text: "";
     in-out property <bool> discover_search_open: false;
     in-out property <bool> discover_search_focused: false;
+    // TV: Search (the rail's top item) opens the on-screen keyboard page.
+    in-out property <bool> discover_tv_search_open: false;
     // Search controls survive result-detail navigation, but Back clears this
     // temporary scope without changing the selectors for the browse catalog.
     in-out property <bool> discover_search_filters_open: false;
@@ -1484,6 +1487,7 @@ export component AppWindow inherits Window {
             root.more_return_alpha_start = root.more_entry_alpha;
         }
         root.discover_search_focused = false;
+        root.discover_tv_search_open = false;
         root.family_nav_zone = index == 6 ? (root.narrow_ui ? 8 : 0) : 1;
         root.family_nav_index = index == 4 ? 4 : index == 5 ? 5 : 3;
         root.show_home = index == 0;

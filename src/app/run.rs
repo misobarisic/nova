@@ -108,6 +108,15 @@ pub(super) fn wire_page_navigation(app: &AppWindow, bridge: &Bridge) {
         }
     });
 
+    // TV rail: Search is Discover with the on-screen keyboard page open.
+    let weak = app.as_weak();
+    app.global::<crate::NavState>().on_search_picked(move || {
+        if let Some(app) = weak.upgrade() {
+            app.invoke_navigate_section(1);
+            app.set_discover_tv_search_open(true);
+        }
+    });
+
     let weak = app.as_weak();
     app.global::<crate::NavState>()
         .on_downloads_picked(move || {
