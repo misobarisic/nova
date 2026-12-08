@@ -1391,25 +1391,32 @@ component ResumeHero inherits Rectangle {
     caption := VerticalLayout {
         x: root.inset + root.safe-left;
         width: root.narrow ? root.width - 2 * root.inset - root.safe-left - root.safe-right : Math.min(640px, root.width * 0.5);
+        // Its own height, so the caption sits on the bottom edge instead of
+        // spreading over the whole hero.
+        height: self.preferred-height;
         y: root.height - self.height - (root.narrow ? 24px : 48px);
         spacing: 10px;
-        NvOverline {
-            text: (@tr("Continue") + (root.entry.ep_no != "" ? " · " + root.entry.ep_no : "") + (root.entry.remaining != "" ? " · " + root.entry.remaining : "")).to-uppercase();
-            overflow: elide;
-        }
-        Text {
-            text: root.entry.title;
-            font-size: root.narrow ? NovaTheme.fs-display : NovaTheme.fs-hero;
-            font-weight: NovaTheme.title-weight;
-            letter-spacing: root.narrow ? -0.5px : -1px;
-            color: Theme.current.text_primary;
-            wrap: word-wrap; max-lines: 2; overflow: elide;
-        }
-        if root.entry.episode_title != "": Text {
-            text: root.entry.episode_title;
-            font-size: NovaTheme.fs-body;
-            color: Theme.current.text_secondary;
-            overflow: elide;
+        // Title first, then one tight meta line (as the preview's hero).
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: root.entry.title;
+                font-size: root.narrow ? NovaTheme.fs-display : NovaTheme.fs-hero;
+                font-weight: NovaTheme.title-weight;
+                letter-spacing: root.narrow ? -0.5px : -1px;
+                color: Theme.current.text_primary;
+                wrap: word-wrap; max-lines: 2; overflow: elide;
+            }
+            Text {
+                text: @tr("Continue")
+                    + (root.entry.ep_no != "" ? " · " + root.entry.ep_no : "")
+                    + (root.entry.episode_title != "" ? " · " + root.entry.episode_title : "")
+                    + (root.entry.remaining != "" ? " · " + root.entry.remaining : "");
+                font-size: NovaTheme.fs-body;
+                font-weight: 500;
+                color: Theme.current.text_secondary;
+                overflow: elide;
+            }
         }
         Rectangle {
             height: 4px;
@@ -1434,7 +1441,10 @@ component ResumeHero inherits Rectangle {
                 stretch: root.narrow;
                 horizontal-stretch: root.narrow ? 1 : 0;
                 clicked => { root.resume(); }
-                IcPlay { width: 20px; height: 20px; fill: Theme.current.on_accent; }
+                VerticalLayout {
+                    alignment: center;
+                    IcPlay { width: 20px; height: 20px; fill: Theme.current.on_accent; }
+                }
             }
             NvButton {
                 kind: 1;

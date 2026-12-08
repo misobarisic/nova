@@ -1182,12 +1182,14 @@ export component DetailPage {
                                     min-width: 0px;
                                     overflow: elide;
                                 }
-                                GridLayout {
+                                // Chips hug their labels and shrink (eliding) only
+                                // when the row runs out of room.
+                                HorizontalLayout {
                                     min-width: 0px;
                                     spacing: 8px;
-                                    for g[i] in root.selected_genre_list: Rectangle {
-                                        row: Math.floor(i / 4);
-                                        col: Math.mod(i, 4);
+                                    alignment: start;
+                                    for g in root.selected_genre_list: Rectangle {
+                                        horizontal-stretch: 0;
                                         height: root.narrow ? 34px : 42px;
                                         min-width: 0px;
                                         border-radius: self.height / 2;
@@ -1393,7 +1395,9 @@ export component DetailPage {
                                 }
 
 
-                                GridLayout {
+                                // Wide layouts already show the (expandable) description in the
+                                // hero; repeating it here doubled the text.
+                                if !root.extra_tabs || root.selected_description == "": GridLayout {
                                     spacing: root.narrow ? 16px : 24px;
                                     Rectangle {
                                         row: 0;
