@@ -465,6 +465,7 @@ impl Bridge {
             );
             app.set_home_upcoming_enabled(settings.home_row_enabled(&HomeRowSource::Upcoming));
             app.set_home_episode_artwork(settings.home_episode_artwork);
+            app.set_home_landscape_cards(settings.home_landscape_cards);
             app.set_home_devices_enabled(settings.home_devices_enabled);
             app.set_remote_control_enabled(settings.remote_control_enabled);
             app.set_completion_rating_prompts_enabled(settings.completion_rating_prompts_enabled);
@@ -774,6 +775,7 @@ impl Bridge {
                 home_continue_enabled: app.get_home_continue_enabled(),
                 home_upcoming_enabled: app.get_home_upcoming_enabled(),
                 home_episode_artwork: app.get_home_episode_artwork(),
+                home_landscape_cards: app.get_home_landscape_cards(),
                 home_devices_enabled: app.get_home_devices_enabled(),
                 remote_control_enabled: app.get_remote_control_enabled(),
                 completion_rating_prompts_enabled: app.get_completion_rating_prompts_enabled(),
@@ -893,8 +895,16 @@ impl Bridge {
                 || state.cache_settings.show_unwatched_thumbs != settings.show_unwatched_thumbs;
             let remote_changed =
                 state.cache_settings.remote_control_enabled != settings.remote_control_enabled;
+            // Card shape and artwork choose each episode card's image URL.
+            let home_art_changed = state.cache_settings.home_landscape_cards
+                != settings.home_landscape_cards
+                || state.cache_settings.home_episode_artwork != settings.home_episode_artwork;
             state.cache_settings = settings.clone();
             drop(state);
+            if home_art_changed && !spoiler_changed {
+                set_active_cache_settings(settings.clone());
+                self.apply_home_to_ui();
+            }
             if spoiler_changed {
                 if settings.spoiler_protection {
                     release_reminders::cancel_profile_notifications(
@@ -1541,6 +1551,7 @@ impl Bridge {
 fn apply_interface_mode(app: &nova_ui::AppWindow, mode: nova_config::InterfaceMode) {
     let tv = mode.is_tv(interface_is_television());
     app.global::<nova_ui::InterfaceStyle>().set_tv(tv);
+    super::home::set_home_tv_layout(tv);
     app.set_touch_menus(cfg!(target_os = "android") && !tv);
     if tv {
         app.set_kb_active(true);

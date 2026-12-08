@@ -151,10 +151,16 @@ component ContinueCard inherits Rectangle {
     callback action_requested(bool, ContinueRow, int);
     in property <string> removal_label: @tr("Remove from Continue Watching");
 
+    // Settings → Home → Card shape: Landscape shows a 16:9 still with the
+    // progress on the image and a two-line caption below, without card
+    // chrome; Portrait (the default) is the poster card. TV keeps posters.
+    out property <bool> wide: !InterfaceStyle.tv && SettingsBridge.home_landscape_cards;
+    property <length> art-height: root.wide ? root.card-width * 9 / 16 : root.card-width * 3 / 2;
+
     width: card-width;
     // True 2:3 posters reserve a taller caption in TV mode for readable labels.
     // The progress rail keeps its own space so cards never clip.
-    height: card-width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px);
+    height: root.art-height + (root.wide ? 52px : InterfaceStyle.tv ? 108px : 76px);
 
     reveal_layer := Rectangle {
         width: 100%;
@@ -267,9 +273,9 @@ component ContinueCard inherits Rectangle {
         lift := Rectangle {
             width: 100%;
             height: 100%;
-            background: Theme.current.card;
+            background: root.wide ? transparent : Theme.current.card;
             border-radius: Theme.card_corner_radius;
-            border-width: root.focused ? 2px : 0px;
+            border-width: root.focused && !root.wide ? 2px : 0px;
             border-color: Theme.current.focus_ring;
 
             // Lift on real pointer hover only: on touch `has-hover` is true for
@@ -279,70 +285,109 @@ component ContinueCard inherits Rectangle {
             y: (touch.has-hover && !touch.pressed && !root.touch_menus) ? -6px : 0px;
             animate y { duration: Anim.hover_lift; easing: ease-in-out; }
 
-            VerticalLayout {
-                spacing: 0px;
-                continue_artwork := Rectangle {
-                    height: root.card-width * 3 / 2;
-                    border-radius: Theme.card_corner_radius;
-                    clip: true;
-                    background: Theme.current.home_artwork_placeholder;
-                    if root.entry.is_loaded: Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
-                    if !root.entry.is_loaded: Text { text: "🎬"; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
-                    if root.entry.ep_no != "": HomeEpisodeBadge {
-                        label: root.entry.ep_no;
-                        available-width: Math.max(0px, parent.width - 12px);
-                        x: 6px; y: parent.height - self.height - 6px;
-                    }
-                    if root.entry.last_time && !root.new_episode: LastTimeChip {
-                        available-width: Math.max(0px, parent.width - 12px);
-                        x: 0px; y: 0px;
-                        clicked => { root.action_requested(root.new_episode, root.entry, 4); }
-                    }
-                    if root.entry.badge == 1: NextUpBadge {
-                        available-width: Math.max(0px, parent.width - 12px);
-                        x: parent.width - self.width - 6px; y: 6px;
-                    }
-                    if root.entry.badge == 2: NewEpisodeBadge {
-                        available-width: Math.max(0px, parent.width - 12px);
-                        x: parent.width - self.width - 6px; y: 6px;
+            continue_artwork := Rectangle {
+                y: 0px;
+                height: root.art-height;
+                border-radius: Theme.card_corner_radius;
+                clip: true;
+                background: Theme.current.home_artwork_placeholder;
+                if root.entry.is_loaded: Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
+                if !root.entry.is_loaded: Text { text: "🎬"; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
+                // Landscape still: a scrim from the bottom carries the resume
+                // affordance and the progress bar along the image's edge.
+                if root.wide: Rectangle {
+                    y: parent.height * 0.4; height: parent.height * 0.6;
+                    background: @linear-gradient(180deg, #00000000 0%, #000000b0 100%);
+                }
+                if root.wide: Rectangle {
+                    x: 10px; y: parent.height - self.height - 12px;
+                    width: 32px; height: 32px; border-radius: 16px;
+                    background: #ffffffee;
+                    IcPlay { x: 9px; y: 8px; width: 16px; height: 16px; fill: #111111; }
+                }
+                if root.wide && root.entry.progress > 0: continue_progress_wide := Rectangle {
+                    y: parent.height - self.height; height: 4px;
+                    background: #ffffff40;
+                    Rectangle {
+                        x: 0px; width: parent.width * Math.max(0, Math.min(1, root.entry.progress)); height: 100%;
+                        background: Theme.current.progress_fill;
                     }
                 }
-                continue_footer := Rectangle {
-                    height: InterfaceStyle.tv ? 108px : 76px;
-                    if root.entry.progress > 0: continue_progress := HorizontalLayout {
-                        x: 8px; y: 7px; width: parent.width - 16px; height: InterfaceStyle.tv ? 20px : 12px; spacing: 6px;
+                if !root.wide && root.entry.ep_no != "": HomeEpisodeBadge {
+                    label: root.entry.ep_no;
+                    available-width: Math.max(0px, parent.width - 12px);
+                    x: 6px; y: parent.height - self.height - 6px;
+                }
+                if root.entry.last_time && !root.new_episode: LastTimeChip {
+                    available-width: Math.max(0px, parent.width - 12px);
+                    x: 0px; y: 0px;
+                    clicked => { root.action_requested(root.new_episode, root.entry, 4); }
+                }
+                if root.entry.badge == 1: NextUpBadge {
+                    available-width: Math.max(0px, parent.width - 12px);
+                    x: parent.width - self.width - 6px; y: 6px;
+                }
+                if root.entry.badge == 2: NewEpisodeBadge {
+                    available-width: Math.max(0px, parent.width - 12px);
+                    x: parent.width - self.width - 6px; y: 6px;
+                }
+            }
+            if root.wide: NvFocusRing {
+                visible-focus: root.focused;
+                radius: Theme.card_corner_radius;
+                target-width: continue_artwork.width;
+                target-height: continue_artwork.height;
+            }
+            continue_footer := Rectangle {
+                y: root.art-height;
+                height: parent.height - root.art-height;
+                if !root.wide && root.entry.progress > 0: continue_progress := HorizontalLayout {
+                    x: 8px; y: 7px; width: parent.width - 16px; height: InterfaceStyle.tv ? 20px : 12px; spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1;
                         Rectangle {
-                            horizontal-stretch: 1;
+                            y: (parent.height - self.height) / 2; width: 100%; height: 5px;
+                            border-radius: 2.5px; background: Theme.current.home_progress_track;
                             Rectangle {
-                                y: (parent.height - self.height) / 2; width: 100%; height: 5px;
-                                border-radius: 2.5px; background: Theme.current.home_progress_track;
-                                Rectangle {
-                                    x: 0px; width: parent.width * Math.max(0, Math.min(1, root.entry.progress)); height: 100%;
-                                    border-radius: 2.5px; background: Theme.current.progress_fill;
-                                }
+                                x: 0px; width: parent.width * Math.max(0, Math.min(1, root.entry.progress)); height: 100%;
+                                border-radius: 2.5px; background: Theme.current.progress_fill;
                             }
                         }
-                        Text {
-                            text: @tr("{}%", Math.round(Math.max(0, Math.min(1, root.entry.progress)) * 100));
-                            color: Theme.current.text_home_badge; font-size: InterfaceStyle.tv ? 18px : 10px; vertical-alignment: center;
-                        }
                     }
-                    continue_title := Text {
-                        x: 8px; y: root.entry.progress > 0 ? (InterfaceStyle.tv ? 32px : 24px) : 8px;
-                        width: parent.width - 16px; height: InterfaceStyle.tv ? 48px : 34px;
-                        text: root.entry.title;
-                        color: Theme.current.text_home_title; font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600;
-                        vertical-alignment: top; wrap: word-wrap; overflow: elide;
+                    Text {
+                        text: @tr("{}%", Math.round(Math.max(0, Math.min(1, root.entry.progress)) * 100));
+                        color: Theme.current.text_home_badge; font-size: InterfaceStyle.tv ? 18px : 10px; vertical-alignment: center;
                     }
-                    continue_status := Text {
-                        x: 8px; y: parent.height - (InterfaceStyle.tv ? 28px : 17px); width: parent.width - 16px; height: InterfaceStyle.tv ? 24px : 14px;
-                        // Show the episode beneath the now-prominent series
-                        // title, retaining the remaining-time hint.
-                        text: root.entry.episode_title != "" ? root.entry.episode_title
+                }
+                continue_title := Text {
+                    x: root.wide ? 0px : 8px;
+                    y: root.wide ? 8px : root.entry.progress > 0 ? (InterfaceStyle.tv ? 32px : 24px) : 8px;
+                    width: parent.width - (root.wide ? 0px : 16px);
+                    height: root.wide ? 20px : InterfaceStyle.tv ? 48px : 34px;
+                    text: root.entry.title;
+                    color: root.wide ? Theme.current.text_primary : Theme.current.text_home_title;
+                    font-size: root.wide ? 15px : InterfaceStyle.tv ? 18px : 12px; font-weight: 600;
+                    vertical-alignment: root.wide ? center : top; wrap: root.wide ? no-wrap : word-wrap; overflow: elide;
+                }
+                continue_status := Text {
+                    x: root.wide ? 0px : 8px;
+                    y: root.wide ? 30px : parent.height - (InterfaceStyle.tv ? 28px : 17px);
+                    width: parent.width - (root.wide ? 0px : 16px);
+                    height: root.wide ? 18px : InterfaceStyle.tv ? 24px : 14px;
+                    // Landscape: "S1 E3 · 24 min left" under the series
+                    // title. The poster card shows the episode beneath the
+                    // title, retaining the remaining-time hint.
+                    text: root.wide
+                        ? (root.entry.ep_no != "" && root.entry.remaining != "" ? root.entry.ep_no + " · " + root.entry.remaining
+                            : root.entry.remaining != "" ? root.entry.remaining
+                            : root.entry.ep_no != "" && root.entry.episode_title != "" ? root.entry.ep_no + " · " + root.entry.episode_title
+                            : root.entry.subtitle)
+                        : root.entry.episode_title != "" ? root.entry.episode_title
                             + (root.entry.remaining != "" ? " · " + root.entry.remaining : "")
                             : root.entry.remaining != "" ? root.entry.remaining : root.entry.subtitle;
-                        color: Theme.current.text_home_date; font-size: InterfaceStyle.tv ? 18px : 10px; vertical-alignment: center; overflow: elide;
-                    }
+                    color: root.wide ? NovaTheme.text-meta : Theme.current.text_home_date;
+                    font-size: root.wide ? NovaTheme.fs-meta : InterfaceStyle.tv ? 18px : 10px;
+                    vertical-alignment: center; overflow: elide;
                 }
             }
         }
@@ -368,10 +413,12 @@ component UpcomingCard inherits Rectangle {
     callback picked();
     callback menu_requested();
 
+    // Card shape (see ContinueCard): landscape crops to a 16:9 still.
+    out property <bool> wide: !InterfaceStyle.tv && SettingsBridge.home_landscape_cards;
     width: card-width;
     // True 2:3 posters reserve title, episode and air-date caption space;
     // TV mode grows that caption with the type.
-    height: card-width * 3 / 2 + (InterfaceStyle.tv ? 120px : 88px);
+    height: card-width * (root.wide ? 9 / 16 : 3 / 2) + (InterfaceStyle.tv ? 120px : 88px);
 
     reveal_layer := Rectangle {
         width: 100%;
@@ -462,7 +509,7 @@ component UpcomingCard inherits Rectangle {
             VerticalLayout {
                 spacing: 0px;
                 upcoming_artwork := Rectangle {
-                    height: root.card-width * 3 / 2;
+                    height: root.card-width * (root.wide ? 9 / 16 : 3 / 2);
                     border-radius: Theme.card_corner_radius; clip: true; background: Theme.current.home_artwork_placeholder;
                     if root.entry.is_loaded: Image { source: root.entry.poster; image-fit: cover; width: 100%; height: 100%; }
                     if !root.entry.is_loaded: Text { text: "🎬"; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
@@ -1533,8 +1580,8 @@ export component HomePage {
     property <int> library_grid_cols: Math.max(InterfaceStyle.tv ? 1 : root.min_cols, Math.floor((root.grid_width + root.item-gap) / (root.min-card + root.item-gap)));
     property <int> catalog_grid_cols: Math.max(InterfaceStyle.tv ? 1 : root.catalog_min_cols, Math.floor((root.grid_width + root.item-gap) / (root.min-card + root.item-gap)));
     property <bool> catalog_grid: root.view >= 3 && !root.catalog_sections[root.view - 3].is_history;
-    property <int> grid_cols: root.catalog_grid ? root.catalog_grid_cols : root.library_grid_cols;
-    property <length> grid_item_width: Math.max(1px, Math.min(root.max-card, (root.grid_width - (root.grid_cols - 1) * root.item-gap) / root.grid_cols));
+    property <int> grid_cols: root.wide_grid ? root.wide_grid_cols : root.catalog_grid ? root.catalog_grid_cols : root.library_grid_cols;
+    property <length> grid_item_width: Math.max(1px, Math.min(root.wide_grid ? 360px : root.max-card, (root.grid_width - (root.grid_cols - 1) * root.item-gap) / root.grid_cols));
     // Home rails keep their own sizing: two full cards and a partial next
     // card on phones. Column preferences apply only inside category grids.
     property <int> rail_cols: Math.max(InterfaceStyle.tv ? 1 : 2, Math.floor((root.grid_width + root.item-gap) / (root.min-card + root.item-gap)));
@@ -1542,7 +1589,15 @@ export component HomePage {
         ? Math.max(96px, (continue_rail_host.width + root.item-gap) / 2.5 - root.item-gap)
         : Math.max(1px, Math.min(root.max-card, (root.grid_width - (root.rail_cols - 1) * root.item-gap) / root.rail_cols));
     property <length> rail_h: root.rail_item_width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px);
-    property <length> rail_h_up: root.rail_item_width * 3 / 2 + (InterfaceStyle.tv ? 120px : 88px);
+    property <length> rail_h_up: root.wide_cards ? root.cont_rail_width * 9 / 16 + 88px : root.rail_item_width * 3 / 2 + (InterfaceStyle.tv ? 120px : 88px);
+    // Card shape Landscape (Settings → Home): Continue Watching, New episodes
+    // and Upcoming use 16:9 stills at fixed widths (a peek of the next card
+    // on phones). Portrait keeps the poster rails' sizing exactly.
+    property <bool> wide_cards: !InterfaceStyle.tv && SettingsBridge.home_landscape_cards;
+    property <length> cont_rail_width: root.wide_cards ? (root.narrow ? 240px : 280px) : root.rail_item_width;
+    property <length> cont_rail_h: root.wide_cards ? root.cont_rail_width * 9 / 16 + 52px : root.rail_h;
+    property <bool> wide_grid: root.wide_cards && (root.view == 1 || root.view == -3 || root.view == 2);
+    property <int> wide_grid_cols: Math.max(1, Math.floor((root.grid_width + root.item-gap) / (240px + root.item-gap)));
     // Conditional headers report their actual positions; wrapped headings
     // and a taller showcase must not invalidate keyboard scroll estimates.
     property <length> continue_top: 0px;
@@ -2050,8 +2105,9 @@ export component HomePage {
     }
 
     // Row strides for the subpage grids, plus the carousel scroll helpers.
-    property <length> row_stride: root.grid_item_width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px) + root.item-gap;
-    property <length> row_stride_up: root.grid_item_width * 3 / 2 + (InterfaceStyle.tv ? 120px : 88px) + root.item-gap;
+    property <length> row_stride: root.wide_grid ? root.grid_item_width * 9 / 16 + 52px + root.item-gap
+        : root.grid_item_width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px) + root.item-gap;
+    property <length> row_stride_up: root.grid_item_width * (root.wide_grid ? 9 / 16 : 3 / 2) + (InterfaceStyle.tv ? 120px : 88px) + root.item-gap;
 
     // Keep the focused card on screen. Skipped before layout
     // (content-height 0) — the one-shot restore timer below retries.
@@ -2087,19 +2143,19 @@ export component HomePage {
             let top = archive_link.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y;
             root.kb_scroll_to(top, top + archive_link.height);
         } else if (root.kb_zone == 1 && root.continue_rows.length > 0) {
-            let cw = root.rail_item_width;
+            let cw = root.cont_rail_width;
             let x = c_row.padding-left + root.kb_idx * (cw + root.item-gap);
             rail_continue.content-x = root.rail_show(rail_continue.content-x, x, cw, rail_continue.width, rail_continue.content-width);
             root.kb_scroll_to(continue_section.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y,
                 continue_rail_host.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y + continue_rail_host.height);
         } else if (root.kb_zone == 4 && root.new_episode_rows.length > 0) {
-            let cw = root.rail_item_width;
+            let cw = root.cont_rail_width;
             let x = n_row.padding-left + root.kb_idx * (cw + root.item-gap);
             rail_new_episodes.content-x = root.rail_show(rail_new_episodes.content-x, x, cw, rail_new_episodes.width, rail_new_episodes.content-width);
             root.kb_scroll_to(new_episode_section.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y,
                 new_episode_rail_host.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y + new_episode_rail_host.height);
         } else if (root.kb_zone == 2 && root.upcoming_rows.length > 0) {
-            let cw = root.rail_item_width;
+            let cw = root.cont_rail_width;
             let x = u_row.padding-left + root.kb_up_idx * (cw + root.item-gap);
             rail_upcoming.content-x = root.rail_show(rail_upcoming.content-x, x, cw, rail_upcoming.width, rail_upcoming.content-width);
             root.kb_scroll_to(upcoming_section.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y,
@@ -2519,7 +2575,7 @@ export component HomePage {
 
                                                         for c[i] in root.continue_rows: ContinueCard {
                                                             entry: c;
-                                                            card-width: root.rail_item_width;
+                                                            card-width: root.cont_rail_width;
                                                             tappable: root.view == 0;
                                                             rail-gesture: root.view == 0;
                                                             touch_menus: root.touch_menus;
@@ -2574,7 +2630,7 @@ export component HomePage {
                                             new_episode_rail_host := Rectangle {
                                                 visible: root.new_episode_rows.length > 0;
                                                 width: 100%;
-                                                height: root.rail_h + 8px;
+                                                height: root.cont_rail_h + 8px;
 
                                                 rail_new_episodes := Flickable {
                                                     // Bleed the scroll clip to the screen edges while
@@ -2594,7 +2650,7 @@ export component HomePage {
 
                                                     n_row := HorizontalLayout {
                                                         y: 8px;
-                                                        height: root.rail_h;
+                                                        height: root.cont_rail_h;
                                                         width: self.preferred-width;
                                                         padding-left: 18px + (root.narrow ? root.safe-left : 0px);
                                                         padding-right: 18px + root.safe-right;
@@ -2604,7 +2660,7 @@ export component HomePage {
                                                             entry: c;
                                                             new_episode: true;
                                                             removal_label: @tr("Remove from New episodes");
-                                                            card-width: root.rail_item_width;
+                                                            card-width: root.cont_rail_width;
                                                             tappable: root.view == 0;
                                                             rail-gesture: root.view == 0;
                                                             touch_menus: root.touch_menus;
@@ -2683,7 +2739,7 @@ export component HomePage {
 
                                                         for u[i] in root.upcoming_rows: UpcomingCard {
                                                             entry: u;
-                                                            card-width: root.rail_item_width;
+                                                            card-width: root.cont_rail_width;
                                                             tappable: root.view == 0;
                                                             rail-gesture: root.view == 0;
                                                             touch_menus: root.touch_menus;

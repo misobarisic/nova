@@ -2,7 +2,7 @@ import { SettingsBridge, SettingsContent, Theme, SettingsStyle, InterfaceStyle, 
 
 import { ControlTouchArea } from "../ui/control-input.slint";
 
-import { PillButton, ToggleSwitch, SectionHeader, SettingsRow, SettingsCard } from "../ui/settings-controls.slint";
+import { PillButton, ToggleSwitch, SectionHeader, SettingsRow, SettingsCard, Segmented } from "../ui/settings-controls.slint";
 
 // Same pill treatment and native keyboard focus as other Settings actions.
 // Only reorder controls hide their caption; their delayed tooltip is painted by
@@ -175,6 +175,20 @@ export component SettingsHomeModule inherits Window {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                         SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 1;
                         SettingsContent.schedule_setting("home_episode_artwork");
+                    }
+                }
+            } }
+            SettingsCard { SettingsRow {
+                setting-key: "home_landscape_cards";
+                row-title: @tr("Card shape");
+                row-desc: @tr("Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills.");
+                Segmented {
+                    labels: [@tr("Portrait"), @tr("Landscape")];
+                    current_index: SettingsBridge.home_landscape_cards ? 1 : 0;
+                    picked(i) => {
+                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.home_landscape_cards = i == 1;
+                        SettingsContent.schedule_setting("home_landscape_cards");
                     }
                 }
             } }

@@ -320,6 +320,10 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("home-{form}"));
+    // Settings → Home → Card shape: Landscape.
+    app.set_home_landscape_cards(true);
+    settle(800);
+    save(&app, &format!("home-landscape-{form}"));
     app.hide().unwrap();
 
     let app = new_app(width, height);

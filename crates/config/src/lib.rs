@@ -944,6 +944,11 @@ cache_settings_type! {
     /// defaults to series posters when no preference has been saved.
     #[serde(default)]
     pub home_episode_artwork: bool,
+    /// Card shape of Home's Continue Watching, New episodes and Upcoming
+    /// rows: 16:9 landscape stills instead of the default portrait posters.
+    /// Independent of the artwork choice above; synced the same way.
+    #[serde(default)]
+    pub home_landscape_cards: bool,
     /// Show paired-device playback on Home; synced with general settings.
     #[serde(default = "default_true")]
     pub home_devices_enabled: bool,
@@ -1211,6 +1216,7 @@ impl Default for CacheSettings {
             home_continue_enabled: true,
             home_upcoming_enabled: true,
             home_episode_artwork: false,
+            home_landscape_cards: false,
             home_devices_enabled: true,
             remote_control_enabled: true,
             completion_rating_prompts_enabled: true,
