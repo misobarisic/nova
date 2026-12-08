@@ -102,6 +102,8 @@ fn new_app() -> nova::AppWindow {
     let app = nova::AppWindow::new().unwrap();
     nova_ui::initialize_fonts(app.window());
     app.global::<nova::InterfaceStyle>().set_tv(true);
+    // Nova's real palette (Cinema surfaces, default violet accent).
+    nova_ui::apply_theme(&app, false);
     let (w, h) = snap_size();
     app.window().set_size(slint::PhysicalSize::new(w, h));
     app
@@ -300,10 +302,14 @@ fn populate_streams(app: &nova::AppWindow) {
         .map(|i| nova::StreamRow {
             id: s(&format!("st{i}")),
             text: s("Torrentio 2160p"),
-            title: s(&format!(
-                "Harbor.Lights.S01E03.{}.WEB-DL.DDP5.1.HDR.x265",
-                ["2160p", "1080p", "1080p", "720p", "2160p", "480p"][i]
-            )),
+            title: s(&if i == 2 {
+                "Harbor.Lights.2021.S01E03.The.Lantern.Keeper.1080p.AMZN.WEB-DL.DDP5.1.Atmos.H.264-FLUX.MULTi.Proper.Repack.Extended.Directors.Cut".to_string()
+            } else {
+                format!(
+                    "Harbor.Lights.S01E03.{}.WEB-DL.DDP5.1.HDR.x265",
+                    ["2160p", "1080p", "1080p", "720p", "2160p", "480p"][i]
+                )
+            }),
             metadata: s([
                 "Torrentio · 4K HDR",
                 "Torrentio · 1080p",
@@ -314,7 +320,15 @@ fn populate_streams(app: &nova::AppWindow) {
             ][i]),
             description: s("English · Dolby Digital Plus 5.1 · HEVC"),
             size: s(["14.2 GB", "4.1 GB", "3.8 GB", "1.2 GB", "15.0 GB", "420 MB"][i]),
-            details: s("👤 312 · ⚙ Torrentio"),
+            // Cinema row fields; row 2 is the long multi-line addon text.
+            quality: s(["4K", "1080p", "1080p", "720p", "4K", "SD"][i]),
+            meta: s(if i == 2 {
+                "👤 1234 💾 14.2 GB ⚙️ Torrentio\n🇬🇧 🇩🇪 🇫🇷 🇭🇷 Multi audio · DDP5.1 · HDR10 · Dolby Vision"
+            } else {
+                ["14.2 GB · 312 seeders · HDR", "4.1 GB · 210 seeders", "", "1.2 GB · 88 seeders", "15.0 GB · Local", "420 MB · 12 seeders"][i]
+            }),
+            addon: s(["Torrentio", "Torrentio", "Debrid Search", "Torrentio", "Local Files", "Torrentio"][i]),
+            details: s(if i == 2 { "👤 312 · ⚙ Torrentio" } else { "" }),
             lines: 3,
             last_used: i == 1,
             recommended: i == 0,

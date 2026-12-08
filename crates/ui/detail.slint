@@ -137,7 +137,8 @@ component DetailTabs inherits Rectangle {
     in property <bool> focused;
     in property <int> kb_tab;
     callback picked(int);
-    // TV: pill tabs (the focused one turns white) instead of an underline.
+    // TV: the same underline tabs, scaled, with the TV focus ring on the
+    // focused tab.
     height: InterfaceStyle.tv ? 64px : 48px;
     vertical-stretch: 0;
     property <[int]> order: DetailTabOrder.tabs(root.extra_tabs, root.episodes_visible, root.tracking_visible);
@@ -147,7 +148,7 @@ component DetailTabs inherits Rectangle {
     private property <float> selected-slot: DetailTabOrder.slot(root.extra_tabs, root.episodes_visible, root.tracking_visible, root.selected);
     private property <float> underline-slot: root.selected-slot;
     animate underline-slot { duration: Anim.transition_fade; easing: ease-out; }
-    if !InterfaceStyle.tv: Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.current.border_overlay; }
+    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.current.border_overlay; }
     HorizontalLayout {
         spacing: root.gap;
         alignment: start;
@@ -155,11 +156,12 @@ component DetailTabs inherits Rectangle {
             property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.focused && root.kb_tab == tab;
             width: root.tab-width;
             height: InterfaceStyle.tv ? 56px : 48px;
-            y: InterfaceStyle.tv ? 4px : 0px;
-            border-radius: InterfaceStyle.tv ? 28px : 4px;
-            background: !InterfaceStyle.tv ? transparent : self.tv_focused ? Theme.current.text_bright : root.selected == tab ? Theme.current.control_hover : transparent;
-            border-width: InterfaceStyle.tv ? (root.selected == tab || self.tv_focused ? 0px : 2px) : tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab) ? 2px : 0px;
-            border-color: InterfaceStyle.tv ? Theme.current.border_overlay : Theme.current.focus_ring;
+            y: InterfaceStyle.tv ? 2px : 0px;
+            border-radius: InterfaceStyle.tv ? NovaTheme.r-xs : 4px;
+            background: self.tv_focused ? NovaTheme.hover-wash : transparent;
+            border-width: !InterfaceStyle.tv && (tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab)) ? 2px : 0px;
+            border-color: Theme.current.focus_ring;
+            if InterfaceStyle.tv: TvFocusRing { x: -NovaTheme.focus-width - NovaTheme.focus-gap; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; radius: NovaTheme.r-xs; shown: parent.tv_focused; }
             transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             accessible-role: button;
@@ -167,7 +169,7 @@ component DetailTabs inherits Rectangle {
             forward-focus: tab_focus;
             Text {
                 text: DetailTabOrder.label(tab);
-                color: InterfaceStyle.tv && root.kb_active && root.focused && root.kb_tab == tab ? Theme.current.artwork_canvas : root.selected == tab ? Theme.current.text_bright : Theme.current.text_detail_tab;
+                color: root.selected == tab || parent.tv_focused ? Theme.current.text_bright : Theme.current.text_detail_tab;
                 font-weight: root.selected == tab ? 700 : 500;
                 font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 17px);
                 horizontal-alignment: center;
@@ -186,10 +188,9 @@ component DetailTabs inherits Rectangle {
     // Only selection moves. Resizing recalculates geometry immediately and
     // never shifts the tab content or its keyboard focus targets.
     tab_underline := Rectangle {
-        visible: !InterfaceStyle.tv;
         x: (Anim.enabled && Anim.transitions ? root.underline-slot : root.selected-slot) * (root.tab-width + root.gap);
         y: parent.height - 3px;
-        width: root.tab-width; height: 3px; border-radius: 2px;
+        width: root.tab-width; height: InterfaceStyle.tv ? 4px : 3px; border-radius: 2px;
         background: Theme.current.accent;
     }
 }
