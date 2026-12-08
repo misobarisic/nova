@@ -1,4 +1,6 @@
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus } from "tv-focus.slint";
+// The shared outside focus ring (Home cards wear the same one on TV).
+import { NvFocusRing } from "nv-controls.slint";
 import { SettingsBridge } from "@NovaUiShared";
 // Reduced effects (Settings → Display) drop shadows.
 import { Effects } from "@NovaUiShared";
@@ -53,7 +55,7 @@ component IconBtn inherits Rectangle {
     opacity: root.enabled ? 1 : 0.4;
     transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-    if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 32px; shown: root.focused; }
+    if InterfaceStyle.tv: NvFocusRing { visible-focus: root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
     touch := TouchArea {
         enabled: root.enabled && root.pointer_enabled;
         width: 100%;
@@ -1405,7 +1407,7 @@ component TvUpNextCard inherits Rectangle {
                         : up_next_action.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
                     horizontal-alignment: center; vertical-alignment: center;
                 }
-                if i == 0: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 37px; shown: root.focused_action == 1; }
+                if i == 0: NvFocusRing { visible-focus: root.focused_action == 1; radius: up_next_action.border-radius; target-width: up_next_action.width; target-height: up_next_action.height; }
                 TouchArea {
                     mouse-cursor: pointer;
                     clicked => { if i == 0 { if root.choose_enabled { root.choose(); } } else { root.dismiss(); } }
@@ -4356,7 +4358,7 @@ export component PlayerOverlay {
             border-color: root.kb_active && root.kb_idx == 10 ? Theme.current.focus_ring : Theme.current.primary_button;
             transform-scale: InterfaceStyle.tv && root.kb_active && (root.kb_idx == 10 || root.kb_idx == 11) ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-            if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: root.kb_active && root.kb_idx == 10; }
+            if InterfaceStyle.tv: NvFocusRing { visible-focus: root.kb_active && root.kb_idx == 10; radius: skip_button.border-radius; target-width: skip_button.width; target-height: skip_button.height; }
             property <length> clearance: root.height - self.y + 8px;
             init => { root.skip_segment_clearance = self.clearance; }
             changed clearance => { root.skip_segment_clearance = self.clearance; }

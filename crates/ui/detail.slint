@@ -6,7 +6,7 @@ import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkR
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
 import { TitleArtwork } from "title-artwork.slint";
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvFocus } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
 import { ArtworkScrim } from "artwork-scrim.slint";
@@ -166,7 +166,7 @@ component DetailTabs inherits Rectangle {
             property <bool> tab-focused: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab);
             border-width: 0px;
             border-color: Theme.current.focus_ring;
-            if InterfaceStyle.tv: TvFocusRing { x: -NovaTheme.focus-width - NovaTheme.focus-gap; y: self.x; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; radius: NovaTheme.r-xs; shown: parent.tv_focused; }
+            if InterfaceStyle.tv: NvFocusRing { visible-focus: parent.tv_focused; radius: NovaTheme.r-xs; target-width: parent.width; target-height: parent.height; }
             transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             accessible-role: button;
@@ -1351,7 +1351,7 @@ export component DetailPage {
                                         border-color: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.focus_ring : NovaTheme.line-strong;
                                         transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
                                         animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: library_state_button.tv_focused; }
+                                        if InterfaceStyle.tv: NvFocusRing { visible-focus: library_state_button.tv_focused; radius: library_state_button.border-radius; target-width: library_state_button.width; target-height: library_state_button.height; }
                                         accessible-role: button;
                                         accessible-label: root.in_library ? @tr("Remove from library") : @tr("Add to library");
                                         library_feedback := LibrarySaveFeedback {

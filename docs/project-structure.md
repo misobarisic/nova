@@ -628,9 +628,9 @@ completion surfaces support directions/OK/Back. `PlaybackLanguagePicker` exposes
 `RemoteTargetMenu` exposes `focused`, `open_menu()`, `focus_launcher()` and
 `dismissed()` so the selector can retain its persistent keyboard scope.
 
-Focus on TV is `crates/ui/tv-focus.slint`: `TvFocusRing` (the shared focus
-tokens: `NovaTheme.focus-width/gap`, `focus_ring` colour, drawn outside the
-element; Home cards and the keyboard now use the shared `NvFocusRing`),
+Focus on TV is the shared `NvFocusRing` (`nv-controls.slint`; the
+`NovaTheme.focus-width/gap` tokens and `focus_ring` colour, drawn outside the
+element) plus `crates/ui/tv-focus.slint`: the legacy `TvFocusRing` (unused),
 `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale) and `TvLegend`
 (the OK / Hold OK / Back remote legend, `TvLegendKey` rows; Home shows it top
 right). `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
