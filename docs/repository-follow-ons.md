@@ -33,8 +33,7 @@ What still differs from the preview:
   the search field and the text Reminders/Export button instead of icon
   buttons, and agenda rows have no air time or New badge (no data for them).
 - **Player OSD**: no seek thumbnails (the backend has no preview frames;
-  decided out). The top bar's More is pointer/touch only; the keyboard
-  reaches the same panel through the gear.
+  decided out).
 - **Onboarding**: the collage is plain 2:3 tiles (no artwork exists before
   the first add-on); the preview's "Pair with it" link is not built.
 - **Episode cards**: the still sits above the text everywhere (the brief's
@@ -578,9 +577,9 @@ gated on `InterfaceStyle.tv`:
   filtered rows); the Best match card has no "why" line (no reason in
   `StreamRow`); tv.html's right-hand episode panel and per-row Download / ⋯
   as separate D-pad stops are not built.
-- **Player**: the Up Next card's primary action stays Choose streams (not
-  tv.html's Play now: picking a source stays explicit); Second subtitles
-  still opens the Playback panel page.
+- **Player**: the Up Next card is 640px (tv.html's 560px) to fit Choose
+  streams beside Play now and Keep watching; Second subtitles still opens
+  the Playback panel page.
 - **Library, Discover, Downloads**: chips select with the accent wash (the
   kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
   than tv.html's white fill). Discover keeps one dropdown chip per filter
