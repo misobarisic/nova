@@ -1,4 +1,6 @@
 //! Platform document providers. Callbacks run off the UI thread.
+// Only the desktop file-dialog paths read and write files directly.
+#[cfg(not(target_os = "android"))]
 use std::io::{Read, Write};
 
 pub(crate) const MAX_BYTES: usize = 128 * 1024 * 1024;

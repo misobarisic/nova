@@ -434,6 +434,7 @@ export component MorePage inherits Rectangle {
                     else if (root.kb_nav == 1) { root.discover_picked(); }
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (!root.narrow && root.kb_nav == 4) { NavState.calendar_picked(); }
+                    else if (root.kb_nav == 6) { NavState.search_picked(); }
                     else if (!root.narrow && root.kb_nav == 5) { NavState.downloads_picked(); }
                 }
                 accept

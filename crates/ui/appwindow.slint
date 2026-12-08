@@ -14,11 +14,11 @@ import { PlaybackEnded } from "playback-ended.slint";
 import { PartyPage, PartyPlayerBadge } from "party.slint";
 import { RemoteControlsPage, RemoteDevicesPage, RemoteReplacementDialog } from "remote-controls.slint";
 import { LibraryBindings, MoreBindings, AboutBindings, DownloadsBindings } from "collection-bindings.slint";
-import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
+import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
 // Types and globals have one shared compiled definition. Page visual trees
 // live in independent factory products, never imported into AppWindow.
 
-export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
+export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
 // Bundle the same UI family on desktop and Android, including a real bold face.
 import "../../assets/fonts/Roboto-Regular.ttf";
 import "../../assets/fonts/Roboto-Bold.ttf";
@@ -530,6 +530,7 @@ export component AppWindow inherits Window {
         search_scope <=> root.search_scope;
         search_results_open <=> root.discover_search_open;
         search_focused <=> root.discover_search_focused;
+        tv_search_open <=> root.discover_tv_search_open;
         search_addon_combo_idx <=> root.search_addon_combo_idx;
         search_type_combo_idx <=> root.search_type_combo_idx;
         search_catalog_combo_idx <=> root.search_catalog_combo_idx;
@@ -1114,6 +1115,17 @@ export component AppWindow inherits Window {
     // Narrow (portrait) layout mode: pages + player switch to compact
     // variants below this window width.
     property <bool> narrow_ui: !InterfaceStyle.tv && self.width < 700px;
+    // Content insets: the platform safe area plus, in TV mode, the screen
+    // margin chosen in Settings → Display (TVs do not report overscan
+    // reliably). Shares of the window, so density does not matter: Normal is
+    // 96 x 38 at 1920 x 1080, Small half of that. Full-bleed artwork ignores
+    // these; pages apply them to text and controls.
+    property <float> tv-margin-x: !InterfaceStyle.tv ? 0 : InterfaceStyle.screen-margins >= 2 ? 0.05 : InterfaceStyle.screen-margins == 1 ? 0.025 : 0;
+    property <float> tv-margin-y: !InterfaceStyle.tv ? 0 : InterfaceStyle.screen-margins >= 2 ? 0.035 : InterfaceStyle.screen-margins == 1 ? 0.025 : 0;
+    out property <length> ui-inset-left: Math.max(self.safe-area-insets.left, self.width * root.tv-margin-x);
+    out property <length> ui-inset-right: Math.max(self.safe-area-insets.right, self.width * root.tv-margin-x);
+    out property <length> ui-inset-top: Math.max(self.safe-area-insets.top, self.height * root.tv-margin-y);
+    out property <length> ui-inset-bottom: Math.max(self.safe-area-insets.bottom, self.height * root.tv-margin-y);
     // In player mode the video (mpv on desktop, HTML5 <video> on web)
     // renders behind this window, so the window turns transparent while
     // the overlay is up and playback has started.
@@ -1167,6 +1179,8 @@ export component AppWindow inherits Window {
     in-out property <string> search_text: "";
     in-out property <bool> discover_search_open: false;
     in-out property <bool> discover_search_focused: false;
+    // TV: Search (the rail's top item) opens the on-screen keyboard page.
+    in-out property <bool> discover_tv_search_open: false;
     // Search controls survive result-detail navigation, but Back clears this
     // temporary scope without changing the selectors for the browse catalog.
     in-out property <bool> discover_search_filters_open: false;
@@ -1427,7 +1441,7 @@ export component AppWindow inherits Window {
     private property <bool> more_subpage_exiting: false;
     private property <bool> more_return_pending: false;
     private property <bool> more_family: root.more_open || root.more_parent || root.show_settings || root.show_about || root.show_calendar || root.show_downloads;
-    private property <length> more_rail_width: root.narrow_ui || root.profiles_require_selection ? 0px : NavMetrics.rail-width + root.safe-area-insets.left;
+    private property <length> more_rail_width: root.narrow_ui || root.profiles_require_selection ? 0px : NavMetrics.rail-width + root.ui-inset-left;
     private property <float> more_entry_progress: root.more_subpage_entered ? 1.0 : 0.0;
     animate more_entry_progress { duration: root.more_subpage_entered ? Anim.transition_slide : 0ms; easing: ease-out; }
     private property <float> more_entry_alpha: root.more_subpage_entered ? 1.0 : 0.0;
@@ -1479,6 +1493,7 @@ export component AppWindow inherits Window {
             root.more_return_alpha_start = root.more_entry_alpha;
         }
         root.discover_search_focused = false;
+        root.discover_tv_search_open = false;
         root.family_nav_zone = index == 6 ? (root.narrow_ui ? 8 : 0) : 1;
         root.family_nav_index = index == 4 ? 4 : index == 5 ? 5 : 3;
         root.show_home = index == 0;
@@ -1755,6 +1770,7 @@ export component AppWindow inherits Window {
     // --- Settings (display) -------------------------------------------
     // Device-local presentation preference, persisted separately from synced settings.
     in-out property <int> interface_mode_index <=> SettingsBridge.interface_mode_index;
+    in-out property <int> screen_margins_index <=> SettingsBridge.screen_margins_index;
     // Language picker index, applied to Slint's catalogs by src/app/i18n.rs.
     in-out property <int> language_index: 0;
     // Language names shown in the picker, each in its own language
@@ -1957,7 +1973,7 @@ export component AppWindow inherits Window {
     // column and the picked section (Settings section, About, Sync, Devices,
     // Watch party) mounts beside it. TV and phones keep the pushed pages.
     out property <bool> more_two_pane: !InterfaceStyle.tv && !root.is_android && !root.narrow_ui
-        && root.width - NavMetrics.width-for(root.width) - root.safe-area-insets.left - root.safe-area-insets.right - 36px >= 900px;
+        && root.width - NavMetrics.width-for(root.width) - root.ui-inset-left - root.ui-inset-right - 36px >= 900px;
     private property <length> more_index_width: 330px;
     // The index stays beside Calendar/Downloads only on narrow layouts, so
     // those keep the full-width push.
@@ -1966,7 +1982,7 @@ export component AppWindow inherits Window {
     in-out property <string> more_selected: "";
     // Settings mounted as one section from the index rather than its overview.
     in-out property <bool> settings_embedded: false;
-    out property <bool> settings_two_pane: !root.sync_page && (!root.is_android || InterfaceStyle.tv) && root.width - (root.narrow_ui ? 0px : NavMetrics.width-for(root.width)) - root.safe-area-insets.left - root.safe-area-insets.right - 36px >= 900px;
+    out property <bool> settings_two_pane: !root.sync_page && (!root.is_android || InterfaceStyle.tv) && root.width - (root.narrow_ui ? 0px : NavMetrics.width-for(root.width)) - root.ui-inset-left - root.ui-inset-right - 36px >= 900px;
     changed settings_two_pane => { if (root.settings_two_pane && root.show_settings) { root.settings_detail_open = true; } }
     in-out property <string> settings_search_query: "";
     in-out property <int> settings_focused_id: 13;
@@ -2806,10 +2822,10 @@ export component AppWindow inherits Window {
         min_cols: root.discover_min_cols;
         narrow: root.narrow_ui;
         touch_menus: root.touch_menus;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
         more_open: root.more_open;
 
     }
@@ -2836,10 +2852,10 @@ export component AppWindow inherits Window {
         narrow: root.narrow_ui;
         touch_menus: root.touch_menus;
         continue_enabled: root.home_continue_enabled;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
         more_open: root.more_open;
 
     }
@@ -2882,10 +2898,10 @@ export component AppWindow inherits Window {
         system_back_request: root.page_back_request;
         popup_open: root.categories_modal || root.library_duplicates_open;
         narrow: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
         touch_menus: root.touch_menus;
         library_watched: root.detail_library_watched;
         library_activity_action: root.detail_library_activity_action;
@@ -2914,10 +2930,10 @@ export component AppWindow inherits Window {
         move_entry => { root.library_duplicate_action(-3); }
         back_to_candidates => { root.library_duplicate_selection = -1; }
         narrow: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
+        safe-top: root.ui-inset-top;
+        safe-bottom: root.ui-inset-bottom;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
         selected(i) => { root.library_duplicate_action(i); }
         add_anyway => { root.library_duplicate_action(-1); }
         closed => {
@@ -2934,10 +2950,10 @@ export component AppWindow inherits Window {
         system_back_request: root.page_back_request;
         more_open: root.more_open;
         narrow: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
         touch_menus: root.touch_menus;
     }
 
@@ -2978,10 +2994,10 @@ export component AppWindow inherits Window {
         peer_open: root.more_index_beside && !root.more_return_pending;
         narrow: root.narrow_ui;
         nav-viewport-width: root.width;
-        safe-top: root.safe-area-insets.top;
-        safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px;
-        safe-right: root.safe-area-insets.right;
+        safe-top: root.ui-inset-top;
+        safe-bottom: root.ui-inset-bottom;
+        safe-left: root.narrow_ui ? root.ui-inset-left : 0px;
+        safe-right: root.ui-inset-right;
         system_back_request: root.page_back_request;
     }
 
@@ -3022,10 +3038,10 @@ export component AppWindow inherits Window {
         desktop_decoder_available: root.desktop_decoder_available;
         hw_plus_available: root.hw_plus_available;
         phone_layout: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.narrow_ui ? root.ui-inset-left : 0px;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
 
     }
 
@@ -3039,10 +3055,10 @@ export component AppWindow inherits Window {
         active: !root.more_return_pending;
         nav-viewport-width: root.width;
         narrow: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.narrow_ui ? root.ui-inset-left : 0px;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
         system_back_request: root.page_back_request;
         license_text_chunks: root.license_text_chunks;
         license_sources: root.license_sources;
@@ -3061,7 +3077,7 @@ export component AppWindow inherits Window {
         cells: root.calendar_cells; week_cells: root.calendar_week; rows: root.calendar_rows; later: root.calendar_later;
         title: root.calendar_title; day_title: root.calendar_day_title; count: root.calendar_count;
         has-earlier: root.calendar_has_earlier; has-later: root.calendar_has_later; agenda-revision: root.calendar_agenda_revision;
-        safe-top: root.safe-area-insets.top; safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px; safe-right: root.safe-area-insets.right; safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right; safe-bottom: root.ui-inset-bottom;
         system_back_request: root.page_back_request;
 
     }
@@ -3075,7 +3091,7 @@ export component AppWindow inherits Window {
         external_navigation: true;
         active: !root.more_return_pending;
         groups: root.downloads_page_groups; transfers: root.downloads_page_transfers; summary: root.downloads_page_summary; counts: root.downloads_page_counts;
-        safe-top: root.safe-area-insets.top; safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px; safe-right: root.safe-area-insets.right; safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right; safe-bottom: root.ui-inset-bottom;
         system_back_request: root.page_back_request;
     }
 
@@ -3084,8 +3100,8 @@ export component AppWindow inherits Window {
         x: (root.more_index_beside ? root.more_index_width : 0px) + 48px * root.more_subpage_offset;
         opacity: root.more_subpage_alpha;
         active: !root.more_return_pending;
-        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px; safe-right: root.safe-area-insets.right;
+        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
         back => { root.more_subpage_back(); }
     }
     if root.more_service_route == 8 && root.remote_devices_open: RemoteDevicesPage {
@@ -3093,8 +3109,8 @@ export component AppWindow inherits Window {
         x: (root.more_index_beside ? root.more_index_width : 0px) + 48px * root.more_subpage_offset;
         opacity: root.more_subpage_alpha;
         active: !root.more_return_pending;
-        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px; safe-right: root.safe-area-insets.right;
+        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
         back => { root.more_subpage_back(); }
     }
         }
@@ -3102,7 +3118,7 @@ export component AppWindow inherits Window {
     if !root.profiles_require_selection && root.more_family && !root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_parent) && !root.remote_controls_open && (!root.remote_devices_open || root.more_parent) && !root.modal_visible: family_side_nav := SideNav {
         viewport-width: root.width;
         active: root.more_open || root.more_service_route != 0 || root.more_return_pending || root.show_settings || root.show_about ? 3 : root.show_calendar ? 4 : 5;
-        safe-top: root.safe-area-insets.top; safe-left: root.safe-area-insets.left; safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top; safe-left: root.ui-inset-left; safe-bottom: root.ui-inset-bottom;
         kb_zone: root.more_open ? root.more_focus_zone : root.family_nav_zone;
         kb_nav: root.more_open || root.more_return_pending ? root.more_nav_index : root.family_nav_index; kb_active <=> root.kb_active;
         home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); }
@@ -3111,7 +3127,7 @@ export component AppWindow inherits Window {
     if !root.profiles_require_selection && (root.more_open || root.more_return_pending) && !root.journal_open && !root.watch_queue_open && !root.bookmarks_open && root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_return_pending) && !root.remote_controls_open && (!root.remote_devices_open || root.more_return_pending) && !root.modal_visible: family_bottom_nav := BottomNav {
         y: root.height - self.height; width: root.width;
         active: 3; kb_zone: root.more_focus_zone; kb_nav: root.more_open || root.more_return_pending ? root.more_nav_index : root.family_nav_index; kb_active <=> root.kb_active;
-        safe-bottom: root.safe-area-insets.bottom; safe-left: root.narrow_ui ? root.safe-area-insets.left : 0px; safe-right: root.safe-area-insets.right;
+        safe-bottom: root.ui-inset-bottom; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
         page-inset-left: 0px; page-inset-right: 0px;
         home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); } library_picked => { root.navigate_section(2); }
     }
@@ -3133,10 +3149,10 @@ export component AppWindow inherits Window {
         desktop_decoder_available: root.desktop_decoder_available;
         hw_plus_available: root.hw_plus_available;
         narrow: root.narrow_ui;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
-        safe-bottom: root.safe-area-insets.bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
+        safe-bottom: root.ui-inset-bottom;
     }
 
     playback_ended := PlaybackEnded {
@@ -3152,8 +3168,8 @@ export component AppWindow inherits Window {
         show_title: root.player_show_title;
         episode_title: root.player_episode_title;
         artwork: root.player_poster;
-        safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
         stay => { root.playback_end_stay(); }
         next => { if root.auto_next_preview { root.auto_next_play(); } else { root.playback_end_next(); } }
         details => { root.playback_end_details(); }
@@ -3191,29 +3207,29 @@ export component AppWindow inherits Window {
         audio_names: root.audio_language_names;
         subtitle_codes: root.subtitle_language_codes;
         subtitle_names: root.subtitle_language_names;
-        safe_top: root.safe-area-insets.top;
-        safe_bottom: root.safe-area-insets.bottom;
-        safe_left: root.safe-area-insets.left;
-        safe_right: root.safe-area-insets.right;
+        safe_top: root.ui-inset-top;
+        safe_bottom: root.ui-inset-bottom;
+        safe_left: root.ui-inset-left;
+        safe_right: root.ui-inset-right;
         system_back_request: root.system_back_request;
     }
     if (root.party_active || root.party_busy) && root.player_open && root.playback_started && !root.party_page_open: PartyPlayerBadge {
         // Share the actual OSD fade, including loading and open player menus.
         opacity: root.osd_opacity;
         visible: self.opacity > 0 && !root.stats_visible;
-        x: root.safe-area-insets.left + 18px;
+        x: root.ui-inset-left + 18px;
         // The footer captions leave this top lane for watch-party controls.
-        y: Math.max(root.safe-area-insets.top + 16px, PlayerOsdBridge.header_bottom + 12px);
-        width: Math.min(300px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 36px);
+        y: Math.max(root.ui-inset-top + 16px, PlayerOsdBridge.header_bottom + 12px);
+        width: Math.min(300px, root.width - root.ui-inset-left - root.ui-inset-right - 36px);
     }
     if root.party_page_open && root.more_service_route != 9: PartyPage {
-        width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
     }
     // Controls and discovery cover the catalog, independently of local playback.
     if root.remote_devices_open && root.more_service_route != 8: RemoteDevicesPage {
-        width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
     }
     if root.remote_controls_open || root.remote_controls_visual_retained: remote_controls_host := Rectangle {
         width: 100%; height: 100%; background: transparent;
@@ -3223,15 +3239,15 @@ export component AppWindow inherits Window {
             x: (1.0 - root.remote_controls_slide) * 48px;
             opacity: root.remote_controls_alpha;
             active: root.remote_controls_open;
-            width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-            safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+            width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
         }
     }
     // Always mounted state holder retains its own immutable rendered snapshot.
-    CatalogSourceChooser { width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; }
+    CatalogSourceChooser { width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
     if root.remote_replacement_token != "": RemoteReplacementDialog {
-        width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-        safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
     }
 
     if root.update_dialog_shown: UpdateDialog {
@@ -3250,10 +3266,10 @@ export component AppWindow inherits Window {
     update_notice := UpdateNotice {
         visible: root.update_notice_shown;
         width: Math.max(0px, Math.min(InterfaceStyle.tv ? 600px : 460px,
-            root.width - root.safe-area-insets.left - root.safe-area-insets.right - 24px));
-        x: root.width - root.safe-area-insets.right - self.width - 12px;
+            root.width - root.ui-inset-left - root.ui-inset-right - 24px));
+        x: root.width - root.ui-inset-right - self.width - 12px;
         // Phone root pages have a bottom navigation bar; subpages do not.
-        y: Math.max(root.safe-area-insets.top + 12px, root.height - self.height - root.safe-area-insets.bottom
+        y: Math.max(root.ui-inset-top + 12px, root.height - self.height - root.ui-inset-bottom
             - (root.narrow_ui && !root.show_settings && !root.show_about && !root.show_calendar && !root.show_downloads ? 80px : 12px));
         installed_version: root.app_version;
         latest_version: root.update_latest_version;
@@ -3262,8 +3278,8 @@ export component AppWindow inherits Window {
     }
 
     if root.sleep_timer_notice != "" && !root.player_open: Rectangle {
-        x: (root.width - self.width) / 2; y: Math.max(root.safe-area-insets.top + 12px, root.height - root.safe-area-insets.bottom - self.height - (root.narrow_ui ? 88px : 24px));
-        width: Math.max(0px, Math.min(InterfaceStyle.tv ? 600px : 460px, root.width - root.safe-area-insets.left - root.safe-area-insets.right - 36px));
+        x: (root.width - self.width) / 2; y: Math.max(root.ui-inset-top + 12px, root.height - root.ui-inset-bottom - self.height - (root.narrow_ui ? 88px : 24px));
+        width: Math.max(0px, Math.min(InterfaceStyle.tv ? 600px : 460px, root.width - root.ui-inset-left - root.ui-inset-right - 36px));
         height: sleep_notice_label.preferred-height + 24px;
         border-radius: 10px; background: Theme.current.popup;
         sleep_notice_label := Text { x: 12px; y: 12px; width: Math.max(0px, parent.width - 24px); text: root.sleep_timer_notice; wrap: word-wrap; color: Theme.current.text_primary; }
@@ -3272,10 +3288,10 @@ export component AppWindow inherits Window {
     if root.completion_prompt_visible: CompletionRatingPrompt {
         width: parent.width; height: parent.height;
         phone: !InterfaceStyle.tv && (root.is_android || root.narrow_ui);
-        safe-bottom: root.safe-area-insets.bottom;
-        safe-top: root.safe-area-insets.top;
-        safe-left: root.safe-area-insets.left;
-        safe-right: root.safe-area-insets.right;
+        safe-bottom: root.ui-inset-bottom;
+        safe-top: root.ui-inset-top;
+        safe-left: root.ui-inset-left;
+        safe-right: root.ui-inset-right;
     }
     if root.backup_open || root.backup_visual_retained: backup_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
@@ -3290,14 +3306,14 @@ export component AppWindow inherits Window {
             active: root.backup_open;
             focus-request: root.backup_focus_request;
             width: 100%; height: 100%;
-            safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
-            safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+            safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
+            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
         }
     }
     if MoreBridge.policy_browse: Rectangle {
-        x: root.safe-area-insets.left + 18px;
-        y: root.height - root.safe-area-insets.bottom - self.height - 18px;
-        width: Math.max(1px,root.width - root.safe-area-insets.left - root.safe-area-insets.right - 36px);
+        x: root.ui-inset-left + 18px;
+        y: root.height - root.ui-inset-bottom - self.height - 18px;
+        width: Math.max(1px,root.width - root.ui-inset-left - root.ui-inset-right - 36px);
         height: policy_search_actions.preferred-height + 24px;
         background: Theme.current.popup; border-radius: Math.min(Theme.button_corner_radius, 16px);
         policy_search_actions := HorizontalLayout { x:12px; y:12px; width:parent.width - 24px; spacing:12px;
@@ -3305,13 +3321,13 @@ export component AppWindow inherits Window {
             PillButton { label:@tr("Done choosing titles"); wrap_label:true; clicked => { MoreBridge.policy_finish_title_search(); } }
         }
     }
-    if MoreBridge.policy_open: profile_policy_editor := ProfilePolicyEditor { focus-request: root.profile_policy_focus_request; width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; }
-    if MoreBridge.pin_open: profile_pin_gate := ProfilePinGate { focus-request: root.profile_pin_focus_request; width: 100%; height: 100%; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; }
+    if MoreBridge.policy_open: profile_policy_editor := ProfilePolicyEditor { focus-request: root.profile_policy_focus_request; width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
+    if MoreBridge.pin_open: profile_pin_gate := ProfilePinGate { focus-request: root.profile_pin_focus_request; width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
 
     }
 
-    if CastBridge.available && (CastBridge.open || root.casting_visual_retained): casting_panel := CastingPanel { width: 100%; height: 100%; safe_bottom: root.safe-area-insets.bottom; safe_top: root.safe-area-insets.top; safe_left: root.safe-area-insets.left; safe_right: root.safe-area-insets.right; touch: root.is_android; visual_closed => { if !CastBridge.open { root.casting_visual_retained = false; root.preserve_back_focus(); root.restart_osd_hide(); CastBridge.restore_focus += 1; } } }
+    if CastBridge.available && (CastBridge.open || root.casting_visual_retained): casting_panel := CastingPanel { width: 100%; height: 100%; safe_bottom: root.ui-inset-bottom; safe_top: root.ui-inset-top; safe_left: root.ui-inset-left; safe_right: root.ui-inset-right; touch: root.is_android; visual_closed => { if !CastBridge.open { root.casting_visual_retained = false; root.preserve_back_focus(); root.restart_osd_hide(); CastBridge.restore_focus += 1; } } }
 
-    LastTimeSheet { owner-valid: !root.profiles_open && !root.profiles_require_selection && !MoreBridge.pin_open && !MoreBridge.policy_open && !OfflineBridge.opened && !BackupBridge.open && !CastBridge.open && (!LastTimeBridge.open || (LastTimeBridge.confirmation ? root.player_open : root.home_page_mounted)); width: 100%; height: 100%; safe-bottom: root.safe-area-insets.bottom; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; }
+    LastTimeSheet { owner-valid: !root.profiles_open && !root.profiles_require_selection && !MoreBridge.pin_open && !MoreBridge.policy_open && !OfflineBridge.opened && !BackupBridge.open && !CastBridge.open && (!LastTimeBridge.open || (LastTimeBridge.confirmation ? root.player_open : root.home_page_mounted)); width: 100%; height: 100%; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
 
 }

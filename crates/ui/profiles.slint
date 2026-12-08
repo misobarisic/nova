@@ -57,7 +57,7 @@ component ProfileChoiceRow inherits Rectangle {
         row_measure := VerticalLayout {
             width: Math.max(1px, root.width - (InterfaceStyle.tv ? 152px : 132px)); spacing: 4px;
             Text { text: root.title; font-size: InterfaceStyle.tv ? 24px : 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-            if root.subtitle != "": Text { text: root.subtitle; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; min-width: 0px; }
+            if root.subtitle != "": Text { text: root.subtitle; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; min-width: 0px; }
         }
     }
     HorizontalLayout {
@@ -75,7 +75,7 @@ component ProfileChoiceRow inherits Rectangle {
         VerticalLayout {
             horizontal-stretch: 1; min-width: 0px; spacing: 4px; alignment: center;
             Text { text: root.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 24px : 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-            if root.subtitle != "": Text { text: root.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; min-width: 0px; }
+            if root.subtitle != "": Text { text: root.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; min-width: 0px; }
         }
         Rectangle {
             width: InterfaceStyle.tv ? 32px : 24px; height: self.width;
@@ -486,7 +486,7 @@ export component ProfilesPage inherits Rectangle {
                     HorizontalLayout { padding: 16px; spacing: 12px; cross-axis-alignment: center;
                         remember_labels := VerticalLayout { horizontal-stretch: 1; min-width: 0px; spacing: 4px;
                             Text { text: @tr("Open last profile on startup"); color: Theme.current.text_primary; wrap: word-wrap; min-width: 0px; font-size: InterfaceStyle.tv ? 20px : 14px; }
-                            Text { text: @tr("This device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 16px : 12px; }
+                            Text { text: @tr("This device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 12px; }
                         }
                         remember := ToggleSwitch {
                             name: @tr("Open last profile on startup");

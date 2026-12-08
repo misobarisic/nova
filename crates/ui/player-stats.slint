@@ -196,7 +196,7 @@ export component PlayerStats inherits Rectangle {
                 accessible-action-default => { root.copy(); }
                 Rectangle { x: 9px; y: (parent.height - 17px) / 2 - 2px; width: 12px; height: 14px; border-width: 1.5px; border-color: #55bfff; border-radius: 2px; }
                 Rectangle { x: 13px; y: (parent.height - 17px) / 2 + 2px; width: 12px; height: 14px; background: #0c1017; border-width: 1.5px; border-color: #55bfff; border-radius: 2px; }
-                Text { x: 36px; width: Math.max(0px, parent.width - 44px); height: 100%; text: @tr("Copy diagnostics"); color: #55bfff; font-size: InterfaceStyle.tv ? 18px : 13px; vertical-alignment: center; overflow: elide; }
+                Text { x: 36px; width: Math.max(0px, parent.width - 44px); height: 100%; text: @tr("Copy diagnostics"); color: #55bfff; font-size: InterfaceStyle.tv ? 20px : 13px; vertical-alignment: center; overflow: elide; }
                 copy_touch := TouchArea {
                     mouse-cursor: pointer;
                     pointer-event(event) => { if event.kind == PointerEventKind.move { root.pointer_activity(); } }
@@ -207,7 +207,7 @@ export component PlayerStats inherits Rectangle {
                 x: root.inset; y: stats_copy.y + stats_copy.height + 2px;
                 width: Math.max(0px, parent.width - 2 * root.inset); height: self.preferred-height;
                 visible: root.notice != ""; text: root.notice; color: #b8c3cf;
-                font-size: InterfaceStyle.tv ? 16px : 12px; wrap: word-wrap;
+                font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap;
             }
         }
     }

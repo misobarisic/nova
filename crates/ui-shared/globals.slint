@@ -1,17 +1,50 @@
 // Shared state and pure helpers, without page visual trees.
 import { SettingSyncInfo, SettingsDestination } from "../ui/types.slint";
 import { Theme } from "../ui/theme.slint";
+import { Anim } from "../ui/anim.slint";
 
 // Presentation is independent of platform: TV can also be previewed on desktop.
 export global InterfaceStyle {
     in-out property <bool> tv: false;
+    // TV screen margins (device-local, Settings → Display): 0 Off, 1 Small,
+    // 2 Normal. TVs do not report overscan reliably, so Normal keeps content
+    // 5% / 3.5% of the screen inside each edge (96 x 38 at 1080p).
+    in-out property <int> screen-margins: 2;
+}
+
+// The Home hero that follows the focused TV card. The page reports the
+// focused card (after a short debounce, so a held D-pad does not flood the
+// backend) and Rust publishes that title's artwork and synopsis here.
+export global TvHero {
+    // "type/id" of the published title; empty before anything was focused.
+    in-out property <string> key;
+    in-out property <string> title;
+    // Localized kind ("Series"/"Movie") and the joined year · runtime ·
+    // rating · genres line.
+    in-out property <string> kind;
+    in-out property <string> meta;
+    in-out property <string> description;
+    in-out property <image> backdrop;
+    // kind: 1 Continue, 2 Upcoming, 3 catalog card (flat index), 4 New episodes.
+    callback focused(int, int);
+    // One remembered card per Home catalog row (section index → card offset).
+    // Unwired (headless) builds answer -1/0 and rows simply start at their
+    // first card.
+    callback remember(int, int);
+    callback recall(int) -> int;
+}
+
+// Text editing the TV on-screen keyboard needs and Slint strings lack.
+export global TvText {
+    // `text` without its last character (Unicode scalar).
+    pure callback drop-last(string) -> string;
 }
 
 export global NavMetrics {
-    // Reserve room for complete localized labels at the TV font size,
-    // including the icon, focus border and both side gutters.
+    // TV keeps a slim icon rail; labels appear over the page only while the
+    // rail is focused (see SideNav), so the content inset never changes.
     // Phone/desktop: the Cinema 76px labelled rail.
-    out property <length> rail-width: InterfaceStyle.tv ? 224px : 76px;
+    out property <length> rail-width: InterfaceStyle.tv ? 104px : 76px;
 
     public pure function width-for(viewport-width: length) -> length {
         return root.rail-width;
@@ -28,10 +61,19 @@ export global NavState {
             let next = Math.mod(slot + direction + 5, 5);
             return next == 3 ? 5 : next == 4 ? 3 : next;
         }
+        // TV adds Search (6) at the top of the rail; the ends do not wrap.
+        if (InterfaceStyle.tv) {
+            let tslot = section == 6 ? 0 : section == 3 ? 6 : section >= 4 ? section : section + 1;
+            let tnext = Math.max(0, Math.min(6, tslot + direction));
+            return tnext == 0 ? 6 : tnext == 6 ? 3 : tnext >= 4 ? tnext : tnext - 1;
+        }
         let slot = section == 3 ? 5 : section >= 4 ? section - 1 : section;
         let next = Math.mod(slot + direction + 6, 6);
         return next == 5 ? 3 : next >= 3 ? next + 1 : next;
     }
+
+    // TV rail: Search opens Discover's on-screen keyboard page.
+    callback search_picked();
 
     callback calendar_picked();
     callback downloads_picked();
@@ -198,6 +240,11 @@ export global NovaTheme {
     out property <length> focus-width: InterfaceStyle.tv ? 4px : 2px;
     out property <length> focus-gap: InterfaceStyle.tv ? 3px : 2px;
     out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
+    // Motion tokens on top of the kit's Anim (the motion switch zeroes them):
+    // TV focus scale/ring (instant with motion off) and the D-pad glide of
+    // rows and grids.
+    out property <duration> anim-focus: Anim.hover_fast;
+    out property <duration> anim-scroll: (Anim.enabled && Anim.transitions) ? 240ms : 0ms;
 
     // Motion: arrivals (page push, reveals, sheets) decelerate as in the
     // preview with `easing: cubic-bezier(0.2, 0.7, 0.2, 1)`, paired with an

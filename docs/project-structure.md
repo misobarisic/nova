@@ -606,26 +606,75 @@ Simple-view branches keyed on it are dormant. A group page opened from narrow
 More (`landing_group >= 0`) is a plain list under its title, like Reader's
 settings pages: no intro, search, chips or repeated group heading.
 
-TV uses wider labelled navigation, larger text/cards/controls and derived grid
-limits without changing the saved standard layout preferences. AppWindow keeps
-Android platform capabilities separate from phone/touch presentation. Core pages
-retain semantic arrow-key navigation; Home featured actions, Library tools,
-stream output selection, Calendar and Downloads add explicit TV focus routes.
-Menu/held OK exposes card actions; pointer clicks, context menus, wheel scrolling
-and slider input remain usable on desktop TV mode. Async row removal clamps focus.
+TV uses a slim icon rail (`NavMetrics.rail-width` 104px) that widens over a
+dimmed page with 24px labels only while it holds the focus (`SideNav`,
+`kb_zone == 0`); More (Settings, profiles, About) sits at its bottom. Larger
+text/cards/controls and derived grid limits never change the saved standard
+layout preferences. AppWindow keeps Android platform capabilities separate
+from phone/touch presentation. Core pages retain semantic arrow-key
+navigation; Home featured actions, Library tools, stream output selection,
+Calendar and Downloads add explicit TV focus routes. Menu/held OK exposes card
+actions; pointer clicks, context menus, wheel scrolling and slider input remain
+usable on desktop TV mode. Async row removal clamps focus.
 Shared dropdowns/sheets and the Devices, Remote Controls, Party, Onboarding and
 completion surfaces support directions/OK/Back. `PlaybackLanguagePicker` exposes
 `focus_picker()` and `reveal(length,length)` for the onboarding viewport;
 `RemoteTargetMenu` exposes `focused`, `open_menu()`, `focus_launcher()` and
 `dismissed()` so the selector can retain its persistent keyboard scope.
 
-TV navigation reserves a 224px rail for English/Croatian labels. `NumericSetting`
-measures its 20px value plus padding. Addon configuration uses 22px labels and
-18px supporting copy, a 1440px panel cap and a 1120px two-column breakpoint in
-TV mode. Episode cards use 22px season labels, 20px metadata and measured content
-height to keep badges clear; Overview synopsis matches the 24px hero body. Resume
-uses an on-accent focus border. Platform safe areas remain the display boundary;
-physical-TV overscan still requires device validation.
+Focus on TV is `crates/ui/tv-focus.slint`: `TvFocusRing` (the shared focus
+tokens: `NovaTheme.focus-width/gap`, `focus_ring` colour, drawn outside the
+element) and `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale). Motion
+uses `NovaTheme.anim-focus` (focus scale, `Anim.hover_fast`) and
+`NovaTheme.anim-scroll` (240ms D-pad glide of Home's rails and rows), both zeroed
+by the motion switch. The TV Home hero crossfades two image layers once the
+focus has rested; the TV rail animates its panel width, dim layer and labels. Cards that clip their text (episodes, stream rows) use a
+4px white border instead.
+
+TV Home (`home.slint`): the featured showcase is replaced by a full-screen hero
+that follows the focused card. The page reports the focus after a 250ms
+debounce through the shared `TvHero` global (`globals.slint`);
+`src/app/tv_hero.rs` resolves synopsis, meta line and backdrop from the catalog
+previews behind the rows or the My Library entry, fetches a missing backdrop and
+drops it when focus has moved on (`TvHero.key`). Before any card is focused and
+on its own buttons (zone 6, Up from the first row) the hero shows the title in
+progress (the first Continue row, published through `TvHero.focused(1, 0)`) with
+Resume and Details; only with nothing in progress does the featured slide take
+it, with Previous/Next. Rows start under the hero at half the screen; the focused row's heading
+is anchored there and its focused card holds the first slot (`rail_show`,
+`kb_scroll_to`). Each row remembers its card (Continue/New episodes in the page,
+catalog rows through `TvHero.remember/recall`). Left at a row's first card opens
+the rail; Up/Down step it, Right returns. Back first returns to the start of the
+first row, then leaves the app.
+
+TV Search (`crates/ui/tv-keyboard.slint`): `TvSearchPanel` covers Discover
+beside the icon rail while `DiscoverBridge.tv_search_open` (AppWindow
+`discover_tv_search_open`) is set: `TvKeyboard` on the left (field, 6-column
+a–z/0–9 grid, Space/Delete/Clear, recent searches when there is room) and a
+live poster grid of `search_results` on the right. Right at the last key column
+enters the results, Left at the first column opens the rail, Back goes results →
+keys → closed (Discover's `system_back_request`). The rail's Search item is TV
+only: section 6 at the top of `NavState.step`'s TV order (Search, Home, Discover,
+Library, Calendar, Downloads, More; the ends do not wrap), routed through
+`NavState.search_picked` in `src/app/run.rs` (Discover + the page). Discover's
+own search control opens the same page.
+
+TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
+with the focus ring, an outlined library button and pill tabs. Stream rows and
+episode cards are the phone/desktop ones at TV sizes. Player controls are round 64px with
+the ring, the timeline is 6px (10px focused) and Skip intro is a large pill.
+
+`NumericSetting` measures its 20px value plus padding. Addon configuration uses
+22px labels and 18px supporting copy, a 1440px panel cap and a 1120px two-column
+breakpoint in TV mode. Episode cards use 22px season labels, 20px metadata and
+measured content height to keep badges clear; Overview synopsis matches the 24px
+hero body.
+
+Settings → Display → Screen margins (TV only, `kb_dr == -3`) picks Off, Small
+(2.5%) or Normal (5% / 3.5%, 96 x 38 at 1080p). AppWindow routes every page's
+safe insets through `ui-inset-*` (platform safe area or the TV margin, whichever
+is larger); full-bleed artwork still reaches the edges. Physical-TV overscan
+still requires device validation.
 
 The TV player uses timeline/button focus rows and preview-on-hold seeks committed
 once on release; details and guards are in `docs/player-behavior.md`.
@@ -995,6 +1044,7 @@ than reusing an epoch. Keys used by the app:
 |---|---|
 | `onboarding:pending:v1`, `onboarding:completed:v1` | Device-local markers (`1`), never synced. Pending is written before any first-run defaults; completion removes it atomically after preference persistence. A preexisting database without pending is conservatively an upgrade, even when empty. Pending resumes only with readable authoritative settings/addon/library/sync state. |
 | `interface_mode` | Device-local `nova_config::InterfaceMode` JSON: `automatic`, `standard` or `tv`. Automatic checks Android television mode; this key never enters settings sync. |
+| `screen_margins` | Device-local TV screen margin index (`0` Off, `1` Small, `2` Normal, the default) applied as `InterfaceStyle.screen-margins`; outside settings sync. |
 | `settings` | `CacheSettings` JSON (image cache + display + player backend/decoder + playback rate). Image use limits are optional `u32` longest-side values: `detail_poster_max_side` (480), `detail_backdrop_max_side` (960), `episode_thumbnail_max_side` (360), and `player_episode_backdrop_max_side` (Original). Legacy `downscale: true` sets only an absent player limit to 1024; retired lazy/downscale controls are discarded. Disk caching, compression format/quality, decoded memory budget and all resolution controls remain in the existing atomic settings JSON and existing coupled sync group; no new key or ALPN. Display’s `language` and Theme’s `background_style` (Default / Accent-tinted / True black, migrated from legacy `true_black`), `accent_color` (snake-case `AccentColor`, default `purple`), `card_style` (Rounded 12 / Soft 6 / Square 0), `button_style` (Pill / Rounded 8 / Square 2), `compact_cards` (8px or 4px gaps; settings saved before the styles migrate once from the old free `card_corner_radius` / `button_corner_radius`, which are read but never written), `status_bar_gradient`, `transparent_navbar`, `home_backdrop_size`, `detail_backdrop_size` and `hero_title_alignment` sync by default and support device overrides. Display's `catalog_grouping_infer_series` defaults off and syncs independently with device overrides; its boolean controls only optional inferred Series presentation. Display's `discover_catalog_addon_names` defaults on and syncs as a settings field; hiding prefixes changes only dropdown labels, not catalog identity. Home's selected catalog/genre list, `home_devices_enabled` section toggle (true by default), `home_episode_artwork` and `home_landscape_cards` (Card shape) preferences, and the `calendar_episode_artwork` / `downloads_episode_artwork` choices (series poster by default; spoiler-protected, unreleased or still-less episodes keep the poster) also sync as settings fields; episode artwork supports device overrides. Player backend choice (`player_external`, `desktop_external_app`), decoders (`android_hwdec`, `desktop_hwdec`; Windows defaults to copy-back, Linux to direct decoding with fallback), Android return behavior (`android_auto_continue`, false by default), PiP auto-entry (`android_pip_enabled`, true by default), playback auto-rotation (`android_auto_rotate`, true by default), and Sync’s receiver opt-out (`remote_control_enabled`, true by default) are device-local. Turning off remote control retires cached playback replies and closes incoming playback connections without removing sync membership. Global audio/subtitle language defaults (`default_audio_language`, `default_subtitle_language`; comma-separated language codes in priority order, existing single codes remain valid, empty = Automatic, subtitle `off` = Off) and playback speed (`playback_speed`, 0.5–2.0×) sync by default and support device overrides. Episode start behavior (`episode_start_behavior`: Start over / Resume / Ask) syncs as an independent settings field and supports device overrides. Image disk limit (`image_disk_cache_limit_mb`, optional MiB, default 1024; null = Unlimited) syncs independently with device overrides, outside the coupled image recipe group. Chapter timeline display (`show_chapters`, true by default) syncs independently with device overrides; it hides only dividers and the clickable current-title shortcut, preserving embedded chapter data and the Chapters menu. Screenshot preferences (`screenshot_format`: `png` / `jpeg` / `webp_lossless` / `webp_lossy`, JPEG/WebP quality fields and `screenshot_show_folder`) sync independently and support device overrides; defaults retain PNG, 85 quality and the plain Pictures/Nova folder. Their Player controls travel through SettingsBridge, page bindings, AppWindow and `settings.rs`; the single quality row follows the selected lossy format in keyboard navigation. `sync_overrides` is a device-local map of override fields to fallback shared values; local values stay in the existing fields. General-setting publication masks overridden fields (including members of the coupled cache group), incoming records update their shared baselines while preserving effective values, and override removal replaces the map rather than reviving absent keys through unknown-field preservation. |
 | `updates:v1` | Device-local automatic-check preference, next-check/server cooldown/notice deadlines, ETag and validated stable-release tag. Never synced. Feature-disabled builds never read or write it. |
 | `desktop:window:v1` | Device-local desktop normal logical width/height, maximized state and playback fullscreen choice. Restored by `desktop_window.rs`; never synced. |

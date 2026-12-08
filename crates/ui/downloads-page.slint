@@ -36,7 +36,7 @@ component DownloadButton inherits Rectangle {
     accessible-role: button; accessible-label: root.label;
     if root.icon == 1: IcPlay { width: 20px; height: 20px; x: (parent.width - self.width) / 2 + 1px; y: (parent.height - self.height) / 2; fill: Theme.current.text_bright; }
     if root.icon == 2: IcPause { width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_bright; }
-    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash && root.icon == 0; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 19px : 12px; horizontal-alignment: center; vertical-alignment: center; }
+    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash && root.icon == 0; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 12px; horizontal-alignment: center; vertical-alignment: center; }
     if root.trash: IcDelete {
         width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         fill: Theme.current.text_destructive;
@@ -116,7 +116,7 @@ component DownloadEpisodeRow inherits Rectangle {
         x: 8px; y: root.base-height + 4px; width: Math.max(1px, root.width - 16px);
         height: self.preferred-height; wrap: word-wrap;
         text: root.episode.action_kind == 3 ? root.episode.details : "";
-        color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 19px : 13px;
+        color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px;
     }
     episode_text := VerticalLayout {
         x: root.stacked ? 8px : episode_badge.x + episode_badge.width + 8px;
@@ -125,13 +125,13 @@ component DownloadEpisodeRow inherits Rectangle {
         height: root.stacked ? 50px : root.base-height - 16px;
         min-width: 0px; spacing: 3px; alignment: center;
         Text { vertical-stretch: 0; min-width: 0px; text: root.episode.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 13px; font-weight: 600; overflow: elide; }
-        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px; overflow: elide; }
+        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; overflow: elide; }
         if root.episode.state == 1: Rectangle { height: 4px; background: Theme.current.slider_track; border-radius: 2px;
             Rectangle { x: 0px; width: parent.width * root.episode.progress; height: 100%; background: Theme.current.accent; border-radius: 2px; }
         }
         if root.episode.action_kind == 4 && root.episode.state != 1: Text {
             vertical-stretch: 0; min-width: 0px;
-            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px;
+            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px;
         }
     }
     // With episode artwork the badge becomes a 16:9 still carrying the
@@ -148,9 +148,9 @@ component DownloadEpisodeRow inherits Rectangle {
             x: 4px; y: parent.height - self.height - 4px;
             width: badge_on_art.preferred-width + 10px; height: InterfaceStyle.tv ? 26px : 18px;
             border-radius: 4px; background: #000000b0;
-            badge_on_art := Text { text: root.episode.badge; color: #ffffff; font-size: InterfaceStyle.tv ? 15px : 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            badge_on_art := Text { text: root.episode.badge; color: #ffffff; font-size: InterfaceStyle.tv ? 20px : 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
-        if !root.has-art: Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 17px : 12px; horizontal-alignment: center; vertical-alignment: center; }
+        if !root.has-art: Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
     // Cinema: playing, pausing and resuming are one round icon action.
     private property <int> round-icon: InterfaceStyle.tv ? 0
@@ -243,7 +243,7 @@ component DownloadSeriesCard inherits Rectangle {
             width: Math.max(1px, parent.width - 90px - (InterfaceStyle.tv ? 72px : 56px));
             spacing: 4px; alignment: center;
             Text { vertical-stretch: 0; min-width: 0px; text: root.group.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600; wrap: word-wrap; max-lines: 2; overflow: elide; }
-            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; }
+            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide; }
         }
         DownloadButton {
             x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2;
@@ -308,7 +308,7 @@ component DownloadDeleteDialog inherits Rectangle {
                 padding: 20px; spacing: 10px; alignment: start;
                 Text { vertical-stretch: 0; text: root.partial ? @tr("Cancel download?") : @tr("Delete downloaded file?"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 18px; font-weight: 700; wrap: word-wrap; }
                 Text { vertical-stretch: 0; text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 14px; font-weight: 600; wrap: word-wrap; }
-                Text { vertical-stretch: 0; text: root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 19px : 13px; wrap: word-wrap; }
+                Text { vertical-stretch: 0; text: root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; }
                 Rectangle { height: 6px; vertical-stretch: 0; }
                 HorizontalLayout {
                     spacing: 8px; alignment: end; vertical-stretch: 0;
@@ -430,6 +430,7 @@ export component DownloadsPage inherits Rectangle {
             if root.tv-nav == 0 { root.home_picked(); } else if root.tv-nav == 1 { root.discover_picked(); }
             else if root.tv-nav == 2 { root.library_picked(); } else if root.tv-nav == 3 { root.more_picked(); }
             else if root.tv-nav == 4 { NavState.calendar_picked(); }
+            else if root.tv-nav == 6 { NavState.search_picked(); }
         } else if root.tv-zone == 0 { download_search.focus(); }
         else if root.tv-zone == 1 { root.filter_changed(root.tv-filter); }
         else if root.tv-zone == 2 { if root.smart-button-selected {OfflineBridge.open_requested();}else{root.sort_changed(!root.sort_recent);} }
@@ -563,7 +564,7 @@ export component DownloadsPage inherits Rectangle {
                 height: root.scrolling_landscape ? download_header.height + root.safe-top : 0px;
                 vertical-stretch: 0;
             }
-            Text { vertical-stretch: 0; text: @tr("On this device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 19px : 12px; }
+            Text { vertical-stretch: 0; text: @tr("On this device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 12px; }
             controls_slot := Rectangle { height: download_controls.preferred-height; vertical-stretch: 0; }
             // Smart downloads and the sort order share one row (Left/Right
             // on a remote moves between them).
@@ -576,8 +577,8 @@ export component DownloadsPage inherits Rectangle {
                 text: root.counts[0] == 0 ? @tr("Your completed downloads will appear here.") : @tr("No downloads match your search or filter.");
                 color: Theme.current.text_muted; wrap: word-wrap; font-size: 15px;
             }
-            if !InterfaceStyle.tv && root.transfers.length > 0: Text { vertical-stretch: 0; text: @tr("Transfers") + " · " + root.transfers.length; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
-            if !InterfaceStyle.tv && root.transfers.length > 0: Rectangle {
+            if root.transfers.length > 0: Text { vertical-stretch: 0; text: @tr("Transfers") + " · " + root.transfers.length; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
+            if root.transfers.length > 0: Rectangle {
                 vertical-stretch: 0;
                 height: cinema_transfers_col.preferred-height;
                 // Cinema: transfers lead the page as plain rows, no card.
@@ -592,17 +593,6 @@ export component DownloadsPage inherits Rectangle {
                 DownloadSeriesCard { tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 3 && root.tv-group == row * root.columns; tv-episode: root.tv-episode; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.available-width - (root.columns - 1) * 12px) / root.columns; group: root.groups[row * root.columns]; narrow: root.narrow; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
                 if root.two-columns && row * 2 + 1 < root.groups.length: DownloadSeriesCard { artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.available-width - (root.columns - 1) * 12px) / root.columns; group: root.groups[row * 2 + 1]; narrow: false; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
                 if root.two-columns && row * 2 + 1 >= root.groups.length: Rectangle { width: (root.available-width - 12px) / 2; }
-            }
-            if InterfaceStyle.tv && root.transfers.length > 0: Text { vertical-stretch: 0; text: @tr("Transfers"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 17px; font-weight: 700; }
-            if InterfaceStyle.tv && root.transfers.length > 0: Rectangle {
-                vertical-stretch: 0;
-                height: transfers_col.preferred-height;
-                border-radius: Theme.card_corner_radius + 4px; border-width: 1px; border-color: Theme.current.border_soft;
-                background: Theme.current.card; clip: true;
-                transfers_col := VerticalLayout {
-                    y: 0px; width: 100%; height: self.preferred-height; spacing: 0px;
-            for transfer[index] in root.transfers: DownloadEpisodeRow { first: index == 0; artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 4 && root.tv-episode == index; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } episode: transfer; narrow: root.narrow; action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
-                }
             }
         }
     }

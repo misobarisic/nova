@@ -91,6 +91,8 @@ forward_globals!(
     LastTimeBridge,
     QueueBridge,
     InterfaceStyle,
+    TvHero,
+    TvText,
     CompletionBridge,
     PartyBridge,
     RemoteBridge,

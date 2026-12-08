@@ -1752,6 +1752,7 @@ pub fn tr(english: &str) -> &str {
         "Center" => "Sredina",
         "Right" => "Desno",
         "Small" => "Malo",
+        "Normal" => "Normalno",
         "Medium" => "Srednje",
         "Large" => "Veliko",
         "Square" => "Ravno",
@@ -2774,6 +2775,11 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
         .map(|n| n.to_string())
         .unwrap_or_else(|| value.to_string());
     match field {
+        "screen_margins" => match value.as_i64() {
+            Some(0) => tr("Off").into(),
+            Some(1) => tr("Small").into(),
+            _ => tr("Normal").into(),
+        },
         "interface_mode" => match value.as_str() {
             Some("standard") => tr("Standard").into(),
             Some("tv") => tr("TV").into(),

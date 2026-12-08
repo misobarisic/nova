@@ -1,3 +1,5 @@
+import { TvSearchPanel } from "tv-keyboard.slint";
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
 import { PillButton } from "settings-controls.slint";
@@ -382,7 +384,7 @@ component DiscoverHeader {
             Text {
                 text: @tr("Search filters");
                 color: Theme.current.text_secondary;
-                font-size: InterfaceStyle.tv ? 18px : 13px;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
                 height: self.preferred-height;
             }
             search_filters := DiscoverFilters {
@@ -426,7 +428,7 @@ component DiscoverHeader {
                     Text {
                         text: @tr("Recent searches");
                         color: Theme.current.text_primary;
-                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                        font-size: InterfaceStyle.tv ? 20px : 13px;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
@@ -441,7 +443,7 @@ component DiscoverHeader {
                         clear_label := Text {
                             text: @tr("Clear history");
                             color: Theme.current.text_download;
-                            font-size: InterfaceStyle.tv ? 18px : 12px;
+                            font-size: InterfaceStyle.tv ? 20px : 12px;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -482,13 +484,13 @@ component DiscoverHeader {
                                     Text {
                                         text: query;
                                         color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 18px : 14px;
+                                        font-size: InterfaceStyle.tv ? 20px : 14px;
                                         overflow: elide;
                                     }
                                     if index < root.search_history_contexts.length: Text {
                                         text: root.search_history_contexts[index];
                                         color: Theme.current.text_hint;
-                                        font-size: InterfaceStyle.tv ? 18px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         overflow: elide;
                                     }
                                 }
@@ -654,6 +656,11 @@ component DiscoverGrid {
                         && root.grid_top + Math.floor(i / root.cols) * root.row_stride <= root.viewport_top + root.viewport_height + 2 * root.row_stride): reveal_layer := Rectangle {
                     width: 100%;
                     height: 100%;
+                    // TV: the focused poster grows and wears the white ring.
+                    property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 3 && root.kb_idx == i;
+                    transform-scale: self.tv_focused ? TvFocus.card-scale : 1.0;
+                    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                    if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px; shown: reveal_layer.tv_focused; }
                     opacity: !root.stagger || card_slot.item_revealed ? 1.0 : 0.0;
                     y: !root.stagger || card_slot.item_revealed ? 0px : 12px;
                     animate opacity { duration: Anim.transition_fade; delay: root.stagger ? card_slot.item_reveal_delay : 0ms; }
@@ -676,10 +683,10 @@ component DiscoverGrid {
                         // Cinema: posters without card chrome; TV keeps the card.
                         background: InterfaceStyle.tv ? Theme.current.card : transparent;
                         border-radius: Theme.card_corner_radius;
-                        // Phones and desktop focus with the shared outside ring.
-                        border-width: InterfaceStyle.tv ? (root.kb_active && root.kb_zone == 3 && root.kb_idx == i ? 2px : 1px) : 0px;
+                        // Phones and desktop focus with the shared outside ring; TV scales.
+                        border-width: InterfaceStyle.tv ? 1px : 0px;
                         clip: true;
-                        border-color: root.kb_active && root.kb_zone == 3 && root.kb_idx == i
+                        border-color: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 3 && root.kb_idx == i
                             ? Theme.current.focus_ring : (touch.has-hover && !root.touch_menus ? Theme.current.border_medium : Theme.current.border_soft);
                         accessible-role: button;
                         accessible-label: card.title + (card.badge == "" ? "" : ", " + card.badge + (card.year == "" ? "" : ", " + card.year));
@@ -712,7 +719,7 @@ component DiscoverGrid {
                                     badge_text := Text {
                                         x: 6px; y: 0; width: parent.width - 12px; height: 100%;
                                         text: card.badge; color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 17px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         vertical-alignment: center; overflow: elide;
                                     }
                                 }
@@ -744,7 +751,7 @@ component DiscoverGrid {
                                     Text {
                                         text: card.year;
                                         color: InterfaceStyle.tv ? Theme.current.text_secondary : NovaTheme.text-meta;
-                                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                                        font-size: InterfaceStyle.tv ? 20px : 13px;
                                         height: self.preferred-height;
                                         overflow: elide;
                                     }
@@ -821,7 +828,7 @@ component DiscoverGrid {
                 }
                 empty_message := Text {
                     text: root.empty_hint;
-                    font-size: InterfaceStyle.tv ? 18px : 14px;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
                     color: Theme.current.text_secondary;
                     height: self.preferred-height;
                     horizontal-alignment: center;
@@ -842,7 +849,7 @@ component DiscoverGrid {
 
 export component DiscoverPage {
     // Called after publication only while AppWindow retains baseline focus.
-    public function focus_shell() { if root.searchable && (root.search_focused || root.kb_edit) { root.search_focus_request += 1; } else { nav_scope.focus(); } }
+    public function focus_shell() { if InterfaceStyle.tv && root.tv_keyboard_open { tv_search.focus_keys(); return; } if root.searchable && (root.search_focused || root.kb_edit) { root.search_focus_request += 1; } else { nav_scope.focus(); } }
     private property <int> search_focus_request;
 
     // Custom components placed in a Window are sized by their preferred size;
@@ -900,6 +907,8 @@ export component DiscoverPage {
     // feed back into the page’s own intrinsic layout width.
     in property <length> nav-viewport-width;
     property <length> rail_w: root.narrow ? 0px : NavMetrics.width-for(root.nav-viewport-width);
+    // TV search: the on-screen keyboard is open over the left of the page.
+    in-out property <bool> tv_keyboard_open: false;
     // The active ScrollView reports its measured width; it already clears
     // page padding, the rail, cutouts and scroll chrome.
     property <length> grid-width: Math.max(1px, root.sv_vw);
@@ -1068,6 +1077,8 @@ export component DiscoverPage {
         if (root.last_system_back_request >= 0
             && root.system_back_request != root.last_system_back_request) {
             root.last_system_back_request = root.system_back_request;
+            // TV search page: results → keys → closed, before the page's own Back.
+            if (InterfaceStyle.tv && root.tv_keyboard_open) { tv_search.back(); return; }
             root.system_back();
         }
     }
@@ -1132,7 +1143,10 @@ export component DiscoverPage {
     function kb_cycle_catalog(d: int) { root.kb_cycle_filter(2, d); }
     function kb_cycle_genre(d: int) { root.kb_cycle_filter(3, d); }
 
+    // TV: the rail is vertical. In zone 0 Up/Down step it and Right enters
+    // the page; Left at the first grid column opens it.
     function kb_up() {
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow); return; }
         if root.kb_zone == 4 { root.kb_zone = 3; }
         else if (root.kb_zone == 3) {
             if (root.kb_idx >= root.cols) {
@@ -1149,6 +1163,7 @@ export component DiscoverPage {
 
     function kb_down() {
         if root.kb_zone == 4 { return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow); return; }
         if (root.kb_zone == 0) {
             root.kb_zone = root.kb_addon_on() ? 1 : 2;
         } else if (root.kb_zone == 1) {
@@ -1170,6 +1185,7 @@ export component DiscoverPage {
 
     function kb_left() {
         if root.kb_zone == 4 { return; }
+        if InterfaceStyle.tv && root.kb_zone == 3 && Math.mod(root.kb_idx, root.cols) == 0 { root.kb_zone = 0; return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1195,6 +1211,8 @@ export component DiscoverPage {
 
     function kb_right() {
         if root.kb_zone == 4 { return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 && root.tv_keyboard_open { tv_search.focus_keys(); return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_zone = root.kb_addon_on() ? 1 : 2; return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1230,6 +1248,7 @@ export component DiscoverPage {
                 root.library_picked();
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
+            else if root.kb_nav == 6 { NavState.search_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             root.kb_cycle_addon(1);
@@ -1244,7 +1263,11 @@ export component DiscoverPage {
                 root.search_scope = Math.mod(root.search_scope + 1, 6);
                 root.search_scope_picked(root.search_scope);
             } else if (root.kb_ctl == 3) {
-                if (root.searchable) {
+                // TV types on the on-screen keyboard instead of the IME.
+                if (root.searchable && InterfaceStyle.tv) {
+                    root.search_activated();
+                    root.tv_keyboard_open = true;
+                } else if (root.searchable) {
                     root.kb_edit = true;
                 }
             }
@@ -1921,7 +1944,9 @@ export component DiscoverPage {
     // so no page content lands under it.
     if !root.narrow: rail := SideNav {
         viewport-width: root.nav-viewport-width;
-        active: 1;
+        active: InterfaceStyle.tv && root.tv_keyboard_open ? 6 : 1;
+        // TV: the expanded rail paints over the search page too.
+        z: InterfaceStyle.tv ? 10 : 0;
         safe-top: root.safe-top;
         safe-left: root.safe-left;
         safe-bottom: root.safe-bottom;
@@ -1933,6 +1958,41 @@ export component DiscoverPage {
         discover_picked => { root.discover_picked(); }
         library_picked => { root.library_picked(); }
         more_picked => { root.more_picked(); }
+    }
+
+    // TV search keyboard: left of the results, which keep updating as keys
+    // are pressed. Back or Search returns to the page's own focus.
+    tv_search := TvSearchPanel {
+        visible: InterfaceStyle.tv && root.tv_keyboard_open;
+        // The icon rail stays visible beside it (Search marked active).
+        x: root.rail_w + root.safe-left;
+        width: parent.width - self.x;
+        height: parent.height;
+        open: self.visible;
+        left-inset: 24px;
+        top-inset: root.safe-top + 24px;
+        right-inset: root.safe-right + 24px;
+        bottom-inset: root.safe-bottom + 16px;
+        text <=> root.search_text;
+        placeholder: @tr("Search movies, shows…");
+        history: root.search_history;
+        results: root.search_results;
+        loading: root.search_loading;
+        edited(t) => {
+            root.search_scroll_y = 0px;
+            root.search_edited(t);
+        }
+        history-picked(i) => { root.search_history_selected(i); }
+        picked(id, i) => { root.item_selected(id, i); }
+        left-edge => { root.kb_active = true; root.kb_zone = 0; root.kb_nav = 6; nav_scope.focus(); }
+        visible-range(f, l) => { root.visible_range(f, l); }
+        closed => {
+            root.tv_keyboard_open = false;
+            if (root.search_text != "") { root.search_submitted(root.search_text); }
+            root.kb_active = true;
+            root.kb_zone = 0;
+            nav_scope.focus();
+        }
     }
 
     // Fade-through gives the switch between browse and results a brief,

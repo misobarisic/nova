@@ -840,6 +840,7 @@ mod stream_preferences;
 mod stream_prefetch;
 mod subtitles;
 mod sync_inspector;
+mod tv_hero;
 mod unified_search;
 #[cfg(feature = "update-check")]
 mod updates;

@@ -124,12 +124,12 @@ export component PlaybackEnded inherits Rectangle {
             }
             if root.preview && !root.short: Text {
                 text: root.source_metadata; color: Theme.current.text_player_secondary;
-                font-size: InterfaceStyle.tv ? 18px : 12px;
+                font-size: InterfaceStyle.tv ? 20px : 12px;
                 horizontal-alignment: center; overflow: elide; wrap: no-wrap;
             }
             if root.preview: Text {
                 text: @tr("Starting in {n} second" | "Starting in {n} seconds" % root.seconds);
-                color: Theme.current.text_player_secondary; font-size: InterfaceStyle.tv ? 18px : 12px;
+                color: Theme.current.text_player_secondary; font-size: InterfaceStyle.tv ? 20px : 12px;
                 horizontal-alignment: center;
             }
             if root.has_next: TrackingButton {

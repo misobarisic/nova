@@ -66,7 +66,7 @@ export component UpdateDialog inherits Rectangle {
             }
             if root.phase == 0 && root.notes != "": Text {
                 text: root.notes;
-                font-size: InterfaceStyle.tv ? 18px : 13px;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
                 color: Theme.current.text_primary; wrap: word-wrap;
                 overflow: elide;
                 max-height: InterfaceStyle.tv ? 220px : Math.max(80px, root.height * 0.32);

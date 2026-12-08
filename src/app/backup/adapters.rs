@@ -41,6 +41,7 @@ const DEVICE_FIELDS: &[&str] = &[
     "android_pip_enabled",
     "android_auto_rotate",
     "interface_mode",
+    "screen_margins",
     "min_grid_columns",
     "lru_cache_mb",
 ];

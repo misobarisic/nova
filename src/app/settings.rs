@@ -356,6 +356,16 @@ impl Bridge {
                 } else {
                     field
                 };
+                if field == "screen_margins" {
+                    if let Some(app) = b.app() {
+                        let margins = app.get_screen_margins_index().clamp(0, 2);
+                        // Device-local like the interface mode: TVs differ.
+                        write_json("screen_margins", &margins);
+                        app.global::<nova_ui::InterfaceStyle>()
+                            .set_screen_margins(margins);
+                    }
+                    return;
+                }
                 if field == "interface_mode" {
                     if let Some(app) = b.app() {
                         let mode =
@@ -544,6 +554,10 @@ impl Bridge {
                 read_json::<nova_config::InterfaceMode>("interface_mode").unwrap_or_default();
             app.set_interface_mode_index(mode.index());
             apply_interface_mode(&app, mode);
+            let margins = read_json::<i32>("screen_margins").unwrap_or(2).clamp(0, 2);
+            app.set_screen_margins_index(margins);
+            app.global::<nova_ui::InterfaceStyle>()
+                .set_screen_margins(margins);
             app.set_language_index(settings.language.index());
             app.set_language_names(
                 Rc::new(VecModel::<SharedString>::from(language_labels())).into(),

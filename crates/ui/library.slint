@@ -1,3 +1,4 @@
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, NavMetrics, NavState, Anim, Theme, NovaTheme } from "@NovaUiShared";
 import { LibraryScroll } from "library-scroll.slint";
@@ -338,7 +339,10 @@ export component LibraryPage {
         }
     }
 
+    // TV: the rail is vertical. In zone 0 Up/Down step it and Right enters
+    // the page; Left at the first grid column or the first tool opens it.
     function kb_up() {
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow); return; }
         if root.kb_zone == 1 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if (root.kb_zone == 3) { root.kb_zone = root.kb_filter_on() ? 1 : 0; return; }
         if (root.kb_zone == 2) {
@@ -353,6 +357,7 @@ export component LibraryPage {
     }
 
     function kb_down() {
+        if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow); return; }
         if root.kb_zone == 0 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if (root.kb_zone == 0) {
             root.kb_zone = root.kb_filter_on() ? 1 : 3;
@@ -366,6 +371,7 @@ export component LibraryPage {
     }
 
     function kb_left() {
+        if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0)) { root.kb_zone = 0; return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.max(0, root.toolbar_control - 1); return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
@@ -379,6 +385,7 @@ export component LibraryPage {
     }
 
     function kb_right() {
+        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; } return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.min(3, root.toolbar_control + 1); return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
@@ -407,6 +414,7 @@ export component LibraryPage {
                 root.library_picked();
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
+            else if root.kb_nav == 6 { NavState.search_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             root.kb_cycle_filter(1);
@@ -750,6 +758,13 @@ export component LibraryPage {
                                 }
                             }
 
+                            // TV: the focused poster grows and wears the white ring.
+                            if InterfaceStyle.tv: TvFocusRing {
+                                x: -7px; y: -7px + library_lift.y; width: parent.width + 14px; height: parent.height + 14px;
+                                shown: root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
+                                transform-scale: self.shown ? TvFocus.card-scale : 1.0;
+                                animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                            }
                             if !InterfaceStyle.tv: NvFocusRing {
                                 visible-focus: root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
                                 radius: Theme.card_corner_radius;
@@ -761,9 +776,11 @@ export component LibraryPage {
                                 // Grid posters carry no card chrome (Cinema); list rows keep the card.
                                 background: root.list_view || InterfaceStyle.tv ? Theme.current.card : transparent;
                                 border-radius: Theme.card_corner_radius;
-                                // Phones and desktop focus with the shared outside ring (below).
-                                border-width: root.kb_active && root.kb_zone == 2 && root.kb_idx == i && InterfaceStyle.tv ? 3px : (root.list_view || InterfaceStyle.tv ? 1px : 0px);
-                                border-color: root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? Theme.current.focus_ring : Theme.current.border_card;
+                                // Phones and desktop focus with the shared outside ring (below); TV scales with its ring.
+                                border-width: root.list_view || InterfaceStyle.tv ? 1px : 0px;
+                                border-color: Theme.current.border_card;
+                                transform-scale: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? TvFocus.card-scale : 1.0;
+                                animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
                                 clip: true;
                                 y: touch_lib.has-hover && !touch_lib.pressed && !root.touch_menus ? -6px : 0px;
                                 animate y { duration: Anim.hover_lift; easing: ease-in-out; }
@@ -837,7 +854,7 @@ export component LibraryPage {
                                         max-width: parent.width * 0.65;
                                         overflow: elide;
                                         color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 18px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -860,14 +877,14 @@ export component LibraryPage {
                                     library_metadata := Text {
                                         text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + card.media_type;
                                         color: Theme.current.text_home_metadata;
-                                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                                        font-size: InterfaceStyle.tv ? 20px : 13px;
                                         overflow: elide;
                                         min-width: 0px;
                                     }
                                     if card.badge != "": library_resume := Text {
                                         text: card.badge;
                                         color: Theme.current.text_download;
-                                        font-size: InterfaceStyle.tv ? 18px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         font-weight: 600;
                                         overflow: elide;
                                         min-width: 0px;
@@ -914,7 +931,7 @@ export component LibraryPage {
                                     // Show the saved total so an active filter or search doesn't read as a
                                     // shrunken library; "x of y" only when they differ.
                                     text: root.library.length == root.library_total || root.library_total == 0 ? @tr("({n} item)" | "({n} items)" % root.library.length) : @tr("({} of {n} item)" | "({} of {n} items)" % root.library_total, root.library.length);
-                                    font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    font-size: InterfaceStyle.tv ? 20px : 13px;
                                     color: Theme.current.text_hint;
                                     vertical-alignment: center;
                                 }
@@ -924,7 +941,7 @@ export component LibraryPage {
                         }
                         if root.library_notice != "": Text {
                             text: root.library_notice;
-                            font-size: InterfaceStyle.tv ? 18px : 13px;
+                            font-size: InterfaceStyle.tv ? 20px : 13px;
                             color: Theme.current.text_hint;
                             wrap: word-wrap;
                         }
@@ -1050,7 +1067,7 @@ export component LibraryPage {
                                         }
                                         sort_label := Text {
                                             x: 42px; width: parent.width - 56px; height: 100%;
-                                            text: root.sort_name; color: Theme.current.text_primary; font-size: 15px;
+                                            text: root.sort_name; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 15px;
                                             vertical-alignment: center; overflow: elide;
                                         }
                                         sort_touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_sort_menu(); } }
@@ -1163,7 +1180,7 @@ export component LibraryPage {
 
                 Text {
                     text: root.query != "" ? @tr("No matching titles in your library.") : SmartCollectionsBridge.selected_id != "" ? @tr("No saved titles match this smart collection yet. It updates automatically as your library, watch progress and cached metadata change.") : root.library_empty_hint;
-                    font-size: InterfaceStyle.tv ? 18px : 14px;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
                     color: Theme.current.text_muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;

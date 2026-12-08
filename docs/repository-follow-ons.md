@@ -526,6 +526,51 @@ GPL/LGPL distribution requirements for the shipped combination, including
 any installation information that applies. The current release workflow only
 attaches APKs and GitHub-generated notes.
 
+## TV redesign: what the first pass left
+
+Status: the TV pass (branch `ui/tv-redesign`, spec in the approved `tv.html`
+preview) built the Home hero (the title in progress by default, then the focused
+card), the slim expanding rail with a TV-only Search item, the TV focus
+ring/scale, the on-screen keyboard Search page beside live results, Detail's
+TV sizes (stream rows and episode cards stay the phone/desktop ones),
+player control sizing and Settings → Display → Screen margins. Still open, all
+gated on `InterfaceStyle.tv`:
+
+- **Settings**: the two-pane layout is the existing one; its rows, links and
+  switches are nova-kit components (`SettingsRow`, `SettingsLink`, `SettingsCard`),
+  so tv.html's large white-focus rows and 76px switches need TV variants in the
+  kit (shared with nova-reader) or Nova-side wrappers.
+- **Rail**: no profile avatar at the top yet; Search is section 6 only in the
+  TV order of `NavState.step`. Home has the vertical rail model; Discover,
+  Library, Calendar, Downloads, More and Settings still step zone 0 with
+  Left/Right in places.
+- **Home**: the OK / Hold OK / Back legend, the hero's "+" (add to library) and
+  long-press side sheet are not built.
+- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
+  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
+  "S1 E3 · 24 min left" line under the buttons are not built.
+- **Search**: no voice button; recent searches show only when the keyboard
+  column has room (1080p, not 720p). Results are a plain poster grid without
+  pagination (`search_can_load_more` is ignored).
+- **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
+  Best match card and grouping chips are not built.
+- **Player**: seek thumbnails need preview frames from the backend (none exist);
+  an Up Next card that takes focus near the end; audio/subtitle choices as a
+  two-column side sheet instead of the settings panel's pages.
+- **Library, Discover, Calendar, Downloads, profile picker**: posters already
+  use the ring and scale; chip rows with accent-wash selection, the week strip
+  and the profile picker's large avatars are still the earlier TV styling.
+- **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
+  its own component; Library/Discover posters, Detail tabs and the keyboard keys
+  still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The
+  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows only, not
+  the Library and Discover grids.
+- **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
+  catalog card (the TvHero stand-in is not reached); check on a device.
+- **Device checks**: overscan on real TVs (the Screen margins default), the
+  hero's backdrop fetch cost while a D-pad is held, focus-ring legibility on
+  bright artwork and the 1.1 scale's clipping inside row viewports.
+
 ## Android in-app updater follow-ons
 
 - Untested on a device: the dialog on phone and TV, the install-permission round
