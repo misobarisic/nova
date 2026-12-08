@@ -86,5 +86,10 @@ export global HomeBridge {
     callback featured_picked();
     callback featured_watch_now();
     callback featured_step(int);
+    // TV Home: add the featured slide (kind 0) or a catalog card (kind 1,
+    // flat index) to the library. Rust handles it directly (run.rs) and
+    // publishes `featured_in_library` for the hero's "+" / ✓.
+    callback add_to_library(int, int);
+    in-out property <bool> featured_in_library;
     callback exit_to_background();
 }

@@ -844,6 +844,43 @@ impl Bridge {
     }
 
     /// Detail-page "Add to library / Remove from library" toggle.
+    /// Add a catalog title to the library from its card (TV Home's hero "+"
+    /// and card sheet). Idempotent: removal stays on Detail, and the
+    /// possible-duplicate prompt lives in the Detail modal, so it is skipped.
+    pub(super) fn add_preview_to_library(&self, preview: &MetaPreview) {
+        if profile_policy::restricted() && !self.require_profile_management() {
+            return;
+        }
+        if self.library_contains(&preview.type_, &preview.id) {
+            return;
+        }
+        let Some(_reservation) = persistence::reserve(1) else {
+            return;
+        };
+        {
+            let mut state = self.shared.lock().unwrap();
+            upsert_library(
+                &mut state.entries,
+                LibraryEntry {
+                    id: preview.id.clone(),
+                    type_: preview.type_.clone(),
+                    name: preview.title(),
+                    year: preview.year_str().unwrap_or_default(),
+                    poster_url: preview.poster.clone().unwrap_or_default(),
+                    background_url: preview.background.clone().unwrap_or_default(),
+                    genres: preview.genres.clone(),
+                    description: preview.description.clone().unwrap_or_default(),
+                    categories: Vec::new(),
+                    watch_status: WatchStatus::Auto,
+                    imported_tracking_status: None,
+                    added_at_secs: now_secs(),
+                },
+            );
+        }
+        self.persist_library();
+        self.apply_library_to_ui();
+    }
+
     pub(super) fn toggle_current_in_library(&self) {
         self.toggle_current_in_library_inner(false);
     }

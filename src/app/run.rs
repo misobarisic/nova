@@ -117,6 +117,14 @@ pub(super) fn wire_page_navigation(app: &AppWindow, bridge: &Bridge) {
         }
     });
 
+    // TV rail: the profile avatar opens the profile picker.
+    let weak = app.as_weak();
+    app.global::<crate::NavState>().on_profile_picked(move || {
+        if let Some(app) = weak.upgrade() {
+            app.invoke_tv_open_profiles();
+        }
+    });
+
     let weak = app.as_weak();
     app.global::<crate::NavState>()
         .on_downloads_picked(move || {
@@ -796,6 +804,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let b = bridge.clone();
     app.on_home_featured_step(move |d| b.home_showcase_step(d));
+
+    // TV Home: the hero's "+" and the card sheet's Add to Library.
+    let b = bridge.clone();
+    app.global::<crate::HomeBridge>()
+        .on_add_to_library(move |kind, index| b.home_add_to_library(kind, index));
 
     let b = bridge.clone();
     app.on_continue_picked(move |i| b.continue_picked(i as usize));

@@ -8,13 +8,13 @@ import { TitleArtwork } from "title-artwork.slint";
 import { ScrollView } from "scrollview.slint";
 
 import { PillButton } from "settings-controls.slint";
-import { MenuSheet } from "menusheet.slint";
+import { TvSideSheet } from "tv-sheet.slint";
 import { CardMenu, CardMenuAction } from "title-menu.slint";
 import { SideNav } from "sidenav.slint";
 import { BottomNav } from "bottomnav.slint";
 
-import { TvFocusRing, TvFocus } from "tv-focus.slint";
-import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch } from "icons.slint";
+import { TvFocus, TvLegend } from "tv-focus.slint";
+import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck } from "icons.slint";
 
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
 // only when the card offers the next episode of a series still being
@@ -280,9 +280,11 @@ component ContinueCard inherits Rectangle {
         // TV: the focused card grows and wears the white ring; the ring sits
         // outside the card, so it is drawn beside rather than inside the
         // clipped artwork.
-        if InterfaceStyle.tv: TvFocusRing {
-            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
-            shown: root.focused;
+        if InterfaceStyle.tv: NvFocusRing {
+            y: self.x + lift.y;
+            visible-focus: root.focused;
+            radius: Theme.card_corner_radius;
+            target-width: parent.width; target-height: parent.height;
         }
         lift := Rectangle {
             width: 100%;
@@ -515,9 +517,11 @@ component UpcomingCard inherits Rectangle {
         // TV: the focused card grows and wears the white ring; the ring sits
         // outside the card, so it is drawn beside rather than inside the
         // clipped artwork.
-        if InterfaceStyle.tv: TvFocusRing {
-            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
-            shown: root.focused;
+        if InterfaceStyle.tv: NvFocusRing {
+            y: self.x + lift.y;
+            visible-focus: root.focused;
+            radius: Theme.card_corner_radius;
+            target-width: parent.width; target-height: parent.height;
         }
         lift := Rectangle {
             width: 100%;
@@ -607,9 +611,11 @@ component HomeCatalogPosterCard inherits Rectangle {
         // TV: the focused card grows and wears the white ring; the ring sits
         // outside the card, so it is drawn beside rather than inside the
         // clipped artwork.
-        if InterfaceStyle.tv: TvFocusRing {
-            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
-            shown: root.focused;
+        if InterfaceStyle.tv: NvFocusRing {
+            y: self.x + lift.y;
+            visible-focus: root.focused;
+            radius: Theme.card_corner_radius;
+            target-width: parent.width; target-height: parent.height;
         }
         lift := Rectangle {
             width: 100%;
@@ -1764,6 +1770,11 @@ export component HomePage {
     callback featured_picked();
     callback featured_watch_now();
     callback featured_step(int);
+    // TV: add a title to the library from Home without opening Detail.
+    // kind 0 the featured slide (hero "+"), 1 a catalog card (flat index).
+    callback add_to_library(int, int);
+    // Whether the featured slide's title is in the library (hero "+" vs ✓).
+    in property <bool> featured_in_library: false;
     // System back on the root screen: background the app (Android moves
     // the task to the back, keeping process state; desktop never fires it).
     callback exit_to_background();
@@ -1783,11 +1794,15 @@ export component HomePage {
     property <bool> menu_new: false;
     property <bool> menu_history: false;
     property <bool> menu_recommendation: false;
+    // TV: a plain catalog card (no history action): Open / Add to Library.
+    property <bool> menu_catalog: false;
+    property <HomeCatalogCard> menu_card;
     property <string> menu_history_id;
     property <string> menu_history_type;
     property <string> menu_history_title;
 
     function open_history_menu(entry: HomeCatalogCard) {
+        root.menu_catalog = false;
         root.menu_anchored = false;
         root.menu_upcoming = false;
         root.menu_new = false;
@@ -1801,6 +1816,7 @@ export component HomePage {
 
     function open_continue_menu(idx: int) {
         root.menu_history = false;
+        root.menu_catalog = false;
         if (root.menu_open) {
             root.close_menu();
             return;
@@ -1833,6 +1849,7 @@ export component HomePage {
         root.menu_episode = root.new_episode_rows[idx];
         root.menu_anchored = false;
         root.menu_history = false;
+        root.menu_catalog = false;
         root.menu_upcoming = false;
         root.menu_new = true;
         root.menu_idx = idx;
@@ -1840,6 +1857,7 @@ export component HomePage {
     }
 
     function open_upcoming_menu(idx: int) {
+        root.menu_catalog = false;
         root.menu_anchored = false;
         root.menu_history = false;
         root.menu_new = false;
@@ -1933,7 +1951,19 @@ export component HomePage {
         if ((root.view == -3 || (root.view == 0 && root.kb_zone == 4)) && root.kb_idx >= 0 && root.kb_idx < root.new_episode_rows.length) { root.open_new_episode_menu(root.kb_idx); return true; }
         let upcoming = root.view == 2 ? root.kb_idx : root.kb_up_idx;
         if (!root.cal_open && (root.view == 2 || (root.view == 0 && root.kb_zone == 2)) && upcoming >= 0 && upcoming < root.upcoming_rows.length) { root.open_upcoming_menu(upcoming); return true; }
-        return root.open_focused_history_menu();
+        if (root.open_focused_history_menu()) { return true; }
+        // TV: any other catalog card gets Open / Add to Library.
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 3 && root.kb_idx >= 0 && root.kb_idx < root.catalog_cards.length) {
+            root.menu_anchored = false;
+            root.menu_history = false;
+            root.menu_upcoming = false;
+            root.menu_new = false;
+            root.menu_catalog = true;
+            root.menu_card = root.catalog_cards[root.kb_idx];
+            root.menu_open = true;
+            return true;
+        }
+        return false;
     }
 
     // Remotes send repeated Return presses while OK is held. Delay the primary
@@ -2086,6 +2116,12 @@ export component HomePage {
     // TV Back on the landing: first return to the start of the first row
     // (like a remote's Home), and only from there leave the app.
     function tv_back_to_start() -> bool {
+        // Back on the open rail closes it (like Right), as in tv.html.
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.kb_active) {
+            root.kb_zone = root.tv_rail_return == 0 ? 1 : root.tv_rail_return;
+            root.kb_clamp_idx();
+            return true;
+        }
         if (!InterfaceStyle.tv || root.view != 0 || root.catalog_order.length == 0) { return false; }
         let first = root.catalog_order[0];
         let at_start = root.kb_zone == 0
@@ -2249,7 +2285,7 @@ export component HomePage {
     function kb_right() {
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 8; return; }
-        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(!root.tv_resume && root.featured_count > 1 ? 3 : 1, root.tv_featured_control + 1); return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(root.tv_resume ? 1 : root.featured_count > 1 ? 4 : 2, root.tv_featured_control + 1); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_zone = root.tv_rail_return == 0 ? 1 : root.tv_rail_return; root.kb_clamp_idx(); return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: the next day.
@@ -2276,7 +2312,8 @@ export component HomePage {
         }
     }
 
-    // TV hero buttons: 0 Resume/Watch, 1 Details, 2/3 previous/next slide.
+    // TV hero buttons: 0 Resume/Watch, 1 Details; on the featured rotation
+    // also 2 "+" (add to library), 3/4 previous/next slide.
     function tv_hero_press(control: int) {
         root.tv_featured_control = control;
         if (root.tv_resume) {
@@ -2286,7 +2323,8 @@ export component HomePage {
         }
         else if (control == 0) { root.featured_watch_now(); }
         else if (control == 1) { root.featured_picked(); }
-        else { root.step_featured(control == 2 ? -1 : 1); }
+        else if (control == 2) { if (!root.featured_in_library) { root.add_to_library(0, 0); } }
+        else { root.step_featured(control == 3 ? -1 : 1); }
     }
 
     function kb_enter() {
@@ -2324,6 +2362,7 @@ export component HomePage {
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
             else if root.kb_nav == 6 { NavState.search_picked(); }
+            else if root.kb_nav == 7 { NavState.profile_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             if (root.kb_idx >= 0 && root.kb_idx < root.continue_rows.length) {
@@ -2810,17 +2849,26 @@ export component HomePage {
                                     focused: root.kb_active && root.tv_featured_control == 1;
                                     clicked => { root.tv_hero_press(1); }
                                 }
+                                // The title in progress is already in the
+                                // library; the rotation's titles get a "+".
+                                if !root.tv_resume: NvIconButton {
+                                    label: root.featured_in_library ? @tr("In Library") : @tr("Add to Library");
+                                    focused: root.kb_active && root.tv_featured_control == 2;
+                                    clicked => { root.tv_hero_press(2); }
+                                    if !root.featured_in_library: IcAdd { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 28px; height: 28px; fill: Theme.current.text_primary; }
+                                    if root.featured_in_library: IcCheck { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 28px; height: 28px; fill: Theme.current.text_primary; }
+                                }
                                 if !root.tv_resume && root.featured_count > 1: NvButton {
                                     kind: 1;
                                     label: "‹"; accessible-label: @tr("Previous");
-                                    focused: root.kb_active && root.tv_featured_control == 2;
-                                    clicked => { root.tv_hero_press(2); }
+                                    focused: root.kb_active && root.tv_featured_control == 3;
+                                    clicked => { root.tv_hero_press(3); }
                                 }
                                 if !root.tv_resume && root.featured_count > 1: NvButton {
                                     kind: 1;
                                     label: "›"; accessible-label: @tr("Next");
-                                    focused: root.kb_active && root.tv_featured_control == 3;
-                                    clicked => { root.tv_hero_press(3); }
+                                    focused: root.kb_active && root.tv_featured_control == 4;
+                                    clicked => { root.tv_hero_press(4); }
                                 }
                             }
                         }
@@ -3885,18 +3933,22 @@ export component HomePage {
             dismissing => { nav_scope.focus(); }
             closed => { root.close_menu(); }
         }
-        cont_sheet := MenuSheet {
+        // TV: Hold OK (or Menu) opens the focused card's actions as a side
+        // panel (tv.html); desktop and touch keep the CardMenu above.
+        cont_sheet := TvSideSheet {
             open: root.menu_open && InterfaceStyle.tv;
-            anchored: root.menu_anchored; anchor_x: root.menu_anchor_x; anchor_y: root.menu_anchor_y;
-            width: 100%;
-            height: 100%;
-            safe-bottom: root.safe-bottom;
-            safe-left: root.safe-left;
+            safe-top: root.safe-top;
             safe-right: root.safe-right;
-            max_h: root.height * 0.85;
-            sheet_title: root.menu_history ? root.menu_history_title : root.menu_upcoming && root.menu_idx >= 0 && root.menu_idx < root.upcoming_rows.length
+            safe-bottom: root.safe-bottom;
+            sheet_title: root.menu_catalog ? root.menu_card.title : root.menu_history ? root.menu_history_title : root.menu_upcoming && root.menu_idx >= 0 && root.menu_idx < root.upcoming_rows.length
                 ? root.upcoming_rows[root.menu_idx].title : root.menu_episode.title;
-            items: root.menu_history && root.menu_recommendation ? [
+            sheet_subtitle: root.menu_catalog ? root.menu_card.year : root.menu_history ? "" : root.menu_upcoming && root.menu_idx >= 0 && root.menu_idx < root.upcoming_rows.length
+                ? root.upcoming_rows[root.menu_idx].subtitle + (root.upcoming_rows[root.menu_idx].date != "" ? " · " + root.upcoming_rows[root.menu_idx].date : "")
+                : root.menu_episode.subtitle;
+            items: root.menu_catalog ? [
+                { label: @tr("Open"), enabled: true },
+                { label: @tr("Add to Library"), enabled: true },
+            ] : root.menu_history && root.menu_recommendation ? [
                 { label: @tr("Open"), enabled: true },
                 { label: @tr("Hide recommendation"), enabled: true },
             ] : root.menu_upcoming ? [ { label: @tr("Enter series"), enabled: true } ] : [
@@ -3906,9 +3958,12 @@ export component HomePage {
                 { label: @tr("Reveal episode spoilers"), enabled: !root.menu_history },
                 { label: @tr("Last time"), enabled: !root.menu_history && !root.menu_new && root.menu_episode.media_type != "movie" },
             ];
+            item_tones: root.menu_catalog || root.menu_upcoming ? [] : root.menu_history && root.menu_recommendation ? [0, 1] : [0, 0, 1, 0, 0];
             picked(a) => {
                 // Closing can synchronously restore focus or rebuild rows.
                 // Capture every target before the next layer is allowed to open.
+                let catalog = root.menu_catalog;
+                let card = root.menu_card;
                 let history = root.menu_history;
                 let history-type = root.menu_history_type;
                 let history-id = root.menu_history_id;
@@ -3918,7 +3973,10 @@ export component HomePage {
                 let new-row = root.menu_new;
                 let episode = root.menu_episode;
                 root.close_menu();
-                if (history) {
+                if (catalog) {
+                    if (a == 0) { root.kb_active = false; root.catalog_card_picked(card.flat_index); }
+                    else { root.add_to_library(1, card.flat_index); }
+                } else if (history) {
                     root.history_action(history-type, history-id, recommendation ? (a == 0 ? 1 : 3) : a);
                 } else if (upcoming) {
                     root.kb_active = false;
@@ -3930,6 +3988,16 @@ export component HomePage {
             }
             closed => { root.close_menu(); }
         }
+    }
+    // TV: the remote legend for whatever holds the focus, top right on Home
+    // (tv.html; the rows own the bottom). Hidden while the side sheet is open.
+    if InterfaceStyle.tv && root.view == 0 && !root.menu_open && root.kb_active && root.kb_zone <= 6: TvLegend {
+        x: parent.width - self.width - root.safe-right - (CastBridge.available ? 116px : 48px);
+        y: root.safe-top + 24px;
+        keys: root.kb_zone == 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : root.kb_zone == 6 ? [{ key: @tr("OK"), label: @tr("Select") }, { key: "←", label: @tr("Menu") }]
+            : root.kb_zone == 5 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("To start") }]
+            : [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Hold OK"), label: @tr("More options") }, { key: @tr("Back"), label: @tr("To start") }];
     }
     if root.view == 0 && !InterfaceStyle.tv: PillButton {
         width: 44px; height: 44px; label: "";
