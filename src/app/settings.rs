@@ -856,7 +856,9 @@ impl Bridge {
                     app.get_background_style_index(),
                 ),
                 accent_color: nova_config::AccentColor::from_index(app.get_accent_color()),
-                card_style: Some(nova_config::CardStyle::from_index(app.get_card_style_index())),
+                card_style: Some(nova_config::CardStyle::from_index(
+                    app.get_card_style_index(),
+                )),
                 button_style: Some(nova_config::ButtonStyle::from_index(
                     app.get_button_style_index(),
                 )),
