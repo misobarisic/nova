@@ -1134,7 +1134,6 @@ fn chosen_source_report_survives_discarded_results_and_retires_on_generation_and
                 ),
                 addon: "Own addon".into(),
                 download: None,
-                stream: None,
             };
             let expected = party_source::fingerprint(&chosen.source).unwrap();
             bridge.shared.lock().unwrap().streams = vec![chosen.clone()];
@@ -1193,7 +1192,6 @@ fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_
                 source: StreamSource::Url(url.into()),
                 addon: "Own addon".into(),
                 download: None,
-                stream: None,
             };
             let own = vec![
                 row("first", "https://media.example/one"),
