@@ -576,10 +576,10 @@ export component DownloadsPage inherits Rectangle {
             if !InterfaceStyle.tv && root.transfers.length > 0: Text { vertical-stretch: 0; text: @tr("Transfers") + " · " + root.transfers.length; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
             if !InterfaceStyle.tv && root.transfers.length > 0: Rectangle {
                 vertical-stretch: 0;
-                height: transfers_col.preferred-height;
+                height: cinema_transfers_col.preferred-height;
                 // Cinema: transfers lead the page as plain rows, no card.
                 clip: true;
-                transfers_col := VerticalLayout {
+                cinema_transfers_col := VerticalLayout {
                     y: 0px; width: 100%; height: self.preferred-height; spacing: 0px;
             for transfer[index] in root.transfers: DownloadEpisodeRow { first: index == 0; artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 4 && root.tv-episode == index; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } episode: transfer; narrow: root.narrow; action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
                 }

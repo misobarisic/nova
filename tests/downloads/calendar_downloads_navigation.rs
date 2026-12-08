@@ -358,6 +358,7 @@ fn calendar_and_downloads_destinations_fit_desktop_and_phone() {
                                     "Play".into()
                                 },
                                 action_kind: 4,
+                                ..Default::default()
                             })
                             .collect::<Vec<_>>(),
                     ))
