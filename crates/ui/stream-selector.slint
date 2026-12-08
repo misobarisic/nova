@@ -439,15 +439,28 @@ component StreamList {
                     }
 
                     // Cinema: the one meta line (size · seeders · audio/HDR).
-                    card_title := Text {
-                        visible: !root.cinema || self.text != "";
-                        text: root.cinema ? (st.meta != "" ? st.meta : st.size != "" ? st.size : st.description)
-                            : (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
-                        color: root.cinema ? NovaTheme.text-meta : Theme.current.text_secondary;
-                        font-size: root.cinema ? NovaTheme.fs-meta : InterfaceStyle.tv ? 18px : 14px;
+                    // Only when there is one: an invisible Text still takes
+                    // its line in a layout, which the `row_measure` copy (an
+                    // `if`) does not count, so rows without size or seeders
+                    // (AniKoto-style addons) clipped their last lines.
+                    if root.cinema && (st.meta != "" || st.size != "" || st.description != ""): Text {
+                        text: st.meta != "" ? st.meta : st.size != "" ? st.size : st.description;
+                        color: NovaTheme.text-meta;
+                        font-size: NovaTheme.fs-meta;
                         font-weight: 400;
                         wrap: word-wrap;
-                        max-lines: root.cinema ? 2 : 0;
+                        max-lines: 2;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        width: 100%;
+                        min-width: 0px;
+                    }
+                    if !root.cinema: card_title := Text {
+                        text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
+                        color: Theme.current.text_secondary;
+                        font-size: InterfaceStyle.tv ? 18px : 14px;
+                        font-weight: 400;
+                        wrap: word-wrap;
                         overflow: elide;
                         vertical-alignment: center;
                         width: 100%;
