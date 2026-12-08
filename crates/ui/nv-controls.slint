@@ -68,6 +68,9 @@ export component NvButton inherits Rectangle {
     border-width: root.kind == 1 ? 1px : 0px;
     border-color: NovaTheme.line-strong;
     animate background { duration: Anim.hover_fast; }
+    // TV: the focused control grows with its ring (1 elsewhere).
+    transform-scale: root.keyboard-focused ? NovaTheme.focus-scale : 1.0;
+    animate transform-scale { duration: 120ms; easing: ease-out; }
 
     row := HorizontalLayout {
         alignment: center;

@@ -1393,47 +1393,6 @@ component FeaturedShowcase inherits Rectangle {
 
 }
 
-// TV hero action: a large pill. The primary one is filled with the accent;
-// the others are outlined. Focus scales it and adds the white ring.
-component TvHeroButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> primary: false;
-    in property <bool> focused: false;
-    in property <bool> play-icon: false;
-    callback clicked();
-    accessible-role: button;
-    accessible-label: root.label;
-    height: 64px;
-    width: Math.max(64px, row.preferred-width + (root.label == "" ? 0px : 56px));
-    border-radius: 32px;
-    background: root.primary ? Theme.current.accent : (root.focused ? Theme.current.text_bright : Theme.current.control_hover);
-    border-width: root.primary || root.focused ? 0px : 2px;
-    border-color: Theme.current.primary_button_border;
-    transform-scale: root.focused ? TvFocus.control-scale : 1.0;
-    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-    row := HorizontalLayout {
-        alignment: center;
-        spacing: 12px;
-        if root.play-icon: Rectangle {
-            width: 26px;
-            IcPlay {
-                y: (parent.height - 26px) / 2; width: 26px; height: 26px;
-                fill: root.primary ? Theme.current.on_accent : root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
-            }
-        }
-        if root.label != "": Text {
-            text: root.label;
-            font-size: 24px;
-            font-weight: 700;
-            vertical-alignment: center;
-            color: root.primary ? Theme.current.on_accent : root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
-        }
-        @children
-    }
-    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 32px; shown: root.focused; }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
-
 // The title you are in the middle of takes the hero: its artwork, where you
 // are, how far in, and one solid Resume. The catalog showcase only takes the
 // hero when nothing is in progress (and on TV, which keeps its own layout).
@@ -2197,18 +2156,24 @@ export component HomePage {
         }
     }
 
+    // TV hero buttons: 0 Resume/Watch, 1 Details, 2/3 previous/next slide.
+    function tv_hero_press(control: int) {
+        root.tv_featured_control = control;
+        if (root.tv_resume) {
+            let r = root.continue_rows[0];
+            root.kb_active = false;
+            root.home_episode_action(false, r.media_type, r.id, r.episode_id, control == 0 ? 0 : 1);
+        }
+        else if (control == 0) { root.featured_watch_now(); }
+        else if (control == 1) { root.featured_picked(); }
+        else { root.step_featured(control == 2 ? -1 : 1); }
+    }
+
     function kb_enter() {
         if root.kb_zone == 8 { root.search_picked(); return; }
         if root.kb_zone == 7 { CastBridge.show(); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
-            if (root.tv_resume) {
-                let r = root.continue_rows[0];
-                root.kb_active = false;
-                root.home_episode_action(false, r.media_type, r.id, r.episode_id, root.tv_featured_control == 0 ? 0 : 1);
-            }
-            else if (root.tv_featured_control == 0) { root.featured_watch_now(); }
-            else if (root.tv_featured_control == 1) { root.featured_picked(); }
-            else { root.step_featured(root.tv_featured_control == 2 ? -1 : 1); }
+            root.tv_hero_press(root.tv_featured_control);
             return;
         }
         if (root.view == 2 && root.cal_open) {
@@ -2677,25 +2642,33 @@ export component HomePage {
                                 padding-top: 16px;
                                 spacing: 20px;
                                 alignment: start;
-                                TvHeroButton {
-                                    label: root.tv_resume ? @tr("Resume") + (root.continue_rows[0].ep_no == "" ? "" : " " + root.continue_rows[0].ep_no) : root.featured_watch_label; primary: true; play-icon: true;
+                                NvButton {
+                                    kind: 0;
+                                    label: root.tv_resume ? @tr("Resume") + (root.continue_rows[0].ep_no == "" ? "" : " " + root.continue_rows[0].ep_no) : root.featured_watch_label;
                                     focused: root.kb_active && root.tv_featured_control == 0;
-                                    clicked => { root.featured_watch_now(); }
+                                    clicked => { root.tv_hero_press(0); }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IcPlay { width: 24px; height: 24px; fill: Theme.current.on_accent; }
+                                    }
                                 }
-                                TvHeroButton {
+                                NvButton {
+                                    kind: 1;
                                     label: @tr("Details");
                                     focused: root.kb_active && root.tv_featured_control == 1;
-                                    clicked => { root.featured_picked(); }
+                                    clicked => { root.tv_hero_press(1); }
                                 }
-                                if !root.tv_resume && root.featured_count > 1: TvHeroButton {
+                                if !root.tv_resume && root.featured_count > 1: NvButton {
+                                    kind: 1;
                                     label: "‹"; accessible-label: @tr("Previous");
                                     focused: root.kb_active && root.tv_featured_control == 2;
-                                    clicked => { root.step_featured(-1); }
+                                    clicked => { root.tv_hero_press(2); }
                                 }
-                                if !root.tv_resume && root.featured_count > 1: TvHeroButton {
+                                if !root.tv_resume && root.featured_count > 1: NvButton {
+                                    kind: 1;
                                     label: "›"; accessible-label: @tr("Next");
                                     focused: root.kb_active && root.tv_featured_control == 3;
-                                    clicked => { root.step_featured(1); }
+                                    clicked => { root.tv_hero_press(3); }
                                 }
                             }
                         }
