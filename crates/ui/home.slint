@@ -2852,7 +2852,7 @@ export component HomePage {
                                 // The title in progress is already in the
                                 // library; the rotation's titles get a "+".
                                 if !root.tv_resume: NvIconButton {
-                                    label: root.featured_in_library ? @tr("In Library") : @tr("Add to Library");
+                                    label: root.featured_in_library ? @tr("In library") : @tr("Add to library");
                                     focused: root.kb_active && root.tv_featured_control == 2;
                                     clicked => { root.tv_hero_press(2); }
                                     if !root.featured_in_library: IcAdd { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 28px; height: 28px; fill: Theme.current.text_primary; }
@@ -3947,7 +3947,7 @@ export component HomePage {
                 : root.menu_episode.subtitle;
             items: root.menu_catalog ? [
                 { label: @tr("Open"), enabled: true },
-                { label: @tr("Add to Library"), enabled: true },
+                { label: @tr("Add to library"), enabled: true },
             ] : root.menu_history && root.menu_recommendation ? [
                 { label: @tr("Open"), enabled: true },
                 { label: @tr("Hide recommendation"), enabled: true },
