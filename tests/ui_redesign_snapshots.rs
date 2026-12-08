@@ -247,11 +247,12 @@ fn populate_library(app: &nova::AppWindow) {
         "Signal Fires",
     ];
     let statuses = [
-        ("Watching", "watching"),
-        ("Completed", "completed"),
-        ("Plan to Watch", "plan_to_watch"),
-        ("On Hold", "on_hold"),
-        ("Dropped", "dropped"),
+        // The real keys are the English status labels.
+        ("Watching", "Watching"),
+        ("Completed", "Completed"),
+        ("Plan to Watch", "Plan to Watch"),
+        ("On Hold", "On Hold"),
+        ("Dropped", "Dropped"),
     ];
     let cards: Vec<nova::MediaCard> = (0..12)
         .map(|i| nova::MediaCard {
@@ -285,6 +286,9 @@ fn shoot(width: u32, height: u32, form: &str) {
     app.show().unwrap();
     settle(800);
     save(&app, &format!("detail-{form}"));
+    app.set_detail_tab(3);
+    settle(800);
+    save(&app, &format!("detail-episodes-{form}"));
     app.hide().unwrap();
 
     let app = new_app(width, height);
