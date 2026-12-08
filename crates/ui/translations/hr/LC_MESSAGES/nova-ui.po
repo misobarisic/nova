@@ -6061,3 +6061,15 @@ msgstr "Pregled sinkronizacije, interval automatske sinkronizacije i dodavanje p
 
 msgid "No profile"
 msgstr "Nema profila"
+
+msgid "Top of Home"
+msgstr "Vrh početne stranice"
+
+msgid "Featured catalogs"
+msgstr "Istaknuti katalozi"
+
+msgid "Title in progress"
+msgstr "Naslov u tijeku"
+
+msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
+msgstr "Na vrhu početne stranice prikaži istaknute kataloge u nastavku ili naslov koji gledate. Kad jedan nema što prikazati, prikazuje se drugi."

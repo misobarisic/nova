@@ -99,6 +99,7 @@ export component SettingsPage {
     in-out property <bool> home_upcoming_enabled: true;
     in-out property <bool> home_episode_artwork: false;
     in-out property <bool> home_landscape_cards: false;
+    in-out property <bool> home_resume_hero: false;
     in-out property <bool> calendar_episode_artwork: false;
     in-out property <bool> downloads_episode_artwork: false;
     in-out property <bool> home_devices_enabled: true;
@@ -970,8 +971,9 @@ export component SettingsPage {
     // on Enter (Left/Right no-op); row 1 opens text edit mode.
     function kb_torrent_n() -> int { return root.torrent_enabled ? 7 : 1; }
 
-    // Four actions per Home catalog, followed by add, artwork, devices, and featured.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 5; }
+    // Four actions per Home catalog, followed by add, artwork, devices, Top of
+    // Home, the featured catalogs (remove each, then add) and Calendar artwork.
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 6; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -989,9 +991,13 @@ export component SettingsPage {
         } else if (root.kb_home == rows_end + 2) {
             root.home_devices_enabled = !root.home_devices_enabled;
             root.schedule_setting("home_devices_enabled");
-        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 3) {
-            root.home_catalog_removed(root.kb_home - rows_end - 3);
-        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 3) {
+        } else if (root.kb_home == rows_end + 3) {
+            // Two-way choice: Enter flips it (Left/Right move between rows here).
+            root.home_resume_hero = !root.home_resume_hero;
+            root.schedule_setting("home_resume_hero");
+        } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 4) {
+            root.home_catalog_removed(root.kb_home - rows_end - 4);
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 4) {
             root.home_catalog_add_requested();
         } else {
             root.calendar_episode_artwork = !root.calendar_episode_artwork;

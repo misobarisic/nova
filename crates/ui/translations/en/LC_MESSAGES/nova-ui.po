@@ -2222,3 +2222,15 @@ msgstr "Sync inspector, auto-sync interval and adding by endpoint ID"
 
 msgid "No profile"
 msgstr "No profile"
+
+msgid "Top of Home"
+msgstr "Top of Home"
+
+msgid "Featured catalogs"
+msgstr "Featured catalogs"
+
+msgid "Title in progress"
+msgstr "Title in progress"
+
+msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
+msgstr "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."

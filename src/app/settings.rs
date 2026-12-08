@@ -476,6 +476,7 @@ impl Bridge {
             app.set_home_upcoming_enabled(settings.home_row_enabled(&HomeRowSource::Upcoming));
             app.set_home_episode_artwork(settings.home_episode_artwork);
             app.set_home_landscape_cards(settings.home_landscape_cards);
+            app.set_home_resume_hero(settings.home_resume_hero);
             app.set_calendar_episode_artwork(settings.calendar_episode_artwork);
             app.set_downloads_episode_artwork(settings.downloads_episode_artwork);
             app.set_home_devices_enabled(settings.home_devices_enabled);
@@ -790,6 +791,7 @@ impl Bridge {
                 home_upcoming_enabled: app.get_home_upcoming_enabled(),
                 home_episode_artwork: app.get_home_episode_artwork(),
                 home_landscape_cards: app.get_home_landscape_cards(),
+                home_resume_hero: app.get_home_resume_hero(),
                 calendar_episode_artwork: app.get_calendar_episode_artwork(),
                 downloads_episode_artwork: app.get_downloads_episode_artwork(),
                 home_devices_enabled: app.get_home_devices_enabled(),

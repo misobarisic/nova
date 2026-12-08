@@ -1043,6 +1043,13 @@ cache_settings_type! {
     /// Independent of the artwork choice above; synced the same way.
     #[serde(default)]
     pub home_landscape_cards: bool,
+    /// Top of Home: lead with the title in progress instead of the featured
+    /// catalogs' rotating banner (TV: instead of the rotation before a card
+    /// is focused). Either falls back to the other when it has nothing to
+    /// show. Synced like the card shape; false (featured catalogs) is the
+    /// default, also for settings saved before the choice existed.
+    #[serde(default)]
+    pub home_resume_hero: bool,
     /// Prefer episode stills over series posters on Calendar rows. Upcoming
     /// and spoiler-protected episodes keep the poster. Synced like
     /// `home_episode_artwork`; defaults to series posters.
@@ -1330,6 +1337,7 @@ impl Default for CacheSettings {
             home_upcoming_enabled: true,
             home_episode_artwork: false,
             home_landscape_cards: false,
+            home_resume_hero: false,
             calendar_episode_artwork: false,
             downloads_episode_artwork: false,
             home_devices_enabled: true,

@@ -213,6 +213,26 @@ export component SettingsHomeModule inherits Window {
                 label: @tr("FEATURED SHOWCASE");
             }
 
+            // What leads Home: the featured banner (default) or the title in
+            // progress. Either falls back to the other when it has nothing to
+            // show, so the top of Home is never empty.
+            SettingsCard { SettingsRow {
+                setting-key: "home_resume_hero";
+                row-title: @tr("Top of Home");
+                row-desc: @tr("Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place.");
+                Segmented {
+                    labels: [@tr("Featured catalogs"), @tr("Title in progress")];
+                    current_index: SettingsBridge.home_resume_hero ? 1 : 0;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
+                    picked(i) => {
+                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 3;
+                        SettingsBridge.home_resume_hero = i == 1;
+                        SettingsContent.schedule_setting("home_resume_hero");
+                    }
+                }
+            } }
+
             Text {
                 width: 100%;
                 text: @tr("Choose addon catalogs and optional genres for the rotating banner. Each selection contributes up to five titles.");
@@ -258,11 +278,11 @@ export component SettingsHomeModule inherits Window {
                             caption: @tr("Remove"); icon: @image-url("../../assets/icons/player/trash.svg");
                             destructive: true;
                             roomy: true;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 3 && SettingsBridge.kb_active;
+                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 4 && SettingsBridge.kb_active;
                             clicked => {
                                 SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                                 SettingsBridge.kb_zone = 16;
-                                SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + i + 3;
+                                SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + i + 4;
                                 root.tip_label = "";
                                 SettingsBridge.home_catalog_removed(i);
                             }
@@ -275,11 +295,11 @@ export component SettingsHomeModule inherits Window {
                 label: @tr("Add catalog");
                 primary: true;
                 roomy: true;
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 3 && SettingsBridge.kb_active;
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4 && SettingsBridge.kb_active;
                 clicked => {
                     SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                     SettingsBridge.kb_zone = 16;
-                    SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 3;
+                    SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4;
                     SettingsBridge.home_catalog_add_requested();
                 }
             }
@@ -294,11 +314,11 @@ export component SettingsHomeModule inherits Window {
                 ToggleSwitch {
                     name: @tr("Episode artwork in Calendar");
                     checked <=> SettingsBridge.calendar_episode_artwork;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5 && SettingsBridge.kb_active;
                     toggled => {
                         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                         SettingsBridge.kb_zone = 16;
-                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 4;
+                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5;
                         SettingsContent.schedule_setting("calendar_episode_artwork");
                     }
                 }

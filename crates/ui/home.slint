@@ -1590,8 +1590,13 @@ export component HomePage {
     in-out property <bool> cal_open: false;
     in-out property <string> home_empty_hint: @tr("Nothing to continue — start watching a show or movie and it will show up here.");
     in property <bool> continue_enabled: true;
-    // Phone and desktop lead with the title in progress (see ResumeHero).
-    property <bool> resume_hero: !InterfaceStyle.tv && root.view == 0 && root.continue_enabled && root.continue_rows.length > 0;
+    // Settings → Home → Top of Home. Featured catalogs (the default) keep
+    // the rotating banner on top and Continue Watching as a plain row; the
+    // title in progress leads only when chosen, or when no featured catalog
+    // yields a slide, so the top of Home is never empty.
+    property <bool> resume_leads: SettingsBridge.home_resume_hero || root.featured_count == 0;
+    // Phone and desktop: the title in progress as a hero (see ResumeHero).
+    property <bool> resume_hero: !InterfaceStyle.tv && root.view == 0 && root.resume_leads && root.continue_enabled && root.continue_rows.length > 0;
     in property <string> featured_title;
     in property <string> featured_watch_label: @tr("Start");
     in property <image> featured_logo;
@@ -2117,12 +2122,20 @@ export component HomePage {
         : root.tv_focus_kind == 4 ? root.new_episode_rows[root.kb_idx].media_type + "/" + root.new_episode_rows[root.kb_idx].id : "";
     // The featured slide owns the hero on its buttons and before any card
     // was focused; otherwise the last focused card does.
-    // TV hero default: the title in progress (Resume/Details); the catalog
-    // showcase only when nothing is in progress.
-    property <bool> tv_resume: InterfaceStyle.tv && root.continue_enabled && root.continue_rows.length > 0;
+    // Which slide that is follows Top of Home (`resume_leads`): the title in
+    // progress (Resume/Details), or the catalog showcase rotation; each
+    // falls back to the other when it has nothing.
+    property <bool> tv_resume: InterfaceStyle.tv && root.resume_leads && root.continue_enabled && root.continue_rows.length > 0;
     property <bool> tv_has_hero: root.featured_count > 0 || root.tv_resume;
-    property <bool> tv_hero_featured: root.tv_has_hero && (root.kb_zone == 6 || TvHero.key == "");
+    // With the showcase leading, a published Continue head while no card is
+    // focused can only be left over from the title-in-progress mode (Top of
+    // Home changed while the hero was unfocused, or the page was rebuilt);
+    // it must not hold the hero instead of the rotation.
+    property <string> tv_continue_head_key: root.continue_rows.length > 0 ? root.continue_rows[0].media_type + "/" + root.continue_rows[0].id : "";
+    property <bool> tv_stale_resume: !root.tv_resume && root.tv_focus_kind == 0 && TvHero.key != "" && TvHero.key == root.tv_continue_head_key;
+    property <bool> tv_hero_featured: root.tv_has_hero && (root.kb_zone == 6 || TvHero.key == "" || root.tv_stale_resume);
     property <string> tv_hero_title: root.tv_hero_featured ? (root.tv_resume ? root.continue_rows[0].title : root.featured_title) : TvHero.title;
+    property <bool> tv_hero_logo: root.tv_hero_featured && !root.tv_resume && root.featured_logo.width > 0 && root.featured_logo.height > 0;
     property <string> tv_hero_kind: root.tv_hero_featured
         ? (root.tv_resume ? (root.continue_rows[0].media_type == "movie" ? @tr("Movie") : @tr("Series")) : (root.featured_type == "movie" ? @tr("Movie") : root.featured_type == "" ? "" : @tr("Series")))
         : TvHero.kind;
@@ -2717,7 +2730,17 @@ export component HomePage {
                             // No group opacity here: it renders the block as a layer,
                             // which left seams over the artwork. The text swaps once
                             // the focused title's details have arrived.
-                            Text {
+                            // Featured slides show the title's logo, as the
+                            // phone/desktop banner does; cards keep the text.
+                            if root.tv_hero_logo: Image {
+                                source: root.featured_logo;
+                                height: root.tv_compact ? 96px : 128px;
+                                image-fit: contain;
+                                horizontal-alignment: left;
+                                accessible-role: text;
+                                accessible-label: root.tv_hero_title;
+                            }
+                            if !root.tv_hero_logo: Text {
                                 text: root.tv_hero_title;
                                 font-size: self.text.character-count > 22 || root.tv_compact ? 56px : 72px;
                                 font-weight: 800;
