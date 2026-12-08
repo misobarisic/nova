@@ -120,6 +120,13 @@ export component Onboarding inherits Rectangle {
     property <bool> narrow: root.width < 600px;
     forward-focus: onboarding_scope;
     background: Theme.current.canvas;
+    // Collage and column geometry (declared on the root: the FocusScope
+    // below wraps the page, and these are read as `root.*`).
+    property <int> collage_cols: root.narrow ? 4 : 5;
+    property <length> collage_w: root.narrow ? root.width : root.width * 0.56;
+    property <length> collage_h: root.narrow ? Math.min(420px, root.height * 0.45) : root.height;
+    property <length> tile_w: (root.collage_w + 40px - (root.collage_cols - 1) * 10px) / root.collage_cols;
+    property <length> column_w: root.narrow ? root.width - root.safe_left - root.safe_right : Math.min(InterfaceStyle.tv ? 640px : 560px, root.width - root.collage_w * 0.9 - root.safe_right);
     onboarding_scope := FocusScope {
         width: 100%; height: 100%;
         init => { root.last_back_request = root.system_back_request; self.focus(); }
@@ -159,10 +166,6 @@ export component Onboarding inherits Rectangle {
     // family, staggered by column. Plain fills and one gradient scrim, a
     // fixed small tile count, no rotation, blur or opacity layers (cheap on
     // TV boxes). Phones put it above the column, wide layouts on the left.
-    property <int> collage_cols: root.narrow ? 4 : 5;
-    property <length> collage_w: root.narrow ? root.width : root.width * 0.56;
-    property <length> collage_h: root.narrow ? Math.min(420px, root.height * 0.45) : root.height;
-    property <length> tile_w: (root.collage_w + 40px - (root.collage_cols - 1) * 10px) / root.collage_cols;
     collage := Rectangle {
         x: 0px; y: 0px;
         width: root.collage_w; height: root.collage_h;
@@ -191,7 +194,6 @@ export component Onboarding inherits Rectangle {
 
     // The column: phones start it inside the faded lower part of the
     // collage; wide layouts centre it vertically to the collage's right.
-    property <length> column_w: root.narrow ? root.width - root.safe_left - root.safe_right : Math.min(InterfaceStyle.tv ? 640px : 560px, root.width - root.collage_w * 0.9 - root.safe_right);
     panel := Rectangle {
         x: root.narrow ? root.safe_left : Math.max(root.collage_w * 0.9, root.width - root.safe_right - self.width - 64px);
         y: root.narrow ? root.safe_top : root.safe_top + (root.height - root.safe_top - root.safe_bottom - self.height) / 2;

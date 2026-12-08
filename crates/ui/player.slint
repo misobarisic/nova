@@ -1478,7 +1478,7 @@ component TvTrackSheet inherits Rectangle {
     in property <int> subtitle_addon_status;
     in property <bool> kb_active;
     in property <int> column;
-    in property <int> row;
+    in property <int> sheet_row;
     in property <length> inset_top;
     in property <length> inset_right;
     in property <length> inset_bottom;
@@ -1489,8 +1489,8 @@ component TvTrackSheet inherits Rectangle {
     // Each column keeps its own scroll row when focus moves to the other.
     private property <int> audio_row: 0;
     private property <int> sub_row: 0;
-    function remember() { if root.column == 0 { root.audio_row = root.row; } else { root.sub_row = root.row; } }
-    changed row => { root.remember(); }
+    function remember() { if root.column == 0 { root.audio_row = root.sheet_row; } else { root.sub_row = root.sheet_row; } }
+    changed sheet_row => { root.remember(); }
     changed column => { root.remember(); }
     init => { root.remember(); }
     private property <length> pitch: 84px;
@@ -1534,7 +1534,7 @@ component TvTrackSheet inherits Rectangle {
                         label: track.lang + (track.title != "" ? " — " + track.title : "");
                         value: track.codec;
                         selected: track.selected;
-                        focused: root.kb_active && root.column == 0 && root.row == i;
+                        focused: root.kb_active && root.column == 0 && root.sheet_row == i;
                         activate => { root.pick_audio(track.index); }
                     }
                 }
@@ -1542,25 +1542,25 @@ component TvTrackSheet inherits Rectangle {
                     spacing: root.pitch - 76px;
                     TvSheetRow {
                         label: @tr("Off"); selected: root.sub_off;
-                        focused: root.kb_active && root.column == 1 && root.row == 0;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == 0;
                         activate => { root.pick_sub(-1); }
                     }
                     for track[i] in root.sub_tracks: TvSheetRow {
                         label: track.lang + (track.title != "" ? " — " + track.title : "");
                         value: track.codec;
                         selected: track.selected;
-                        focused: root.kb_active && root.column == 1 && root.row == i + 1;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == i + 1;
                         activate => { root.pick_sub(track.index); }
                     }
                     TvSheetRow {
                         label: @tr("Appearance & timing"); chevron: true;
-                        focused: root.kb_active && root.column == 1 && root.row == root.sub_tracks.length + 1;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 1;
                         activate => { root.tool(5); }
                     }
                     TvSheetRow {
                         label: @tr("Second subtitles"); chevron: true;
                         value: root.secondary_label != "" ? root.secondary_label : @tr("Off");
-                        focused: root.kb_active && root.column == 1 && root.row == root.sub_tracks.length + 2;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 2;
                         activate => { root.tool(8); }
                     }
                     if root.subtitle_addon_status > 0: SubtitleAddonStatus { status: root.subtitle_addon_status; }
@@ -4414,7 +4414,7 @@ export component PlayerOverlay {
             subtitle_addon_status: root.subtitle_addon_status;
             kb_active: root.kb_active;
             column: root.tv_sheet_col;
-            row: root.kb_menu;
+            sheet_row: root.kb_menu;
             pick_audio(i) => { root.pick_audio_track(i); }
             pick_sub(i) => { root.pick_sub_track(i); }
             tool(page) => { root.open_subtitle_tool(page, 5); }

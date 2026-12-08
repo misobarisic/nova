@@ -20,97 +20,43 @@ Card shape (Portrait / Landscape), Downloads (transfers first, Ready to watch,
 chromeless rows, one round play/pause action), Calendar agenda rows, and the
 "series poster or episode image" choice for Calendar and Downloads.
 
-Still to bring across:
+Finished on `ui/finish` (2026-12-08): Calendar (week strip, month-cell
+posters, agenda beside the desktop grid), the player OSD, episode cards,
+Detail's Resume and stream chips on `NvButton` / `NvChip`, onboarding, the
+Settings landing and More (grouped 56px rows, phone tool shortcuts, Advanced
+and Card shape in the keyboard zones), Discover's scope chip, Library pills,
+the desktop Smart downloads panel and the player loading artwork choice.
+What still differs from the preview:
 
 - **Calendar**: phones still open on Month (the preview opens on the week
-  strip + Timeline; changing the default view was left out as a behaviour
-  change), the desktop header keeps the search field and the text
-  Reminders/Export button instead of icon buttons, and agenda rows have no air
-  time or New badge (no data for them). TV keeps the vertical agenda instead
-  of tv.html's day row of wide cards plus a Later row.
-- **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
-  centred, a 6px timeline with chapter ticks and a thumbnail preview, a
-  labelled Next episode button and Skip intro as the one filled button.
-- **Calendar**: a week strip with an agenda by default on phones; on desktop
-  posters inside month cells and the agenda beside the grid. Only the agenda
-  rows are restyled.
-- **Player OSD**: seek thumbnails (the backend has no preview frames; decided
-  out).
-- **Onboarding**: the poster collage and the plain column with Add add-on /
-  Add Cinemeta side by side.
-- **Episode cards**: the preview's image above separate text.
+  strip + Timeline), Timeline has no week stepping, the desktop header keeps
+  the search field and the text Reminders/Export button instead of icon
+  buttons, and agenda rows have no air time or New badge (no data for them).
+- **Player OSD**: no seek thumbnails (the backend has no preview frames;
+  decided out); the top bar has no More button (the gear stays in the bottom
+  row).
 - **Onboarding**: the collage is plain 2:3 tiles (no artwork exists before
-  the first add-on); the preview's "Pair with it" link is not built (no
-  pairing step in onboarding today).
-- **Episode cards**: the still sits above the text everywhere; TV cards use
-  the shared focus ring without the 1.1 card scale.
-- **Settings landing**: grouped panels with 56px rows and values on the right;
-  the phone More page's tool shortcuts row. The Advanced disclosure is pointer
-  and touch only on non-TV pages except Player (keyboard focus not wired);
-  Home's Card shape row has no keyboard index either.
-- **Settings landing**: the More index and the Settings landing use grouped
-  panels with 56px rows and values on the right, and phones get the tool
-  shortcuts row, but the groups keep today's IA (Your watching / Together /
+  the first add-on); the preview's "Pair with it" link is not built.
+- **Episode cards**: the still sits above the text everywhere (the brief's
+  choice; the phone/desktop preview shows the still beside the text).
+- **Settings landing**: the groups keep today's IA (Your watching / Together /
   three Settings groups / Nova) rather than the preview's You · Watching ·
-  Sources · Storage and Nova, and values exist only where a bridge already
-  publishes one (language, player, addon and category counts, image cache
-  use, version). Settings → Sync has no keyboard zone, so its Advanced
+  Sources · Storage and Nova; values exist only where a bridge already
+  publishes one. Settings → Sync has no keyboard zone, so its Advanced
   disclosure is reachable by Tab only.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
-  genre) so keyboard zones stay put. The search scope and the filters are
-  dropdown chips on every form; tv.html's TV chip rows that list every type,
-  catalog and genre as their own chips are not built (TV keeps one dropdown
-  chip per filter, accent wash + ring on the remote's chip).
-- **Downloads**: the phone bar's Downloads tab opens the page as a More child
-  without the bar; it should keep the bar with Downloads selected. Smart
-  downloads stays a row button rather than the desktop side panel.
-- **Episode artwork elsewhere**: the player's loading background prefers an
-  episode thumbnail with no setting (full screen, titled); release reminders,
-  party and next-episode carry no artwork. Detail's own episode list keeps its
-  separate `show_unwatched_thumbs`.
-- **Design critique leftovers** (`docs/design-critique-cinema.md`): Library pills show even
-  when the grid is filtered by that status; the kit's menu sheet closes as slowly as it opens (kit change,
-  shared with nova-reader); the Advanced row is focusable by Tab but not in the
-  settings keyboard zones; the arrival curve is written inline because Slint
-- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
-  hero Resume and the stream filter chips are still hand-built rather than
-  `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
-  that status; the kit's menu sheet closes as slowly as it opens (kit change,
-  shared with nova-reader); the arrival curve is written inline because Slint
-  without the bar; it should keep the bar with Downloads selected. Desktop
-  (wide, non-TV) shows Smart downloads as the side panel; phones and TV keep
-  the row button.
-- **Episode artwork elsewhere**: the player's loading screen has its choice
-  (`player_episode_artwork`, Settings → Home after Calendar's, episode image
-  by default); release reminders, party and next-episode carry no artwork.
-  Detail's own episode list keeps its separate `show_unwatched_thumbs`.
-- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
-  hero Resume and the stream filter chips are still hand-built rather than
-  `NvButton` / `NvChip`; the kit's menu sheet closes as slowly as it opens (kit change,
-  shared with nova-reader); the Advanced row is focusable by Tab but not in the
-  settings keyboard zones; the arrival curve is written inline because Slint
-  cannot share an `easing` property across the UI libraries; the TV items
-  (M1-M4) belong to the TV branch.
-- **Tests not yet run on the branch** (expectations likely to change; Detail
-  tabs, Library pills, Download buttons and calendar rows now draw the shared
-  outside focus ring instead of a 2px border on phones and desktop, Detail
-  opens wide series on Episodes, More has no Back on phones):
-  `tests/streams_layout/card_layout.rs` (size pill/label, last-used label and
-  menu position moved into the new row), the theme preset and restore tests in
-  `src/app/settings.rs` and `tests/settings_controls/theme.rs` (free radii and
-  spacing replaced by styles; keyboard steps over three choices), and Downloads
-  layout tests that read the episode action's label or size.
-- **Main CI red since v0.0.69** (left red on purpose, 2026-12-08): the
-  "Search, library, downloads and profile UI regressions" job fails
-  (`ui_discover`, `ui_library`, `ui_downloads`, `ui_navigation`,
-  `ui_settings_sync`). 35e1072 updated expectations from reading the code
-  without running them (phone bar now has Downloads and More at index 4, More
-  has no Back on phones, TV default screen margin, Downloads row action and
-  TV order, Advanced collapsed in Settings); the job still fails and the
-  failing cases are unknown. Next step: read the job log (or run the five
-  suites once) and fix exactly those cases. The wider snapshot suites
-  (`ui_redesign_snapshots`, `ui_tv_snapshots`) now render the featured
-  banner by default (Top of Home); set `home_resume_hero` for the old frames.
+  genre) so keyboard zones stay put.
+- **Episode artwork elsewhere**: release reminders, party and next-episode
+  carry no artwork. Detail's own episode list keeps its separate
+  `show_unwatched_thumbs`.
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): the kit's
+  menu sheet closes as slowly as it opens (kit change); the arrival curve is
+  written inline because Slint cannot share an `easing` property across the
+  UI libraries.
+- **Tests**: the redesign moved geometry the UI suites read (episode cards,
+  player OSD, Settings/More rows and keyboard walks, profile picker, stream
+  pills, Downloads' desktop panel); `ui_redesign_snapshots` and
+  `ui_tv_snapshots` frames changed. Run the suites and update expectations.
 - **Stream text emoji**: in `tests/ui_redesign_snapshots.rs` (testing backend,
   software renderer) the emoji and flags in the long addon text draw as gaps;
   to be checked on a device. Release titles wrap at zero-width breaks that
@@ -607,83 +553,41 @@ TV sizes (stream rows and episode cards stay the phone/desktop ones),
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
-- **Settings**: the two-pane layout is the existing one. Landing/More rows
-  (`IndexRow`) are 72px with the white focus fill and switches are 76px
-  (Nova-side `ToggleSwitch`), but option rows are the kit's `SettingsRow`:
-  tv.html's raised option cards that turn white on focus need an additive
-  focused/TV variant in the kit (its text colours are fixed) plus a `focused`
-  binding on each row in the submenu modules. Kit-internal switches (cache
-  and sync controls) keep the kit's 56px switch.
-- **Rail**: no profile avatar at the top yet; Search is section 6 only in the
-  TV order of `NavState.step`. Home has the vertical rail model; Discover,
-  Library, Calendar, Downloads, More and Settings still step zone 0 with
-  Left/Right in places.
-- **Home**: the OK / Hold OK / Back legend, the hero's "+" (add to library) and
-  long-press side sheet are not built.
-- **Detail**: the single scrolling page (no tabs), Trailer button and resume
-  line are built; the Overview extras below the episodes (cast, More like
-  this) are still pointer-only, not D-pad zones, and the season picker is the
-  phone/desktop card wall rather than tv.html's chips.
-- **Search**: no voice button; recent searches show only when the keyboard
-  column has room (1080p, not 720p). Results are a plain poster grid without
-  pagination (`search_can_load_more` is ignored).
-- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
-  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
-  "S1 E3 · 24 min left" line under the buttons are not built.
-- **Search**: recent searches show only when the keyboard column has room
-  (1080p, not 720p). Results page in as the D-pad nears the last row.
-- **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
-  Best match card and grouping chips are not built.
-- **Settings**: the two-pane layout is the existing one; its rows, links and
-  switches are nova-kit components (`SettingsRow`, `SettingsLink`, `SettingsCard`),
-  so tv.html's large white-focus rows and 76px switches need TV variants in the
-  kit (shared with nova-reader) or Nova-side wrappers.
+- **Settings**: Landing/More rows are 72px with the white focus fill and
+  switches are 76px (Nova-side `ToggleSwitch`), but option rows are the kit's
+  `SettingsRow`: tv.html's raised option cards that turn white on focus need
+  an additive focused/TV variant in the kit (its text colours are fixed) plus
+  a `focused` binding on each row in the submenu modules. Kit-internal
+  switches (cache and sync controls) keep the kit's 56px switch.
 - **Rail**: the profile avatar opens More's profile picker only once More is
   open; from a More child page (Settings, About) mid-return it lands on the
-  More index instead. The remote legend is on Home only; other pages
-  (Streams, Detail, Library ...) have none yet.
+  More index instead. The remote legend is on Home only.
 - **Home**: the hero "+" is on the featured rotation only (the title in
   progress is in the library); adding skips the duplicate-title prompt that
   Detail shows. Hold OK on a catalog card offers Open / Add to library; the
   preview's Mark as watched / Not interested are not built.
-- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
-  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
-  "S1 E3 · 24 min left" line under the buttons are not built.
-- **Search**: no voice button; recent searches show only when the keyboard
-  column has room (1080p, not 720p). Results are a plain poster grid without
-  pagination (`search_can_load_more` is ignored).
-- **Streams**: the grouping chips are the addon filters without counts (the
-  page only holds the filtered rows); the Best match card has no "why" line
-  (no reason in `StreamRow`); tv.html's right-hand episode panel and
-  per-row Download / ⋯ as separate D-pad stops are not built.
-- **Player**: seek thumbnails need preview frames from the backend (none exist);
-  an Up Next card that takes focus near the end; audio/subtitle choices as a
-  two-column side sheet instead of the settings panel's pages.
-- **Library, Discover, Downloads, profile picker**: posters already
-  use the ring and scale; chip rows with accent-wash selection and the profile
-  picker's large avatars are still the earlier TV styling (Calendar's chips
-  and week tiles are done).
-  the Up Next card has no episode artwork or countdown (none exists); the
-  sheet's subtitle style/delay stay in the Playback panel's pages.
-- **Library, Discover, Calendar, Downloads, profile picker**: posters already
-  use the ring and scale; chip rows with accent-wash selection, the week strip
-  and the profile picker's large avatars are still the earlier TV styling.
-- **Library, Discover, Downloads, profile picker**: chips select with the
-  accent wash (the kit's tonal `LibraryFilterChip`; the remote's chip keeps
-  the ring rather than tv.html's white fill), and the picker shows 168px round
-  faces in 220px tiles (focus lifts the tile onto a raised panel). Calendar's
-  week strip is still the earlier TV styling.
-- **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
-  its own component; Library/Discover posters, Detail tabs and the keyboard keys
-  still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The
-  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows and the
-  Library and Discover grids (there a 16 ms timer eases the native scroll
-  offset during the 240 ms glide).
+- **Detail**: the Overview extras below the episodes (cast, More like this)
+  are still pointer-only, not D-pad zones; the season picker is the card wall
+  rather than tv.html's chips; episode cards have no 1.1 focus scale.
+- **Search**: no voice button (decided out); recent searches show only when
+  the keyboard column has room (1080p, not 720p).
+- **Streams**: the filter chips are the shared `NvChip` (ring on focus, no
+  check mark or white fill); they carry no counts (the page only holds the
+  filtered rows); the Best match card has no "why" line (no reason in
+  `StreamRow`); tv.html's right-hand episode panel and per-row Download / ⋯
+  as separate D-pad stops are not built.
+- **Player**: the Up Next card has no episode artwork or countdown (none
+  exists); the sheet has no "Search online" row; subtitle style/delay stay in
+  the Playback panel's pages.
+- **Library, Discover, Downloads**: chips select with the accent wash (the
+  kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
+  than tv.html's white fill). Discover keeps one dropdown chip per filter
+  instead of tv.html's rows listing every type, catalog and genre.
+- **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
+  wide cards plus a Later row.
 - **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
-  `TvFocusRing` remains in Library and Discover posters, Detail (tabs and the
-  two hero buttons) and the player's two round controls. The
-  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows only, not
-  the Library and Discover grids.
+  `TvFocusRing` remains in Library and Discover posters, Detail's two hero
+  buttons and the player's two round controls.
 - **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
   catalog card (the TvHero stand-in is not reached); check on a device.
 - **Device checks**: overscan on real TVs (the Screen margins default), the
