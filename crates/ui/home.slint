@@ -1439,12 +1439,17 @@ component ResumeHero inherits Rectangle {
     in property <length> safe-top;
     in property <length> safe-left;
     in property <length> safe-right;
+    // The page's visible height: desktop keeps the hero to about half of it,
+    // so the Continue row's art and titles stay above the fold (1440×900).
+    in property <length> page-height: 0px;
     callback resume();
     callback details();
 
     property <length> inset: (root.narrow ? 16px : 48px);
     width: 100%;
-    height: (root.narrow ? Math.min(560px, Math.max(440px, root.width * 1.25)) : Math.min(620px, Math.max(440px, root.width * 0.42))) + root.safe-top;
+    height: (root.narrow ? Math.min(560px, Math.max(440px, root.width * 1.25))
+        : Math.min(620px, Math.max(380px, root.page-height > 0px
+            ? Math.min(root.width * 0.42, root.page-height * 0.52) : root.width * 0.42))) + root.safe-top;
     clip: true;
     background: Theme.current.artwork_canvas;
 
@@ -2468,6 +2473,7 @@ export component HomePage {
                                 safe-top: root.safe-top;
                                 safe-left: root.narrow ? root.safe-left : 0px;
                                 safe-right: root.safe-right;
+                                page-height: root.height;
                                 resume => {
                                     root.kb_active = false;
                                     root.home_episode_action(false, root.continue_rows[0].media_type, root.continue_rows[0].id, root.continue_rows[0].episode_id, 0);
