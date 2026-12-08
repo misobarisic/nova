@@ -99,6 +99,44 @@ impl Bridge {
     fn hide_next_episode_prompt(app: &AppWindow) {
         app.set_next_episode_visible(false);
         app.set_next_episode_token(SharedString::default());
+        app.global::<crate::PlayerOsdBridge>()
+            .set_next_episode_still(Image::default());
+    }
+
+    // The Up Next card / next-episode banner still: the successor's own
+    // thumbnail under the player's episode-artwork choice (Settings → Home,
+    // like the loading screen). Off, missing or spoiler-hidden leaves the
+    // card text-only. The image arrives once per offer, never per tick.
+    fn load_next_episode_still(&self, app: &AppWindow, offer_token: &str, next: &Video) {
+        app.global::<crate::PlayerOsdBridge>()
+            .set_next_episode_still(Image::default());
+        let url = {
+            let state = self.shared.lock().unwrap();
+            let hidden = state
+                .modal_item
+                .as_ref()
+                .is_some_and(|modal| spoiler::hidden(&state, &modal.type_, &modal.id, &next.id));
+            if !state.cache_settings.player_episode_artwork || hidden {
+                return;
+            }
+            next.thumbnail.clone().filter(|url| !url.is_empty())
+        };
+        let Some(url) = url else { return };
+        let bridge = self.clone();
+        let expected = offer_token.to_string();
+        net::fetch_image(url, ImageUse::EpisodeThumbnail, move |pixels| {
+            let Some(pixels) = pixels else { return };
+            let _ = profiles::invoke_from_event_loop(move || {
+                let Some(app) = bridge.app() else { return };
+                // A later offer (or a hidden one) must not get this image.
+                if app.get_next_episode_visible()
+                    && app.get_next_episode_token().as_str() == expected
+                {
+                    app.global::<crate::PlayerOsdBridge>()
+                        .set_next_episode_still(Image::from_rgba8(pixels));
+                }
+            });
+        });
     }
 
     fn hide_next_episode_button(app: &AppWindow) {
@@ -177,6 +215,9 @@ impl Bridge {
             return;
         };
         let offer_token = token(session, &next.id);
+        if app.get_next_episode_token().as_str() != offer_token {
+            self.load_next_episode_still(&app, &offer_token, &next);
+        }
         app.set_next_episode_token(offer_token.into());
         app.set_next_episode_title(episode_row_label(&next).into());
         app.set_next_episode_context(episode_badge(&next).into());

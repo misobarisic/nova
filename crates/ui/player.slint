@@ -10,7 +10,7 @@ import { PlayerOsdBridge, InterfaceStyle, SubtitleStyle, PartyBridge, SettingsBr
 
 import { ScrollView } from "scrollview.slint";
 
-import { IcPlay, IcPause, IcVolumeUp, IcVolumeOff, IcReplay10, IcForward10, IcCaptions, IcMusic, IcFullscreen, IcFullscreenExit, IcClose, IcChevronRight, IcChevronLeft, IcSettingsGear, IcCamera, IcCheck } from "icons.slint";
+import { IcPlay, IcPause, IcVolumeUp, IcVolumeOff, IcReplay10, IcForward10, IcCaptions, IcMusic, IcFullscreen, IcFullscreenExit, IcClose, IcChevronRight, IcChevronLeft, IcSettingsGear, IcCamera, IcCheck, IcMoreHoriz } from "icons.slint";
 
 import { SubtitleControls } from "subtitle-controls.slint";
 
@@ -1278,10 +1278,13 @@ component NextEpisodeAction inherits Rectangle {
     action_touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { if root.enabled { root.activate(); } } }
 }
 
-// A text-only corner strip keeps the end of the episode visible. Elide long
+// A small corner strip keeps the end of the episode visible. Elide long
 // titles instead of growing the card, while retaining full-size touch targets.
+// The next episode's still leads when Rust has one (episode artwork on and
+// not spoiler-hidden); without it the strip stays text-only.
 component NextEpisodeBanner inherits Rectangle {
     in property <bool> choose_enabled: true;
+    in property <image> still;
     in property <string> title;
     in property <string> context;
     in property <int> focused_action: 0;
@@ -1307,6 +1310,16 @@ component NextEpisodeBanner inherits Rectangle {
     banner_row := HorizontalLayout {
         padding: 10px;
         spacing: 8px;
+        // Centred in the row: a layout top-aligns fixed-height children.
+        if root.still.width > 0: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 80px; height: 45px;
+                border-radius: 6px; clip: true;
+                background: Theme.current.player_control;
+                Image { width: 100%; height: 100%; source: root.still; image-fit: cover; }
+            }
+        }
         VerticalLayout {
             spacing: 4px; horizontal-stretch: 1; alignment: center;
             Text {
@@ -1344,6 +1357,11 @@ component TvUpNextCard inherits Rectangle {
     in property <bool> choose_enabled: true;
     in property <string> title;
     in property <string> context;
+    // tv.html: the next episode's still beside the text (absent: text only)
+    // and "Up next in 12 s", counted down from the playing episode's
+    // remaining time (0 or unknown: the plain label).
+    in property <image> still;
+    in property <int> seconds_left: 0;
     in property <int> focused_action: 0;
     callback choose();
     callback dismiss();
@@ -1364,16 +1382,26 @@ component TvUpNextCard inherits Rectangle {
     TouchArea { width: 100%; height: 100%; }
     card_col := VerticalLayout {
         padding: 20px; spacing: 18px;
-        VerticalLayout {
-            spacing: 4px;
-            Text {
-                text: @tr("Next episode"); font-size: 20px; font-weight: 700;
-                color: Theme.current.text_player_secondary; overflow: elide;
+        HorizontalLayout {
+            spacing: 20px;
+            if root.still.width > 0: Rectangle {
+                width: 200px; height: 113px;
+                border-radius: 8px; clip: true;
+                background: Theme.current.player_control;
+                Image { width: 100%; height: 100%; source: root.still; image-fit: cover; }
             }
-            Text {
-                text: root.context + (root.title != root.context ? " · " + root.title : "");
-                font-size: 24px; font-weight: 600; color: Theme.current.text_bright;
-                wrap: no-wrap; overflow: elide;
+            VerticalLayout {
+                spacing: 4px; alignment: center; horizontal-stretch: 1;
+                Text {
+                    text: root.seconds_left > 0 ? @tr("Up next in {} s", root.seconds_left) : @tr("Next episode");
+                    font-size: 20px; font-weight: 700;
+                    color: Theme.current.text_player_secondary; overflow: elide;
+                }
+                Text {
+                    text: root.context + (root.title != root.context ? " · " + root.title : "");
+                    font-size: 24px; font-weight: 600; color: Theme.current.text_bright;
+                    wrap: word-wrap; max-lines: 2; overflow: elide;
+                }
             }
         }
         HorizontalLayout {
@@ -1467,9 +1495,12 @@ component TvSheetRow inherits Rectangle {
 // TV audio and subtitles (tv.html): one right-hand sheet with the two track
 // lists side by side, replacing the two anchored track popups on TV. The
 // options are the same as the phone/desktop pickers: audio tracks; subtitles
-// Off, the tracks, then the two subtitle tools. The overlay drives D-pad focus
-// (`column` 0 audio / 1 subtitles, `row` within it). A solid panel, no scrim
-// or shadow; columns clip and glide to the focused row instead of scrolling.
+// Off, the tracks, tv.html's "Search online…", then the two subtitle tools.
+// The overlay drives D-pad focus (`column` 0 audio / 1 subtitles, `row`
+// within it). A solid panel, no scrim or shadow; columns clip and glide to
+// the focused row instead of scrolling. Appearance & timing (style and delay)
+// opens inside the sheet (`style_mode`) instead of the Playback panel; the
+// overlay still drives it as settings page 5.
 component TvTrackSheet inherits Rectangle {
     in property <[TrackRow]> audio_tracks;
     in property <[TrackRow]> sub_tracks;
@@ -1486,6 +1517,13 @@ component TvTrackSheet inherits Rectangle {
     callback pick_sub(int);
     // Subtitle tools: settings page 5 (appearance & timing) or 8 (second subtitles).
     callback tool(int);
+    // Re-run the online subtitle lookup (subtitle add-ons).
+    callback search_online();
+    in property <bool> style_mode;
+    in property <[float]> subtitle_style;
+    in property <bool> style_saved;
+    callback style_edited(int, float);
+    callback restore_style();
     // Each column keeps its own scroll row when focus moves to the other.
     private property <int> audio_row: 0;
     private property <int> sub_row: 0;
@@ -1505,10 +1543,43 @@ component TvTrackSheet inherits Rectangle {
     Text {
         x: root.pad_left; y: root.inset_top + 40px;
         width: Math.max(0px, root.width - root.pad_left - root.inset_right); height: 56px;
-        text: @tr("Audio and subtitles"); font-size: 40px; font-weight: 700;
+        text: root.style_mode ? @tr("Subtitle appearance and timing") : @tr("Audio and subtitles");
+        font-size: 40px; font-weight: 700;
         color: Theme.current.text_bright; vertical-alignment: center; overflow: elide;
     }
+    // Style and delay: row 0 restores the global defaults, rows 1… are the
+    // subtitle controls. The view clips and follows the focused control.
+    if root.style_mode: style_view := Rectangle {
+        x: root.pad_left; y: root.list_top;
+        width: Math.min(720px, Math.max(0px, root.width - root.pad_left - root.inset_right));
+        height: root.col_height + 34px;
+        clip: true;
+        property <length> offset: 0px;
+        style_col := VerticalLayout {
+            y: -style_view.offset;
+            width: parent.width; height: self.preferred-height;
+            alignment: start; spacing: 12px;
+            TvSheetRow {
+                label: @tr("Use global defaults");
+                value: root.style_saved ? @tr("Saved for this title") : @tr("Using global default");
+                selected: !root.style_saved;
+                focused: root.kb_active && root.sheet_row == 0;
+                activate => { root.restore_style(); }
+            }
+            SubtitleControls {
+                values: root.subtitle_style;
+                focused_idx: root.kb_active ? root.sheet_row - 1 : -1;
+                edited(i, v) => { root.style_edited(i, v); }
+                reveal(y, h) => {
+                    let top = y - style_col.absolute-position.y;
+                    if top < style_view.offset { style_view.offset = Math.max(0px, top - 12px); }
+                    else if top + h > style_view.offset + style_view.height { style_view.offset = top + h + 12px - style_view.height; }
+                }
+            }
+        }
+    }
     for c in 2: Rectangle {
+        visible: !root.style_mode;
         x: root.pad_left + c * (root.col_width + root.col_gap);
         y: root.list_top;
         width: root.col_width;
@@ -1520,7 +1591,7 @@ component TvTrackSheet inherits Rectangle {
         }
         Rectangle {
             y: 34px; height: root.col_height; clip: true;
-            property <int> rows: c == 0 ? Math.max(1, root.audio_tracks.length) : root.sub_tracks.length + 3;
+            property <int> rows: c == 0 ? Math.max(1, root.audio_tracks.length) : root.sub_tracks.length + 4;
             property <int> keep: c == 0 ? root.audio_row : root.sub_row;
             VerticalLayout {
                 alignment: start; spacing: root.pitch - 76px;
@@ -1552,15 +1623,23 @@ component TvTrackSheet inherits Rectangle {
                         focused: root.kb_active && root.column == 1 && root.sheet_row == i + 1;
                         activate => { root.pick_sub(track.index); }
                     }
+                    // tv.html: "Search online…" ends the subtitle list. Online
+                    // results join the tracks above; the status line below
+                    // reports the lookup.
+                    TvSheetRow {
+                        label: @tr("Search online…");
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 1;
+                        activate => { root.search_online(); }
+                    }
                     TvSheetRow {
                         label: @tr("Appearance & timing"); chevron: true;
-                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 1;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 2;
                         activate => { root.tool(5); }
                     }
                     TvSheetRow {
                         label: @tr("Second subtitles"); chevron: true;
                         value: root.secondary_label != "" ? root.secondary_label : @tr("Off");
-                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 2;
+                        focused: root.kb_active && root.column == 1 && root.sheet_row == root.sub_tracks.length + 3;
                         activate => { root.tool(8); }
                     }
                     if root.subtitle_addon_status > 0: SubtitleAddonStatus { status: root.subtitle_addon_status; }
@@ -2015,7 +2094,7 @@ export component PlayerOverlay {
 
     function kb_menu_n() -> int {
         if root.open_popup == 5 {
-            return root.tv_sheet_col == 0 ? root.audio_tracks.length : root.sub_tracks.length + 3;
+            return root.tv_sheet_col == 0 ? root.audio_tracks.length : root.sub_tracks.length + 4;
         }
         if (root.open_popup == 2) {
             return root.sub_tracks.length + 3;
@@ -2068,7 +2147,7 @@ export component PlayerOverlay {
             } else if origin == 5 {
                 // Back to the TV sheet's subtitle column, on the tool's row.
                 root.tv_sheet_col = 1;
-                root.subtitle_return_focus = root.sub_tracks.length + 1 + focused;
+                root.subtitle_return_focus = root.sub_tracks.length + 2 + focused;
                 root.settings_page = 0;
                 root.open_popup = 5;
                 return;
@@ -2303,6 +2382,8 @@ export component PlayerOverlay {
             } else if root.kb_menu - 1 < root.sub_tracks.length {
                 root.pick_sub_track(root.sub_tracks[root.kb_menu - 1].index);
             } else if root.kb_menu == root.sub_tracks.length + 1 {
+                PlayerOsdBridge.search_online_subtitles();
+            } else if root.kb_menu == root.sub_tracks.length + 2 {
                 root.open_subtitle_tool(5, 5);
             } else {
                 root.open_subtitle_tool(8, 5);
@@ -2438,6 +2519,10 @@ export component PlayerOverlay {
     private property <int> open_popup: 0;
     // TV sheet column with the D-pad focus: 0 audio, 1 subtitles.
     private property <int> tv_sheet_col: 0;
+    // TV: Appearance & timing opened from the sheet stays in the sheet
+    // (tv.html) instead of the Playback panel; keys still run settings page 5.
+    private property <bool> tv_sheet_style: InterfaceStyle.tv && root.open_popup == 4
+        && root.subtitle_tools_origin == 5 && root.settings_page == 5;
     // TV: one Audio and subtitles button opens the two-column sheet; the
     // separate audio button and the anchored popups are phone/desktop only.
     function open_tv_tracks() {
@@ -2447,6 +2532,23 @@ export component PlayerOverlay {
         root.open_popup = 5;
         root.tracks_popup_opened(1);
         root.tracks_popup_opened(2);
+    }
+    // The gear and the top bar's More (phone/desktop, index.html) open the
+    // same Playback panel; a second press on either closes it.
+    function toggle_playback_menu() {
+        if (root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2) {
+            root.open_popup = 0;
+        } else {
+            root.speed_direct = false;
+            root.picture_direct = false;
+            root.subtitle_tools_origin = 0;
+            root.settings_page = 0;
+            root.open_popup = 4;
+            // Refresh the shown decoder state and the track lists on open.
+            root.settings_opened();
+            root.tracks_popup_opened(0);
+        }
+        root.osd_mouse_moved();
     }
     // Playback opened from the footer speed button rather than the gear.
     private property <bool> speed_direct: false;
@@ -2619,6 +2721,8 @@ export component PlayerOverlay {
     // under the top bar (`header_bottom`).
     private property <length> top_bar_y: root.safe-top + 16px;
     private property <length> top_bar_height: InterfaceStyle.tv ? 72px : 48px;
+    // Width the top bar's More button (phone/desktop) reserves at the right.
+    private property <length> top_more_slot: InterfaceStyle.tv ? 0px : (root.narrow ? 40px : 48px) + 8px;
     private property <length> header_bottom: root.top_bar_y + root.top_bar_height;
     private property <length> content_left: root.safe-left + (root.narrow ? 16px : 24px);
     private property <length> content_right: root.safe-right + (root.narrow ? 16px : 24px);
@@ -3289,7 +3393,7 @@ export component PlayerOverlay {
             visible: root.playback_started;
             x: InterfaceStyle.tv ? root.content_left : root.safe-left + 16px + close_button.width + 12px;
             y: root.top_bar_y - 10px * root.header_lift;
-            width: Math.max(0px, root.width - self.x - root.content_right - (CastBridge.available ? 60px : 0px));
+            width: Math.max(0px, root.width - self.x - root.content_right - root.top_more_slot - (CastBridge.available ? 60px : 0px));
             height: root.top_bar_height;
             alignment: center;
             spacing: 2px;
@@ -4222,20 +4326,7 @@ export component PlayerOverlay {
                             if (!root.guard_osd_control()) { return; }
                             root.kb_active = false;
                             root.kb_idx = 7;
-                            if (root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2) {
-                                root.open_popup = 0;
-                            } else {
-                                root.speed_direct = false;
-                                root.picture_direct = false;
-                                root.subtitle_tools_origin = 0;
-                                root.settings_page = 0;
-                                root.open_popup = 4;
-                                // Refresh the shown decoder state
-                                // and the track lists on open.
-                                root.settings_opened();
-                                root.tracks_popup_opened(0);
-                            }
-                            root.osd_mouse_moved();
+                            root.toggle_playback_menu();
                         }
                         IcSettingsGear {
                             x: (parent.width - self.width) / 2;
@@ -4295,7 +4386,8 @@ export component PlayerOverlay {
             property <length> subtitle_clearance: root.height - self.y + 8px;
             init => { root.next_episode_clearance = self.subtitle_clearance; }
             changed subtitle_clearance => { root.next_episode_clearance = self.subtitle_clearance; }
-            width: Math.max(0px, Math.min(InterfaceStyle.tv ? 540px : 360px,
+            // The still takes 88px; widen the strip so the title keeps its room.
+            width: Math.max(0px, Math.min(InterfaceStyle.tv ? 540px : PlayerOsdBridge.next_episode_still.width > 0 ? 448px : 360px,
                 root.width - root.safe-left - root.safe-right - 32px));
             x: root.width - root.safe-right - self.width - 16px;
             property <length> footer_y: Math.max(root.safe-top + 16px,
@@ -4314,6 +4406,7 @@ export component PlayerOverlay {
                 : self.footer_y;
             title: root.next_episode_title;
             context: root.next_episode_context;
+            still: PlayerOsdBridge.next_episode_still;
             focused_action: root.kb_active ? (root.kb_idx == 10 ? 1 : root.kb_idx == 11 ? 2 : 0) : 0;
             choose_enabled: root.timeline_control_allowed;
             choose => { if root.timeline_control_allowed { root.next_episode_streams(root.next_episode_token); } }
@@ -4331,6 +4424,8 @@ export component PlayerOverlay {
                 root.height - self.height - (root.controls_active ? (root.height - root.footer_top + 12px) : root.safe-bottom + 24px));
             title: root.next_episode_title;
             context: root.next_episode_context;
+            still: PlayerOsdBridge.next_episode_still;
+            seconds_left: root.duration > 0 ? Math.max(0, Math.ceil(root.duration - root.position)) : 0;
             focused_action: !root.controls_active ? (root.kb_idx == 11 || !root.timeline_control_allowed ? 2 : 1)
                 : root.kb_active ? (root.kb_idx == 10 ? 1 : root.kb_idx == 11 ? 2 : 0) : 0;
             choose_enabled: root.timeline_control_allowed;
@@ -4401,7 +4496,7 @@ export component PlayerOverlay {
             horizontal-alignment: right;
         }
 
-        if root.playback_started && root.open_popup == 5: TvTrackSheet {
+        if root.playback_started && (root.open_popup == 5 || root.tv_sheet_style): TvTrackSheet {
             width: Math.min(root.width - root.safe-left - 120px, Math.max(640px, root.width * 0.56));
             height: root.height;
             x: root.width - self.width;
@@ -4418,12 +4513,18 @@ export component PlayerOverlay {
             pick_audio(i) => { root.pick_audio_track(i); }
             pick_sub(i) => { root.pick_sub_track(i); }
             tool(page) => { root.open_subtitle_tool(page, 5); }
+            search_online => { PlayerOsdBridge.search_online_subtitles(); }
+            style_mode: root.tv_sheet_style;
+            subtitle_style: root.subtitle_style;
+            style_saved: root.subtitle_style_preference_saved;
+            style_edited(i, v) => { root.subtitle_style_changed(i, v); }
+            restore_style => { root.restore_playback_default(3); }
         }
 
         // Playback menu (gear button): subtitle + audio track pickers
         // on every platform, plus the Android/Windows/Linux decoder submenu. On narrow
         // layouts the track pickers live here instead of the control row.
-        if root.playback_started && root.open_popup == 4: SettingsMenu {
+        if root.playback_started && root.open_popup == 4 && !root.tv_sheet_style: SettingsMenu {
             reveal_direct_subtitle_tool: root.subtitle_tools_origin == 2;
             direct: root.speed_direct || root.picture_direct;
             narrow: root.narrow;
@@ -4500,7 +4601,30 @@ export component PlayerOverlay {
             closed => { root.open_popup = 0; }
         }
     }
-    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.safe-left, root.width - root.safe-right - self.width - 16px); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
+    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.safe-left, root.width - root.safe-right - self.width - 16px - root.top_more_slot); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
+    // Top bar More (index.html, phone/desktop): the Playback panel the gear
+    // opens; the gear stays in the bottom row as the preview shows. Pointer
+    // and touch only: the keyboard walk keeps reaching the panel through the
+    // gear (index 7) so the strip's indices stay unchanged. TV has no top-bar
+    // controls (tv.html).
+    if root.playback_started && root.controls_active && !InterfaceStyle.tv: top_more := IconBtn {
+        width: root.narrow ? 40px : 48px; height: self.width;
+        border-radius: self.width / 2;
+        x: root.width - root.safe-right - self.width - 16px;
+        y: root.top_bar_y + (root.top_bar_height - self.height) / 2;
+        base: Theme.current.player_control;
+        active: root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2;
+        accessible-role: button; accessible-label: @tr("More");
+        clicked => {
+            if (!root.guard_osd_control()) { return; }
+            root.kb_active = false;
+            root.toggle_playback_menu();
+        }
+        IcMoreHoriz {
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            width: 24px; height: 24px; fill: Theme.current.text_bright;
+        }
+    }
 
     // Diagnostics stays painted while the ordinary transport auto-hides.
     stats_overlay := PlayerStats {

@@ -1539,6 +1539,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.global::<crate::PlayerOsdBridge>()
         .on_picture_reset(move || b.reset_picture());
+    // TV audio/subtitles sheet "Search online…".
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_search_online_subtitles(move || b.search_online_subtitles());
 
     {
         let _t = startup_trace::section("casting_install");
