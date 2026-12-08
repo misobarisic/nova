@@ -373,6 +373,8 @@ export component LibraryPage {
     function kb_left() {
         if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0)) { root.kb_zone = 0; return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.max(0, root.toolbar_control - 1); return; }
+        // TV rail model: Left does not step the vertical rail.
+        if InterfaceStyle.tv && root.kb_zone == 0 { return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -415,6 +417,7 @@ export component LibraryPage {
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
             else if root.kb_nav == 6 { NavState.search_picked(); }
+            else if root.kb_nav == 7 { NavState.profile_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             root.kb_cycle_filter(1);

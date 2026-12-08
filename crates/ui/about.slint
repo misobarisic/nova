@@ -152,13 +152,20 @@ export component AboutPage inherits Rectangle {
                 accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
                 root.kb_active = true;
-                if (root.kb_zone == 0 && !root.narrow) {
+                // TV rail model: Right enters the page, Left returns to the
+                // rail; Up/Down step it (below).
+                if (InterfaceStyle.tv && !root.narrow) {
+                    if (root.kb_zone == 0 && e.text == Key.RightArrow) { root.kb_zone = 1; }
+                    else if (root.kb_zone == 1 && e.text == Key.LeftArrow) { root.kb_zone = 0; }
+                } else if (root.kb_zone == 0 && !root.narrow) {
                     root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, false);
                 }
                 accept
             } else if (e.text == Key.UpArrow) {
                 root.kb_active = true;
-                if InterfaceStyle.tv && root.licenses_open && root.kb_zone == 2 {
+                if InterfaceStyle.tv && !root.narrow && root.kb_zone == 0 {
+                    root.kb_nav = NavState.step(root.kb_nav, -1, false);
+                } else if InterfaceStyle.tv && root.licenses_open && root.kb_zone == 2 {
                     about_scroll.content-y = Math.min(root.legal-entry-y, about_scroll.content-y + about_scroll.visible-height * 0.72);
                     if about_scroll.content-y >= root.legal-entry-y { root.kb_zone = 1; }
                 } else if (root.licenses_open && root.kb_zone == 1 && root.source_index > 0) {
@@ -169,7 +176,8 @@ export component AboutPage inherits Rectangle {
                 accept
             } else if (e.text == Key.DownArrow || e.text == Key.Tab) {
                 root.kb_active = true;
-                if (root.kb_zone == 0) { root.kb_zone = 1; }
+                if (InterfaceStyle.tv && !root.narrow && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); }
+                else if (root.kb_zone == 0) { root.kb_zone = 1; }
                 else if InterfaceStyle.tv && root.licenses_open && (root.kb_zone == 2 || root.source_index >= root.license_sources.length - 1) {
                     // After the source actions, remote arrows page through the
                     // legal document. Keep the source position for the return.
@@ -190,7 +198,8 @@ export component AboutPage inherits Rectangle {
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (root.kb_nav == 3) { root.more_picked(); }
                     else if root.kb_nav == 4 { NavState.calendar_picked(); }
-            else if root.kb_nav == 6 { NavState.search_picked(); }
+                    else if root.kb_nav == 6 { NavState.search_picked(); }
+                    else if root.kb_nav == 7 { NavState.profile_picked(); }
                     else { NavState.downloads_picked(); }
                 } else if (!root.licenses_open) {
                     if root.about_action == 0 { root.open_licenses(); }

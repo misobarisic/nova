@@ -416,17 +416,25 @@ export component MorePage inherits Rectangle {
                 accept
             } else if (e.text == Key.UpArrow) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 0) { root.kb_zone = 1; root.choice = root.slot_choice(root.last_slot()); }
+                // TV rail model: Up/Down step the vertical rail, Right
+                // enters the list and Left at the list returns to the rail.
+                if (InterfaceStyle.tv && !root.narrow && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, -1, false); }
+                else if (root.kb_zone == 0) { root.kb_zone = 1; root.choice = root.slot_choice(root.last_slot()); }
                 else { root.move_choice(-1); }
                 accept
             } else if (e.text == Key.DownArrow || e.text == Key.Tab) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 1 && root.choice_slot(root.choice) != root.last_slot()) { root.move_choice(1); }
-                else { root.kb_zone = 0; }
+                if (InterfaceStyle.tv && !root.narrow && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); }
+                else if (root.kb_zone == 1 && root.choice_slot(root.choice) != root.last_slot()) { root.move_choice(1); }
+                else if (!InterfaceStyle.tv || root.narrow) { root.kb_zone = 0; }
                 accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
-                if (root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, root.narrow); }
+                if (InterfaceStyle.tv && !root.narrow) {
+                    if (root.kb_zone == 0 && e.text == Key.RightArrow) { root.kb_zone = 1; }
+                    else if (root.kb_zone == 1 && e.text == Key.LeftArrow) { root.kb_zone = 0; }
+                }
+                else if (root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, e.text == Key.LeftArrow ? -1 : 1, root.narrow); }
                 accept
             } else if (e.text == Key.Return || e.text == " ") {
                 root.kb_active = true; SettingsStyle.keyboard-mode = true;
@@ -437,6 +445,7 @@ export component MorePage inherits Rectangle {
                     else if (root.kb_nav == 2) { root.library_picked(); }
                     else if (!root.narrow && root.kb_nav == 4) { NavState.calendar_picked(); }
                     else if (root.kb_nav == 6) { NavState.search_picked(); }
+                    else if (root.kb_nav == 7) { NavState.profile_picked(); }
                     // Downloads is on both the phone bar and the wide rail.
                     else if (root.kb_nav == 5) { NavState.downloads_picked(); }
                 }
