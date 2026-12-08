@@ -305,7 +305,15 @@ fn populate_streams(app: &nova::AppWindow) {
         .map(|(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
             id: s(&format!("st{i}")),
             text: s(title),
-            title: s(if i == 0 { long_title } else { title }),
+            // As `streams::breakable_release_title` sends them: zero-width
+            // breaks after separators.
+            title: s(&(if i == 0 { long_title } else { title })
+                .chars()
+                .flat_map(|c| {
+                    let brk = matches!(c, '.' | '_' | '-' | '/' | ']' | ')');
+                    std::iter::once(c).chain(brk.then_some('\u{200B}'))
+                })
+                .collect::<String>()),
             metadata: s(&format!("{addon}\n{q}")),
             meta: s(meta),
             extra: s(extras[i]),

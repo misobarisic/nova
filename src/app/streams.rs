@@ -316,6 +316,20 @@ pub(crate) struct StreamRowFacts {
     pub extra: String,
 }
 
+/// A release name with break points after its separators, so a word-wrapped
+/// row title breaks `Show.S01E03.2160p.WEB-DL` names that carry no spaces.
+/// Zero-width spaces only: the row's accessible text keeps the plain name.
+pub(crate) fn breakable_release_title(title: &str) -> String {
+    let mut out = String::with_capacity(title.len() + title.len() / 4);
+    for ch in title.chars() {
+        out.push(ch);
+        if matches!(ch, '.' | '_' | '-' | '/' | ']' | ')') {
+            out.push('\u{200B}');
+        }
+    }
+    out
+}
+
 pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
     let mut lines = card.metadata.lines().map(str::trim).filter(|l| !l.is_empty());
     let addon = lines.next().unwrap_or_default().to_owned();

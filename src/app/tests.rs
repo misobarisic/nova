@@ -1754,6 +1754,16 @@ mod stream_display_tests {
     }
 
     #[test]
+    fn release_titles_break_after_separators_only() {
+        use crate::app::streams::breakable_release_title;
+        assert_eq!(
+            breakable_release_title("A.B-C_D [x]"),
+            "A.\u{200B}B-\u{200B}C_\u{200B}D [x]\u{200B}"
+        );
+        assert_eq!(breakable_release_title("Plain name"), "Plain name");
+    }
+
+    #[test]
     fn stream_row_facts_lead_with_quality_and_keep_remaining_lines() {
         let stream = s(
             Some("Torrentio\n4k DV | HDR"),

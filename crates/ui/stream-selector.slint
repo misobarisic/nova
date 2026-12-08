@@ -365,25 +365,27 @@ component StreamList {
                     // Only the addon/quality header reserves the menu's width.
                     // Release titles and details use the full padded card.
                     // Cinema rows lead with the release title instead.
-                    HorizontalLayout {
-                        min-height: root.cinema ? 32px : InterfaceStyle.tv ? 56px : 40px;
-                        spacing: 0px;
+                    // A vertical box with the menu's width as padding: Slint only
+                    // wraps Text to its real width inside a vertical layout.
+                    VerticalLayout {
+                        width: 100%;
+                        min-height: root.cinema ? Math.max(32px, m_title.preferred-height) : InterfaceStyle.tv ? 56px : 40px;
+                        padding-right: root.cinema ? 92px : 44px;
                         card_metadata := Text {
                             text: root.cinema ? (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "") : st.metadata;
                             color: Theme.current.text_primary;
                             font-size: root.cinema ? 15px : InterfaceStyle.tv ? 21px : 16px;
                             font-weight: 700;
-                            // Long release names wrap anywhere (they have no
-                            // spaces) for three lines before eliding; the
-                            // full name is in the row's accessible text and menu.
-                            wrap: root.cinema ? char-wrap : word-wrap;
+                            // Long release names wrap at the zero-width breaks
+                            // Rust puts after their separators (Slint sizes
+                            // char-wrap text as one line), three lines before
+                            // eliding; the full name is in the accessible text and menu.
+                            wrap: word-wrap;
                             max-lines: root.cinema ? 3 : 0;
                             overflow: elide;
                             vertical-alignment: root.cinema ? top : center;
                             min-width: 0px;
-                            horizontal-stretch: 1;
                         }
-                        Rectangle { width: root.cinema ? 92px : 44px; horizontal-stretch: 0; }
                     }
 
                     if !root.cinema && (st.last_used || st.recommended || st.party_recommended): last_used_label := Text {
@@ -422,22 +424,27 @@ component StreamList {
                         min-width: 0px;
                     }
 
-                    if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): row_footer := HorizontalLayout {
-                        spacing: 8px;
-                        min-height: 22px;
-                        // Long addon names wrap instead of pushing the badge.
-                        if st.addon != "": Text {
-                            text: st.addon;
-                            color: Theme.current.text_secondary;
-                            font-size: NovaTheme.fs-caption; font-weight: 600;
-                            vertical-alignment: center;
-                            wrap: word-wrap; min-width: 0px;
-                            horizontal-stretch: 1;
+                    if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): row_footer := Rectangle {
+                        property <bool> badged: st.last_used || st.recommended || st.party_recommended;
+                        min-height: Math.max(22px, footer_text.preferred-height);
+                        // Long addon names wrap beside the badge instead of pushing it.
+                        footer_text := VerticalLayout {
+                            width: 100%;
+                            padding-right: row_footer.badged ? row_badge_text.preferred-width + 22px : 0px;
+                            Text {
+                                text: st.addon;
+                                color: Theme.current.text_secondary;
+                                font-size: NovaTheme.fs-caption; font-weight: 600;
+                                vertical-alignment: center;
+                                wrap: word-wrap; min-width: 0px;
+                            }
                         }
-                        if st.last_used || st.recommended || st.party_recommended: row_badge := Rectangle {
+                        row_badge := Rectangle {
+                            visible: row_footer.badged;
                             width: row_badge_text.preferred-width + 14px;
                             height: 22px;
-                            horizontal-stretch: 0;
+                            x: parent.width - self.width;
+                            y: 0px;
                             border-radius: NovaTheme.r-xs;
                             background: Theme.current.selection_wash;
                             row_badge_text := Text {
@@ -447,7 +454,6 @@ component StreamList {
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
-                        if st.addon == "": Rectangle { horizontal-stretch: 1; }
                     }
 
                     if !root.cinema && st.description != "": card_description := Text {
@@ -524,20 +530,22 @@ component StreamList {
                     height: 0;
                     clip: true;
 
+                    // The title at its real width (padding 80 + 16, menu 92):
+                    // a padded box inside the layout measures it as one line.
+                    m_title := Text {
+                        x: 0px;
+                        y: 0px;
+                        width: Math.max(0px, mrow.width - 188px);
+                        text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
+                        font-size: 15px; font-weight: 700;
+                        wrap: word-wrap; max-lines: 3; overflow: elide;
+                    }
+
                     row_measure := VerticalLayout {
                         width: Math.max(0px, mrow.width - (root.cinema ? 96px : 32px));
                         spacing: root.cinema ? 4px : 6px;
 
-                        if root.cinema: HorizontalLayout {
-                            min-height: 32px;
-                            Text {
-                                text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
-                                font-size: 15px; font-weight: 700;
-                                wrap: char-wrap; max-lines: 3; overflow: elide;
-                                min-width: 0px; horizontal-stretch: 1;
-                            }
-                            Rectangle { width: 92px; horizontal-stretch: 0; }
-                        }
+                        if root.cinema: Rectangle { height: Math.max(32px, m_title.preferred-height); }
                         if root.cinema && (st.meta != "" || st.size != "" || st.description != ""): Text {
                             text: st.meta != "" ? st.meta : st.size != "" ? st.size : st.description;
                             font-size: NovaTheme.fs-meta;
@@ -550,22 +558,20 @@ component StreamList {
                             wrap: word-wrap;
                             min-width: 0px;
                         }
-                        if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): HorizontalLayout {
-                            spacing: 8px;
+                        if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): VerticalLayout {
+                            width: 100%;
                             min-height: 22px;
-                            if st.addon != "": Text {
+                            padding-right: st.last_used || st.recommended || st.party_recommended ? measure_badge.preferred-width + 22px : 0px;
+                            Text {
                                 text: st.addon;
                                 font-size: NovaTheme.fs-caption; font-weight: 600;
                                 wrap: word-wrap; min-width: 0px;
-                                horizontal-stretch: 1;
                             }
-                            if st.last_used || st.recommended || st.party_recommended: Rectangle {
-                                width: measure_badge.preferred-width + 14px;
-                                horizontal-stretch: 0;
-                                measure_badge := Text {
-                                    text: st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
-                                    font-size: NovaTheme.fs-caption; font-weight: 700;
-                                }
+                            measure_badge := Text {
+                                visible: false;
+                                height: 0px;
+                                text: st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
+                                font-size: NovaTheme.fs-caption; font-weight: 700;
                             }
                         }
                         if root.cinema && st.details != "": Text {
@@ -576,18 +582,17 @@ component StreamList {
                         }
                         if root.cinema && st.is_download && st.download_action != 4: Rectangle { height: 4px; }
 
-                        if !root.cinema: HorizontalLayout {
+                        if !root.cinema: VerticalLayout {
+                            width: 100%;
                             min-height: InterfaceStyle.tv ? 56px : 40px;
-                            spacing: 0px;
+                            padding-right: 44px;
                             Text {
                                 text: st.metadata;
                                 font-size: InterfaceStyle.tv ? 21px : 16px;
                                 font-weight: 700;
                                 wrap: word-wrap;
                                 min-width: 0px;
-                                horizontal-stretch: 1;
                             }
-                            Rectangle { width: 44px; horizontal-stretch: 0; }
                         }
 
                         if !root.cinema && (st.last_used || st.recommended || st.party_recommended): Text {

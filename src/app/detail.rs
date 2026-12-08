@@ -3725,7 +3725,7 @@ impl Bridge {
                     id: SharedString::from(&row.id),
                     reveal_new: false,
                     text: SharedString::from(&row.display),
-                    title: SharedString::from(&row.card.title),
+                    title: super::streams::breakable_release_title(&row.card.title).into(),
                     metadata: SharedString::from(&row.card.metadata),
                     description: SharedString::from(&row.card.description),
                     size: SharedString::from(&row.card.size),
