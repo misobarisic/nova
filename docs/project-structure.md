@@ -717,7 +717,7 @@ Settings → Theme persists `background_style` (`default`, `accent_tinted`,
 `true_black`), `accent_color`, `card_corner_radius` (0–24 logical px,
 default 10), `button_corner_radius` (0–24 logical px, default 8),
 `card_spacing` (0–32 logical px, default 8),
-`status_bar_gradient` (0–100%, default 80), `transparent_navbar` (default true; explicit saved choices are preserved),
+`status_bar_gradient` (0–100%, default 80), `transparent_navbar` (default false: the Cinema bar is solid; settings saved without the field keep the overlay, explicit choices are preserved),
 and independent
 `home_backdrop_size` / `detail_backdrop_size` (`BackdropSize`: Small, Medium,
 Large; default Medium), plus `hero_title_alignment` (`HeroTitleAlignment`: Left, Center, Right;

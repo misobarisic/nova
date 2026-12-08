@@ -1260,7 +1260,9 @@ impl Default for CacheSettings {
             card_corner_radius: default_card_corner_radius(),
             card_spacing: default_card_spacing(),
             status_bar_gradient: default_status_bar_gradient(),
-            transparent_navbar: true,
+            // Cinema's phone bar is solid; settings saved without the
+            // field keep the old overlay (`default_true`).
+            transparent_navbar: false,
             home_backdrop_size: BackdropSize::default(),
             detail_backdrop_size: BackdropSize::default(),
             hero_title_alignment: HeroTitleAlignment::default(),
@@ -2216,7 +2218,7 @@ mod tests {
         assert_eq!(settings.card_corner_radius, 10);
         assert_eq!(settings.card_spacing, 8);
         assert!(settings.transparent_navbar);
-        assert!(CacheSettings::default().transparent_navbar);
+        assert!(!CacheSettings::default().transparent_navbar);
         settings.card_corner_radius = 0;
         settings.card_spacing = 0;
         settings.transparent_navbar = false;

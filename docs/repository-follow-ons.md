@@ -33,9 +33,9 @@ Still to bring across, in this order:
 - **Onboarding**: the poster collage and the plain column with Add add-on /
   Add Cinemeta side by side.
 - **Defaults not changed yet**: card/button radius stay 10/8 and card spacing 8
-  (the preview uses 12); `transparent_navbar` still defaults on (the preview's
-  bar is solid). Both are user settings with presets and tests, so changing
-  their defaults needs the preset tables and descriptions moved together.
+  (the preview uses 12); they are user settings with presets and tests, so
+  changing their defaults needs the preset tables and descriptions moved
+  together. `transparent_navbar` now defaults off (the solid Cinema bar).
 - **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
   `NvFocusRing` and the profile tiles.
 

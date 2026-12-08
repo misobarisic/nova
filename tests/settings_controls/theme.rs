@@ -260,10 +260,11 @@ fn theme_search_toggle_resize_and_android_back() {
     // Restoring defaults resets synced settings on every device, so the first
     // Return only asks; the second one confirms.
     key(&app, slint::platform::Key::Return.into());
-    assert!(!app.get_transparent_navbar());
+    assert_eq!(app.get_accent_color(), 7);
     key(&app, slint::platform::Key::Return.into());
-    assert!(app.get_transparent_navbar());
-    assert!(app.global::<nova::Theme>().get_transparent_navbar());
+    // The Cinema bar is solid by default.
+    assert!(!app.get_transparent_navbar());
+    assert!(!app.global::<nova::Theme>().get_transparent_navbar());
     assert!(!app.get_true_black());
     assert!(!app.global::<nova::Theme>().get_true_black());
     assert_eq!(app.get_accent_color(), 6);
