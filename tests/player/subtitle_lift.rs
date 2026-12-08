@@ -43,13 +43,14 @@ fn subtitle_clearance_tracks_controls_fade_rotation_and_reduced_motion() {
             .set_size(slint::PhysicalSize::new(width, height));
         app.set_is_android(android);
         advance(&app, 30);
-        let footer = ElementHandle::find_by_element_id(&app, "PlayerOverlay::player_header")
+        // Subtitles clear the bottom controls: 8px above the OSD lane, plus 8px.
+        let footer = ElementHandle::find_by_element_id(&app, "PlayerOverlay::osd")
             .next()
             .unwrap();
         let (fraction, opacity) = published.get();
         assert!(
             (fraction
-                - ((height as f32 - footer.absolute_position().y + 8.0) / height as f32).min(1.0))
+                - ((height as f32 - footer.absolute_position().y + 16.0) / height as f32).min(1.0))
             .abs()
                 < 0.002
         );

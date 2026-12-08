@@ -2240,3 +2240,8 @@ msgstr "Reduce effects"
 
 msgid "Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device."
 msgstr "Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device."
+msgid "Keep watching"
+msgstr "Keep watching"
+
+msgid "Audio and subtitles"
+msgstr "Audio and subtitles"

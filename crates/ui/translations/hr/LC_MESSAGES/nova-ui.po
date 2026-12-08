@@ -6079,3 +6079,8 @@ msgstr "Smanji efekte"
 
 msgid "Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device."
 msgstr "Mijenja slike bez prijelaza te uklanja sjene, uvećanje fokusa i animirano pomicanje za glađe kretanje na sporijim uređajima. Automatski se uključuje na Android uređajima s malo memorije. Ovaj izbor vrijedi samo za ovaj uređaj."
+msgid "Keep watching"
+msgstr "Nastavi gledati"
+
+msgid "Audio and subtitles"
+msgstr "Zvuk i titlovi"

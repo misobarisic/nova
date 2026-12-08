@@ -31,6 +31,11 @@ Still to bring across:
 - **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
   centred, a 6px timeline with chapter ticks and a thumbnail preview, a
   labelled Next episode button and Skip intro as the one filled button.
+- **Calendar**: a week strip with an agenda by default on phones; on desktop
+  posters inside month cells and the agenda beside the grid. Only the agenda
+  rows are restyled.
+- **Player OSD**: seek thumbnails (the backend has no preview frames; decided
+  out).
 - **Onboarding**: the poster collage and the plain column with Add add-on /
   Add Cinemeta side by side.
 - **Episode cards**: the preview's image above separate text.
@@ -597,6 +602,11 @@ gated on `InterfaceStyle.tv`:
   use the ring and scale; chip rows with accent-wash selection and the profile
   picker's large avatars are still the earlier TV styling (Calendar's chips
   and week tiles are done).
+  the Up Next card has no episode artwork or countdown (none exists); the
+  sheet's subtitle style/delay stay in the Playback panel's pages.
+- **Library, Discover, Calendar, Downloads, profile picker**: posters already
+  use the ring and scale; chip rows with accent-wash selection, the week strip
+  and the profile picker's large avatars are still the earlier TV styling.
 - **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
   its own component; Library/Discover posters, Detail tabs and the keyboard keys
   still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The

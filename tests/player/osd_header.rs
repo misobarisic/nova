@@ -72,9 +72,10 @@ fn party_badge_keeps_the_top_lane_clear_of_bottom_captions_and_follows_osd_visib
                 let badge = ElementHandle::find_by_element_type_name(&app, "PartyPlayerBadge")
                     .next()
                     .unwrap();
+                // The title sits in the top bar; the party badge goes under it.
                 assert!(
-                    badge.absolute_position().y + badge.size().height
-                        <= header.absolute_position().y - 8.0,
+                    badge.absolute_position().y
+                        >= header.absolute_position().y + header.size().height + 8.0,
                     "party badge obscures the caption at {width}x{height}"
                 );
                 assert!(badge.absolute_position().y + badge.size().height < height as f32 / 2.0);
@@ -549,9 +550,9 @@ fn responsive_footer_keeps_metadata_and_utilities_clear_of_transport_and_safe_ar
             usize::from(!android),
             "fullscreen is a desktop control"
         );
-        assert!(header.absolute_position().y > height as f32 / 3.0);
+        // Cinema: the title is in the top bar, the controls below the timeline.
+        assert!(header.absolute_position().y < height as f32 / 3.0);
         assert!(header.absolute_position().y + header.size().height < track.absolute_position().y);
-        assert!((header.absolute_position().x - track.absolute_position().x).abs() < 0.5);
         for control in [
             &camera,
             &gear,
@@ -565,29 +566,19 @@ fn responsive_footer_keeps_metadata_and_utilities_clear_of_transport_and_safe_ar
             );
             assert!(p.y + size.height <= height as f32 - 12.0);
         }
-        if android {
-            let center = element(&app, "PlayerOverlay::center_transport");
-            assert!(
-                center.absolute_position().y + center.size().height <= header.absolute_position().y
-            );
-            if width >= 700 {
-                assert!(
-                    camera.absolute_position().y + camera.size().height
-                        < track.absolute_position().y
-                );
-            } else {
-                assert!(
-                    camera.absolute_position().y > track.absolute_position().y,
-                    "portrait utility placement at {width}x{height}: camera={:?}, track={:?}",
-                    camera.absolute_position(),
-                    track.absolute_position()
-                );
-            }
-        } else {
-            let play = element(&app, "PlayerOverlay::desktop_pause");
-            assert!(play.absolute_position().x < camera.absolute_position().x);
-            assert!(play.absolute_position().y > track.absolute_position().y);
-        }
+        // Phone and desktop share the centre transport between the top bar
+        // and the timeline; utilities sit under the timeline on every form.
+        let center = element(&app, "PlayerOverlay::center_transport");
+        assert!(
+            center.absolute_position().y >= header.absolute_position().y + header.size().height
+        );
+        assert!(center.absolute_position().y + center.size().height <= track.absolute_position().y);
+        assert!(
+            camera.absolute_position().y > track.absolute_position().y,
+            "utility placement at {width}x{height}: camera={:?}, track={:?}",
+            camera.absolute_position(),
+            track.absolute_position()
+        );
         click(&app, &element(&app, "PlayerOverlay::speed_button"));
         assert!(element(&app, "SettingsMenu::settings_header").computed_opacity() > 0.9);
         app.window()
