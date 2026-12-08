@@ -2217,5 +2217,8 @@ msgstr "Each motion effect on its own"
 msgid "Backdrop sizes, fades and title alignment"
 msgstr "Backdrop sizes, fades and title alignment"
 
+msgid "Sync inspector, auto-sync interval and adding by endpoint ID"
+msgstr "Sync inspector, auto-sync interval and adding by endpoint ID"
+
 msgid "No profile"
 msgstr "No profile"

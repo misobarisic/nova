@@ -2615,12 +2615,13 @@ export component SettingsPage {
                                 // Pages with power-user rows end in a collapsed
                                 // Advanced section (player internals, caches,
                                 // grid and fade tuning). TV shows every row.
-                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 14) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
+                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 7 || root.sel == 14) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
                                     // What this page keeps behind Advanced.
                                     property <string> summary: root.sel == 2 ? @tr("Storage limits, formats and compression")
                                         : root.sel == 3 ? @tr("Grid columns, grouping and catalog names")
                                         : root.sel == 5 ? @tr("Decoder, buffers, recovery and stream filters")
                                         : root.sel == 6 ? @tr("Each motion effect on its own")
+                                        : root.sel == 7 ? @tr("Sync inspector, auto-sync interval and adding by endpoint ID")
                                         : @tr("Backdrop sizes, fades and title alignment");
                                     height: 56px;
                                     border-radius: NovaTheme.r-md;

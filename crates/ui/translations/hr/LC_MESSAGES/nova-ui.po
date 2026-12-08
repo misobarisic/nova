@@ -6056,5 +6056,8 @@ msgstr "Svaki efekt pokreta zasebno"
 msgid "Backdrop sizes, fades and title alignment"
 msgstr "Veličine pozadine, prijelazi i poravnanje naslova"
 
+msgid "Sync inspector, auto-sync interval and adding by endpoint ID"
+msgstr "Pregled sinkronizacije, interval automatske sinkronizacije i dodavanje prema ID-u krajnje točke"
+
 msgid "No profile"
 msgstr "Nema profila"
