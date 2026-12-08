@@ -971,7 +971,7 @@ export component DetailPage {
         // Phones and desktop also rise 16px into place (spatial, so it
         // follows the transitions switch; TV keeps the plain fade).
         y: self.entered || InterfaceStyle.tv ? 0px : 16px;
-        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: NovaTheme.arrival; }
+        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
 
         enter_t := Timer {
             interval: 40ms;

@@ -200,10 +200,10 @@ export global NovaTheme {
     out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
 
     // Motion: arrivals (page push, reveals, sheets) decelerate as in the
-    // preview. Durations stay on the kit's `Anim` tokens (so the motion switch
-    // covers them); the kit is shared with nova-reader, so Nova's easing lives
-    // here. Pair it with an `Anim` duration.
-    out property <easing> arrival: cubic-bezier(0.2, 0.7, 0.2, 1);
+    // preview with `easing: cubic-bezier(0.2, 0.7, 0.2, 1)`, paired with an
+    // `Anim` duration so the motion switch covers them. Slint cannot share an
+    // easing property across the UI libraries, so the curve is written at
+    // each use (grep for it).
 
     // State washes: hover = +6% white, pressed = +10% black and scale .98.
     out property <color> hover-wash: #ffffff0f;
