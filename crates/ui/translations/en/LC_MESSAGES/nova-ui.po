@@ -2168,3 +2168,18 @@ msgstr "Pill"
 
 msgid "Place cards closer together."
 msgstr "Place cards closer together."
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "Hide advanced settings"
+msgstr "Hide advanced settings"
+
+msgid "Show advanced settings"
+msgstr "Show advanced settings"
+
+msgid "Hide power-user options"
+msgstr "Hide power-user options"
+
+msgid "Player internals, caches and fine tuning"
+msgstr "Player internals, caches and fine tuning"

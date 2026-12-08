@@ -5977,3 +5977,15 @@ msgstr "Kapsula"
 
 msgid "Place cards closer together."
 msgstr "Smjestite kartice bliže jednu drugoj."
+
+msgid "Hide advanced settings"
+msgstr "Sakrij napredne postavke"
+
+msgid "Show advanced settings"
+msgstr "Prikaži napredne postavke"
+
+msgid "Hide power-user options"
+msgstr "Sakrij opcije za napredne korisnike"
+
+msgid "Player internals, caches and fine tuning"
+msgstr "Unutrašnjost playera, predmemorije i fino podešavanje"

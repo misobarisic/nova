@@ -5,7 +5,8 @@ import { PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonR
 export global SettingsBridge {
     // Always on: Settings has a single view. The Simple-view branches keyed
     // on this are dormant.
-    in-out property <bool> advanced: true;
+    // Settings → the Advanced section of each page is open (collapsed by default).
+    in-out property <bool> advanced: false;
     callback view_changed(bool);
     in-out property <[string]> list_services_account: ["", "", ""];
     in-out property <[string]> list_services_status: ["", "", ""];

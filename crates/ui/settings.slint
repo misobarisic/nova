@@ -1,4 +1,4 @@
-import { CastBridge } from "@NovaUiShared";
+import { CastBridge, NovaTheme } from "@NovaUiShared";
 import { SettingsSectionHost } from "settings-section-host.slint";
 import { SettingsSearch } from "settings-search.slint";
 import { BackupBridge } from "@NovaUiShared";
@@ -8,7 +8,7 @@ import { SettingSyncModal } from "settings-sync-modal.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { Dropdown } from "dropdown.slint";
-import { IcSettingsGear, IcExtension, IcDownload, IcChevronRight, IcChevronDown, IcCheck, IcClose, IcChevronLeft, IcTag, IcSync } from "icons.slint";
+import { IcSettingsGear, IcExtension, IcDownload, IcChevronRight, IcChevronDown, IcChevronUp, IcCheck, IcClose, IcChevronLeft, IcTag, IcSync } from "icons.slint";
 import { SearchField } from "searchfield.slint";
 
 import { SideNav } from "sidenav.slint";
@@ -1168,7 +1168,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 17) {
-            if (root.kb_theme > 0) { root.kb_theme = !SettingsContent.advanced_visible ? Math.min(1, root.kb_theme - 1) : !root.phone_layout && root.kb_theme == 10 ? 8 : root.kb_theme - 1; }
+            if (root.kb_theme > 0) { root.kb_theme = !SettingsContent.advanced_visible ? Math.min(4, root.kb_theme - 1) : !root.phone_layout && root.kb_theme == 10 ? 8 : root.kb_theme - 1; }
             else { root.kb_zone = 0; }
             return;
         }
@@ -1281,7 +1281,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 17) {
-            root.kb_theme = !SettingsContent.advanced_visible ? Math.min(1, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 8 ? 10 : Math.min(10, root.kb_theme + 1);
+            root.kb_theme = !SettingsContent.advanced_visible ? Math.min(4, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 8 ? 10 : Math.min(10, root.kb_theme + 1);
         } else if (root.kb_zone == 16) {
             if (root.kb_home + 1 < root.kb_home_n()) {
                 root.kb_home += 1;
@@ -1822,7 +1822,7 @@ export component SettingsPage {
     }
 
     function kb_left() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 0; SettingsBridge.addon_browser_load(false); }
@@ -1896,7 +1896,7 @@ export component SettingsPage {
     }
 
     function kb_right() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 1; SettingsBridge.addon_browser_filter_changed(); }
@@ -1970,7 +1970,7 @@ export component SettingsPage {
     }
 
     function kb_enter() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }
             root.kb_down(); return;
@@ -2590,6 +2590,39 @@ export component SettingsPage {
                                 if root.sel == 9: SettingsSectionHost {
                                     factory: SettingsContent.downloaded_episodes_factory;
                                     slot_width: self.width; slot_height: self.height;
+                                }
+
+                                // Pages with power-user rows end in a collapsed
+                                // Advanced section (player internals, caches,
+                                // grid and fade tuning). TV shows every row.
+                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 14) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
+                                    height: 56px;
+                                    border-radius: NovaTheme.r-md;
+                                    background: advanced_touch.has-hover ? NovaTheme.hover-wash : transparent;
+                                    border-width: 1px; border-color: NovaTheme.line-strong;
+                                    accessible-role: button;
+                                    accessible-label: SettingsBridge.advanced ? @tr("Hide advanced settings") : @tr("Show advanced settings");
+                                    accessible-action-default => { advanced_touch.clicked(); }
+                                    HorizontalLayout {
+                                        padding-left: 16px; padding-right: 16px; spacing: 12px;
+                                        VerticalLayout {
+                                            alignment: center; spacing: 2px;
+                                            Text { text: @tr("Advanced"); color: Theme.current.text_bright; font-size: NovaTheme.fs-body; font-weight: 600; }
+                                            Text { text: SettingsBridge.advanced ? @tr("Hide power-user options") : @tr("Player internals, caches and fine tuning"); color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; overflow: elide; min-width: 0px; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center; horizontal-stretch: 0;
+                                            if !SettingsBridge.advanced: IcChevronDown { width: 20px; height: 20px; fill: NovaTheme.text-meta; }
+                                            if SettingsBridge.advanced: IcChevronUp { width: 20px; height: 20px; fill: NovaTheme.text-meta; }
+                                        }
+                                    }
+                                    advanced_touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            SettingsBridge.advanced = !SettingsBridge.advanced;
+                                            SettingsBridge.view_changed(true);
+                                        }
+                                    }
                                 }
 
                                 // Absorbs the Flickable's slack so a short subpage stays
