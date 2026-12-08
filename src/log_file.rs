@@ -257,11 +257,12 @@ impl Sink {
         if self.state != State::Open || self.buf.is_empty() {
             return;
         }
-        if self.written > 0 && self.written + self.buf.len() as u64 > FILE_CAP {
-            if let Err(error) = self.rotate() {
-                self.disable(&error);
-                return;
-            }
+        if self.written > 0
+            && self.written + self.buf.len() as u64 > FILE_CAP
+            && let Err(error) = self.rotate()
+        {
+            self.disable(&error);
+            return;
         }
         if self.file.is_none() {
             // A failed `clear` left no file: reopen lazily.
