@@ -6135,3 +6135,13 @@ msgstr "Držite OK"
 
 msgid "To start"
 msgstr "Na početak"
+
+# Player: Up Next still and countdown, TV sheet search, episode artwork setting (player.slint, home-module.slint)
+msgid "Up next in {} s"
+msgstr "Sljedeća za {} s"
+
+msgid "Search online…"
+msgstr "Pretraži na mreži…"
+
+msgid "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
+msgstr "Prikaži sliku epizode dok se izvor učitava, na kartici sljedeće epizode i u zajedničkom gledanju. Isključite za poster serije tijekom učitavanja."
