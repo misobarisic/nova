@@ -1,6 +1,7 @@
 // Shared state and pure helpers, without page visual trees.
 import { SettingSyncInfo, SettingsDestination } from "../ui/types.slint";
 import { Theme } from "../ui/theme.slint";
+import { Anim } from "../ui/anim.slint";
 
 // Presentation is independent of platform: TV can also be previewed on desktop.
 export global InterfaceStyle {
@@ -239,6 +240,11 @@ export global NovaTheme {
     out property <length> focus-width: InterfaceStyle.tv ? 4px : 2px;
     out property <length> focus-gap: InterfaceStyle.tv ? 3px : 2px;
     out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
+    // Motion tokens on top of the kit's Anim (the motion switch zeroes them):
+    // TV focus scale/ring (instant with motion off) and the D-pad glide of
+    // rows and grids.
+    out property <duration> anim-focus: Anim.hover_fast;
+    out property <duration> anim-scroll: (Anim.enabled && Anim.transitions) ? 240ms : 0ms;
 
     // State washes: hover = +6% white, pressed = +10% black and scale .98.
     out property <color> hover-wash: #ffffff0f;

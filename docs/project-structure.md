@@ -622,9 +622,13 @@ completion surfaces support directions/OK/Back. `PlaybackLanguagePicker` exposes
 `RemoteTargetMenu` exposes `focused`, `open_menu()`, `focus_launcher()` and
 `dismissed()` so the selector can retain its persistent keyboard scope.
 
-Focus on TV is `crates/ui/tv-focus.slint`: `TvFocusRing` (4px white ring with a
-3px canvas gap, drawn outside the element) and `TvFocus` (1.1 card / 1.06
-control scale, 120ms). Cards that clip their text (episodes, stream rows) use a
+Focus on TV is `crates/ui/tv-focus.slint`: `TvFocusRing` (the shared focus
+tokens: `NovaTheme.focus-width/gap`, `focus_ring` colour, drawn outside the
+element) and `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale). Motion
+uses `NovaTheme.anim-focus` (focus scale, `Anim.hover_fast`) and
+`NovaTheme.anim-scroll` (240ms D-pad glide of Home's rails and rows), both zeroed
+by the motion switch. The TV Home hero crossfades two image layers once the
+focus has rested; the TV rail animates its panel width, dim layer and labels. Cards that clip their text (episodes, stream rows) use a
 4px white border instead.
 
 TV Home (`home.slint`): the featured showcase is replaced by a full-screen hero

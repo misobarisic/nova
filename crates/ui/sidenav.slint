@@ -96,7 +96,7 @@ component SideItem inherits Rectangle {
         border-radius: InterfaceStyle.tv ? 32px : 12px;
         border-width: !InterfaceStyle.tv && (root.kb_focused || item_focus.has-focus) ? 2px : 0px;
         border-color: Theme.current.text_bright;
-        animate background { duration: 100ms; }
+        animate background { duration: Anim.hover_fast; }
 
         if root.kind == 0: icon_home := Image {
             source: @image-url("../../assets/icons/navigation/house.svg");
@@ -169,8 +169,10 @@ component SideItem inherits Rectangle {
             border-radius: 2px;
             background: root.kb_focused ? Theme.current.artwork_canvas : Theme.current.accent;
         }
-        if InterfaceStyle.tv && root.expanded: Text {
-            x: 76px; y: 0px; width: parent.width - 88px; height: 100%;
+        if InterfaceStyle.tv: Text {
+            x: 76px; y: 0px; width: Math.max(0px, parent.width - 88px); height: 100%;
+            opacity: root.expanded ? 1.0 : 0.0;
+            animate opacity { duration: Anim.transition_fade; delay: root.expanded ? 60ms : 0ms; }
             text: root.accessible-label;
             font-size: 24px; font-weight: root.active || root.kb_focused ? 700 : 400;
             color: root.kb_focused ? Theme.current.artwork_canvas : Theme.current.text_primary;
@@ -224,10 +226,13 @@ export component SideNav inherits Rectangle {
     width: root.tv_expanded ? root.viewport-width : NavMetrics.width-for(root.viewport-width) + root.safe-left;
     height: 100%;
 
-    if root.tv_expanded: Rectangle {
+    // The dim layer fades in with the opening rail.
+    if InterfaceStyle.tv: Rectangle {
         width: 100%;
         height: 100%;
         background: Theme.current.artwork_canvas.transparentize(0.4);
+        opacity: root.tv_expanded ? 1.0 : 0.0;
+        animate opacity { duration: Anim.transition_fade; }
     }
 
     // Eats stray taps in the rail strip (the hosting page's left padding):
@@ -256,6 +261,9 @@ export component SideNav inherits Rectangle {
         background: InterfaceStyle.tv ? (root.tv_expanded ? Theme.current.nav_rail : transparent) : root.panel-background;
         border-radius: InterfaceStyle.tv ? 24px : 0px;
         border-width: 0px;
+        // TV: the panel widens over the page (its inset stays collapsed).
+        animate width { duration: InterfaceStyle.tv ? Anim.transition_slide : 0ms; easing: ease-out; }
+        animate background { duration: InterfaceStyle.tv ? Anim.transition_fade : 0ms; }
 
         // The selected circle is positioned by
         // the item index (56px item pitch, 8px panel padding), with no glide.

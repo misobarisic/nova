@@ -2998,7 +2998,7 @@ export component SettingsPage {
                             VerticalLayout {
                                 horizontal-stretch: 1; spacing: 4px;
                                 Text { text: root.addon_config_label; color: Theme.current.text_bright; font-size: 22px; font-weight: 700; wrap: word-wrap; }
-                                Text { text: @tr("Addon configuration"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; }
+                                Text { text: @tr("Addon configuration"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; }
                             }
                             PillButton {
                                 label: ""; width: 44px; roomy: true; accessible-label: @tr("Close");
@@ -3033,7 +3033,7 @@ export component SettingsPage {
                         }
                         if root.addon_config_capabilities && !root.addon_config_streams && !root.addon_config_metadata: Text {
                             text: @tr("This addon provides no content while both options are off.");
-                            color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap;
+                            color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap;
                         }
                         // Switch columns from the actual panel width, not the device class.
                         // Item identity and persisted fields stay on the leaf rows.
@@ -3063,7 +3063,7 @@ export component SettingsPage {
                                     VerticalLayout {
                                         spacing: 4px;
                                         Text { text: @tr("Stream preferences"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 17px; font-weight: 700; wrap: InterfaceStyle.tv ? word-wrap : no-wrap; }
-                                        Text { text: @tr("Customize how streams are found and played."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+                                        Text { text: @tr("Customize how streams are found and played."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; }
                                     }
                                 }
                                 for field[index] in root.plugin_setting_rows: config_row := VerticalLayout {
@@ -3082,7 +3082,7 @@ export component SettingsPage {
                                     if field.kind == "host-preferences": VerticalLayout {
                                         spacing: 6px; vertical-stretch: 0; alignment: start;
                                         Text { text: field.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 14px; font-weight: 600; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
-                                        Text { text: field.summary; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
+                                        Text { text: field.summary; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
                                     }
                                     if config_focus.preference_link(index): Rectangle { height: 1px; background: Theme.current.control_border; }
                                     if config_focus.preference_link(index): Rectangle {
@@ -3100,7 +3100,7 @@ export component SettingsPage {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; spacing: 4px;
                                                 Text { text: field.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 14px; wrap: word-wrap; }
-                                                if field.summary != "": Text { text: field.summary; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+                                                if field.summary != "": Text { text: field.summary; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; }
                                             }
                                             if config_focus.preference_editing != field.key: IcChevronRight { width: 20px; height: 20px; fill: Theme.current.text_settings; }
                                             if config_focus.preference_editing == field.key: IcChevronDown { width: 20px; height: 20px; fill: Theme.current.text_settings; }
@@ -3110,12 +3110,12 @@ export component SettingsPage {
                                     if field.kind == "sort-header" && config_focus.preference_editing == field.key: VerticalLayout {
                                         spacing: 4px;
                                         Text { text: field.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 700; wrap: InterfaceStyle.tv ? word-wrap : no-wrap; }
-                                        Text { text: @tr("Higher priority first. Unknown values last."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+                                        Text { text: @tr("Higher priority first. Unknown values last."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; }
                                     }
                                     if field.kind == "priority-header" && config_focus.preference_editing == field.key: VerticalLayout {
                                         spacing: 4px;
                                         Text { text: field.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 700; wrap: InterfaceStyle.tv ? word-wrap : no-wrap; }
-                                        Text { text: @tr("First choice ranks highest. Unlabelled releases stay last."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+                                        Text { text: @tr("First choice ranks highest. Unlabelled releases stay last."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; }
                                     }
                                     if field.kind == "sort-criterion" || field.kind == "priority-criterion": Text {
                                         text: (field.selected + 1) + ". " + field.label;
@@ -3177,7 +3177,7 @@ export component SettingsPage {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; spacing: 3px; alignment: center;
                                                 Text { text: field.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 14px; wrap: word-wrap; }
-                                                if field.item_role == "enabled": Text { text: @tr("Configured"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; }
+                                                if field.item_role == "enabled": Text { text: @tr("Configured"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; }
                                             }
                                             if field.has_editor: PillButton {
                                                 label: ""; width: 44px; roomy: true;
@@ -3275,12 +3275,12 @@ export component SettingsPage {
                             HorizontalLayout {
                                 padding: 14px; spacing: 10px;
                                 IcCheck { width: 20px; height: 20px; fill: Theme.current.focus_ring; }
-                                Text { text: @tr("Selections saved automatically. Save text fields after editing."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+                                Text { text: @tr("Selections saved automatically. Save text fields after editing."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; wrap: word-wrap; }
                             }
                         }
                         }
                         }
-                        if root.plugin_settings_notice != "": Text { text: root.plugin_settings_notice; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; }
+                        if root.plugin_settings_notice != "": Text { text: root.plugin_settings_notice; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; }
                         if root.plugin_setting_rows.length > 0: VerticalLayout {
                             property <bool> kb_current: SettingsStyle.keyboard-mode && config_focus.selected >= root.plugin_setting_rows.length;
                             changed kb_current => { if self.kb_current { config_focus.reveal(self.absolute-position.y - config_scroll.absolute-position.y,self.height); } }
@@ -3290,7 +3290,7 @@ export component SettingsPage {
                         }
                         if root.plugin_clear_confirm: VerticalLayout {
                             spacing: 8px;
-                            Text { text: @tr("Remove this configuration on all synced devices?"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; }
+                            Text { text: @tr("Remove this configuration on all synced devices?"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; }
                             VerticalLayout {
                                 spacing: 8px;
                                 PillButton { width: 100%; wrap_label: true; label: @tr("Cancel"); roomy: true; clicked => { config_focus.editing = -1; config_focus.focus(); root.plugin_clear_confirm = false; } }

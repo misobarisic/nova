@@ -328,7 +328,7 @@ fn tv_mode_screenshots() {
     settle(300);
     app.invoke_navigate_section(1);
     app.set_discover_tv_search_open(true);
-    settle(16);
+    settle(100);
     // "h" from the A key: right ×1 and down ×1 lands on H.
     right(&app);
     down(&app);

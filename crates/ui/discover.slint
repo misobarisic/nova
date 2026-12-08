@@ -358,7 +358,7 @@ component DiscoverHeader {
             Text {
                 text: @tr("Search filters");
                 color: Theme.current.text_secondary;
-                font-size: InterfaceStyle.tv ? 18px : 13px;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
                 height: self.preferred-height;
             }
             search_filters := DiscoverFilters {
@@ -402,7 +402,7 @@ component DiscoverHeader {
                     Text {
                         text: @tr("Recent searches");
                         color: Theme.current.text_primary;
-                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                        font-size: InterfaceStyle.tv ? 20px : 13px;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
@@ -417,7 +417,7 @@ component DiscoverHeader {
                         clear_label := Text {
                             text: @tr("Clear history");
                             color: Theme.current.text_download;
-                            font-size: InterfaceStyle.tv ? 18px : 12px;
+                            font-size: InterfaceStyle.tv ? 20px : 12px;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -458,13 +458,13 @@ component DiscoverHeader {
                                     Text {
                                         text: query;
                                         color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 18px : 14px;
+                                        font-size: InterfaceStyle.tv ? 20px : 14px;
                                         overflow: elide;
                                     }
                                     if index < root.search_history_contexts.length: Text {
                                         text: root.search_history_contexts[index];
                                         color: Theme.current.text_hint;
-                                        font-size: InterfaceStyle.tv ? 18px : 11px;
+                                        font-size: InterfaceStyle.tv ? 20px : 11px;
                                         overflow: elide;
                                     }
                                 }
@@ -686,7 +686,7 @@ component DiscoverGrid {
                                     badge_text := Text {
                                         x: 6px; y: 0; width: parent.width - 12px; height: 100%;
                                         text: card.badge; color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 17px : 11px;
+                                        font-size: InterfaceStyle.tv ? 20px : 11px;
                                         vertical-alignment: center; overflow: elide;
                                     }
                                 }
@@ -718,7 +718,7 @@ component DiscoverGrid {
                                     Text {
                                         text: card.year;
                                         color: Theme.current.text_secondary;
-                                        font-size: InterfaceStyle.tv ? 18px : 11px;
+                                        font-size: InterfaceStyle.tv ? 20px : 11px;
                                         height: self.preferred-height;
                                         overflow: elide;
                                     }
@@ -795,7 +795,7 @@ component DiscoverGrid {
                 }
                 empty_message := Text {
                     text: root.empty_hint;
-                    font-size: InterfaceStyle.tv ? 18px : 14px;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
                     color: Theme.current.text_secondary;
                     height: self.preferred-height;
                     horizontal-alignment: center;

@@ -182,7 +182,7 @@ export component Onboarding inherits Rectangle {
                             animate background { duration: Anim.hover_fast; }
                         }
                     }
-                    Text { text: @tr("{} of 3", root.step + 1); color: Theme.current.text_muted; horizontal-alignment: center; font-size: InterfaceStyle.tv ? 18px : 12px; }
+                    Text { text: @tr("{} of 3", root.step + 1); color: Theme.current.text_muted; horizontal-alignment: center; font-size: InterfaceStyle.tv ? 20px : 12px; }
                     Text {
                         text: root.step == 0 ? @tr("Connect your first add-on") : root.step == 1 ? @tr("Choose your language") : @tr("Make playback yours");
                         color: Theme.current.text_bright; font-size: root.narrow ? 25px : 32px; font-weight: 700;

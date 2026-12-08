@@ -85,7 +85,7 @@ export component IndexRow inherits Rectangle {
         if root.trailing != "": Text {
             horizontal-stretch: 0; max-width: 150px;
             text: root.trailing; overflow: elide; vertical-alignment: center; horizontal-alignment: right;
-            font-size: InterfaceStyle.tv ? 16px : 13px;
+            font-size: InterfaceStyle.tv ? 20px : 13px;
             color: Theme.current.text_muted;
             accessible-role: none;
         }
@@ -104,7 +104,7 @@ export component IndexRow inherits Rectangle {
 
 // Small caption above a group of rows.
 export component IndexGroupLabel inherits Text {
-    font-size: InterfaceStyle.tv ? 16px : 12px;
+    font-size: InterfaceStyle.tv ? 20px : 12px;
     font-weight: 700;
     color: Theme.current.text_muted;
     vertical-stretch: 0;

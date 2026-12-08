@@ -24,7 +24,7 @@ component DetailActionTile inherits Rectangle {
         copy := VerticalLayout {
             alignment: center; spacing: 5px;
             Text { text: root.entry.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 21px : 16px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-            if root.entry.subtitle != "": Text { text: root.entry.subtitle; color: Theme.current.text_episode_metadata; font-size: InterfaceStyle.tv ? 17px : 13px; wrap: word-wrap; min-width: 0px; }
+            if root.entry.subtitle != "": Text { text: root.entry.subtitle; color: Theme.current.text_episode_metadata; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; min-width: 0px; }
         }
         if !root.compact: IcChevronRight { width: 18px; height: 18px; fill: Theme.current.text_episode_metadata; }
     }
@@ -93,13 +93,13 @@ component DetailRelatedPosterCard inherits Rectangle {
         x: 10px; y: art.height + 8px; width: parent.width - 20px;
         height: InterfaceStyle.tv ? 48px : 32px;
         text: root.entry.title; wrap: word-wrap; overflow: elide;
-        color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 18px : 13px; font-weight: 600;
+        color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 13px; font-weight: 600;
     }
     Text {
         x: 10px; y: title.y + title.height + 3px; width: parent.width - 20px;
         height: InterfaceStyle.tv ? 24px : 16px;
         text: root.entry.subtitle; overflow: elide;
-        color: Theme.current.text_episode_metadata; font-size: InterfaceStyle.tv ? 16px : 11px;
+        color: Theme.current.text_episode_metadata; font-size: InterfaceStyle.tv ? 20px : 11px;
     }
     focus := FocusScope {
         key-pressed(event) => {

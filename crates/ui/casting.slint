@@ -31,7 +31,7 @@ component ReceiverRow inherits Rectangle {
     IcDisplay { x: 12px; y: (parent.height - 24px) / 2; width: 24px; height: 24px; fill: Theme.current.text_primary; }
     VerticalLayout { x: 48px; y: 9px; width: Math.max(0px, parent.width - 92px); spacing: 2px;
         Text { text: root.caption; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 15px; overflow: elide; vertical-alignment: center; }
-        Text { text: root.subtitle; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 16px : 12px; overflow: elide; }
+        Text { text: root.subtitle; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide; }
     }
     Rectangle { x: parent.width - 32px; y: (parent.height - 20px) / 2; width: 20px; height: 20px; border-radius: 10px; border-width: 2px; property <color> target_border: root.selected ? Theme.current.accent : Theme.current.text_muted; property <color> state_border: self.target_border; property <bool> state_motion: Anim.enabled;
         changed target_border => { self.state_border = self.target_border; }
@@ -218,7 +218,7 @@ export component CastingPanel inherits Rectangle {
             if CastBridge.unverified: PillButton { label: @tr("Try this stream"); focused: root.keyboard_mode && root.action_index == 8; changed focused => { if self.focused { root.reveal_control(self.absolute-position.y,self.height); } } clicked => { CastBridge.action("unverified",0); } }
             if CastBridge.stale: PillButton { label: @tr("Retry connection"); focused: root.keyboard_mode && root.action_index == 9; changed focused => { if self.focused { root.reveal_control(self.absolute-position.y,self.height); } } clicked => { CastBridge.action("retry", 0); } }
             if CastBridge.subtitle_notice != "": Text { text: CastBridge.subtitle_notice; wrap: word-wrap; color: Theme.current.text_muted; }
-            if CastBridge.error != "": Text { text: CastBridge.error; wrap: word-wrap; color: Theme.current.text_destructive; font-size: InterfaceStyle.tv ? 18px : 14px; }
+            if CastBridge.error != "": Text { text: CastBridge.error; wrap: word-wrap; color: Theme.current.text_destructive; font-size: InterfaceStyle.tv ? 20px : 14px; }
             if CastBridge.replacement: VerticalLayout { spacing: 10px;
                 Text { text: @tr("This receiver is already in use. Replace its playback?"); wrap: word-wrap; color: Theme.current.text_primary; }
                 HorizontalLayout { spacing: 10px; PillButton { label: @tr("Cancel"); focused: !root.replace_focus; clicked => { CastBridge.replace(false); } } PillButton { label: @tr("Replace playback"); destructive: true; focused: root.replace_focus; clicked => { CastBridge.replace(true); } } }

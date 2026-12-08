@@ -29,7 +29,7 @@ component DownloadButton inherits Rectangle {
     background: root.quiet ? (touch.has-hover ? Theme.current.control_hover : transparent)
         : root.destructive ? (touch.has-hover ? Theme.current.destructive_control_hover : Theme.current.destructive_control) : root.selected ? Theme.current.accent : (touch.has-hover ? Theme.current.control_hover : Theme.current.control);
     accessible-role: button; accessible-label: root.label;
-    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 19px : 12px; horizontal-alignment: center; vertical-alignment: center; }
+    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 12px; horizontal-alignment: center; vertical-alignment: center; }
     if root.trash: IcDelete {
         width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         fill: Theme.current.text_destructive;
@@ -90,7 +90,7 @@ component DownloadEpisodeRow inherits Rectangle {
         x: 8px; y: root.base-height + 4px; width: Math.max(1px, root.width - 16px);
         height: self.preferred-height; wrap: word-wrap;
         text: root.episode.action_kind == 3 ? root.episode.details : "";
-        color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 19px : 13px;
+        color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px;
     }
     episode_text := VerticalLayout {
         x: root.stacked ? 8px : episode_badge.x + episode_badge.width + 8px;
@@ -99,19 +99,19 @@ component DownloadEpisodeRow inherits Rectangle {
         height: root.stacked ? 50px : root.base-height - 16px;
         min-width: 0px; spacing: 3px; alignment: center;
         Text { vertical-stretch: 0; min-width: 0px; text: root.episode.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 13px; font-weight: 600; overflow: elide; }
-        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px; overflow: elide; }
+        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 11px; overflow: elide; }
         if root.episode.state == 1: Rectangle { height: 4px; background: Theme.current.slider_track; border-radius: 2px;
             Rectangle { x: 0px; width: parent.width * root.episode.progress; height: 100%; background: Theme.current.accent; border-radius: 2px; }
         }
         if root.episode.action_kind == 4 && root.episode.state != 1: Text {
             vertical-stretch: 0; min-width: 0px;
-            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px;
+            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 11px;
         }
     }
     episode_badge := Rectangle {
         x: 8px; y: root.stacked ? 66px : (root.base-height - self.height) / 2;
         width: root.narrow ? 49px : 62px; height: 30px; border-radius: 8px; background: Theme.current.control;
-        Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 17px : 11px; horizontal-alignment: center; vertical-alignment: center; }
+        Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 11px; horizontal-alignment: center; vertical-alignment: center; }
     }
     episode_action := DownloadButton {
         x: root.stacked ? episode_badge.x + episode_badge.width + 8px : root.width - self.width - (InterfaceStyle.tv ? 84px : 60px);
@@ -197,7 +197,7 @@ component DownloadSeriesCard inherits Rectangle {
             width: Math.max(1px, parent.width - 90px - (InterfaceStyle.tv ? 72px : 56px));
             spacing: 4px; alignment: center;
             Text { vertical-stretch: 0; min-width: 0px; text: root.group.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600; wrap: word-wrap; max-lines: 2; overflow: elide; }
-            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; }
+            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide; }
         }
         DownloadButton {
             x: parent.width - self.width - 8px; y: (parent.height - self.height) / 2;
@@ -262,7 +262,7 @@ component DownloadDeleteDialog inherits Rectangle {
                 padding: 20px; spacing: 10px; alignment: start;
                 Text { vertical-stretch: 0; text: root.partial ? @tr("Cancel download?") : @tr("Delete downloaded file?"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 18px; font-weight: 700; wrap: word-wrap; }
                 Text { vertical-stretch: 0; text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 14px; font-weight: 600; wrap: word-wrap; }
-                Text { vertical-stretch: 0; text: root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 19px : 13px; wrap: word-wrap; }
+                Text { vertical-stretch: 0; text: root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; }
                 Rectangle { height: 6px; vertical-stretch: 0; }
                 HorizontalLayout {
                     spacing: 8px; alignment: end; vertical-stretch: 0;
@@ -518,7 +518,7 @@ export component DownloadsPage inherits Rectangle {
                 height: root.scrolling_landscape ? download_header.height + root.safe-top : 0px;
                 vertical-stretch: 0;
             }
-            Text { vertical-stretch: 0; text: @tr("On this device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 19px : 12px; }
+            Text { vertical-stretch: 0; text: @tr("On this device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 12px; }
             controls_slot := Rectangle { height: download_controls.preferred-height; vertical-stretch: 0; }
             // Smart downloads and the sort order share one row (Left/Right
             // on a remote moves between them).

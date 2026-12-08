@@ -35,7 +35,7 @@ export component SessionStatus inherits Rectangle {
     HorizontalLayout {
         alignment: center; spacing: 7px;
         Rectangle { width: 7px; height: 7px; border-radius: 4px; background: root.connected ? Theme.current.accent : Theme.current.text_muted; y: (parent.height - self.height) / 2; }
-        status_text := Text { text: root.label; font-size: InterfaceStyle.tv ? 18px : 13px; color: root.connected ? Theme.current.accent_soft : Theme.current.text_muted; overflow: elide; vertical-alignment: center; min-width: 0px; }
+        status_text := Text { text: root.label; font-size: InterfaceStyle.tv ? 20px : 13px; color: root.connected ? Theme.current.accent_soft : Theme.current.text_muted; overflow: elide; vertical-alignment: center; min-width: 0px; }
     }
 }
 

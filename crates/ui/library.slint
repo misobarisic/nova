@@ -827,7 +827,7 @@ export component LibraryPage {
                                         width: Math.max(1px, parent.width - 18px);
                                         text: card.status;
                                         color: library_status.status_ink;
-                                        font-size: InterfaceStyle.tv ? 18px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         font-weight: 700;
                                         vertical-alignment: center;
                                         overflow: elide;
@@ -868,7 +868,7 @@ export component LibraryPage {
                                         max-width: parent.width * 0.65;
                                         overflow: elide;
                                         color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 18px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 12px;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -891,14 +891,14 @@ export component LibraryPage {
                                     library_metadata := Text {
                                         text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + card.media_type;
                                         color: Theme.current.text_home_metadata;
-                                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                                        font-size: InterfaceStyle.tv ? 20px : 13px;
                                         overflow: elide;
                                         min-width: 0px;
                                     }
                                     if card.badge != "": library_resume := Text {
                                         text: card.badge;
                                         color: Theme.current.text_download;
-                                        font-size: InterfaceStyle.tv ? 18px : 11px;
+                                        font-size: InterfaceStyle.tv ? 20px : 11px;
                                         font-weight: 600;
                                         overflow: elide;
                                         min-width: 0px;
@@ -945,7 +945,7 @@ export component LibraryPage {
                                     // Show the saved total so an active filter or search doesn't read as a
                                     // shrunken library; "x of y" only when they differ.
                                     text: root.library.length == root.library_total || root.library_total == 0 ? @tr("({n} item)" | "({n} items)" % root.library.length) : @tr("({} of {n} item)" | "({} of {n} items)" % root.library_total, root.library.length);
-                                    font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    font-size: InterfaceStyle.tv ? 20px : 13px;
                                     color: Theme.current.text_hint;
                                     vertical-alignment: center;
                                 }
@@ -955,7 +955,7 @@ export component LibraryPage {
                         }
                         if root.library_notice != "": Text {
                             text: root.library_notice;
-                            font-size: InterfaceStyle.tv ? 18px : 13px;
+                            font-size: InterfaceStyle.tv ? 20px : 13px;
                             color: Theme.current.text_hint;
                             wrap: word-wrap;
                         }
@@ -1081,7 +1081,7 @@ export component LibraryPage {
                                         }
                                         sort_label := Text {
                                             x: 42px; width: parent.width - 56px; height: 100%;
-                                            text: root.sort_name; color: Theme.current.text_primary; font-size: 15px;
+                                            text: root.sort_name; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 15px;
                                             vertical-alignment: center; overflow: elide;
                                         }
                                         sort_touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_sort_menu(); } }
@@ -1194,7 +1194,7 @@ export component LibraryPage {
 
                 Text {
                     text: root.query != "" ? @tr("No matching titles in your library.") : SmartCollectionsBridge.selected_id != "" ? @tr("No saved titles match this smart collection yet. It updates automatically as your library, watch progress and cached metadata change.") : root.library_empty_hint;
-                    font-size: InterfaceStyle.tv ? 18px : 14px;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
                     color: Theme.current.text_muted;
                     horizontal-alignment: center;
                     wrap: word-wrap;

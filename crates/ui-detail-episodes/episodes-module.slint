@@ -429,7 +429,7 @@ export component DetailEpisodesModule inherits Window {
                     episode_empty_title := Text {
                         text: @tr("No matching episodes");
                         color: Theme.current.text_primary;
-                        font-size: 15px;
+                        font-size: InterfaceStyle.tv ? 20px : 15px;
                         font-weight: 600;
                         horizontal-alignment: center;
                         wrap: word-wrap;
@@ -437,7 +437,7 @@ export component DetailEpisodesModule inherits Window {
                     episode_empty_hint := Text {
                         text: @tr("Try a different title or episode number.");
                         color: Theme.current.text_episode_hint;
-                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                        font-size: InterfaceStyle.tv ? 20px : 13px;
                         horizontal-alignment: center;
                         wrap: word-wrap;
                     }
@@ -688,7 +688,7 @@ export component DetailEpisodesModule inherits Window {
                                 episode_date := Text {
                                     text: e.date;
                                     color: Theme.current.text_settings;
-                                    font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    font-size: InterfaceStyle.tv ? 20px : 13px;
                                     overflow: elide;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
@@ -705,7 +705,7 @@ export component DetailEpisodesModule inherits Window {
                                 episode_runtime := Text {
                                     text: e.runtime;
                                     color: Theme.current.text_settings;
-                                    font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    font-size: InterfaceStyle.tv ? 20px : 13px;
                                     overflow: elide;
                                     vertical-alignment: center;
                                     horizontal-stretch: 1;
@@ -853,7 +853,7 @@ export component DetailEpisodesModule inherits Window {
                 visible: !DetailContent.episode_search_open || !root.compact_search;
                 text: DetailBridge.episode_filter != "" ? @tr("Found: {}", DetailBridge.episode_total) : @tr("{} in this season", DetailBridge.episode_total);
                 color: Theme.current.text_episode_counter;
-                font-size: 12px;
+                font-size: InterfaceStyle.tv ? 20px : 12px;
                 min-width: 0px;
                 horizontal-stretch: 1;
                 overflow: elide;

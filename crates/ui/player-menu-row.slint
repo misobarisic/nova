@@ -74,7 +74,7 @@ export component MenuRow inherits Rectangle {
         x: root.label_x; y: row_label.y + root.label_h + 4px;
         width: row_label.width; height: InterfaceStyle.tv ? 24px : 16px;
         text: root.value; color: Theme.current.text_secondary;
-        font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide;
+        font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide;
     }
     // Retain the glyphs so both selection and deselection can fade without
     // moving the label or rebuilding the row's native focus target.

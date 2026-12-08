@@ -528,8 +528,13 @@ gated on `InterfaceStyle.tv`:
 - **Library, Discover, Calendar, Downloads, profile picker**: posters already
   use the ring and scale; chip rows with accent-wash selection, the week strip
   and the profile picker's large avatars are still the earlier TV styling.
-- **Shared tokens**: switch `TvFocusRing` to `NvFocusRing` (nv-controls) with
-  the TV sizes gated.
+- **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
+  its own component; Library/Discover posters, Detail tabs and the keyboard keys
+  still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The
+  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows only, not
+  the Library and Discover grids.
+- **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
+  catalog card (the TvHero stand-in is not reached); check on a device.
 - **Device checks**: overscan on real TVs (the Screen margins default), the
   hero's backdrop fetch cost while a D-pad is held, focus-ring legibility on
   bright artwork and the 1.1 scale's clipping inside row viewports.

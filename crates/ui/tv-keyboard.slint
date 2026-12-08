@@ -215,7 +215,15 @@ export component TvSearchPanel inherits Rectangle {
     callback visible-range(int, int);
     // Mounted with the page; `open` focuses the keys each time it shows.
     in property <bool> open;
-    changed open => { if (root.open) { root.focus_keys(); } }
+    // Focus after the page has mounted: a page switch focuses its shell
+    // first, so take the keys a moment later as well.
+    changed open => { if (root.open) { root.focus_keys(); focus-later.running = false; focus-later.running = true; } }
+    init => { if (root.open) { focus-later.running = true; } }
+    focus-later := Timer {
+        interval: 40ms;
+        running: false;
+        triggered => { self.running = false; if (root.open) { root.focus_keys(); } }
+    }
     public function focus_keys() { root.on-results = false; root.on-rail = false; kb.focus_keys(); }
     // Back: from the results to the keys, from the keys out.
     public function back() { if (root.on-results) { root.focus_keys(); } else { root.closed(); } }
