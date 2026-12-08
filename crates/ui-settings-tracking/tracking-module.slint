@@ -1,4 +1,4 @@
-import { SettingsBridge, SettingsContent, SettingsSync, Theme } from "@NovaUiShared";
+import { SettingsBridge, SettingsContent, SettingsSync, Theme, SettingsStyle } from "@NovaUiShared";
 
 import { SettingsInput } from "../ui/settings-controls.slint";
 import { SettingSyncBadge } from "../ui/settings-sync.slint";
@@ -57,6 +57,8 @@ export component SettingsTrackingModule inherits Window {
             ListServiceSettings { service: 2; blur: SettingsContent.tracking_blur; changed input_focused => { root.trakt_focused = self.input_focused; } }
             tmdb_card := TrackingAccountCard {
                 title: "TMDB";
+                // Tracking keyboard zone: card 6 (header 60, key field 61).
+                kb-card: 6;
                 status: SettingsBridge.tmdb_api_key == "" ? @tr("Not configured") : @tr("Configured");
                 logo: @image-url("../../assets/tmdb-logo-square.svg");
                 show_watermark: false;
@@ -80,6 +82,9 @@ export component SettingsTrackingModule inherits Window {
                         color: Theme.current.text_secondary; font-size: 14px; wrap: word-wrap;
                     }
                     tmdb_key := SettingsInput {
+                        property <bool> kb-row: SettingsContent.trk_focused(61); border-width: self.kb-row ? 2px : 1px; border-color: self.kb-row || (self.has-focus && SettingsStyle.keyboard-mode) ? Theme.current.focus_ring : Theme.current.control_border; 
+                        property <int> act: SettingsContent.kb_trk_act;
+                        changed act => { if self.kb-row { self.focus(); } }
                         text <=> SettingsBridge.tmdb_api_key;
                         placeholder-text: @tr("TMDB API key (v3)");
                         input-type: password;

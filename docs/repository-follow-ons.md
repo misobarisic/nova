@@ -40,12 +40,10 @@ What still differs from the preview:
 - **Episode cards**: the still sits above the text everywhere (the brief's
   choice; the phone/desktop preview shows the still beside the text).
 - **Settings landing**: values exist only where a bridge already publishes
-  one. The preview's Advanced rows that have no Nova page (Player internals,
-  Network, Logs, Sync details) are not built; Advanced holds Image cache and
-  P2P. Section titles keep their names (Theme and Look and feel rather than
-  one Appearance row, Display rather than Language and layout; no Subtitles
-  section). Sync's text fields and inspector are Tab/pointer only inside its
-  keyboard zone; Enter on a field row focuses it.
+  one. Advanced has no Logs row: Nova keeps no log it can show or export
+  (tracing goes to stderr or logcat only). Look and feel stays its own row
+  beside Appearance (the preview has no motion page to fold it into). Sync's
+  inspector buttons are Tab/pointer only inside its keyboard zone.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
   genre) so keyboard zones stay put.
 - **Episode artwork elsewhere**: release reminders, party and next-episode
@@ -560,8 +558,6 @@ TV sizes (stream rows and episode cards stay the phone/desktop ones),
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
-- **Settings**: option rows without a keyboard row of their own (Theme's
-  accent row, Tracking, List services, Stremio) never take the white TV card.
 - **Rail**: the profile avatar opens More's profile picker only once More is
   open; from a More child page (Settings, About) mid-return it lands on the
   More index instead. The remote legend is on Home only.

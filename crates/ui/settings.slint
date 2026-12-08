@@ -770,6 +770,7 @@ export component SettingsPage {
         if (root.sel == 5) { return 9; }
         if (root.sel == 6) { return 10; }
         if (root.sel == 7) { return 11; }
+        if (root.sel == 12) { return 20; }
         if (root.sel == 8) { return 12; }
         if (root.sel == 13) { return 16; }
         if (root.sel == 14) { return 17; }
@@ -797,6 +798,7 @@ export component SettingsPage {
         root.kb_clamp_all();
         root.kb_zone = root.page_first_zone();
         if id == 7 { root.kb_sync = root.kb_sync_first(); }
+        if id == 12 { root.kb_trk = root.kb_trk_first(); }
     }
 
     function open_search_result(id: int) {
@@ -900,6 +902,7 @@ export component SettingsPage {
             root.sync_respond_pair(root.sync_pair_prompt_id, false);
         } else if (root.sel==12 && root.tracking_input_focused){
             root.tracking_blur=!root.tracking_blur;
+            trk_refocus.running = true;
         } else if (root.input_focused || root.player_language_input_focused || root.kb_edit != 0) {
             root.kb_edit = 0;
             root.input_focused = false;
@@ -1233,6 +1236,11 @@ export component SettingsPage {
             else { root.kb_zone = 0; }
             return;
         }
+        if (root.kb_zone == 20) {
+            let previous = root.kb_trk_step(root.kb_trk, -1);
+            if (previous >= 0) { root.kb_trk = previous; } else { root.kb_zone = 0; root.kb_nudge(150px); }
+            return;
+        }
         if (root.kb_zone == 11) {
             let previous = root.kb_sync_step(root.kb_sync, -1);
             if (previous >= 0) { root.kb_sync = previous; } else { root.kb_zone = 0; root.kb_nudge(150px); }
@@ -1330,6 +1338,100 @@ export component SettingsPage {
             root.kb_nudge(150px);
         }
     }
+
+    // ---- Tracking services keyboard rows (zone 20) ----------------------
+    // Row numbers are documented on `SettingsContent.kb_trk`. Availability
+    // mirrors each card's own conditions; a card's inner rows exist only
+    // while it is open. Enter and Left/Right tick counters the focused
+    // control answers itself (see the cards).
+    property <int> kb_trk <=> SettingsContent.kb_trk;
+    function kb_trk_avail(r: int) -> bool {
+        if r >= 70 { return r == 70 || r == 71 || ((r == 72 || r == 73) && SettingsContent.tracking_reset_confirm); }
+        let card = Math.floor(r / 10);
+        let k = Math.mod(r, 10);
+        if card <= 1 {
+            if card >= SettingsBridge.tracking_accounts.length { return false; }
+            if k == 0 { return true; }
+            if !SettingsContent.trk_open(card) { return false; }
+            let entry = SettingsBridge.tracking_accounts[card];
+            if k == 1 { return true; }
+            if k == 2 { return !entry.signing_in; }
+            if k >= 3 && k <= 5 { return entry.signing_in; }
+            if k == 6 { return entry.connected; }
+            return false;
+        }
+        if k == 0 { return true; }
+        if !SettingsContent.trk_open(card) { return false; }
+        if card == 2 {
+            if k == 1 { return !SettingsBridge.stremio_connected && SettingsBridge.stremio_link_code == ""; }
+            if k == 2 || k == 3 { return SettingsBridge.stremio_link_code != ""; }
+            if k >= 4 && k <= 6 { return SettingsBridge.stremio_connected; }
+            if k == 7 { return SettingsBridge.stremio_connected || SettingsBridge.stremio_account != ""; }
+            return false;
+        }
+        if card >= 3 && card <= 5 {
+            let service = card - 3;
+            let connected = SettingsBridge.list_services_connected[service];
+            if k == 1 { return true; }
+            if k == 2 { return service != 1 && !connected; }
+            if k == 3 { return service != 2 && !connected; }
+            if k == 4 || k == 5 { return !connected; }
+            if k == 6 || k == 7 { return connected; }
+            if k == 8 { return connected || SettingsBridge.list_services_account[service] != ""; }
+            if k == 9 { return SettingsBridge.list_services_busy[service]; }
+            return false;
+        }
+        if card == 6 { return k == 1; }
+        return false;
+    }
+    // Next available row from `r` in `dir`, or -1. A closed card or a
+    // missing account skips at most two ten-row blocks.
+    function kb_trk_step(r: int, dir: int) -> int {
+        let r1 = r + dir; if (r1 < 0 || r1 > 73) { return -1; } if (root.kb_trk_avail(r1)) { return r1; }
+        let r2 = r1 + dir; if (r2 < 0 || r2 > 73) { return -1; } if (root.kb_trk_avail(r2)) { return r2; }
+        let r3 = r2 + dir; if (r3 < 0 || r3 > 73) { return -1; } if (root.kb_trk_avail(r3)) { return r3; }
+        let r4 = r3 + dir; if (r4 < 0 || r4 > 73) { return -1; } if (root.kb_trk_avail(r4)) { return r4; }
+        let r5 = r4 + dir; if (r5 < 0 || r5 > 73) { return -1; } if (root.kb_trk_avail(r5)) { return r5; }
+        let r6 = r5 + dir; if (r6 < 0 || r6 > 73) { return -1; } if (root.kb_trk_avail(r6)) { return r6; }
+        let r7 = r6 + dir; if (r7 < 0 || r7 > 73) { return -1; } if (root.kb_trk_avail(r7)) { return r7; }
+        let r8 = r7 + dir; if (r8 < 0 || r8 > 73) { return -1; } if (root.kb_trk_avail(r8)) { return r8; }
+        let r9 = r8 + dir; if (r9 < 0 || r9 > 73) { return -1; } if (root.kb_trk_avail(r9)) { return r9; }
+        let r10 = r9 + dir; if (r10 < 0 || r10 > 73) { return -1; } if (root.kb_trk_avail(r10)) { return r10; }
+        let r11 = r10 + dir; if (r11 < 0 || r11 > 73) { return -1; } if (root.kb_trk_avail(r11)) { return r11; }
+        let r12 = r11 + dir; if (r12 < 0 || r12 > 73) { return -1; } if (root.kb_trk_avail(r12)) { return r12; }
+        let r13 = r12 + dir; if (r13 < 0 || r13 > 73) { return -1; } if (root.kb_trk_avail(r13)) { return r13; }
+        let r14 = r13 + dir; if (r14 < 0 || r14 > 73) { return -1; } if (root.kb_trk_avail(r14)) { return r14; }
+        let r15 = r14 + dir; if (r15 < 0 || r15 > 73) { return -1; } if (root.kb_trk_avail(r15)) { return r15; }
+        let r16 = r15 + dir; if (r16 < 0 || r16 > 73) { return -1; } if (root.kb_trk_avail(r16)) { return r16; }
+        let r17 = r16 + dir; if (r17 < 0 || r17 > 73) { return -1; } if (root.kb_trk_avail(r17)) { return r17; }
+        let r18 = r17 + dir; if (r18 < 0 || r18 > 73) { return -1; } if (root.kb_trk_avail(r18)) { return r18; }
+        let r19 = r18 + dir; if (r19 < 0 || r19 > 73) { return -1; } if (root.kb_trk_avail(r19)) { return r19; }
+        let r20 = r19 + dir; if (r20 < 0 || r20 > 73) { return -1; } if (root.kb_trk_avail(r20)) { return r20; }
+        let r21 = r20 + dir; if (r21 < 0 || r21 > 73) { return -1; } if (root.kb_trk_avail(r21)) { return r21; }
+        let r22 = r21 + dir; if (r22 < 0 || r22 > 73) { return -1; } if (root.kb_trk_avail(r22)) { return r22; }
+        let r23 = r22 + dir; if (r23 < 0 || r23 > 73) { return -1; } if (root.kb_trk_avail(r23)) { return r23; }
+        let r24 = r23 + dir; if (r24 < 0 || r24 > 73) { return -1; } if (root.kb_trk_avail(r24)) { return r24; }
+        let r25 = r24 + dir; if (r25 < 0 || r25 > 73) { return -1; } if (root.kb_trk_avail(r25)) { return r25; }
+        return -1;
+    }
+    function kb_trk_first() -> int { let f = root.kb_trk_step(-1, 1); return f < 0 ? 70 : f; }
+    // A row vanished under the ring (card closed, sign-in finished): its
+    // card header, else the nearest row above.
+    private property <bool> kb_trk_here: root.kb_trk_avail(root.kb_trk);
+    changed kb_trk_here => {
+        if !root.kb_trk_here {
+            let header = Math.floor(root.kb_trk / 10) * 10;
+            if root.kb_trk < 70 && root.kb_trk_avail(header) { root.kb_trk = header; }
+            else { let up = root.kb_trk_step(root.kb_trk, -1); root.kb_trk = up >= 0 ? up : root.kb_trk_first(); }
+        }
+    }
+    function kb_trk_tick_side(dir: int) {
+        SettingsContent.kb_trk_dir = dir;
+        SettingsContent.kb_trk_side += 1;
+    }
+    // Back out of a tracking field: the cards blur their inputs in a
+    // deferred handler, so the shell takes the keys back a moment later.
+    trk_refocus := Timer { interval: 40ms; running: false; triggered => { self.running = false; if root.kb_zone == 20 { nav_scope.focus(); } } }
 
     // ---- Settings → Sync keyboard rows (zone 11) -------------------------
     // Stable row numbers in visual order: 0 Accept and 1 Deny (pairing
@@ -1515,7 +1617,10 @@ export component SettingsPage {
             nav_scope.focus();
             return;
         }
-        if (root.kb_zone == 11) {
+        if (root.kb_zone == 20) {
+            let next = root.kb_trk_step(root.kb_trk, 1);
+            if (next >= 0) { root.kb_trk = next; }
+        } else if (root.kb_zone == 11) {
             // The last row stays put: kb_down then steps onto Advanced.
             let next = root.kb_sync_step(root.kb_sync, 1);
             if (next >= 0) { root.kb_sync = next; }
@@ -2065,6 +2170,7 @@ export component SettingsPage {
         if root.tv_rail && root.kb_zone == 0 { return; }
         if root.tv_rail && root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 11 { root.kb_sync_side(-1); return; }
+        if root.kb_zone == 20 { root.kb_trk_tick_side(-1); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
@@ -2144,6 +2250,7 @@ export component SettingsPage {
         if root.kb_adv { return; }
         if root.tv_rail && root.kb_zone == 0 { root.tv_enter_page(); return; }
         if root.kb_zone == 11 { root.kb_sync_side(1); return; }
+        if root.kb_zone == 20 { root.kb_trk_tick_side(1); return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
@@ -2222,6 +2329,7 @@ export component SettingsPage {
     function kb_enter() {
         if root.kb_adv { root.kb_adv_activate(); return; }
         if root.kb_zone == 11 { root.kb_sync_enter(); return; }
+        if root.kb_zone == 20 { SettingsContent.kb_trk_act += 1; return; }
         if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }

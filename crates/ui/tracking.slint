@@ -1,4 +1,4 @@
-import { MoreBridge, Theme, TrackingAccountRow } from "@NovaUiShared";
+import { MoreBridge, Theme, TrackingAccountRow, SettingsContent, SettingsStyle } from "@NovaUiShared";
 import { TrackingAccountCard } from "tracking-account-card.slint";
 import { PillButton, ToggleSwitch, SettingsRow, SettingsInput } from "settings-controls.slint";
 
@@ -38,12 +38,19 @@ component AccountEditor inherits TrackingAccountCard {
             text: @tr("Sync only titles you explicitly enable from their Tracking page.");
             color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px;
         }
-        SettingsRow { setting-key: "tracking_automatic_" + root.entry.service; row-title: @tr("Automatic sync"); ToggleSwitch { name: @tr("Automatic sync"); checked: root.entry.automatic; toggled => {
+        SettingsRow { setting-key: "tracking_automatic_" + root.entry.service; row-title: @tr("Automatic sync"); focused: SettingsContent.trk_focused(root.kb-card * 10 + 1); ToggleSwitch { name: @tr("Automatic sync"); checked: root.entry.automatic;
+            focused: SettingsContent.trk_focused(root.kb-card * 10 + 1);
+            property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
+            changed act => { if self.focused && self.enabled { self.checked = !self.checked; self.toggled(); } }
+            toggled => {
             root.automatic(root.entry.service, self.checked);
             // A refused change opens the PIN gate; show the saved value again.
             if MoreBridge.pin_open { self.checked = root.entry.automatic; }
         } } }
         if !root.entry.signing_in: PillButton {
+            focused: SettingsContent.trk_focused(root.kb-card * 10 + 2);
+            property <int> act: SettingsContent.kb_trk_act;
+            changed act => { if self.focused && self.enabled { self.clicked(); } }
             label: root.entry.connected ? @tr("Reconnect") : @tr("Connect");
             clicked => {root.release_focus();root.connect(root.entry.service,root.entry.client_id,root.entry.redirect_uri);}
         }
@@ -51,11 +58,17 @@ component AccountEditor inherits TrackingAccountCard {
             alignment: start;
             spacing: 8px;
             Text { text: root.pin_sign_in ? @tr("Approve Nova in AniList, then copy the displayed token and paste it below.") : @tr("Finish sign-in in your browser. Paste the full return URL here if automatic return fails."); color: Theme.current.text_settings; wrap: word-wrap; min-width: 0; }
-            returned := SettingsInput { changed has-focus => {root.returned_focused=self.has-focus;} placeholder-text: root.pin_sign_in ? @tr("AniList token") : @tr("Full return URL"); accessible-label: root.pin_sign_in ? @tr("AniList token") : @tr("Full return URL"); input-type: password; }
-            PillButton { label: @tr("Finish sign-in"); primary: true; clicked => {let value=returned.full-text;root.release_focus();returned.text="";root.complete(root.entry.service,value);} }
-            PillButton { label: @tr("Cancel sign-in"); clicked => {root.release_focus();returned.text="";root.cancel(root.entry.service);} }
+            returned := SettingsInput {
+                // Enter on the row edits the field; Enter in it returns the keys.
+                property <bool> kb-row: SettingsContent.trk_focused(root.kb-card * 10 + 3); border-width: self.kb-row ? 2px : 1px; border-color: self.kb-row || (self.has-focus && SettingsStyle.keyboard-mode) ? Theme.current.focus_ring : Theme.current.control_border; 
+                property <int> act: SettingsContent.kb_trk_act;
+                changed act => { if self.kb-row { self.focus(); } }
+                accepted(_) => { SettingsContent.focus_shell(); }
+                changed has-focus => {root.returned_focused=self.has-focus;} placeholder-text: root.pin_sign_in ? @tr("AniList token") : @tr("Full return URL"); accessible-label: root.pin_sign_in ? @tr("AniList token") : @tr("Full return URL"); input-type: password; }
+            PillButton { label: @tr("Finish sign-in"); primary: true; focused: SettingsContent.trk_focused(root.kb-card * 10 + 4); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused { self.clicked(); } } clicked => {let value=returned.full-text;root.release_focus();returned.text="";root.complete(root.entry.service,value);} }
+            PillButton { label: @tr("Cancel sign-in"); focused: SettingsContent.trk_focused(root.kb-card * 10 + 5); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused { self.clicked(); } } clicked => {root.release_focus();returned.text="";root.cancel(root.entry.service);} }
         }
-        if root.entry.connected: PillButton { label: @tr("Disconnect"); destructive: true; clicked => {root.release_focus();root.disconnect(root.entry.service);} }
+        if root.entry.connected: PillButton { label: @tr("Disconnect"); destructive: true; focused: SettingsContent.trk_focused(root.kb-card * 10 + 6); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused { self.clicked(); } } clicked => {root.release_focus();root.disconnect(root.entry.service);} }
     }
 }
 export component TrackingSettings inherits Rectangle {
@@ -95,8 +108,9 @@ export component TrackingSettings inherits Rectangle {
         alignment: start;
         spacing: 14px;
         Text { text: @tr("Accounts"); color: Theme.current.text_settings; font-weight: 700; vertical-stretch: 0; }
-        for row in root.accounts: AccountEditor {
+        for row[i] in root.accounts: AccountEditor {
             entry: row;
+            kb-card: i;
             connect(service,client,redirect) => {root.connect(service,client,redirect);}
             complete(service,value) => {root.complete(service,value);}
             disconnect(service) => {root.disconnect(service);}
@@ -112,20 +126,24 @@ export component TrackingSettings inherits Rectangle {
         SettingsRow {
             setting-key: "completion_rating_prompts_enabled";
             row-title: @tr("Ask for ratings after completion");
+            focused: SettingsContent.trk_focused(70);
             ToggleSwitch {
                 name: @tr("Ask for ratings after completion");
+                focused: SettingsContent.trk_focused(70);
+                property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
+                changed act => { if self.focused && self.enabled { self.checked = !self.checked; self.toggled(); } }
                 checked <=> root.completion_rating_prompts_enabled;
                 toggled => { root.completion_prompts_changed(); }
             }
         }
         Text { text: @tr("Sign-in is saved and shared with paired devices. Disconnect removes shared sign-in."); color: Theme.current.text_settings; wrap: word-wrap; min-width: 0; }
         Text { text: root.notice; color: Theme.current.text_tracking_notice; wrap: word-wrap; min-width: 0; }
-        PillButton {label:@tr("Reset local tracking");destructive:true;clicked => {root.recover_focus();root.reset_confirm=true;}}
+        PillButton {label:@tr("Reset local tracking");destructive:true;focused:SettingsContent.trk_focused(71);property <int> act:SettingsContent.kb_trk_act;changed act => { if self.focused { self.clicked(); } } clicked => {root.recover_focus();root.reset_confirm=true;}}
         if root.reset_confirm: VerticalLayout {
             alignment: start;
             Text {text:@tr("Reset all local links and queued updates? A recovery backup is retained. Nova history and remote tracker lists stay unchanged.");color:Theme.current.text_settings;wrap:word-wrap;min-width:0;}
-            PillButton {label:@tr("Confirm tracking reset");destructive:true;clicked => {root.recover_focus();root.reset_confirm=false;root.reset();}}
-            PillButton {label:@tr("Cancel");clicked => {root.recover_focus();root.reset_confirm=false;}}
+            PillButton {label:@tr("Confirm tracking reset");destructive:true;focused:SettingsContent.trk_focused(72);property <int> act:SettingsContent.kb_trk_act;changed act => { if self.focused { self.clicked(); } } clicked => {root.recover_focus();root.reset_confirm=false;root.reset();}}
+            PillButton {label:@tr("Cancel");focused:SettingsContent.trk_focused(73);property <int> act:SettingsContent.kb_trk_act;changed act => { if self.focused { self.clicked(); } } clicked => {root.recover_focus();root.reset_confirm=false;}}
         }
 
     }
