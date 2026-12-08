@@ -41,10 +41,11 @@ export global IndexValue {
         if id == 2 { return 14; }
         if id == 4 { return 15; }
         if id == 18 { return 16; }
+        if id == 19 { return 17; }
         return 0;
     }
     // Advanced sections (the preview's collapsed group).
-    pure public function advanced(id: int) -> bool { return id == 17 || id == 2 || id == 4 || id == 18; }
+    pure public function advanced(id: int) -> bool { return id == 17 || id == 2 || id == 4 || id == 18 || id == 19; }
     // Index-only rows open an existing section: Subtitles and Player
     // internals open Player, Sync details opens Sync.
     pure public function section_of(id: int) -> int {
@@ -100,7 +101,8 @@ export component IndexRow inherits Rectangle {
         root.icon-kind == 15 ? @image-url("../../assets/icons/menus/settings.svg") :
         root.icon-kind == 16 ? @image-url("../../assets/icons/menus/captions.svg") :
         root.icon-kind == 17 ? @image-url("../../assets/icons/menus/cpu.svg") :
-        root.icon-kind == 18 ? @image-url("../../assets/icons/menus/sync.svg") : root.no-icon;
+        root.icon-kind == 18 ? @image-url("../../assets/icons/menus/sync.svg") :
+        root.icon-kind == 19 ? @image-url("../../assets/icons/menus/logs.svg") : root.no-icon;
     private property <image> no-icon;
     in property <string> title;
     // A count, a matched-control hint or similar at the trailing edge.

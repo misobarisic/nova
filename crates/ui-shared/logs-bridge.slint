@@ -1,0 +1,23 @@
+// Settings → Advanced → Logs: the saved log's tail plus Copy, Share/Save and
+// Clear (src/app/logs.rs). A full-window page over Settings, like Data.
+export global LogsBridge {
+    in-out property <bool> open;
+    // A read, copy, clear or share is running on a worker.
+    in-out property <bool> busy;
+    // The last ~500 lines, oldest first (one model row per line, so the
+    // ListView only lays out what is on screen).
+    in-out property <[string]> lines;
+    // "Last 500 lines · <path>" (backend_text::logs_summary).
+    in-out property <string> summary;
+    // One-line result of the last action, from backend_text.
+    in-out property <string> status;
+    // Bumped after `lines` changes so the page shows the newest line.
+    in-out property <int> scroll_to_end;
+    // Android shares through the system sheet; desktop opens the log folder.
+    in-out property <bool> share_is_android;
+    callback opened();
+    callback closed();
+    callback copy();
+    callback share();
+    callback clear();
+}

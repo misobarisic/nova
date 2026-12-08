@@ -6237,3 +6237,21 @@ msgstr "Detalji sinkronizacije"
 
 msgid "Video decoder and advanced playback options"
 msgstr "Video dekoder i napredne mogućnosti reprodukcije"
+
+msgid "Logs"
+msgstr "Zapisnici"
+
+msgid "Recent app log to copy, share or clear"
+msgstr "Nedavni zapisnik aplikacije za kopiranje, dijeljenje ili brisanje"
+
+msgid "Share"
+msgstr "Podijelite"
+
+msgid "Open folder"
+msgstr "Otvorite mapu"
+
+msgid "Loading…"
+msgstr "Učitavanje…"
+
+msgid "The log is empty."
+msgstr "Zapisnik je prazan."

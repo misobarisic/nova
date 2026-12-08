@@ -855,11 +855,13 @@ mod qr;
 
 mod backup;
 mod clipboard;
+// Settings → Advanced → Logs page.
 pub(crate) mod documents;
 mod episodes;
 mod i18n;
 mod io;
 mod list_services;
+mod logs;
 mod streams;
 mod stremio;
 mod stremio_events;

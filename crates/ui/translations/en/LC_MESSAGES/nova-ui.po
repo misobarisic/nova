@@ -2411,3 +2411,21 @@ msgstr "Sync details"
 
 msgid "Video decoder and advanced playback options"
 msgstr "Video decoder and advanced playback options"
+
+msgid "Logs"
+msgstr "Logs"
+
+msgid "Recent app log to copy, share or clear"
+msgstr "Recent app log to copy, share or clear"
+
+msgid "Share"
+msgstr "Share"
+
+msgid "Open folder"
+msgstr "Open folder"
+
+msgid "Loading…"
+msgstr "Loading…"
+
+msgid "The log is empty."
+msgstr "The log is empty."

@@ -83,6 +83,7 @@ forward_globals!(
     CastBridge,
     OfflineBridge,
     BackupBridge,
+    LogsBridge,
     CatalogGroupingBridge,
     SmartCollectionsBridge,
     StreamFiltersBridge,

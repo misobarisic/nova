@@ -34,10 +34,9 @@ build still differs from the preview, deliberately:
 - **Episode cards**: the still sits above the text everywhere (the user's
   choice; the phone/desktop preview shows the still beside the text).
 - **Settings**: values exist only where a bridge already publishes one.
-  Advanced has no Logs row: Nova keeps no log it can show or export (tracing
-  goes to stderr or logcat only). Look and feel stays its own row beside
-  Appearance (the preview has no motion page to fold it into). Sync's
-  inspector buttons are Tab/pointer only inside its keyboard zone.
+  Look and feel stays its own row beside Appearance (the preview has no
+  motion page to fold it into). Sync's inspector buttons are Tab/pointer only
+  inside its keyboard zone.
 - **Episode artwork elsewhere**: release reminders carry no artwork (per-title
   reminder rows, a text digest and Android notifications: no single episode
   to picture; the preview shows none). The party shows the episode still only
