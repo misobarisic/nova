@@ -559,23 +559,19 @@ gated on `InterfaceStyle.tv`:
   an additive focused/TV variant in the kit (its text colours are fixed) plus
   a `focused` binding on each row in the submenu modules. Kit-internal
   switches (cache and sync controls) keep the kit's 56px switch.
-- **Rail**: the profile avatar opens More's profile picker only once More is
-  open; from a More child page (Settings, About) mid-return it lands on the
-  More index instead. The remote legend is on Home only.
 - **Home**: the hero "+" is on the featured rotation only (the title in
-  progress is in the library); adding skips the duplicate-title prompt that
-  Detail shows. Hold OK on a catalog card offers Open / Add to library; the
-  preview's Mark as watched / Not interested are not built.
+  progress is already in the library); adding skips the duplicate-title
+  prompt that Detail shows. Hold OK → Mark as watched on a series whose
+  episode list was never fetched opens its Detail instead of marking blind.
 - **Detail**: the Overview extras below the episodes (cast, More like this)
   are still pointer-only, not D-pad zones; the season picker is the card wall
   rather than tv.html's chips; episode cards have no 1.1 focus scale.
 - **Search**: no voice button (decided out); recent searches show only when
   the keyboard column has room (1080p, not 720p).
-- **Streams**: the filter chips are the shared `NvChip` (ring on focus, no
-  check mark or white fill); they carry no counts (the page only holds the
-  filtered rows); the Best match card has no "why" line (no reason in
-  `StreamRow`); tv.html's right-hand episode panel and per-row Download / ⋯
-  as separate D-pad stops are not built.
+- **Streams**: the right-hand panel has no "your rules" summary line
+  (tv.html's "1080p or better, English audio, cached first"); Nova has no
+  text form of the Universal filter rules yet. The panel's still is the
+  episode thumbnail only when Detail's episode page already decoded it.
 - **Player**: the Up Next card has no episode artwork or countdown (none
   exists); the sheet has no "Search online" row; subtitle style/delay stay in
   the Playback panel's pages.
