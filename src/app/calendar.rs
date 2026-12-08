@@ -172,6 +172,22 @@ struct Release {
     se_label: String,
     /// The episode still, for Settings → Calendar episode artwork.
     thumbnail: String,
+    /// Local (hour, minute) when the addon's timestamp carries a time of day.
+    air_time: Option<(u32, u32)>,
+}
+
+/// The local air time of an addon release timestamp, when it has one.
+/// Addons write date-only releases as midnight (or a bare date), so those
+/// carry no time of day. A time that falls on another local date than the
+/// row's date heading is left out rather than shown under the wrong day.
+fn local_air_time(iso: &str, air_days: i64) -> Option<(u32, u32)> {
+    use chrono::Timelike;
+    let at = chrono::DateTime::parse_from_rfc3339(iso.trim()).ok()?;
+    if at.hour() == 0 && at.minute() == 0 && at.second() == 0 {
+        return None;
+    }
+    let local = at.with_timezone(&chrono::Local);
+    (calendar_day_at(local) == air_days).then(|| (local.hour(), local.minute()))
 }
 /// A Calendar row's artwork: the episode still when the setting asks for it
 /// and the episode has aired, has a still and is not spoiler-protected;
@@ -290,6 +306,10 @@ fn build_calendar_projection(input: &[InputTitle], release_today: i64) -> Calend
                 badge: episode_badge(draft),
                 se_label: episode_se_label(draft),
                 thumbnail: draft.thumbnail.as_deref().unwrap_or("").trim().into(),
+                air_time: draft
+                    .released
+                    .as_deref()
+                    .and_then(|released| local_air_time(released, air_days)),
             });
         }
         if available > 0
@@ -838,10 +858,23 @@ impl Bridge {
             app.set_show_about(false);
             app.set_show_downloads(false);
             app.set_show_calendar(true);
+            // TV draws only the week strip, the selected day's row and Later,
+            // which the month view's day selection feeds.
+            let tv = app.global::<nova_ui::InterfaceStyle>().get_tv();
+            if tv {
+                app.set_calendar_view(0);
+            }
             if app.get_calendar_first() == 0 {
                 let today = calendar_today_days();
                 app.set_calendar_first(month_first(today) as i32);
                 app.set_calendar_selected(today as i32);
+                // Phones open on the week strip + Timeline (a 43px month row
+                // cannot show what airs); Month stays one tap away. Same
+                // breakpoint as the page's `narrow` layout.
+                let window = app.window();
+                if !tv && window.size().to_logical(window.scale_factor()).width < 700.0 {
+                    app.set_calendar_view(2);
+                }
             }
         }
         self.apply_calendar_to_ui();
@@ -855,6 +888,12 @@ impl Bridge {
             app.set_calendar_selected(day as i32);
             app.set_calendar_first(month_first(day) as i32);
         } else if app.get_calendar_view() == 2 {
+            // Timeline steps a week at a time: the anchor (and the phone week
+            // strip above the list) moves, and the agenda window restarts there.
+            let day = selected + i64::from(delta) * 7;
+            app.set_calendar_selected(day as i32);
+            app.set_calendar_first(month_first(day) as i32);
+            self.calendar_reset();
             return;
         } else {
             let (year, month, _) = civil_from_days(i64::from(app.get_calendar_first()));
@@ -913,6 +952,11 @@ impl Bridge {
     pub(super) fn calendar_pick(&self, day: i32) {
         if let Some(app) = self.app() {
             app.set_calendar_selected(day);
+            // TV steps weeks by picking a day seven days away; its header
+            // names the month of the selected day.
+            if app.global::<nova_ui::InterfaceStyle>().get_tv() {
+                app.set_calendar_first(month_first(i64::from(day)) as i32);
+            }
         }
         self.apply_calendar_to_ui();
     }
@@ -1330,6 +1374,12 @@ impl Bridge {
                             text::absolute_date(day as u32, month as u32, year)
                         })
                         .unwrap_or_default();
+                    let air_time = row
+                        .air_time
+                        .map(|(hour, minute)| text::release_time(hour, minute))
+                        .unwrap_or_default();
+                    let is_new =
+                        row.air_days <= stamp.local_day && stamp.local_day - row.air_days < 7;
                     let artwork_identity = identity.cache_key.clone().into();
                     artwork_identities.push((artwork_key, identity));
                     CalendarRelease {
@@ -1342,6 +1392,8 @@ impl Bridge {
                         poster,
                         is_loaded,
                         episode_art,
+                        air_time: air_time.into(),
+                        is_new,
                     }
                 })
                 .collect::<Vec<_>>()
@@ -1379,7 +1431,9 @@ impl Bridge {
                     civil_from_days(week_start + 6),
                 )
             } else if stamp.mode == 2 {
-                text::tr("Timeline").into()
+                // Timeline pages by week; the header names the anchor's month.
+                let (year, month, _) = civil_from_days(stamp.day);
+                text::cal_month_title(month, year)
             } else {
                 text::cal_month_title(month, year)
             }
@@ -1687,6 +1741,24 @@ mod tests {
             31,
             "a changed date inventory must not reuse mismatched actions"
         );
+    }
+    #[test]
+    fn air_time_needs_a_time_of_day_on_the_rows_date() {
+        let day = iso_days("2026-12-10").unwrap();
+        // Date-only releases (bare or midnight) carry no air time.
+        assert_eq!(local_air_time("2026-12-10", day), None);
+        assert_eq!(local_air_time("2026-12-10T00:00:00.000Z", day), None);
+        assert_eq!(local_air_time("not a date", day), None);
+        // A real time shows when its local date is the row's date.
+        let at = chrono::DateTime::parse_from_rfc3339("2026-12-10T12:30:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Local);
+        let expected = (calendar_day_at(at) == day).then(|| {
+            use chrono::Timelike;
+            (at.hour(), at.minute())
+        });
+        assert_eq!(local_air_time("2026-12-10T12:30:00Z", day), expected);
+        assert_eq!(local_air_time("2026-12-10T12:30:00Z", day + 3), None);
     }
     #[test]
     fn release_rows_retain_native_identity_and_update_content() {

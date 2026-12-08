@@ -372,7 +372,10 @@ export { SettingSyncInfo } from "@NovaUiBase/sync-types.slint";
 /// title and poster) for the desktop month grid; the poster loads through the
 /// Calendar page-artwork scheduler under the key `c<epoch>`.
 export struct CalendarDay { cell: CalCell, preview: string, weekday: string, lead: string, poster: image, artwork_identity: string }
-export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool, episode_art: bool }
+/// `air_time` is the local air time ("21:00") only when the addon's release
+/// timestamp carries a time of day; `is_new` marks releases from the last
+/// seven days (the agenda's "New" badge).
+export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool, episode_art: bool, air_time: string, is_new: bool }
 
 export struct DownloadEpisode {
     id: string, title: string, badge: string, details: string,

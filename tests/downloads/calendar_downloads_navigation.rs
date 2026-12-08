@@ -74,12 +74,9 @@ fn route(app: &nova::AppWindow, downloads: bool) {
 
 fn agenda_navigation(app: &nova::AppWindow) {
     assert_eq!(app.get_calendar_view(), 2);
+    // Timeline steps a week at a time.
     for label in ["Previous period", "Next period"] {
-        assert_eq!(
-            ElementHandle::find_by_accessible_label(app, label).count(),
-            0,
-            "Timeline scrolls across dates instead of paging months"
-        );
+        visible(app, label);
     }
     let today_calls = app.get_calendar_selected();
     tap(app, visible(app, "Today"));

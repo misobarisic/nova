@@ -2310,3 +2310,9 @@ msgstr "To start"
 
 msgid "Add to library"
 msgstr "Add to library"
+
+msgid "New"
+msgstr "New"
+
+msgid "Show day"
+msgstr "Show day"
