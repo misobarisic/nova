@@ -76,6 +76,14 @@ component PlannerDay inherits Rectangle {
     in property <CalendarDay> item;
     in property <bool> compact;
     in property <bool> week;
+    // Desktop month grid: the day's first release as a poster chip. Artwork
+    // follows ReleaseCard's retention window and is released by Rust.
+    in property <bool> posters: false;
+    in property <string> artwork-key;
+    in property <bool> artwork-active;
+    in property <length> viewport-top;
+    in property <length> viewport-height;
+    callback artwork-visible(string, bool);
     in property <bool> tv-focused: false;
     callback reveal(length, length);
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
@@ -138,7 +146,28 @@ component PlannerDay inherits Rectangle {
                 font-size: 12px; font-weight: 700;
             }
         }
-        if !root.compact: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.text_muted; font-size: NovaTheme.fs-caption; font-weight: 600; overflow: elide; wrap: word-wrap; }
+        if root.posters && root.item.cell.count > 0: chip := Rectangle {
+            property <bool> artwork-retained: root.artwork-active && root.viewport-height > 0px
+                && self.absolute-position.y + self.height >= root.viewport-top - root.viewport-height
+                && self.absolute-position.y <= root.viewport-top + 2 * root.viewport-height;
+            property <string> artwork-report: root.artwork-key + root.item.artwork_identity + (self.artwork-retained ? "1" : "0");
+            changed artwork-report => { root.artwork-visible(root.artwork-key, self.artwork-retained); }
+            init => { root.artwork-visible(root.artwork-key, self.artwork-retained); }
+            Timer { interval: 1500ms; running: chip.artwork-retained; triggered => { root.artwork-visible(root.artwork-key, true); } }
+            vertical-stretch: 0; min-width: 0; height: 41px;
+            background: Theme.current.card;
+            border-radius: NovaTheme.r-sm;
+            HorizontalLayout {
+                padding: 4px; spacing: 6px;
+                Rectangle {
+                    width: 22px; height: 33px; horizontal-stretch: 0;
+                    background: Theme.current.control; border-radius: 3px; clip: true;
+                    Image { width: 100%; height: 100%; source: root.item.poster; image-fit: cover; }
+                }
+                Text { min-width: 0; text: root.item.lead; color: Theme.current.text_primary; font-size: NovaTheme.fs-caption; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            }
+        }
+        if !root.compact && !root.posters: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.text_muted; font-size: NovaTheme.fs-caption; font-weight: 600; overflow: elide; wrap: word-wrap; }
         Rectangle { vertical-stretch: 1; }
     }
     if InterfaceStyle.tv: VerticalLayout {
@@ -554,7 +583,7 @@ export component CalendarPage inherits Rectangle {
                                 text: label; color: Theme.current.text_muted; font-size: NovaTheme.fs-caption; font-weight: 700; horizontal-alignment: center;
                             }
                         }
-                        for week in 6: HorizontalLayout { spacing: root.grid-gap; height: InterfaceStyle.tv ? 96px : root.narrow ? 43px : 85px; for col in 7: PlannerDay { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-day == week * 7 + col; reveal(y,h) => { root.tv-reveal(y,h); } item: root.cells[week * 7 + col]; compact: root.narrow; picked(day) => { root.day_picked(day); } } }
+                        for week in 6: HorizontalLayout { spacing: root.grid-gap; height: InterfaceStyle.tv ? 96px : root.narrow ? 43px : 85px; for col in 7: PlannerDay { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-day == week * 7 + col; reveal(y,h) => { root.tv-reveal(y,h); } item: root.cells[week * 7 + col]; compact: root.narrow; posters: !root.narrow && !InterfaceStyle.tv; artwork-key: "c" + root.cells[week * 7 + col].cell.epoch; artwork-active: root.artwork-active; viewport-top: releases-scroll.absolute-position.y; viewport-height: releases-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } picked(day) => { root.day_picked(day); } } }
                     }
                     // Keep the selected-day agenda beside the grid only when seven
                     // readable date columns fit; medium windows show it below.
