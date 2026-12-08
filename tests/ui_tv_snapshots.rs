@@ -519,6 +519,9 @@ fn populate_calendar(app: &nova::AppWindow, view: i32) {
             poster: poster(i),
             is_loaded: true,
             episode_art: false,
+            // Show the agenda's air time on one row and New on another.
+            air_time: s(if i == 0 { "21:00" } else { "" }),
+            is_new: i == 1,
         };
     let rows = if view == 0 {
         vec![
