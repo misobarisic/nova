@@ -168,7 +168,9 @@ export component IndexGroup inherits Rectangle {
 // They open the same destinations as the rows they replace there.
 export component IndexTile inherits Rectangle {
     in property <image> icon;
+    // Full destination name (accessibility); `short` is the visible label.
     in property <string> title;
+    in property <string> short: root.title;
     in property <string> destination-id;
     in property <bool> focused;
     in property <bool> interactive: true;
@@ -205,7 +207,7 @@ export component IndexTile inherits Rectangle {
             }
         }
         Text {
-            text: root.title; overflow: elide; horizontal-alignment: center;
+            text: root.short; overflow: elide; horizontal-alignment: center;
             font-size: NovaTheme.fs-caption; font-weight: 600;
             color: Theme.current.text_secondary;
             min-width: 0px;

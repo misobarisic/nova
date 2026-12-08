@@ -545,7 +545,7 @@ export component MorePage inherits Rectangle {
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                     IndexTile {
-                        destination-id: "more:queue"; icon: @image-url("../../assets/icons/menus/queue.svg"); title: @tr("Queue");
+                        destination-id: "more:queue"; icon: @image-url("../../assets/icons/menus/queue.svg"); title: root.t_queue; short: @tr("Queue");
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 9; reveal-request: root.reveal_request;
                         picked => { root.open_queue(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
@@ -557,7 +557,7 @@ export component MorePage inherits Rectangle {
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                     IndexTile {
-                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: @tr("Party");
+                        destination-id: "more:party"; icon: @image-url("../../assets/icons/menus/watch-party.svg"); title: root.t_party; short: @tr("Party");
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 5; reveal-request: root.reveal_request;
                         picked => { root.open_party(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
