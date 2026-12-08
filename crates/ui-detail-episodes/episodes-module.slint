@@ -231,14 +231,17 @@ export component DetailEpisodesModule inherits Window {
                 property <length> row_w: DetailBridge.season_cards.length * (self.chip_w + self.chip_gap) - self.chip_gap;
                 property <length> sel_right: (Math.max(0, DetailBridge.season_combo_idx) + 1) * (self.chip_w + self.chip_gap) - self.chip_gap;
                 // Keep a peek of the next chip; never scroll past the start.
-                property <length> offset: Math.min(0px, Math.max(self.width - self.row_w, self.width - self.sel_right - self.chip_w / 2));
-                HorizontalLayout {
-                    x: season_chips.offset;
+                // The 10px inset keeps the focus ring inside the clip.
+                property <length> view_w: self.width - 20px;
+                property <length> offset: Math.min(0px, Math.max(self.view_w - self.row_w, self.view_w - self.sel_right - self.chip_w / 2));
+                Rectangle {
+                    x: 10px + season_chips.offset;
                     y: 8px;
                     width: season_chips.row_w;
                     height: 56px;
-                    spacing: season_chips.chip_gap;
                     animate x { duration: NovaTheme.anim-scroll; easing: ease-out; }
+                    HorizontalLayout {
+                    spacing: season_chips.chip_gap;
                     for s[i] in DetailBridge.season_cards: TvSeasonChip {
                         width: season_chips.chip_w;
                         label: s.name;
@@ -250,6 +253,7 @@ export component DetailEpisodesModule inherits Window {
                             DetailBridge.kb_ci = 0;
                             DetailBridge.season_picked(i);
                         }
+                    }
                     }
                 }
             }
