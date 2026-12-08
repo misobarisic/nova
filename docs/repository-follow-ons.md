@@ -482,3 +482,87 @@ attaches APKs and GitHub-generated notes.
   `update-error.log` beside `nova.exe`.
 - No per-user (`%LOCALAPPDATA%`) staging: an unwritable install folder falls back
   to the release page.
+## 32-bit Android TV crashes (armeabi-v7a)
+
+Crashes on a 32-bit Android TV have been reported for a long while, without a
+device log. A code read and an `armv7-linux-androideabi` check found no
+confirmed 32-bit ABI fault; the remaining suspects need a log from the device.
+
+Ruled out by reading or inspecting the build:
+
+- mpv FFI: 32-bit builds regenerate `libmpv2-sys` bindings with bindgen
+  (`crates/player/Cargo.toml`); the hand-written render structs hold only
+  `int`s and pointers. `rquickjs` also uses bindgen on Android.
+- Remux FFI: every offset/limit is `int64_t`/`i64` on both sides, free space
+  is multiplied in `uint64_t`, and all three callbacks catch panics.
+- Large files: the patched librqbit RAM store bounds reads in `u64` before
+  narrowing (`torrent_state/streaming.rs`); piece indexes are `u32`.
+- Native media bundle (nova-vendor v0.1.2, armv7): ARMv7-A, VFPv3, NEON,
+  no text relocations, and every imported libc/libm/libandroid symbol exists
+  at API 26 (`min_sdk_version`). cargo-apk2 compiles and links at the min
+  SDK, so the shell's API-34 `CC_*`/linker variables do not reach APKs.
+- JNI: all 16 `native` methods match their Rust exports, including `jlong`s.
+
+Open suspects, most likely first:
+
+1. **Memory pressure on 1-2 GiB boxes.** mpv's default packet cache is
+   150 MiB ahead plus 50 MiB behind, beside Skia, decoder surfaces and the
+   64 MiB torrent RAM buffer. A low-memory kill leaves no tombstone (the app
+   just vanishes); a failed allocation inside mpv/FFmpeg aborts. 32-bit
+   builds now cap the packet cache at 64 + 16 MiB (`packet_cache_limits`).
+2. **Rust panics on the UI thread or inside an `extern` callback.** These
+   abort the process. Rust's default hook prints to stderr, which Android
+   discards; `diagnostics::init` now also writes each panic to logcat (tag
+   `Nova`, priority F). Allocation-failure aborts ("memory allocation of N
+   bytes failed") still bypass the hook and appear only as SIGABRT.
+3. **GLES 2.0-only GPUs** (Mali-400/450 class). `gl_state.rs` saves and
+   restores ES3 state (samplers, `TEXTURE_2D_ARRAY`, DRAW/READ framebuffer
+   bindings). Android's GLES wrapper logs "called unimplemented OpenGL ES API"
+   instead of crashing, but the framebuffer restore then fails silently. The
+   player logs `GL driver: version=... renderer=...` once per process.
+4. **Process recreated into `QrScanActivity`.** Only the job services loaded
+   `libnova` through `System.loadLibrary`; a recreated scanner would throw
+   `UnsatisfiedLinkError` from `nativeOnFrame`. It now loads the library.
+
+Not a crash, fixed on the way: on API 26-29 the `NovaWindow` JNI binding in
+`crates/player/src/external.rs` declared the API-30 `getInsetsController` and
+`setDecorFitsSystemWindows`. jni 0.22 resolves a type's methods together, so
+every `NovaWindow` call failed there and playback never hid the system bars,
+not even through the legacy fallback. The two methods now have their own
+binding (`NovaWindowApi30`).
+
+### What to capture from the TV
+
+Release libraries are stripped, so a native backtrace needs the exact APK
+version and an unstripped `libnova.so` from the same build; archiving symbols
+in CI is a follow-on. With `adb` connected (`adb connect <tv-ip>:5555` after
+enabling network debugging):
+
+```sh
+# Device and ABI facts
+adb shell getprop ro.product.cpu.abilist     # armeabi-v7a only = 32-bit userspace
+adb shell getprop ro.build.version.sdk       # API level (26 = Android 8.0)
+adb shell getprop ro.opengles.version        # 131072 = GLES 2.0, 196608 = 3.0
+adb shell getprop ro.config.low_ram          # true on Android Go / low-RAM builds
+adb shell getprop dalvik.vm.heapgrowthlimit  # Java memory class
+adb shell dumpsys package dev.misob.nova | grep -i -E 'primaryCpuAbi|versionName'
+adb shell cat /proc/meminfo | head -5
+adb shell dumpsys SurfaceFlinger | grep -i GLES
+
+# Reproduce, then collect
+adb logcat -c
+adb logcat -s Nova:* nova-player:* DEBUG:* libc:* AndroidRuntime:*  # live
+adb logcat -b crash -d                       # Java exceptions and native aborts
+adb logcat -b events -d | grep -E 'am_kill|am_proc_died|am_low_memory|am_crash'
+adb shell dumpsys meminfo dev.misob.nova     # while playing
+adb bugreport nova-bugreport.zip             # includes tombstones without root
+```
+
+How to read them: `Fatal signal 6 (SIGABRT)` after a `Nova` F line is a Rust
+panic; SIGABRT without one is an allocation failure or a native abort (look
+for an `mpv`/`libc` line before it). `Fatal signal 4 (SIGILL)` is an
+instruction the SoC lacks. `Fatal signal 11 (SIGSEGV)` with frames in
+`libmpv.so`/`libav*.so` is the media stack, in `libGLES*`/`libmali` the
+driver. An `am_kill` or `lowmemorykiller` line without a tombstone is a
+low-memory kill. `dlopen failed: cannot locate symbol` at launch is an API
+level mismatch.
