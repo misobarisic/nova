@@ -82,6 +82,28 @@ Still to bring across:
 - **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
   `NvFocusRing` and the profile tiles.
 
+## Reduce effects: device checks
+
+Added for v0.0.69's stutter on the EON Android TV box (Settings → Display →
+Reduce effects, `src/app/effects.rs`). Not yet verified on hardware:
+
+- **Automatic detection on the EON box**: confirm `isLowRamDevice()` / the
+  `MemTotal` < 3 GiB threshold turns it on there, and that a 4 GB phone or TV
+  stays off. Tune the threshold if the box reports more RAM than it can use.
+- **Display size**: confirm `getDisplayMetrics()` reports 1280 on 720p boxes
+  (some report the 1080p panel while drawing the UI at 720p) and that hero and
+  Detail backdrops arrive at that size (one refetch per backdrop after the
+  update, since the cap is part of the cache key).
+- **Frame pacing**: compare D-pad scrolling on Home rows and the TV hero swap
+  with Reduce effects On and Off (e.g. `adb shell dumpsys gfxinfo` or the
+  player stats overlay). If it still stutters, the next suspects are rounded
+  clipping on cards and the four-rectangle TV hero scrim.
+- **Kit popups**: `nova-kit`'s action/choice dialogs and menu sheet keep their
+  drop shadows; gate them on a kit-side switch if they show up in traces.
+- **Showcase refresh**: with rotation stopped, a refreshed featured list only
+  installs on the next manual Previous/Next or Home rebuild; check that this
+  reads fine.
+
 ## Cold start
 
 Reviewed on 2026-12-07 with the `src/startup_trace.rs` timeline. Torrent, sync
