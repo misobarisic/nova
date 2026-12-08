@@ -5,6 +5,7 @@
 // preview's tokens.css / DESIGN.md.
 import { InterfaceStyle, Theme, Anim, SettingsStyle, NovaTheme } from "@NovaUiShared";
 import { ControlTouchArea } from "control-input.slint";
+import { IcCheck } from "icons.slint";
 
 // White ring outside a canvas-coloured gap, drawn around its parent. Place it
 // as the last child of the focusable element, with `target-width/height` and
@@ -141,32 +142,62 @@ export component NvChip inherits Rectangle {
     in property <string> label;
     in property <bool> selected;
     in property <bool> focused;
+    // ui/finish2-tvstreams2 (additive): tv.html's chip. The selected chip
+    // leads with a check mark and D-pad focus is the white fill with dark
+    // text instead of the outside ring. Off by default (other callers keep
+    // the ring); callers pass `InterfaceStyle.tv`.
+    in property <bool> tv-style: false;
+    // Optional trailing count ("Torrentio 12"), drawn quieter than the label.
+    in property <string> count: "";
     // Pointer hover (ui/finish-detail: the stream filter bar's Refresh
     // tooltip reads it). Additive; nothing else depends on it.
     out property <bool> hovered: touch.has-hover;
     callback clicked();
+    property <bool> tv-focus: root.tv-style && root.focused;
+    property <bool> tv-check: root.tv-style && root.selected;
+    property <color> ink: root.tv-focus ? Theme.current.artwork_canvas
+        : root.selected ? Theme.current.text_selected : Theme.current.text_secondary;
     accessible-role: button;
-    accessible-label: root.label;
+    accessible-label: root.count != "" ? root.label + " " + root.count : root.label;
     accessible-checked: root.selected;
     accessible-action-default => { root.clicked(); }
     height: NovaTheme.chip-height;
-    min-width: lbl.preferred-width + 32px;
-    preferred-width: lbl.preferred-width + 32px;
+    min-width: chip-row.preferred-width;
+    preferred-width: chip-row.preferred-width;
     border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-    background: root.selected ? Theme.current.selection_wash : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
-    border-width: root.selected ? 0px : 1px;
+    background: root.tv-focus ? Theme.current.text_bright
+        : root.selected ? Theme.current.selection_wash : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
+    border-width: root.selected || root.tv-focus ? 0px : (root.tv-style ? 2px : 1px);
     border-color: NovaTheme.line-strong;
     animate background { duration: Anim.hover_fast; }
-    lbl := Text {
-        text: root.label;
-        font-size: InterfaceStyle.tv ? 22px : 14px;
-        font-weight: root.selected ? 700 : 500;
-        color: root.selected ? Theme.current.text_selected : Theme.current.text_secondary;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    chip-row := HorizontalLayout {
+        padding-left: root.tv-style ? 26px : 16px;
+        padding-right: root.tv-style ? 26px : 16px;
+        spacing: 10px;
+        alignment: center;
+        if root.tv-check: VerticalLayout {
+            alignment: center;
+            IcCheck { width: 22px; height: 22px; fill: root.ink; }
+        }
+        lbl := Text {
+            text: root.label;
+            font-size: InterfaceStyle.tv ? 22px : 14px;
+            font-weight: root.selected ? 700 : root.tv-style ? 600 : 500;
+            color: root.ink;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.count != "": Text {
+            text: root.count;
+            font-size: InterfaceStyle.tv ? 22px : 14px;
+            font-weight: 500;
+            color: root.ink;
+            opacity: 0.7;
+            vertical-alignment: center;
+        }
     }
     touch := ControlTouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-    NvFocusRing { visible-focus: root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+    NvFocusRing { visible-focus: root.focused && !root.tv-style; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
 // Library status pill (Watching, Completed…): label always shown; colour is a

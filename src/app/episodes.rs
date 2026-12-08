@@ -601,11 +601,38 @@ pub(crate) fn apply_stream_episode_context(app: &AppWindow, video: Option<&Video
             title.into()
         });
         app.set_stream_episode_number(number.into());
+        // TV Streams' right-hand panel: the episode's synopsis and its still,
+        // reusing the thumbnail Detail's episode list already decoded (no
+        // extra fetch; a page without it shows the title's backdrop).
+        let still = app
+            .get_episode_rows()
+            .iter()
+            .find(|row| row.id.as_str() == video.id && row.has_thumb)
+            .map(|row| row.thumb)
+            .unwrap_or_default();
+        let bridge = app.global::<crate::DetailBridge>();
+        bridge.set_stream_episode_overview(
+            video
+                .overview
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or_default()
+                .into(),
+        );
+        bridge.set_stream_episode_still(still);
     } else {
         app.set_episode_context(SharedString::default());
         app.set_stream_episode_number(SharedString::default());
         app.set_stream_episode_title(SharedString::default());
+        clear_stream_episode_panel(app);
     }
+}
+
+/// Spoiler-hidden or no episode: the TV Streams panel shows no synopsis/still.
+pub(crate) fn clear_stream_episode_panel(app: &AppWindow) {
+    let bridge = app.global::<crate::DetailBridge>();
+    bridge.set_stream_episode_overview(SharedString::default());
+    bridge.set_stream_episode_still(Default::default());
 }
 
 #[cfg(test)]

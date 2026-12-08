@@ -146,6 +146,19 @@ impl StreamPreference {
                 .is_none_or(|v| candidate.source.as_ref() == Some(v))
     }
 
+    /// The English reason for TV's Best match card, from the same evidence
+    /// `score` ranked the row on: a shared release family (binge group or
+    /// release group) or matching resolution, codec and source.
+    pub(super) fn recommendation_reason(&self, row: &StreamUi) -> &'static str {
+        let candidate = Self::from_row(row);
+        let same = |a: &Option<String>, b: &Option<String>| a.is_some() && a == b;
+        if same(&self.binge, &candidate.binge) || same(&self.group, &candidate.group) {
+            "Same release as the last episode you played"
+        } else {
+            "Same quality and source as the last episode you played"
+        }
+    }
+
     fn score(&self, candidate: &Self) -> Option<u32> {
         // Downloads retain release text but not the original addon URL. Permit
         // local/online matching using the same release evidence, without

@@ -80,6 +80,13 @@ export global DetailBridge {
     in-out property <string> streams_hint;
     in-out property <[string]> stream_addons;
     in-out property <[bool]> stream_loading;
+    // ui/finish2-tvstreams2 (TV Streams, additive): resolved rows per filter
+    // chip before filtering, [All, addon 1, …]; and the right-hand panel's
+    // episode synopsis and still (empty/blank: the panel falls back to the
+    // title's description and backdrop).
+    in-out property <[int]> stream_addon_counts;
+    in-out property <string> stream_episode_overview;
+    in-out property <image> stream_episode_still;
     in-out property <bool> stream_refresh_enabled: true;
     in-out property <bool> streams_searching;
     in-out property <int> stream_filter;

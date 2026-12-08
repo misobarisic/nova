@@ -789,6 +789,15 @@ pub fn tr(english: &str) -> &str {
             "Ovaj zapis nije moguće reproducirati (mpv nije mogao pokrenuti reprodukciju)."
         }
         "Open in browser" => "Otvori u pregledniku",
+        // TV Streams: the Best match card's reason line.
+        "Your watch party picked this source" => "Grupa za gledanje odabrala je ovaj izvor",
+        "You played this last time" => "Ovo ste reproducirali prošli put",
+        "Same release as the last episode you played" => {
+            "Isto izdanje kao posljednja epizoda koju ste reproducirali"
+        }
+        "Same quality and source as the last episode you played" => {
+            "Ista kvaliteta i izvor kao posljednja epizoda koju ste reproducirali"
+        }
         "Could not open this link in your browser." => {
             "Poveznicu nije moguće otvoriti u pregledniku."
         }

@@ -92,6 +92,10 @@ export struct StreamRow {
     /// A file the row's download button may start (not a browser link, an
     /// unsupported source or an existing download).
     downloadable: bool,
+    /// Why Nova put this row first (TV's Best match card): the fact the
+    /// recommendation was made from ("You played this last time", "Same
+    /// release as the last episode"). Empty on ordinary rows.
+    reason: string,
 }
 
 /// One completed downloaded episode shown in Settings → Downloads →
