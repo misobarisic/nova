@@ -624,7 +624,11 @@ completion surfaces support directions/OK/Back. `PlaybackLanguagePicker` exposes
 
 Focus on TV is `crates/ui/tv-focus.slint`: `TvFocusRing` (the shared focus
 tokens: `NovaTheme.focus-width/gap`, `focus_ring` colour, drawn outside the
-element) and `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale). Motion
+element; Home cards and the keyboard now use the shared `NvFocusRing`),
+`TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale) and `TvLegend`
+(the OK / Hold OK / Back remote legend, `TvLegendKey` rows; Home shows it top
+right). `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
+solid right-edge panel (no scrim, shadow or blur) that slides in by `x`. Motion
 uses `NovaTheme.anim-focus` (focus scale, `Anim.hover_fast`) and
 `NovaTheme.anim-scroll` (240ms D-pad glide of Home's rails and rows), both zeroed
 by the motion switch. The TV Home hero crossfades two image layers once the
@@ -647,8 +651,15 @@ rail, so no card is focused at entry. Rows start under the hero at half the scre
 is anchored there and its focused card holds the first slot (`rail_show`,
 `kb_scroll_to`). Each row remembers its card (Continue/New episodes in the page,
 catalog rows through `TvHero.remember/recall`). Left at a row's first card opens
-the rail; Up/Down step it, Right returns. Back first returns to the start of the
-first row, then leaves the app.
+the rail; Up/Down step it, Right or Back returns. Back first returns to the start
+of the first row, then leaves the app. The featured rotation's hero adds a "+"
+(control 2; Previous/Next are 3/4) and Hold OK on a plain catalog card offers
+Open / Add to library: both call `HomeBridge.add_to_library(kind, index)`,
+handled directly in `src/app/run.rs` → `home_add_to_library`
+(`src/app/home.rs`) → `add_preview_to_library` (`src/app/library.rs`, idempotent,
+no duplicate prompt); `HomeBridge.featured_in_library` (set in
+`refresh_home_watch_action`) turns the "+" into ✓. Hold OK opens every Home card
+menu in `TvSideSheet` instead of `MenuSheet`.
 
 TV Search (`crates/ui/tv-keyboard.slint`): `TvSearchPanel` covers Discover
 beside the icon rail while `DiscoverBridge.tv_search_open` (AppWindow
@@ -657,10 +668,22 @@ a–z/0–9 grid, Space/Delete/Clear, recent searches when there is room) and a
 live poster grid of `search_results` on the right. Right at the last key column
 enters the results, Left at the first column opens the rail, Back goes results →
 keys → closed (Discover's `system_back_request`). The rail's Search item is TV
-only: section 6 at the top of `NavState.step`'s TV order (Search, Home, Discover,
-Library, Calendar, Downloads, More; the ends do not wrap), routed through
-`NavState.search_picked` in `src/app/run.rs` (Discover + the page). Discover's
-own search control opens the same page.
+only: section 6 near the top of `NavState.step`'s TV order (profile, Search,
+Home, Discover, Library, Calendar, Downloads, More; the ends do not wrap), routed
+through `NavState.search_picked` in `src/app/run.rs` (Discover + the page).
+Discover's own search control opens the same page. The profile avatar is
+section 7 at the top: `NavState.profile-initial/name/background/foreground`
+are published with the profile list (`publish_prepared_profiles` in
+`src/app/profile_actions.rs`; no avatar and no stop until then), and
+`NavState.profile_picked` → AppWindow `tv_open_profiles()` opens More's profile
+picker. Every rail page follows the same TV model: Up/Down step the rail, Right
+enters the page, Left never steps it.
+
+TV Streams (`stream-selector.slint`, `root.tv` only): the addon pills are the
+Cinema chips with a check on the selected one and a white focused fill (the
+existing filters, no counts); each row is a 124px raised card led by a 120×76
+quality block ("4K"/"HD"/"SD" over the resolution, from `StreamRow.quality`),
+and the recommended row is the Best match card (accent-washed fill and edge).
 
 TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
 with the focus ring, an outlined library button and pill tabs. Stream rows and
