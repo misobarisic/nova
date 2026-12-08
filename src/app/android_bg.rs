@@ -184,6 +184,9 @@ pub(crate) fn initialize_headless_context(
 ) -> Result<(), String> {
     let path = nova_android::context::files_dir(env, context)?;
     nova_config::set_android_files_dir(path);
+    // Job-only processes keep the saved log too (one process per package,
+    // so they never race the foreground app's writer).
+    crate::log_file::start();
     crate::storage::init_at(&nova_config::app_data_dir());
     super::profiles::install_record_policy();
     super::addon_packages::configure_blob_store();

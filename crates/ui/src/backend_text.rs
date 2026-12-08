@@ -60,6 +60,32 @@ pub fn party_buffered_status(status: &str, seconds: f64) -> String {
     }
 }
 
+/// Settings → Advanced → Logs summary: how many lines are shown and where
+/// the file lives (`"Last 500 lines · /path/to/nova.log"`).
+pub fn logs_summary(lines: usize, path: &str) -> String {
+    if croatian() {
+        let n = lines as u64;
+        format!(
+            "{} {lines} {} · {path}",
+            plural(n, "Posljednji", "Posljednja", "Posljednjih"),
+            plural(n, "redak", "retka", "redaka"),
+        )
+    } else if lines == 1 {
+        format!("Last line · {path}")
+    } else {
+        format!("Last {lines} lines · {path}")
+    }
+}
+
+/// Settings → Advanced → Logs, desktop "Open folder" result.
+pub fn logs_folder_opened(path: &str) -> String {
+    if croatian() {
+        format!("Mapa zapisnika otvorena: {path}")
+    } else {
+        format!("Log folder opened: {path}")
+    }
+}
+
 pub fn screenshot_saved(path: &str) -> String {
     if croatian() {
         format!("Snimka zaslona spremljena: {path}")
@@ -1579,6 +1605,15 @@ pub fn tr(english: &str) -> &str {
         "Diagnostics copied." => "Dijagnostika je kopirana.",
         "Could not copy diagnostics." => "Nije moguće kopirati dijagnostiku.",
         "Diagnostics are not available yet." => "Dijagnostika još nije dostupna.",
+        // ---- Settings → Advanced → Logs ------------------------------
+        "Log copied." => "Zapisnik je kopiran.",
+        "Could not copy the log." => "Nije moguće kopirati zapisnik.",
+        "Log cleared." => "Zapisnik je obrisan.",
+        "Could not clear the log." => "Nije moguće obrisati zapisnik.",
+        "Could not read the log." => "Nije moguće pročitati zapisnik.",
+        "No app can share the log." => "Nijedna aplikacija ne može podijeliti zapisnik.",
+        "Could not open the log folder." => "Nije moguće otvoriti mapu zapisnika.",
+        "Nova log" => "Zapisnik aplikacije Nova",
         // ---- Downloads -------------------------------------------------
         "Queued" => "Čeka",
         "Preparing…" => "Priprema…",

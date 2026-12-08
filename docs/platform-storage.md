@@ -23,6 +23,7 @@ On Android, the application ID is `dev.misob.nova`. Android controls the actual 
 | --- | --- |
 | `<data>/nova.redb` | Persistent database for settings, app state and local metadata. Metadata cache records use adaptive zstd level 3 compression; user state stays JSON. |
 | `<data>/downloads/` | Downloaded episodes managed by Nova's download coordinator. HTTP partial files have a `.part.resume.json` sidecar recording their URL and response validators; it is removed after completion. |
+| `<data>/logs/nova.log`, `nova.log.1` | Saved app log (Settings → Advanced → Logs): `tracing` events at info and above plus captured stderr lines, URLs with credentials stripped. Each file is capped at 2 MB; the older one is replaced on rotation. Device-local, never synced. |
 | `<cache>/posters/` | Poster image files fetched from the network. |
 | `<cache>/last-stream-v1.json` | Local mirror of the shared `last_stream/selection` sync record in `nova.redb`, retained for seven days; no playback URLs or credentials. Expiry and atomic cache-file writes run in a background worker. |
 | `<cache>/torrents/` | Default torrent workspace and DHT state. If a custom torrent directory is configured, torrent data uses that directory instead. |

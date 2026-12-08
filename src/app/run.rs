@@ -156,6 +156,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     crate::diagnostics::init();
+    // The data dir is known from here on (Android set it in `android_main`).
+    crate::log_file::start();
     crate::startup_trace::begin("app::run");
     let startup_perf = Rc::new(std::cell::RefCell::new(perf::WindowStartup::app_entry()));
     let startup_timer = perf::Timer::new("startup.initialize");
@@ -326,6 +328,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut media_controls = media_controls::Service::new(&bridge);
     bridge.wire_completion_prompts();
     backup::install(&app);
+    logs::install(&app);
     bridge.setup_viewing_journal();
     bridge.setup_last_time();
     bridge.setup_watch_queue();

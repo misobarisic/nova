@@ -1,0 +1,151 @@
+// Settings → Advanced → Logs (src/app/logs.rs): the saved log's last lines in
+// a monospace, scrollable list (newest at the bottom), plus Copy, Share
+// (Android) or Open folder (desktop) and Clear. Mounted by AppWindow over
+// Settings, like the Data page.
+//
+// Keyboard/TV: one zone of actions (Back, Copy, Share/Open folder, Clear)
+// walked with Left/Right/Tab; Up/Down scroll the log by a few lines and
+// PageUp/PageDown by most of a screen. Enter/Space activates the action.
+import { LogsBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+import { PillButton, SettingsHeader } from "settings-controls.slint";
+import { ListView } from "std-widgets.slint";
+
+export component LogsPanel inherits Rectangle {
+    in property <bool> active: true;
+    in property <int> focus-request;
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    background: Theme.current.artwork_canvas;
+    // Settings stays mounted below; blank margins must not reach it.
+    TouchArea { width: 100%; height: 100%; clicked => {} scroll-event(event) => { accept } }
+
+    // 0 Back, 1 Copy, 2 Share/Open folder, 3 Clear.
+    property <int> choice: 1;
+    property <bool> kb: SettingsStyle.keyboard-mode;
+    property <length> log-font-size: InterfaceStyle.tv ? 18px : 13px;
+    property <length> step: root.log-font-size * 4;
+
+    changed focus-request => { if root.active { scope.focus(); } }
+    changed active => { if root.active { focus_timer.start(); } else { focus_timer.stop(); } }
+    init => { if root.active { focus_timer.start(); } }
+    focus_timer := Timer { interval: 1ms; running: false; triggered => { self.stop(); if root.active { scope.focus(); } } }
+
+    // Newest line in view: scroll to the end once the rows exist. The
+    // ListView estimates unseen row heights, so settle over a few frames.
+    property <int> scroll_to_end: LogsBridge.scroll_to_end;
+    property <int> end_passes: 0;
+    changed scroll_to_end => { root.end_passes = 3; end_timer.start(); }
+    end_timer := Timer {
+        interval: 16ms; running: false;
+        triggered => {
+            root.scroll_by(-1000000px);
+            root.end_passes -= 1;
+            if root.end_passes <= 0 { self.stop(); }
+        }
+    }
+
+    function scroll_by(delta: length) {
+        let lowest = Math.min(0px, log_list.visible-height - log_list.content-height);
+        log_list.content-y = Math.max(lowest, Math.min(0px, log_list.content-y + delta));
+    }
+    function activate() {
+        if !root.active { return; }
+        if root.choice == 0 { LogsBridge.closed(); return; }
+        if LogsBridge.busy { return; }
+        if root.choice == 1 { LogsBridge.copy(); }
+        else if root.choice == 2 { LogsBridge.share(); }
+        else if root.choice == 3 { LogsBridge.clear(); }
+    }
+
+    scope := FocusScope {
+        enabled: root.active;
+        width: 100%; height: 100%;
+        capture-key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back { if !e.repeat { LogsBridge.closed(); } accept }
+            else if e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Tab || e.text == Key.Backtab {
+                SettingsStyle.keyboard-mode = true;
+                let back = e.text == Key.LeftArrow || e.text == Key.Backtab || (e.text == Key.Tab && e.modifiers.shift);
+                root.choice = Math.mod(root.choice + 4 + (back ? -1 : 1), 4);
+                accept
+            }
+            else if e.text == Key.UpArrow || e.text == Key.DownArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.scroll_by(e.text == Key.UpArrow ? root.step : -root.step);
+                accept
+            }
+            else if e.text == Key.PageUp || e.text == Key.PageDown {
+                SettingsStyle.keyboard-mode = true;
+                root.scroll_by((e.text == Key.PageUp ? 1 : -1) * log_list.visible-height * 0.85);
+                accept
+            }
+            else if e.text == Key.Home { root.scroll_by(1000000px); accept }
+            else if e.text == Key.End { root.scroll_by(-1000000px); accept }
+            else { reject }
+        }
+        key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.activate(); } accept } else { reject } }
+
+        VerticalLayout {
+            x: root.safe-left + 18px; y: root.safe-top + 18px;
+            width: Math.max(0px, parent.width - root.safe-left - root.safe-right - 36px);
+            height: Math.max(0px, parent.height - root.safe-top - root.safe-bottom - 36px);
+            spacing: 12px;
+
+            SettingsHeader {
+                title: @tr("Logs");
+                introduction: LogsBridge.summary;
+                back_focused: root.kb && root.choice == 0;
+                back => { if root.active { LogsBridge.closed(); } }
+            }
+            HorizontalLayout {
+                spacing: 12px; alignment: start;
+                PillButton { label: @tr("Copy"); primary: true; focused: root.kb && root.choice == 1; enabled: root.active && !LogsBridge.busy && LogsBridge.lines.length > 0; clicked => { root.choice = 1; LogsBridge.copy(); } }
+                PillButton { label: LogsBridge.share_is_android ? @tr("Share") : @tr("Open folder"); focused: root.kb && root.choice == 2; enabled: root.active && !LogsBridge.busy && (!LogsBridge.share_is_android || LogsBridge.lines.length > 0); clicked => { root.choice = 2; LogsBridge.share(); } }
+                PillButton { label: @tr("Clear"); destructive: true; focused: root.kb && root.choice == 3; enabled: root.active && !LogsBridge.busy; clicked => { root.choice = 3; LogsBridge.clear(); } }
+            }
+            if LogsBridge.status != "": Text {
+                text: LogsBridge.status;
+                color: Theme.current.text_settings;
+                font-size: InterfaceStyle.tv ? 20px : 14px;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                background: Theme.current.card;
+                border-radius: Theme.card_corner_radius;
+                clip: true;
+                if LogsBridge.lines.length == 0: Text {
+                    x: 14px; y: 12px; width: parent.width - 28px;
+                    text: LogsBridge.busy ? @tr("Loading…") : @tr("The log is empty.");
+                    color: Theme.current.text_settings;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
+                    wrap: word-wrap;
+                }
+                // One row per line: the ListView only instantiates what is
+                // visible, which matters with 500 wrapped lines on TV boxes.
+                log_list := ListView {
+                    x: 10px; y: 8px;
+                    width: parent.width - 20px; height: parent.height - 16px;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
+                    mouse-drag-pan-enabled: root.active;
+                    content-width: self.visible-width;
+                    for line in LogsBridge.lines: Rectangle {
+                        width: log_list.visible-width;
+                        height: line_text.preferred-height;
+                        line_text := Text {
+                            x: 0px; width: parent.width;
+                            text: line;
+                            font-family: "monospace";
+                            font-size: root.log-font-size;
+                            color: Theme.current.text_bright;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !root.active: TouchArea { width: 100%; height: 100%; scroll-event(event) => { accept } }
+}
