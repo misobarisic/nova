@@ -45,8 +45,7 @@ fn stream_row(id: &str, text: &str, details: &str, is_download: bool) -> nova::S
         lines: 1,
         is_download,
         ..Default::default()
-    },
-    ..Default::default()
+    }
 }
 
 #[test]

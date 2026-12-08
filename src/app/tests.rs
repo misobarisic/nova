@@ -1840,8 +1840,7 @@ mod stream_row_shape_tests {
             id: id.into(),
             text: id.into(),
             ..Default::default()
-        },
-        ..Default::default()
+        }
     }
 
     #[test]
