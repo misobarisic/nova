@@ -3500,6 +3500,8 @@ impl Bridge {
         self.publish_stream_refresh_gate();
         if !searching {
             self.season_download_list_ready();
+            // TV Up Next "Play now" waits for every add-on, then picks.
+            self.resolve_play_now();
         }
     }
 
@@ -3961,6 +3963,7 @@ impl Bridge {
     }
 
     pub(super) fn stream_picked(&self, index: usize) {
+        next_episode::cancel_play_now();
         {
             let state = self.shared.lock().unwrap();
             let owner = profiles::ProfileStore::capture();

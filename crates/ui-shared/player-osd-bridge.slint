@@ -156,6 +156,9 @@ export global PlayerOsdBridge {
     in-out property <length> safe-bottom;
     callback next_episode_streams(string);
     callback next_episode_dismiss(string);
+    // TV Up Next "Play now": open the next episode's streams and start the
+    // automatic pick (src/app/next_episode.rs::play_next_episode_now).
+    callback next_episode_play_now(string);
     callback restore_playback_default(int);
     callback pick_subtitle_file();
     callback osd_opacity_changed(float);
