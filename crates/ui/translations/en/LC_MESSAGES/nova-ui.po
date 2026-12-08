@@ -2234,3 +2234,17 @@ msgstr "Title in progress"
 
 msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
 msgstr "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
+
+msgid "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
+msgstr "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
+
+msgid "No rules yet"
+msgstr "No rules yet"
+
+msgid "{n} rule"
+msgid_plural "{n} rules"
+msgstr[0] "{n} rule"
+msgstr[1] "{n} rules"
+
+msgid "Manage rules"
+msgstr "Manage rules"
