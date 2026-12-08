@@ -37,6 +37,7 @@ mod diagnostics;
 // Windows portable-zip self-update (file swap, rollback); tested on any host.
 #[cfg(all(feature = "update-check", any(windows, test)))]
 pub mod self_update;
+pub mod startup_trace;
 pub mod version;
 
 // Android entry point: cargo-apk / xbuild launch `android_main`, not
@@ -45,6 +46,7 @@ pub mod version;
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    startup_trace::begin("android_main");
     diagnostics::init();
     // Record panic messages for on-screen diagnostics (see nova-media/net).
     crate::net::install_panic_hook();
@@ -103,6 +105,7 @@ fn android_main(app: slint::android::AndroidApp) {
         }
     })
     .unwrap();
+    startup_trace::mark("android.backend_initialized");
     if let Err(e) = app::run() {
         eprintln!("nova: {e}");
     }

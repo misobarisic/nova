@@ -20,5 +20,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(code) = nova::self_update::helper_main() {
         std::process::exit(code);
     }
+    nova::startup_trace::begin("main");
     nova::app::run()
 }

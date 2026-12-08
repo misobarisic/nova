@@ -1,5 +1,6 @@
 //! Application entry point: window setup and callback wiring.
 use super::*;
+use crate::startup_trace;
 
 /// Nav index of the page currently shown: 0 Home, 1 Discover, 2 Library,
 /// 3 More (including Settings/About), 4 Calendar, 5 Downloads (Discover is the fallback).
@@ -138,9 +139,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     crate::diagnostics::init();
+    crate::startup_trace::begin("app::run");
     let startup_perf = Rc::new(std::cell::RefCell::new(perf::WindowStartup::app_entry()));
     let startup_timer = perf::Timer::new("startup.initialize");
-    net::init_metadata_transport();
+    {
+        let _t = startup_trace::section("metadata_transport");
+        net::init_metadata_transport();
+    }
     // Set the native frame theme before its first creation, avoiding a light
     // title-bar flash. Keep Windows decorations and caption-button behavior.
     #[cfg(all(feature = "desktop", target_os = "windows"))]
@@ -153,9 +158,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .select()?;
     let app = {
         let _section = perf::Timer::new("startup.create_window");
+        let _t = startup_trace::section("create_window");
         AppWindow::new()?
     };
-    nova_ui::initialize_fonts(app.window());
+    {
+        let _t = startup_trace::section("fonts");
+        nova_ui::initialize_fonts(app.window());
+    }
+    let licenses = startup_trace::section("licenses");
     app.set_app_version(crate::version::DISPLAY.into());
     app.set_update_is_development(!crate::version::is_release());
     about::prepare_license_text(&app);
@@ -165,13 +175,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         ))
         .into(),
     );
+    drop(licenses);
     // Inspect existence before redb creates the file; an empty old install
     // still deserves the upgrade path rather than being treated as first run.
     let database_existed = app_data_dir()
         .join("nova.redb")
         .try_exists()
         .unwrap_or(true);
-    storage::init_at(&app_data_dir());
+    {
+        // redb runs a full repair here whenever the previous process did not
+        // drop the database (see docs/repository-follow-ons.md).
+        let _t = startup_trace::section("storage_open");
+        storage::init_at(&app_data_dir());
+    }
+    let profiles_section = startup_trace::section("profiles_and_policy");
     profiles::install_record_policy();
     #[cfg(feature = "update-check")]
     let _updates_timer = updates::install(&app);
@@ -205,6 +222,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             plugin_cache::start_gc_worker();
         }
     }
+    drop(profiles_section);
     crate::web_log("nova: window created");
 
     // Image cache and torrent streaming are always available.
@@ -234,9 +252,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(volume) = read_json::<f32>(playback_actions::VOLUME_KEY) {
         crate::player::set_startup_volume(volume);
     }
+    let player_section = startup_trace::section("player_setup");
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let player = crate::player::Player::setup_with_render_observer(&app, move |state| {
         if matches!(state, slint::RenderingState::AfterRendering) {
+            startup_trace::mark("first_frame_rendered");
             render_perf.borrow_mut().after_render();
         }
         if matches!(state, slint::RenderingState::AfterRendering)
@@ -263,6 +283,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             slint::CloseRequestResponse::HideWindow
         });
     }
+    drop(player_section);
+    let bridge_section = startup_trace::section("bridge_and_services_setup");
     let downloads = DownloadCoordinator::new(app_data_dir().join("downloads"));
 
     let bridge = Bridge::new(
@@ -297,6 +319,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // Publish the bridge for the Android camera scanner's JNI entry point
     // (android_qr.rs), which runs off the UI thread.
     crate::app::bridge::install_global_bridge(&bridge);
+    drop(bridge_section);
+    let wiring_section = startup_trace::section("ui_callback_wiring");
 
     // Handler wiring.
     let b = bridge.clone();
@@ -1028,7 +1052,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // extra URLs from NOVA_ADDONS / --addon. Both are installed from their
     // cached manifest when available (no server ping); the cache is only
     // populated by a live fetch the first time an addon is installed.
+    drop(wiring_section);
     if !entry_locked_startup {
+        let _t = startup_trace::section("addon_packages_init");
         addon_packages::initialize(&bridge);
     }
     let persisted = if entry_locked_startup {
@@ -1063,6 +1089,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if !entry_locked_startup {
+        let addons_section = startup_trace::section("addons_install");
         bridge.shared.lock().unwrap().loading_addons = true;
         for addon in &persisted {
             nova_providers::configure_provider_capabilities(
@@ -1082,10 +1109,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         bridge.shared.lock().unwrap().loading_addons = false;
         bridge.persist_installed();
         addon_packages::reconcile(&bridge);
+        drop(addons_section);
 
         // Restore preferences before deriving Home models: applying Home with
         // temporary defaults would prune the saved poster-rail catalog cache.
         // These settings also control the first artwork decode/encode requests.
+        let settings_section = startup_trace::section("settings_restore");
         {
             let mut state = bridge.shared.lock().unwrap();
             state.cache_settings = read_settings();
@@ -1094,8 +1123,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             bridge.install_applied_settings(&state.cache_settings);
         }
         bridge.settings_to_ui();
+        drop(settings_section);
 
         // Library: restore saved items and render them in the Library page.
+        let library_section = startup_trace::section("library_progress_read");
         {
             let mut state = bridge.shared.lock().unwrap();
             state.entries = read_persisted_library();
@@ -1112,6 +1143,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 write_persisted_library(&entries);
             }
         }
+        drop(library_section);
+        let _t = startup_trace::section("sync_projection_restore");
         bridge.migrate_viewing_activity();
         // Only unapplied records need replay; snapshots already materialized
         // by previous launches/local writes are authoritative and cheap to load.
@@ -1126,6 +1159,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         bridge.sync_reconcile_progress_aliases();
         bridge.settings_to_ui();
     }
+    let services_section = startup_trace::section("profile_services");
     let image_gc_worker = cache_gc::start(&bridge);
     let persistence_worker = persistence::start();
     if !app.get_profiles_require_selection() {
@@ -1143,6 +1177,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             .store(profiles::active_context().epoch, Ordering::Release);
     }
     bridge.refresh_profiles();
+    drop(services_section);
     if profile_device.open_last_profile_on_startup
         && profile_policy::load(&profiles::ProfileStore::for_profile(
             &profile_device.active_profile,
@@ -1152,6 +1187,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         bridge.switch_profile(&profile_device.active_profile);
     }
     if !entry_locked_startup {
+        let _t = startup_trace::section("home_and_library_models");
         bridge.apply_library_to_ui();
         // Home landing page: derive Continue Watching, New episodes and Upcoming
         // from viewing activity, playback history and cached episode air dates.
@@ -1175,28 +1211,30 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     bridge.torrent_settings_to_ui();
 
-    #[cfg(not(feature = "desktop"))]
-    let sync_settings = nova_sync::read_settings();
-    #[cfg(target_os = "android")]
-    crate::app::android_bg::set_periodic_sync(
-        sync_settings.enabled && sync_settings.background_enabled,
-    );
-    #[cfg(not(feature = "desktop"))]
+    #[cfg(all(not(feature = "desktop"), not(target_os = "android")))]
     {
-        #[cfg(not(target_os = "android"))]
+        let sync_settings = nova_sync::read_settings();
         sync_torrent_engine(&active_torrent_settings());
         bridge.downloads.start();
-        #[cfg(not(target_os = "android"))]
         if sync_settings.enabled {
             bridge.start_sync();
         }
     }
+    // Android: like desktop, nothing here is needed to draw Home. The download
+    // queue (which may resume work and start the foreground service) and the
+    // JobScheduler binder call wait for the first frame with torrent and sync.
     #[cfg(all(target_os = "android", not(feature = "desktop")))]
     {
         let b = bridge.clone();
         *after_first_frame.borrow_mut() = Some(Box::new(move || {
+            let _t = startup_trace::section("deferred_services");
+            let sync_settings = nova_sync::read_settings();
+            crate::app::android_bg::set_periodic_sync(
+                sync_settings.enabled && sync_settings.background_enabled,
+            );
             b.start_torrent_after_first_frame();
-            if nova_sync::read_settings().enabled {
+            b.downloads.start();
+            if sync_settings.enabled {
                 b.start_sync();
             }
         }));
@@ -1205,6 +1243,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     {
         let b = bridge.clone();
         *after_first_frame.borrow_mut() = Some(Box::new(move || {
+            let _t = startup_trace::section("deferred_services");
             b.start_torrent_after_first_frame();
             b.downloads.start();
             if nova_sync::read_settings().enabled {
@@ -1477,7 +1516,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<crate::PlayerOsdBridge>()
         .on_picture_reset(move || b.reset_picture());
 
-    bridge.install_casting();
+    {
+        let _t = startup_trace::section("casting_install");
+        bridge.install_casting();
+    }
 
     // Hover previews: the timestamp under the cursor (seekbar) and the
     // volume percentage (volume slider). Formatting lives in Rust because
@@ -1743,6 +1785,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     crate::web_log("nova: startup complete, entering event loop");
     drop(startup_timer);
+    startup_trace::mark("event_loop_entered");
     let result = app.run();
     bridge.flush_pending_settings();
     bridge.close_profile_activations();

@@ -3,6 +3,45 @@
 These are planned improvements; they are not implemented by this document
 update.
 
+## Cold start
+
+Reviewed on 2026-12-07 with the `src/startup_trace.rs` timeline. Torrent, sync
+and downloads already start after the first frame, Home rows and the showcase
+appear from the device cache before the network, and rows from addons with no
+cached titles now appear as each addon answers.
+
+- **redb repairs the whole database on every launch** (largest finding). The
+  `nova-storage` `Database` lives in a `static OnceLock`, so it is never
+  dropped, and no commit enables quick-repair; redb therefore finds no
+  allocator state at the next open and walks every page (`Database::new` in
+  redb 3.1.3). A copy of a 185 MB desktop `nova.redb` opened in 130–200 ms with
+  a warm page cache and 1.0–1.2 s with the file evicted from it; after one
+  quick-repair commit the same file opened in 2.4 ms, evicted or not. On a phone this is likely the largest
+  single pre-frame cost; `storage_open` in the timeline shows it. Fix in
+  nova-kit: `WriteTransaction::set_quick_repair(true)` on the storage commits
+  (one extra two-phase flush, ~3 ms here), or at least an empty quick-repair
+  commit from `lifecycle::flush` (Android Pause/Stop) and desktop exit. Only
+  the last commit counts, so the per-commit setting is the robust one.
+- **Synchronous bootstrap before the first frame.** `run()` still installs
+  addons, reads the library and progress maps, replays the sync projection and
+  builds Home models on the UI thread before `app.run()`. Measure each section
+  on a device (`library_progress_read`, `sync_projection_restore`,
+  `home_and_library_models`) before moving any of them; a possible next step
+  is to show the Home skeleton first and fill it from a worker snapshot.
+- **Home cache write on the UI thread.** `finish_home_catalog_rows_refresh` and
+  `finish_home_showcase_refresh` still serialize and commit their caches on the
+  UI thread (`write_json` goes through the sync snapshot path, which has not
+  been audited for worker threads). The showcase still re-reads its cache there.
+- **Library size and relocations.** Measure the gap between the two
+  `NovaActivity.onCreate` lines on a device; if it is large, check
+  `readelf -d libnova.so` for `RELR`/packed relocations and the size of
+  `.data.rel.ro`, and consider `-z pack-relative-relocs`.
+- **Android font enumeration.** Check whether fontique scans `/system/fonts`
+  on the first text layout (first-frame time minus `event_loop_entered`).
+- **Network pool.** Home rows and the showcase share the 4 `media-net` workers
+  with metadata enrichment; check whether both request the same catalog URLs
+  before raising the worker count.
+
 ## Android screenshot subtitle backgrounds in HW and SW
 
 Status: deferred at the user's request on 2026-10-13; current capture behavior

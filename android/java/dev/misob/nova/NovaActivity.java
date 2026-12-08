@@ -108,7 +108,15 @@ public final class NovaActivity extends NativeActivity {
     };
 
     @Override protected void onCreate(Bundle state) {
+        // Cold-start timeline (read with `adb logcat -s NovaStartup`): process
+        // age before and after NativeActivity loads libnova.so and starts the
+        // native thread. Rust continues the timeline from android_main.
+        long started = android.os.Process.getStartUptimeMillis();
+        android.util.Log.d("NovaStartup", "startup " + (android.os.SystemClock.uptimeMillis() - started)
+                + " ms  NovaActivity.onCreate (before libnova.so load)");
         super.onCreate(state);
+        android.util.Log.d("NovaStartup", "startup " + (android.os.SystemClock.uptimeMillis() - started)
+                + " ms  NativeActivity.onCreate returned (libnova.so loaded)");
         NovaReleaseJobService.captureTap(this,getIntent(),state != null);
         NovaCastService.captureTap(getIntent());
         IntentFilter filter = new IntentFilter(TRANSPORT);
