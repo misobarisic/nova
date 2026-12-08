@@ -14,7 +14,13 @@ import { SearchField } from "searchfield.slint";
 
 import { SideNav } from "sidenav.slint";
 
-import { PillButton, ToggleSwitch, Segmented, SettingsRow, SettingsLink, SettingsCard, SettingsHeader, SettingsBackButton } from "settings-controls.slint";
+import { PillButton, ToggleSwitch, Segmented, SettingsRow, SettingsCard, SettingsHeader, SettingsBackButton } from "settings-controls.slint";
+import { IndexRow, IndexGroup, IndexGroupLabel, IndexValue } from "more-index.slint";
+
+
+// The landing's destination rows are the More index rows (Cinema). The
+// SettingsLink name stays: tests and tooling look the landing rows up by it.
+component SettingsLink inherits IndexRow { }
 
 export component SettingsPage {
     // Keep submenu layout inputs current without relaying backend values.
@@ -684,10 +690,6 @@ export component SettingsPage {
     }
     function land_title(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].title; }
     function land_desc(id: int) -> string { return SettingsDestinations.entries[root.destination_index(id)].description; }
-    function land_search_description(id: int) -> string {
-        let target = SettingsSearch.target(id);
-        return target.key != "" ? target.title : root.land_desc(id);
-    }
     function land_avail(id: int) -> bool {
         let entry = SettingsDestinations.entries[root.destination_index(id)];
         if (root.landing_group >= 0 && !root.search_active && entry.group != root.landing_group) { return false; }
@@ -2446,22 +2448,26 @@ export component SettingsPage {
 
                                 for group[g] in [@tr("Experience"), @tr("Library and services"), @tr("Storage and network")]: group_section := VerticalLayout {
                                     vertical-stretch: 0; spacing: 8px;
-                                    if root.group_available(g) && (!root.group_page || root.search_active): Text { text: group; color: Theme.current.text_settings; font-size: 14px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-                                    if root.group_available(g): SettingsCard {
+                                    if root.group_available(g) && (!root.group_page || root.search_active): IndexGroupLabel { text: group; }
+                                    // Cinema: a grouped panel of 56px rows with the
+                                    // section's current value (or the search match)
+                                    // on the right, as on the More index.
+                                    if root.group_available(g): IndexGroup {
                                         for entry in SettingsDestinations.entries: VerticalLayout {
                                             vertical-stretch: 0;
                                             if entry.group == g && root.land_avail(entry.id): destination_link := SettingsLink {
                                                 destination-id: entry.stable-id;
                                                 icon-kind: entry.id;
                                                 title: entry.parent < 0 ? entry.title : root.land_title(entry.parent) + " › " + entry.title;
-                                                subtitle: root.land_search_description(entry.id);
+                                                trailing: SettingsSearch.target(entry.id).key != "" ? SettingsSearch.target(entry.id).title : IndexValue.section(entry.id);
+                                                chevron: !root.two_pane;
+                                                dense: root.two_pane;
                                                 selected: root.two_pane && root.sel == entry.id;
                                                 focused: root.kb_active && root.kb_zone == 8 && root.kb_land == entry.id;
                                                 interactive: !root.sub_open || root.two_pane;
                                                 picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = entry.id; root.open_search_result(entry.id); }
-                                                in property <int> request: root.reveal_request;
-                                                changed request => { if (root.kb_zone == 8 && root.kb_land == entry.id) { root.reveal_navigation(self.absolute-position.y - land_scroll.absolute-position.y - land_scroll.content-y, self.height); } }
-                                                changed focused => { if (self.focused) { root.reveal_navigation(self.absolute-position.y - land_scroll.absolute-position.y - land_scroll.content-y, self.height); } }
+                                                reveal-request: root.reveal_request;
+                                                reveal(y, h) => { root.reveal_navigation(y - land_scroll.absolute-position.y - land_scroll.content-y, h); }
                                             }
                                         }
                                     }
