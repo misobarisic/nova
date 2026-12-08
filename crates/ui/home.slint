@@ -1,7 +1,7 @@
 import { CastButton } from "casting.slint";
 import { CastBridge } from "@NovaUiShared";
 import { RemotePlayingSection } from "remote-controls.slint";
-import { InterfaceStyle, SettingsBridge, RemoteBridge, Theme, ContinueRow, UpcomingRow, HomeCatalogSection, HomeCatalogCard, CalCell, SheetItem, NavMetrics, NavState, Anim } from "@NovaUiShared";
+import { InterfaceStyle, TvHero, SettingsBridge, RemoteBridge, Theme, ContinueRow, UpcomingRow, HomeCatalogSection, HomeCatalogCard, CalCell, SheetItem, NavMetrics, NavState, Anim } from "@NovaUiShared";
 
 import { TitleArtwork } from "title-artwork.slint";
 import { ScrollView } from "scrollview.slint";
@@ -12,6 +12,7 @@ import { CardMenu, CardMenuAction } from "title-menu.slint";
 import { SideNav } from "sidenav.slint";
 import { BottomNav } from "bottomnav.slint";
 
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch } from "icons.slint";
 
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
@@ -158,6 +159,8 @@ component ContinueCard inherits Rectangle {
     reveal_layer := Rectangle {
         width: 100%;
         height: 100%;
+        transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
+        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
         opacity: reveal ? 1.0 : 0.0;
         y: reveal ? 0px : 12px;
         animate opacity { duration: Anim.transition_fade; delay: reveal-delay; }
@@ -263,12 +266,19 @@ component ContinueCard inherits Rectangle {
             }
         }
 
+        // TV: the focused card grows and wears the white ring; the ring sits
+        // outside the card, so it is drawn beside rather than inside the
+        // clipped artwork.
+        if InterfaceStyle.tv: TvFocusRing {
+            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
+            shown: root.focused;
+        }
         lift := Rectangle {
             width: 100%;
             height: 100%;
             background: Theme.current.card;
             border-radius: Theme.card_corner_radius;
-            border-width: root.focused ? 2px : 0px;
+            border-width: root.focused && !InterfaceStyle.tv ? 2px : 0px;
             border-color: Theme.current.focus_ring;
 
             // Lift on real pointer hover only: on touch `has-hover` is true for
@@ -375,6 +385,8 @@ component UpcomingCard inherits Rectangle {
     reveal_layer := Rectangle {
         width: 100%;
         height: 100%;
+        transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
+        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
         opacity: reveal ? 1.0 : 0.0;
         y: reveal ? 0px : 12px;
         animate opacity { duration: Anim.transition_fade; delay: reveal-delay; }
@@ -445,12 +457,19 @@ component UpcomingCard inherits Rectangle {
             }
         }
 
+        // TV: the focused card grows and wears the white ring; the ring sits
+        // outside the card, so it is drawn beside rather than inside the
+        // clipped artwork.
+        if InterfaceStyle.tv: TvFocusRing {
+            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
+            shown: root.focused;
+        }
         lift := Rectangle {
             width: 100%;
             height: 100%;
             background: Theme.current.card;
             border-radius: Theme.card_corner_radius;
-            border-width: root.focused ? 2px : 0px;
+            border-width: root.focused && !InterfaceStyle.tv ? 2px : 0px;
             border-color: Theme.current.focus_ring;
 
             // See ContinueCard: hover lift must not fire while pressed, and is
@@ -522,11 +541,20 @@ component HomeCatalogPosterCard inherits Rectangle {
     reveal_layer := Rectangle {
         width: 100%;
         height: 100%;
+        transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
+        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
         opacity: root.reveal ? 1.0 : 0.0;
         y: root.reveal ? 0px : 12px;
         animate opacity { duration: Anim.transition_fade; delay: root.reveal-delay; }
         animate y { duration: Anim.transition_slide; delay: root.reveal-delay; }
 
+        // TV: the focused card grows and wears the white ring; the ring sits
+        // outside the card, so it is drawn beside rather than inside the
+        // clipped artwork.
+        if InterfaceStyle.tv: TvFocusRing {
+            x: -7px; y: -7px + lift.y; width: parent.width + 14px; height: parent.height + 14px;
+            shown: root.focused;
+        }
         lift := Rectangle {
             width: 100%;
             height: 100%;
@@ -534,8 +562,8 @@ component HomeCatalogPosterCard inherits Rectangle {
             animate y { duration: Anim.hover_lift; easing: ease-in-out; }
             border-radius: Theme.card_corner_radius;
             background: Theme.current.card;
-            border-width: root.focused ? 2px : 1px;
-            border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_soft;
+            border-width: root.focused && !InterfaceStyle.tv ? 2px : 1px;
+            border-color: root.focused && !InterfaceStyle.tv ? Theme.current.focus_ring : Theme.current.border_soft;
             clip: true;
 
             VerticalLayout {
@@ -1364,6 +1392,47 @@ component FeaturedShowcase inherits Rectangle {
 
 }
 
+// TV hero action: a large pill. The primary one is filled with the accent;
+// the others are outlined. Focus scales it and adds the white ring.
+component TvHeroButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> focused: false;
+    in property <bool> play-icon: false;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    height: 64px;
+    width: Math.max(64px, row.preferred-width + (root.label == "" ? 0px : 56px));
+    border-radius: 32px;
+    background: root.primary ? Theme.current.accent : (root.focused ? Theme.current.text_bright : Theme.current.control_hover);
+    border-width: root.primary || root.focused ? 0px : 2px;
+    border-color: Theme.current.primary_button_border;
+    transform-scale: root.focused ? TvFocus.control-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 12px;
+        if root.play-icon: Rectangle {
+            width: 26px;
+            IcPlay {
+                y: (parent.height - 26px) / 2; width: 26px; height: 26px;
+                fill: root.primary ? Theme.current.on_accent : root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
+            }
+        }
+        if root.label != "": Text {
+            text: root.label;
+            font-size: 24px;
+            font-weight: 700;
+            vertical-alignment: center;
+            color: root.primary ? Theme.current.on_accent : root.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
+        }
+        @children
+    }
+    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 32px; shown: root.focused; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
 export component HomePage {
     // Called after publication only while AppWindow retains baseline focus.
     public function focus_shell() { if (!InterfaceStyle.tv && root.kb_zone == 6) { root.kb_zone = 0; } nav_scope.focus(); }
@@ -1420,6 +1489,12 @@ export component HomePage {
     property <int> last_system_back_request: -1;
 
     property <length> item-gap: InterfaceStyle.tv ? Math.max(24px, Theme.card_spacing) : Theme.card_spacing;
+    // TV rows leave room for the focused card's 1.1 scale and its ring, and
+    // start further from the rail so the first card's ring is not clipped.
+    property <length> land_pad: InterfaceStyle.tv ? 48px : 18px;
+    property <length> tv_rail_pad: InterfaceStyle.tv ? 36px : 8px;
+    // Where TV rows begin under the hero (about half the screen).
+    property <length> tv_rows_top: Math.round(content_host.height * 0.5 / 1px) * 1px;
     // Same fluid scheme as Library: column count from a 160px minimum
     // card (always ≥ 2), live card width stretched to fill the row
     // (capped), grid centered when capped. Used by the subpage grids.
@@ -1673,7 +1748,7 @@ export component HomePage {
             root.upcoming_cal_close();
         } else if (root.view != 0) {
             root.view = 0;
-        } else {
+        } else if (!root.tv_back_to_start()) {
             root.exit_to_background();
         }
     }
@@ -1769,9 +1844,10 @@ export component HomePage {
 
     private property <int> tv_featured_control: 0;
     function kb_up() {
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, -1, false); return; }
         if root.view == 0 && root.kb_zone == 0 { root.kb_zone = 8; return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
-        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.kb_zone = 0; return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_open_rail(); return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: a week back.
             root.upcoming_cal_pick(root.cal_epoch - 7);
@@ -1785,6 +1861,7 @@ export component HomePage {
     }
 
     function kb_down() {
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.featured_count > 0) { root.kb_zone = 6; land_scroll.content-y = 0px; return; }
@@ -1833,18 +1910,114 @@ export component HomePage {
             if (root.history_archive_cards.length > 0) { root.kb_zone = 5; }
             return;
         }
+        root.kb_go_row(target);
+    }
+
+    // TV keeps one remembered card per row: leaving a row stores its card,
+    // entering a row returns to it. Continue/New episodes keep theirs here;
+    // catalog rows ask the backend (TvHero.recall), which outlives the page.
+    private property <int> tv_continue_mem: 0;
+    private property <int> tv_new_mem: 0;
+    function tv_store_row() {
+        if (!InterfaceStyle.tv || root.view != 0) { return; }
+        if (root.kb_zone == 1) { root.tv_continue_mem = root.kb_idx; }
+        else if (root.kb_zone == 4) { root.tv_new_mem = root.kb_idx; }
+        else if (root.kb_zone == 3) {
+            let section = root.focused_catalog();
+            if (section >= 0) { TvHero.remember(section, root.kb_idx - root.catalog_sections[section].first_card); }
+        }
+    }
+
+    // Enter the landing row at display position `target`.
+    function kb_go_row(target: int) {
+        root.tv_store_row();
         let candidate = root.catalog_order[target];
-        if (candidate == -1) { root.kb_zone = 1; }
+        if (candidate == -1) { root.kb_zone = 1; if (InterfaceStyle.tv) { root.kb_idx = root.tv_continue_mem; } }
         else if (candidate == -2) { root.kb_zone = 2; }
-        else if (candidate == -3) { root.kb_zone = 4; root.kb_idx = 0; }
-        else { root.kb_zone = 3; root.kb_idx = root.catalog_sections[candidate].first_card; }
+        else if (candidate == -3) { root.kb_zone = 4; root.kb_idx = InterfaceStyle.tv ? root.tv_new_mem : 0; }
+        else {
+            root.kb_zone = 3;
+            let section = root.catalog_sections[candidate];
+            let kept = InterfaceStyle.tv ? TvHero.recall(candidate) : 0;
+            root.kb_idx = section.first_card + Math.max(0, Math.min(kept, section.card_count - 1));
+        }
         root.kb_clamp_idx();
+    }
+
+    // TV Back on the landing: first return to the start of the first row
+    // (like a remote's Home), and only from there leave the app.
+    function tv_back_to_start() -> bool {
+        if (!InterfaceStyle.tv || root.view != 0 || root.catalog_order.length == 0) { return false; }
+        let first = root.catalog_order[0];
+        let at_start = root.kb_zone == 0
+            || (first == -1 && root.kb_zone == 1 && root.kb_idx == 0)
+            || (first == -2 && root.kb_zone == 2 && root.kb_up_idx == 0)
+            || (first == -3 && root.kb_zone == 4 && root.kb_idx == 0)
+            || (first >= 0 && root.kb_zone == 3 && root.kb_idx == root.catalog_sections[first].first_card);
+        if (at_start || !root.catalog_has_cards(first)) { return false; }
+        root.kb_active = true;
+        root.kb_go_row(0);
+        if (first == -1) { root.kb_idx = 0; } else if (first == -2) { root.kb_up_idx = 0; } else if (first == -3) { root.kb_idx = 0; }
+        else { root.kb_idx = root.catalog_sections[first].first_card; }
+        root.kb_follow();
+        return true;
+    }
+
+    // TV: the rail is vertical. Left at a row's first card (or the first hero
+    // button) opens it; right returns to where the focus was.
+    private property <int> tv_rail_return: 1;
+
+    // ---- TV hero that follows the focused card ----
+    // 1 Continue, 2 Upcoming, 3 catalog card, 4 New episodes (0 = none).
+    property <int> tv_focus_kind: root.view != 0 ? 0
+        : root.kb_zone == 1 && root.kb_idx < root.continue_rows.length ? 1
+        : root.kb_zone == 2 && root.kb_up_idx < root.upcoming_rows.length ? 2
+        : root.kb_zone == 3 && root.kb_idx < root.catalog_cards.length ? 3
+        : root.kb_zone == 4 && root.kb_idx < root.new_episode_rows.length ? 4 : 0;
+    property <int> tv_focus_index: root.tv_focus_kind == 2 ? root.kb_up_idx
+        : root.tv_focus_kind == 3 ? root.catalog_cards[root.kb_idx].flat_index : root.kb_idx;
+    // The identity Rust publishes in TvHero.key for the same card.
+    property <string> tv_focus_id: root.tv_focus_kind == 1 ? root.continue_rows[root.kb_idx].media_type + "/" + root.continue_rows[root.kb_idx].id
+        : root.tv_focus_kind == 2 ? "series/" + root.upcoming_rows[root.kb_up_idx].id
+        : root.tv_focus_kind == 3 ? root.catalog_cards[root.kb_idx].media_type + "/" + root.catalog_cards[root.kb_idx].id
+        : root.tv_focus_kind == 4 ? root.new_episode_rows[root.kb_idx].media_type + "/" + root.new_episode_rows[root.kb_idx].id : "";
+    // The featured slide owns the hero on its buttons and before any card
+    // was focused; otherwise the last focused card does.
+    property <bool> tv_hero_featured: root.featured_count > 0 && (root.kb_zone == 6 || TvHero.key == "");
+    property <bool> tv_hero_ready: root.tv_hero_featured || root.tv_focus_kind == 0 || TvHero.key == root.tv_focus_id;
+    changed tv_focus_id => {
+        if (InterfaceStyle.tv && root.tv_focus_kind > 0) { tv_hero_debounce.restart(); }
+    }
+    tv_hero_debounce := Timer {
+        interval: 250ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if (InterfaceStyle.tv && root.tv_focus_kind > 0) { TvHero.focused(root.tv_focus_kind, root.tv_focus_index); }
+        }
+    }
+    function tv_open_rail() {
+        root.tv_rail_return = root.kb_zone;
+        root.kb_nav = 0;
+        root.kb_zone = 0;
     }
 
     function kb_left() {
         if root.kb_zone == 8 { root.kb_zone = CastBridge.available ? 7 : 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
-        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.max(0, root.tv_featured_control - 1); return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
+            if (root.tv_featured_control == 0) { root.tv_open_rail(); } else { root.tv_featured_control = Math.max(0, root.tv_featured_control - 1); }
+            return;
+        }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { return; }
+        if (InterfaceStyle.tv && root.view == 0
+            && (((root.kb_zone == 1 || root.kb_zone == 4) && root.kb_idx == 0)
+                || (root.kb_zone == 2 && root.kb_up_idx == 0)
+                || root.kb_zone == 5
+                || (root.kb_zone == 3 && root.focused_catalog() >= 0 && root.kb_idx == root.catalog_sections[root.focused_catalog()].first_card))) {
+            root.tv_open_rail();
+            return;
+        }
         if (root.view == 2 && root.cal_open) {
             // Calendar: the previous day.
             root.upcoming_cal_pick(root.cal_epoch - 1);
@@ -1874,6 +2047,7 @@ export component HomePage {
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 8; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(root.featured_count > 1 ? 3 : 1, root.tv_featured_control + 1); return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_zone = root.tv_rail_return == 0 ? 1 : root.tv_rail_return; root.kb_clamp_idx(); return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: the next day.
             root.upcoming_cal_pick(root.cal_epoch + 1);
@@ -2016,6 +2190,10 @@ export component HomePage {
     // The offset that brings a card at content-x `x` (width `cw`) into a
     // `vw`-wide viewport currently at `content-x`, clamped to the rail's ends.
     function rail_show(content_x: length, x: length, cw: length, vw: length, content_w: length) -> length {
+        // TV: the focused card holds the first slot; the row moves under it.
+        if (InterfaceStyle.tv) {
+            return Math.max(-Math.max(0px, content_w - vw), Math.min(0px, root.land_pad - x));
+        }
         let left = x + content_x;
         if (left < 0px) {
             return Math.max(-Math.max(0px, content_w - vw), -x);
@@ -2043,6 +2221,9 @@ export component HomePage {
     }
 
     function kb_scroll_to(top: length, bot: length) {
+        // TV: the focused row's heading sits at the top of the rows area,
+        // under the hero; rows above it scroll away.
+        if (InterfaceStyle.tv) { land_scroll.content-y = -top; return; }
         let vy = land_scroll.content-y;
         let vh = land_scroll.height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
         let min_y = Math.min(0px, vh - land_scroll.content-height);
@@ -2213,7 +2394,7 @@ export component HomePage {
                         root.upcoming_cal_close();
                     } else if (root.view != 0) {
                         root.view = 0;
-                    } else {
+                    } else if (!root.tv_back_to_start()) {
                         root.exit_to_background();
                     }
                     accept
@@ -2271,9 +2452,104 @@ export component HomePage {
                         }
                     }
 
-                    land_scroll := Flickable {
+                    // ---- TV hero: the focused title fills the screen ----
+                    if InterfaceStyle.tv: Rectangle {
                         width: 100%;
                         height: 100%;
+                        // Full-bleed artwork: reach back under the rail.
+                        Rectangle {
+                            x: -root.rail_w - root.safe-left;
+                            width: parent.width - self.x;
+                            height: 100%;
+                            clip: true;
+                            hero_art := Image {
+                                x: parent.width * 0.25;
+                                width: parent.width * 0.75;
+                                height: parent.height * 0.8;
+                                image-fit: cover;
+                                source: root.tv_hero_featured ? root.featured_backdrop : TvHero.backdrop;
+                                opacity: root.tv_hero_ready ? 1.0 : 0.55;
+                                animate opacity { duration: 180ms; }
+                            }
+                            // Scrims from the canvas colour: left for the text, bottom for the rows.
+                            Rectangle {
+                                width: parent.width * 0.62;
+                                height: 100%;
+                                background: @linear-gradient(90deg, Theme.current.artwork_canvas 0%, Theme.current.artwork_canvas 35%, Theme.current.artwork_canvas.transparentize(0.5) 70%, Theme.current.artwork_canvas.transparentize(1) 100%);
+                            }
+                            Rectangle {
+                                y: parent.height * 0.3;
+                                height: parent.height * 0.7;
+                                width: 100%;
+                                background: @linear-gradient(180deg, Theme.current.artwork_canvas.transparentize(1) 0%, Theme.current.artwork_canvas.transparentize(0.15) 40%, Theme.current.artwork_canvas 58%);
+                            }
+                        }
+                        VerticalLayout {
+                            x: root.land_pad;
+                            y: root.safe-top + 40px;
+                            width: Math.min(parent.width * 0.55, 1000px);
+                            height: root.tv_rows_top - self.y - 24px;
+                            alignment: start;
+                            spacing: 12px;
+                            opacity: root.tv_hero_ready ? 1.0 : 0.4;
+                            animate opacity { duration: 160ms; }
+                            Text {
+                                text: root.tv_hero_featured ? root.featured_title : TvHero.title;
+                                font-size: self.text.character-count > 18 ? 48px : 64px;
+                                font-weight: 800;
+                                color: Theme.current.text_bright;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                max-height: 2 * self.font-size * 1.2;
+                            }
+                            Text {
+                                text: root.tv_hero_featured
+                                    ? root.featured_release_info + (root.featured_runtime == "" ? "" : "  ·  " + root.featured_runtime) + (root.featured_rating == "" ? "" : "  ·  ★ " + root.featured_rating)
+                                    : (TvHero.kind == "" ? "" : TvHero.kind + "  ·  ") + TvHero.meta;
+                                font-size: 22px;
+                                color: Theme.current.text_primary;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.tv_hero_featured ? root.featured_description : TvHero.description;
+                                font-size: 24px;
+                                color: Theme.current.text_description;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                max-height: 3 * 24px * 1.35;
+                            }
+                            if root.kb_zone == 6 && root.featured_count > 0: HorizontalLayout {
+                                padding-top: 16px;
+                                spacing: 20px;
+                                alignment: start;
+                                TvHeroButton {
+                                    label: root.featured_watch_label; primary: true; play-icon: true;
+                                    focused: root.kb_active && root.tv_featured_control == 0;
+                                    clicked => { root.featured_watch_now(); }
+                                }
+                                TvHeroButton {
+                                    label: @tr("Details");
+                                    focused: root.kb_active && root.tv_featured_control == 1;
+                                    clicked => { root.featured_picked(); }
+                                }
+                                if root.featured_count > 1: TvHeroButton {
+                                    label: "‹"; accessible-label: @tr("Previous");
+                                    focused: root.kb_active && root.tv_featured_control == 2;
+                                    clicked => { root.step_featured(-1); }
+                                }
+                                if root.featured_count > 1: TvHeroButton {
+                                    label: "›"; accessible-label: @tr("Next");
+                                    focused: root.kb_active && root.tv_featured_control == 3;
+                                    clicked => { root.step_featured(1); }
+                                }
+                            }
+                        }
+                    }
+
+                    land_scroll := Flickable {
+                        y: InterfaceStyle.tv ? root.tv_rows_top : 0px;
+                        width: 100%;
+                        height: parent.height - self.y;
                         // A raw Flickable (not a ScrollView) so the carousels
                         // can toggle `interactive` for the horizontal axis lock;
                         // the fluent ScrollView does not expose it. Wheel/scroll
@@ -2294,7 +2570,7 @@ export component HomePage {
                             width: 100%;
                             spacing: 12px;
 
-                            if root.featured_count > 0: FeaturedShowcase {
+                            if root.featured_count > 0 && !InterfaceStyle.tv: FeaturedShowcase {
                                 tv_focus: InterfaceStyle.tv && root.kb_active && root.kb_zone == 6 ? root.tv_featured_control : -1;
                                 watch_label: root.featured_watch_label;
                                 title: root.featured_title;
@@ -2332,12 +2608,14 @@ export component HomePage {
                             landing_rows := VerticalLayout {
                                 if SettingsBridge.home_devices_enabled && RemoteBridge.has_playing_devices: RemotePlayingSection { }
                                 width: 100%; spacing: 24px;
-                                padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                                padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                                 padding-right: 18px + root.safe-right;
-                                padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
+                                // TV anchors every focused row at the top, so the
+                                // last row needs a viewport of room below it.
+                                padding-bottom: InterfaceStyle.tv ? land_scroll.height : root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
                                 // The floating search/cast controls still need
                                 // a clear top row when the showcase is absent.
-                                padding-top: root.featured_count == 0 ? 64px + root.safe-top : 0px;
+                                padding-top: InterfaceStyle.tv ? 0px : root.featured_count == 0 ? 64px + root.safe-top : 0px;
                                 if root.continue_rows.length == 0
                                     && root.new_episode_rows.length == 0
                                     && root.upcoming_rows.length == 0
@@ -2382,12 +2660,12 @@ export component HomePage {
                                             continue_rail_host := Rectangle {
                                                 visible: root.continue_rows.length > 0;
                                                 width: 100%;
-                                                height: c_row.preferred-height + 8px;
+                                                height: c_row.preferred-height + 2 * root.tv_rail_pad;
 
                                                 rail_continue := Flickable {
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
-                                                    x: -18px - (root.narrow ? root.safe-left : 0px);
+                                                    x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
                                                     interactive: root.view == 0;
@@ -2401,10 +2679,10 @@ export component HomePage {
                                                     }
 
                                                     c_row := HorizontalLayout {
-                                                        y: 8px;
+                                                        y: root.tv_rail_pad;
                                                         height: self.preferred-height;
                                                         width: self.preferred-width;
-                                                        padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                                                        padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                                                         padding-right: 18px + root.safe-right;
                                                         spacing: root.item-gap;
 
@@ -2465,12 +2743,12 @@ export component HomePage {
                                             new_episode_rail_host := Rectangle {
                                                 visible: root.new_episode_rows.length > 0;
                                                 width: 100%;
-                                                height: root.rail_h + 8px;
+                                                height: root.rail_h + 2 * root.tv_rail_pad;
 
                                                 rail_new_episodes := Flickable {
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
-                                                    x: -18px - (root.narrow ? root.safe-left : 0px);
+                                                    x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
                                                     interactive: root.view == 0;
@@ -2484,10 +2762,10 @@ export component HomePage {
                                                     }
 
                                                     n_row := HorizontalLayout {
-                                                        y: 8px;
+                                                        y: root.tv_rail_pad;
                                                         height: root.rail_h;
                                                         width: self.preferred-width;
-                                                        padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                                                        padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                                                         padding-right: 18px + root.safe-right;
                                                         spacing: root.item-gap;
 
@@ -2546,12 +2824,12 @@ export component HomePage {
                                             upcoming_rail_host := Rectangle {
                                                 visible: root.upcoming_rows.length > 0;
                                                 width: 100%;
-                                                height: root.rail_h_up + 8px;
+                                                height: root.rail_h_up + 2 * root.tv_rail_pad;
 
                                                 rail_upcoming := Flickable {
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
-                                                    x: -18px - (root.narrow ? root.safe-left : 0px);
+                                                    x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
                                                     interactive: root.view == 0;
@@ -2565,10 +2843,10 @@ export component HomePage {
                                                     }
 
                                                     u_row := HorizontalLayout {
-                                                        y: 8px;
+                                                        y: root.tv_rail_pad;
                                                         height: root.rail_h_up;
                                                         width: self.preferred-width;
-                                                        padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                                                        padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                                                         padding-right: 18px + root.safe-right;
                                                         spacing: root.item-gap;
 
@@ -2652,7 +2930,7 @@ export component HomePage {
 
                                             Rectangle {
                                                 width: 100%;
-                                                height: catalog_section.rail_height + 8px;
+                                                height: catalog_section.rail_height + 2 * root.tv_rail_pad;
                                                 catalog_rail := Flickable {
                                                     property <bool> had_scroll_range: false;
                                                     function update_scroll_range() {
@@ -2675,7 +2953,7 @@ export component HomePage {
                                                         catalog_section.restoring_scroll = false;
                                                         if (self.had_scroll_range) { root.catalog_scrolled(catalog_section.scroll_key, self.content-x); }
                                                     }
-                                                    x: -18px - (root.narrow ? root.safe-left : 0px);
+                                                    x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
                                                     interactive: root.view == 0;
@@ -2694,10 +2972,10 @@ export component HomePage {
                                                     }
 
                                                     catalog_items := HorizontalLayout {
-                                                        y: 8px;
+                                                        y: root.tv_rail_pad;
                                                         height: catalog_section.rail_height;
                                                         width: self.preferred-width;
-                                                        padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                                                        padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                                                         padding-right: 18px + root.safe-right;
                                                         spacing: root.item-gap;
 
@@ -2770,7 +3048,7 @@ export component HomePage {
                     VerticalLayout {
                         width: 100%;
                         height: 100%;
-                        padding-left: 18px + (root.narrow ? root.safe-left : 0px);
+                        padding-left: root.land_pad + (root.narrow ? root.safe-left : 0px);
                         padding-right: 18px + root.safe-right;
                         padding-top: 18px + root.safe-top;
                         spacing: 12px;

@@ -777,6 +777,7 @@ mod downloads_page;
 mod headless_profile;
 mod home;
 mod home_catalog_fetch;
+mod tv_hero;
 mod intro_skip;
 mod last_stream;
 mod library;

@@ -876,3 +876,28 @@ mod choice_identity_tests {
         ));
     }
 }
+
+/// The TV stream list's quality block: 4K from 2160 lines (and anything
+/// taller), HD from 720, SD below; empty when the release gives no height.
+pub(crate) fn stream_quality_label(height: Option<u16>) -> &'static str {
+    match height {
+        Some(h) if h >= 2000 => "4K",
+        Some(h) if h >= 700 => "HD",
+        Some(_) => "SD",
+        None => "",
+    }
+}
+
+#[cfg(test)]
+mod tv_quality_tests {
+    use super::stream_quality_label;
+
+    #[test]
+    fn quality_blocks_follow_vertical_resolution() {
+        assert_eq!(stream_quality_label(Some(2160)), "4K");
+        assert_eq!(stream_quality_label(Some(1080)), "HD");
+        assert_eq!(stream_quality_label(Some(720)), "HD");
+        assert_eq!(stream_quality_label(Some(480)), "SD");
+        assert_eq!(stream_quality_label(None), "");
+    }
+}

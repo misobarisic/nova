@@ -1,0 +1,37 @@
+// TV-only focus treatment (InterfaceStyle.tv): a white ring separated from
+// the focused element by a canvas-coloured gap, readable on any artwork from
+// across a room. Place it as the last child of the element it rings with
+// `x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px;`
+// (ring + gap on each side) so it grows outward and nothing inside moves.
+import { Theme } from "@NovaUiShared";
+
+export component TvFocusRing inherits Rectangle {
+    in property <bool> shown: false;
+    // Corner radius of the ringed element.
+    in property <length> radius: Theme.card_corner_radius;
+    in property <length> ring: 4px;
+    in property <length> gap: 3px;
+
+    border-radius: root.radius + root.ring + root.gap;
+    border-width: root.shown ? root.ring : 0px;
+    border-color: #ffffff;
+    opacity: root.shown ? 1.0 : 0.0;
+
+    Rectangle {
+        x: root.ring;
+        y: root.ring;
+        width: parent.width - 2 * root.ring;
+        height: parent.height - 2 * root.ring;
+        border-radius: root.radius + root.gap;
+        border-width: root.shown ? root.gap : 0px;
+        border-color: Theme.current.artwork_canvas;
+    }
+}
+
+// The scale a focused card or button takes in TV mode; motion stays short so
+// a held D-pad never queues animations.
+export global TvFocus {
+    out property <float> card-scale: 1.1;
+    out property <float> control-scale: 1.06;
+    out property <duration> duration: 120ms;
+}

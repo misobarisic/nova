@@ -1,3 +1,4 @@
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { SettingsBridge } from "@NovaUiShared";
 import { PlayerLoadingArtwork } from "player-loading.slint";
 import { CastButton } from "casting.slint";
@@ -31,14 +32,20 @@ component IconBtn inherits Rectangle {
     in-out property <bool> hovered: touch.has-hover;
     callback clicked();
     callback wheel(float) -> bool;
-    width: InterfaceStyle.tv ? 56px : 40px;
-    height: InterfaceStyle.tv ? 56px : 40px;
-    border-radius: 10px;
-    border-width: focused ? 2px : 0px;
+    // TV: round 64px controls on a soft fill; focus grows the control and
+    // adds the white ring (the glyph colours belong to the children).
+    width: InterfaceStyle.tv ? 64px : 40px;
+    height: InterfaceStyle.tv ? 64px : 40px;
+    border-radius: InterfaceStyle.tv ? 32px : 10px;
+    border-width: focused && !InterfaceStyle.tv ? 2px : 0px;
     border-color: Theme.current.focus_ring;
     background: root.active ? Theme.current.selection_fill
-        : touch.has-hover ? Theme.current.player_control_hover : root.base;
+        : touch.has-hover ? Theme.current.player_control_hover
+        : InterfaceStyle.tv && root.base == transparent ? #ffffff1f : root.base;
     opacity: root.enabled ? 1 : 0.4;
+    transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 32px; shown: root.focused; }
     touch := TouchArea {
         enabled: root.enabled;
         width: 100%;
@@ -3229,35 +3236,38 @@ export component PlayerOverlay {
                         // Dim track.
                         unbuffered_track := Rectangle {
                             x: 0;
-                            y: InterfaceStyle.tv ? 17px : 10px;
-                            height: root.tv_timeline_focused ? 6px : (InterfaceStyle.tv ? 4px : 3px);
+                            // TV: a 6px bar that grows to 10px while it holds the focus.
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
+                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
                             width: 100%;
                             background: Theme.current.player_secondary;
-                            border-radius: 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
                         }
 
                         // Estimated forward cache. Keep it within the unplayed
                         // portion, including while the user moves the seek thumb.
                         buffered_track := Rectangle {
                             x: root.duration > 0 ? Math.clamp(root.displayed_position / root.duration, 0, 1) * parent.width : 0px;
-                            y: InterfaceStyle.tv ? 17px : 10px;
-                            height: root.tv_timeline_focused ? 6px : (InterfaceStyle.tv ? 4px : 3px);
+                            // TV: a 6px bar that grows to 10px while it holds the focus.
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
+                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
                             width: root.playback_started && root.duration > 0
                                 ? Math.max(0, Math.clamp(root.buffered_until / root.duration, 0, 1)
                                     - Math.clamp(root.displayed_position / root.duration, 0, 1)) * parent.width
                                 : 0px;
                             background: Theme.current.player_buffered_fill;
-                            border-radius: 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
                         }
 
                         // Played portion (anchored to the left edge).
                         played_track := Rectangle {
                             x: 0;
-                            y: InterfaceStyle.tv ? 17px : 10px;
-                            height: root.tv_timeline_focused ? 6px : (InterfaceStyle.tv ? 4px : 3px);
+                            // TV: a 6px bar that grows to 10px while it holds the focus.
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
+                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
                             width: root.duration > 0 ? (root.displayed_position / root.duration) * parent.width : 0;
                             background: Theme.current.player_progress_fill;
-                            border-radius: 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
                         }
 
                         // Embedded start times split the timeline into real
@@ -3524,7 +3534,7 @@ export component PlayerOverlay {
                                 width: parent.vol_pct * Math.max(0px, parent.width - 16px);
                                 height: 3px;
                                 background: Theme.current.player_progress_fill;
-                                border-radius: 1.5px;
+                                border-radius: InterfaceStyle.tv ? 5px : 1.5px;
                             }
                             vol_remaining := Rectangle {
                                 y: 18px;
@@ -3532,7 +3542,7 @@ export component PlayerOverlay {
                                 width: (1 - parent.vol_pct) * Math.max(0px, parent.width - 16px);
                                 height: 3px;
                                 background: Theme.current.player_secondary;
-                                border-radius: 1.5px;
+                                border-radius: InterfaceStyle.tv ? 5px : 1.5px;
                             }
                             // Thumb — same as the playback slider's, only
                             // shown while the slider is hovered.
@@ -3923,14 +3933,18 @@ export component PlayerOverlay {
         if root.skip_segment_shown: skip_button := Rectangle {
             width: Math.max(0px, Math.min(InterfaceStyle.tv ? 320px : 232px,
                 root.width - root.safe-left - root.safe-right - 32px));
-            height: InterfaceStyle.tv ? 56px : 48px;
+            height: InterfaceStyle.tv ? 72px : 48px;
             x: root.width - root.safe-right - self.width - 16px;
             y: Math.max(root.safe-top + 16px,
                 root.height - self.height - (root.controls_active ? root.height - player_header.y + 12px : 16px));
-            background: Theme.current.player_control_hover;
-            border-radius: 10px;
-            border-width: root.kb_active && root.kb_idx == 10 ? 2px : 1px;
+            // TV: a large pill; focus turns it white-ringed and slightly larger.
+            background: InterfaceStyle.tv && root.kb_active && root.kb_idx == 10 ? Theme.current.text_bright : Theme.current.player_control_hover;
+            border-radius: InterfaceStyle.tv ? 36px : 10px;
+            border-width: InterfaceStyle.tv ? 0px : root.kb_active && root.kb_idx == 10 ? 2px : 1px;
             border-color: root.kb_active && root.kb_idx == 10 ? Theme.current.focus_ring : Theme.current.text_player_muted;
+            transform-scale: InterfaceStyle.tv && root.kb_active && (root.kb_idx == 10 || root.kb_idx == 11) ? TvFocus.control-scale : 1.0;
+            animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+            if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: root.kb_active && root.kb_idx == 10; }
             property <length> clearance: root.height - self.y + 8px;
             init => { root.skip_segment_clearance = self.clearance; }
             changed clearance => { root.skip_segment_clearance = self.clearance; }
@@ -3942,8 +3956,9 @@ export component PlayerOverlay {
                 Text {
                     x: 8px; width: parent.width - 16px; height: 100%;
                     text: root.skip_segment_kind == 2 ? @tr("Skip recap") : @tr("Skip intro");
-                    color: Theme.current.text_bright;
-                    font-size: InterfaceStyle.tv ? 22px : 16px;
+                    color: InterfaceStyle.tv && root.kb_active && root.kb_idx == 10 ? Theme.current.artwork_canvas : Theme.current.text_bright;
+                    font-size: InterfaceStyle.tv ? 26px : 16px;
+                    font-weight: InterfaceStyle.tv ? 700 : 400;
                     horizontal-alignment: center; vertical-alignment: center;
                     overflow: elide;
                 }

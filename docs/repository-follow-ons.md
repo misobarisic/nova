@@ -418,3 +418,39 @@ materials for each APK, with ABI and hash provenance. Review applicable
 GPL/LGPL distribution requirements for the shipped combination, including
 any installation information that applies. The current release workflow only
 attaches APKs and GitHub-generated notes.
+
+## TV redesign: what the first pass left
+
+Status: the 2026-12-07 TV pass (branch `ui/tv-redesign`, spec in the approved
+`tv.html` preview) built the Home hero that follows focus, the slim expanding
+rail, the TV focus ring/scale, Detail's hero and tabs, quality-led stream rows,
+player control sizing and Settings → Display → Screen margins. Still open, all
+gated on `InterfaceStyle.tv`:
+
+- **Search**: an on-screen 6-column keyboard (a–z, 0–9, Space/Delete/Clear) beside
+  live poster results, recent searches and a voice button. Today TV search uses
+  the platform IME through Discover's search field. Add the rail's Search item
+  at the top (it needs a new rail slot; keep `NavState.step` and the section IDs
+  for phone/desktop).
+- **Rail on other pages**: Home has the vertical rail model (Left at a row's
+  first card opens it, Up/Down step, Right returns). Discover, Library, Calendar,
+  Downloads, More and Settings still step zone 0 with Left/Right.
+- **Detail**: one scrolling page instead of tabs (seasons as chips, an episodes
+  row, cast row, More like this) with a Trailer button; the hero keeps its
+  backdrop while rows scroll.
+- **Streams**: grouping chips (By addon / By quality / Sorted) with group
+  headers; today the first row is labelled Best match and addon filter pills
+  remain.
+- **Player**: seek thumbnails need preview frames from the backend (none exist);
+  an Up Next card that takes focus near the end; audio/subtitle choices as a
+  two-column side sheet instead of the settings panel's pages.
+- **Library, Discover, Calendar, Downloads, profile picker**: posters already
+  use the ring and scale; chip rows with accent-wash selection, the week strip
+  and the profile picker's large avatars are still the earlier TV styling.
+- **Featured row**: the showcase now feeds the hero (Up from the first row); a
+  separate 640px featured row was not added.
+- **Shared tokens**: switch `TvFocusRing` to the shared FocusRing from
+  `ui/redesign` once it lands, keeping the TV sizes gated.
+- **Device checks**: overscan on real TVs (the Screen margins default), the
+  hero's backdrop fetch cost while a D-pad is held, focus-ring legibility on
+  bright artwork and the 1.1 scale's clipping inside row viewports.

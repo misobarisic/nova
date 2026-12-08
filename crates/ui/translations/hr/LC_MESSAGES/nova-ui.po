@@ -5914,3 +5914,27 @@ msgstr "uzlazno"
 
 msgid "Add subtitle file…"
 msgstr "Dodaj datoteku titlova…"
+
+msgid "Previous"
+msgstr "Prethodno"
+
+msgid "Next"
+msgstr "Sljedeće"
+
+msgid "Screen margins"
+msgstr "Rubovi zaslona"
+
+msgid "Keeps text and controls inside the picture on TVs that crop its edges. This choice applies only to this device."
+msgstr "Drži tekst i kontrole unutar slike na televizorima koji režu rubove. Ovaj izbor vrijedi samo za ovaj uređaj."
+
+msgid "Normal"
+msgstr "Normalno"
+
+msgid "Best match"
+msgstr "Najbolje podudaranje"
+
+msgid "Like your last choice"
+msgstr "Kao vaš zadnji izbor"
+
+msgid "Space"
+msgstr "Razmak"

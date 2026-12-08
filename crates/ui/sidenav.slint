@@ -72,6 +72,8 @@ component SideItem inherits Rectangle {
     // horizontal-layout row and would consume a row of the rail's height.
     in property <bool> kb_focused: false;
     in property <float> pop: 0.0;
+    // TV: labels show only while the rail holds the focus.
+    in property <bool> expanded: false;
 
     callback picked();
 
@@ -87,66 +89,76 @@ component SideItem inherits Rectangle {
         height: InterfaceStyle.tv ? 64px : 48px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        background: (root.active || root.kb_focused || item_focus.has-focus) ? transparent : (item_touch.has-hover ? Theme.current.control_hover : transparent);
-        border-radius: 24px;
-        border-width: root.kb_focused || item_focus.has-focus ? 2px : 0px;
+        background: InterfaceStyle.tv
+            ? (root.kb_focused ? Theme.current.text_bright : item_touch.has-hover ? Theme.current.control_hover : transparent)
+            : (root.active || root.kb_focused || item_focus.has-focus) ? transparent : (item_touch.has-hover ? Theme.current.control_hover : transparent);
+        border-radius: InterfaceStyle.tv ? 32px : 24px;
+        border-width: !InterfaceStyle.tv && (root.kb_focused || item_focus.has-focus) ? 2px : 0px;
         border-color: Theme.current.text_bright;
+        animate background { duration: 100ms; }
 
         if root.kind == 0: icon_home := Image {
             source: @image-url("../../assets/icons/navigation/house.svg");
             image-fit: contain;
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
         if root.kind == 1: icon_discover := Image {
             source: @image-url("../../assets/icons/navigation/compass.svg");
             image-fit: contain;
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
         if root.kind == 2: icon_library := Image {
             source: @image-url("../../assets/icons/navigation/library-big.svg");
             image-fit: contain;
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
         if root.kind == 3: icon_more := Image {
             source: @image-url("../../assets/icons/navigation/ellipsis.svg");
             image-fit: contain;
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            colorize: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            colorize: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
         if root.kind == 4: icon_calendar := IcCalendar {
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            fill: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            fill: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
         if root.kind == 5: icon_download := IcDownload {
-            x: InterfaceStyle.tv ? 12px : (parent.width - self.width) / 2;
+            x: InterfaceStyle.tv ? 22px : (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: (InterfaceStyle.tv ? 28px : 24px) + root.pop * 2px;
+            width: (InterfaceStyle.tv ? 32px : 24px) + root.pop * 2px;
             height: self.width;
-            fill: root.active ? Theme.current.on_accent : Theme.current.text_muted;
+            fill: InterfaceStyle.tv ? (root.kb_focused ? Theme.current.artwork_canvas : root.active ? Theme.current.text_bright : Theme.current.text_muted) : root.active ? Theme.current.on_accent : Theme.current.text_muted;
         }
-        if InterfaceStyle.tv: Text {
-            x: 48px; y: 0px; width: parent.width - 54px; height: 100%;
+        // TV: the active section wears a short accent bar; labels appear
+        // only while the rail is focused and expanded.
+        if InterfaceStyle.tv && root.active: Rectangle {
+            x: 4px; y: (parent.height - self.height) / 2; width: 4px; height: 28px;
+            border-radius: 2px;
+            background: root.kb_focused ? Theme.current.artwork_canvas : Theme.current.accent;
+        }
+        if InterfaceStyle.tv && root.expanded: Text {
+            x: 76px; y: 0px; width: parent.width - 88px; height: 100%;
             text: root.accessible-label;
-            font-size: 18px; font-weight: root.active || root.kb_focused ? 600 : 400;
-            color: root.active ? Theme.current.on_accent : Theme.current.text_primary;
+            font-size: 24px; font-weight: root.active || root.kb_focused ? 700 : 400;
+            color: root.kb_focused ? Theme.current.artwork_canvas : Theme.current.text_primary;
             vertical-alignment: center; overflow: elide;
         }
     }
@@ -191,8 +203,17 @@ export component SideNav inherits Rectangle {
     // would float the rail into the middle of the window.
     x: 0px;
     y: 0px;
-    width: NavMetrics.width-for(root.viewport-width) + root.safe-left;
+    // TV: icons only until the rail takes the focus; then it widens over the
+    // dimmed page with labels. The page keeps the collapsed inset.
+    property <bool> tv_expanded: InterfaceStyle.tv && root.kb_zone == 0 && root.kb_active;
+    width: root.tv_expanded ? root.viewport-width : NavMetrics.width-for(root.viewport-width) + root.safe-left;
     height: 100%;
+
+    if root.tv_expanded: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.current.artwork_canvas.transparentize(0.4);
+    }
 
     // Eats stray taps in the rail strip (the hosting page's left padding):
     // plain Rectangles don't consume taps in Slint, so without it those taps
@@ -215,15 +236,17 @@ export component SideNav inherits Rectangle {
     panel := Rectangle {
         x: root.safe-left;
         y: root.safe-top;
-        width: root.width - root.safe-left - 8px;
+        width: InterfaceStyle.tv ? (root.tv_expanded ? 320px : NavMetrics.rail-width - 8px) : root.width - root.safe-left - 8px;
         height: Math.max(root.height - root.safe-top - root.safe-bottom, InterfaceStyle.tv ? 448px : 352px);
-        background: root.panel-background;
+        background: InterfaceStyle.tv ? (root.tv_expanded ? Theme.current.nav_rail : transparent) : root.panel-background;
+        border-radius: InterfaceStyle.tv ? 24px : 0px;
         border-width: 0px;
 
         // The selected circle is positioned by
         // the item index (56px item pitch, 8px panel padding), with no glide.
         // Declared before the item column, which draws the icons over it.
         marker_dot := Rectangle {
+            visible: !InterfaceStyle.tv;
             x: InterfaceStyle.tv ? 8px : (parent.width - self.width) / 2;
             // Centred inside the item slot, like the item's own 48px ring:
             // the 4px is half of the 8px the 48px circle leaves in a 56px item.
@@ -243,6 +266,7 @@ export component SideNav inherits Rectangle {
             padding-bottom: 8px;
 
             SideItem {
+                expanded: root.tv_expanded;
                 kind: 0;
                 active: root.active == 0;
                 pop: root.active == 0 ? motion.pulse : 0.0;
@@ -251,6 +275,7 @@ export component SideNav inherits Rectangle {
             }
 
             SideItem {
+                expanded: root.tv_expanded;
                 kind: 1;
                 active: root.active == 1;
                 pop: root.active == 1 ? motion.pulse : 0.0;
@@ -259,6 +284,7 @@ export component SideNav inherits Rectangle {
             }
 
             SideItem {
+                expanded: root.tv_expanded;
                 kind: 2;
                 active: root.active == 2;
                 pop: root.active == 2 ? motion.pulse : 0.0;
@@ -266,9 +292,11 @@ export component SideNav inherits Rectangle {
                 picked => { root.kb_active = false; root.library_picked(); }
             }
 
-            SideItem { kind: 4; active: root.active == 4; pop: root.active == 4 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 4 && root.kb_active; picked => { root.kb_active = false; NavState.calendar_picked(); } }
-            SideItem { kind: 5; active: root.active == 5; pop: root.active == 5 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 5 && root.kb_active; picked => { root.kb_active = false; NavState.downloads_picked(); } }
-            SideItem { kind: 3; active: root.active == 3; pop: root.active == 3 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 3 && root.kb_active; picked => { root.kb_active = false; root.more_picked(); } }
+            SideItem { expanded: root.tv_expanded; kind: 4; active: root.active == 4; pop: root.active == 4 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 4 && root.kb_active; picked => { root.kb_active = false; NavState.calendar_picked(); } }
+            SideItem { expanded: root.tv_expanded; kind: 5; active: root.active == 5; pop: root.active == 5 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 5 && root.kb_active; picked => { root.kb_active = false; NavState.downloads_picked(); } }
+            // TV: More (Settings, profiles, About) sits at the bottom.
+            if InterfaceStyle.tv: Rectangle { vertical-stretch: 1; }
+            SideItem { expanded: root.tv_expanded; kind: 3; active: root.active == 3; pop: root.active == 3 ? motion.pulse : 0.0; kb_focused: root.kb_zone == 0 && root.kb_nav == 3 && root.kb_active; picked => { root.kb_active = false; root.more_picked(); } }
         }
     }
     }

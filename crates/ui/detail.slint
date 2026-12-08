@@ -5,6 +5,7 @@ import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkR
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
 import { TitleArtwork } from "title-artwork.slint";
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
 
@@ -110,30 +111,36 @@ component DetailTabs inherits Rectangle {
     in property <bool> focused;
     in property <int> kb_tab;
     callback picked(int);
-    height: 48px;
+    // TV: pill tabs (the focused one turns white) instead of an underline.
+    height: InterfaceStyle.tv ? 64px : 48px;
     vertical-stretch: 0;
     property <int> count: 1 + (root.episodes_visible ? 1 : 0) + (root.tracking_visible ? 1 : 0);
     property <length> gap: root.narrow ? 4px : 24px;
-    private property <length> tab-width: root.narrow ? (root.width - (root.count - 1) * root.gap) / root.count : Math.min(140px, (root.width - (root.count - 1) * root.gap) / root.count);
+    private property <length> tab-width: InterfaceStyle.tv ? 220px : root.narrow ? (root.width - (root.count - 1) * root.gap) / root.count : Math.min(140px, (root.width - (root.count - 1) * root.gap) / root.count);
     private property <float> selected-slot: root.selected == 0 ? 0 : root.selected == 3 ? 1 : (root.episodes_visible ? 2 : 1);
     private property <float> underline-slot: root.selected-slot;
     animate underline-slot { duration: Anim.transition_fade; easing: ease-out; }
-    Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.current.border_overlay; }
+    if !InterfaceStyle.tv: Rectangle { y: parent.height - 1px; height: 1px; width: 100%; background: Theme.current.border_overlay; }
     HorizontalLayout {
         spacing: root.gap;
         alignment: start;
         for tab in root.episodes_visible ? (root.tracking_visible ? [0, 3, 4] : [0, 3]) : (root.tracking_visible ? [0, 4] : [0]): Rectangle {
+            property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.focused && root.kb_tab == tab;
             width: root.tab-width;
-            height: 48px;
-            border-radius: 4px;
-            border-width: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab) ? 2px : 0px;
-            border-color: Theme.current.focus_ring;
+            height: InterfaceStyle.tv ? 56px : 48px;
+            y: InterfaceStyle.tv ? 4px : 0px;
+            border-radius: InterfaceStyle.tv ? 28px : 4px;
+            background: !InterfaceStyle.tv ? transparent : self.tv_focused ? Theme.current.text_bright : root.selected == tab ? Theme.current.control_hover : transparent;
+            border-width: InterfaceStyle.tv ? (root.selected == tab || self.tv_focused ? 0px : 2px) : tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab) ? 2px : 0px;
+            border-color: InterfaceStyle.tv ? Theme.current.border_overlay : Theme.current.focus_ring;
+            transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
+            animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             accessible-role: button;
             accessible-label: tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : @tr("Tracking");
             forward-focus: tab_focus;
             Text {
                 text: tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : @tr("Tracking");
-                color: root.selected == tab ? Theme.current.text_bright : Theme.current.text_detail_tab;
+                color: InterfaceStyle.tv && root.kb_active && root.focused && root.kb_tab == tab ? Theme.current.artwork_canvas : root.selected == tab ? Theme.current.text_bright : Theme.current.text_detail_tab;
                 font-weight: root.selected == tab ? 600 : 400;
                 font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 18px);
                 horizontal-alignment: center;
@@ -152,6 +159,7 @@ component DetailTabs inherits Rectangle {
     // Only selection moves. Resizing recalculates geometry immediately and
     // never shifts the tab content or its keyboard focus targets.
     tab_underline := Rectangle {
+        visible: !InterfaceStyle.tv;
         x: (Anim.enabled && Anim.transitions ? root.underline-slot : root.selected-slot) * (root.tab-width + root.gap);
         y: parent.height - 4px;
         width: root.tab-width; height: 4px; border-radius: 2px;
@@ -215,7 +223,8 @@ export component DetailPage {
     property <bool> hero_description_expanded <=> DetailContent.hero_expanded;
     property <length> overview_width: root.width - (root.narrow ? 40px : 128px) - root.safe-left - root.safe-right;
     property <length> synopsis_width: root.narrow ? root.overview_width : (root.overview_width - 24px) * 0.56;
-    property <length> hero_text_width: root.narrow ? root.overview_width : Math.min(650px, root.overview_width * 0.55);
+    // TV gives the hero a 10-foot column: larger title and type need the room.
+    property <length> hero_text_width: root.narrow ? root.overview_width : Math.min(InterfaceStyle.tv ? 940px : 650px, root.overview_width * (InterfaceStyle.tv ? 0.6 : 0.55));
     property <length> backdrop_height: (root.narrow
         ? (Theme.detail_backdrop_size == 0 ? 420px : Theme.detail_backdrop_size == 2 ? 720px : 560px)
         : (Theme.detail_backdrop_size == 0 ? 560px : Theme.detail_backdrop_size == 2 ? 920px : 740px)) + root.safe-top;
@@ -1143,7 +1152,7 @@ export component DetailPage {
                                     reserve-logo-space: true;
                                     title-alignment: root.narrow ? Theme.hero_title_alignment : 0;
                                     width: 100%; logo-height: root.narrow ? 88px : 136px;
-                                    font-size: root.narrow ? 34px : (root.width >= 1200px ? 64px : 44px);
+                                    font-size: root.narrow ? 34px : InterfaceStyle.tv ? 64px : (root.width >= 1200px ? 64px : 44px);
                                     max-lines: 3;
                                 }
                                 if root.selected_year != "": Text {
@@ -1159,7 +1168,7 @@ export component DetailPage {
                                     for g[i] in root.selected_genre_list: Rectangle {
                                         row: Math.floor(i / 4);
                                         col: Math.mod(i, 4);
-                                        height: root.narrow ? 34px : 42px;
+                                        height: InterfaceStyle.tv ? 44px : root.narrow ? 34px : 42px;
                                         min-width: 0px;
                                         border-radius: self.height / 2;
                                         background: Theme.current.hero_metadata_badge;
@@ -1171,7 +1180,7 @@ export component DetailPage {
                                             Text {
                                                 text: g;
                                                 color: Theme.current.text_hero_badge;
-                                                font-size: root.narrow ? 12px : 16px;
+                                                font-size: InterfaceStyle.tv ? 20px : root.narrow ? 12px : 16px;
                                                 vertical-alignment: center;
                                                 min-width: 0px;
                                                 overflow: elide;
@@ -1229,15 +1238,22 @@ export component DetailPage {
                                     }
                                 }
                                 HorizontalLayout {
-                                    spacing: 12px;
+                                    spacing: InterfaceStyle.tv ? 24px : 12px;
+                                    alignment: InterfaceStyle.tv ? start : stretch;
+                                    // TV: one filled primary action with the white focus ring;
+                                    // the library button beside it is outlined.
                                     watch_action_button := Rectangle {
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
-                                        height: root.narrow ? 56px : 62px;
-                                        border-radius: root.narrow ? 22px : 26px;
+                                        property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && !root.hero_library_focused;
+                                        horizontal-stretch: InterfaceStyle.tv ? 0 : 1;
+                                        min-width: InterfaceStyle.tv ? 340px : 0px;
+                                        height: InterfaceStyle.tv ? 72px : root.narrow ? 56px : 62px;
+                                        border-radius: InterfaceStyle.tv ? 36px : root.narrow ? 22px : 26px;
                                         background: watch_hero.has-hover ? Theme.current.primary_button_hover : Theme.current.primary_button;
-                                        border-width: 1px;
+                                        border-width: InterfaceStyle.tv ? 0px : 1px;
                                         border-color: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused ? Theme.current.text_bright : Theme.current.primary_button_border;
+                                        transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
+                                        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: watch_action_button.tv_focused; }
                                         accessible-role: button;
                                         accessible-label: root.watch_label;
                                         HorizontalLayout {
@@ -1269,12 +1285,16 @@ export component DetailPage {
                                         }
                                     }
                                     library_state_button := Rectangle {
-                                        width: root.narrow ? 56px : 62px;
+                                        property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.hero_library_focused;
+                                        width: InterfaceStyle.tv ? 72px : root.narrow ? 56px : 62px;
                                         height: self.width;
                                         border-radius: self.width / 2;
                                         background: library_hero.has-hover ? Theme.current.hero_library_hover : Theme.current.hero_library;
-                                        border-width: 1px;
-                                        border-color: root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.accent_vivid : Theme.current.border_overlay;
+                                        border-width: InterfaceStyle.tv ? 2px : 1px;
+                                        border-color: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.hero_library_focused ? Theme.current.accent_vivid : Theme.current.border_overlay;
+                                        transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
+                                        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: library_state_button.tv_focused; }
                                         accessible-role: button;
                                         accessible-label: root.in_library ? @tr("Remove from library") : @tr("Add to library");
                                         library_feedback := LibrarySaveFeedback {

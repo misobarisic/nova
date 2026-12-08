@@ -231,13 +231,25 @@ fn tv_mode_screenshots() {
     app.show().unwrap();
     settle(800);
     save(&app, "home");
-    down(&app);
+    // The rows: the backend publishes the focused title into TvHero (not
+    // wired in this headless window, so fill it as Rust would).
+    app.set_home_kb_zone(1);
+    app.set_home_kb_idx(0);
+    right(&app);
+    publish_hero(&app, "series/tt1", "Harbor Lights", 1);
+    settle(400);
     save(&app, "home-row1");
     down(&app);
     right(&app);
     right(&app);
+    publish_hero(&app, "movie/c2", "Lanterns", 2);
     settle(800);
     save(&app, "home-row2");
+    // The rail, opened from the first card of a row.
+    app.set_home_kb_idx(app.get_home_kb_idx() - 2);
+    key(&app, &slint::platform::Key::LeftArrow.to_string());
+    settle(300);
+    save(&app, "home-rail");
     app.hide().unwrap();
 
     let app = new_app();
@@ -256,4 +268,33 @@ fn tv_mode_screenshots() {
     settle(800);
     save(&app, "streams");
     app.hide().unwrap();
+
+    let app = new_app();
+    app.set_show_home(false);
+    app.set_player_open(true);
+    app.set_playback_started(true);
+    app.set_is_paused(false);
+    app.set_position(1610.0);
+    app.set_duration(2890.0);
+    app.on_format_time(|value| nova::player::format_time(value as f64).into());
+    app.show().unwrap();
+    app.set_osd_visible(true);
+    app.set_kb_active(true);
+    settle(800);
+    save(&app, "player");
+    key(&app, &slint::platform::Key::UpArrow.to_string());
+    settle(300);
+    save(&app, "player-timeline");
+    app.hide().unwrap();
+}
+
+fn publish_hero(app: &nova::AppWindow, key: &str, title: &str, art_index: usize) {
+    let hero = app.global::<nova::TvHero>();
+    hero.set_title(s(title));
+    hero.set_kind(s(if key.starts_with("movie") { "Movie" } else { "Series" }));
+    hero.set_meta(s("2021  ·  52 min  ·  ★ 8.4  ·  Drama · Mystery"));
+    hero.set_description(s("A coast-guard dispatcher in a storm-battered port town starts receiving distress calls from ships that sank decades ago, and the town's oldest families would rather she stopped listening."));
+    let (a, b) = PALETTE[art_index % PALETTE.len()];
+    hero.set_backdrop(art(1280, 720, a, b));
+    hero.set_key(s(key));
 }

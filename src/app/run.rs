@@ -753,6 +753,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     wire_page_navigation(&app, &bridge);
     catalog_grouping::wire_catalog_grouping_callbacks(&app, &bridge);
 
+    tv_hero::wire_tv_hero(&app, &bridge);
+
     let b = bridge.clone();
     app.on_home_featured_picked(move || b.home_showcase_picked());
 

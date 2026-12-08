@@ -756,8 +756,10 @@ fn tv_home_featured_actions_are_directionally_reachable() {
     app.window().set_size(slint::PhysicalSize::new(1280, 720));
     app.window().show().unwrap();
     settle();
-    app.set_home_kb_zone(0);
-    key(&app, Key::DownArrow);
+    // TV: the rail is vertical (Up/Down step it), so the hero buttons are
+    // reached from the first row.
+    app.set_home_kb_zone(1);
+    key(&app, Key::UpArrow);
     assert_eq!(app.get_home_kb_zone(), 6);
     key(&app, Key::Return);
     assert_eq!(played.get(), 1);
@@ -770,6 +772,9 @@ fn tv_home_featured_actions_are_directionally_reachable() {
     assert_eq!(app.get_home_kb_zone(), 6);
     key(&app, Key::UpArrow);
     assert_eq!(app.get_home_kb_zone(), 0);
+    // Right leaves the rail for where the focus came from.
+    key(&app, Key::RightArrow);
+    assert_eq!(app.get_home_kb_zone(), 6);
 }
 
 #[test]

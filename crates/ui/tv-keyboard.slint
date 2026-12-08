@@ -1,0 +1,128 @@
+// TV on-screen keyboard for search (InterfaceStyle.tv). A remote cannot type,
+// and the platform IME covers the results, so TV search types here: a 6-column
+// grid (a–z, 0–9) and a row of Space, Delete, Clear and Search. Every key
+// edits `text` and reports it, so results update while typing.
+import { Theme, TvText } from "@NovaUiShared";
+import { TvFocusRing, TvFocus } from "tv-focus.slint";
+
+component TvKey inherits Rectangle {
+    in property <string> label;
+    in property <bool> focused;
+    in property <bool> primary;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    border-radius: 12px;
+    background: root.focused ? Theme.current.text_bright : root.primary ? Theme.current.accent : Theme.current.control_hover;
+    transform-scale: root.focused ? TvFocus.control-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    Text {
+        text: root.label;
+        font-size: 26px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.focused ? Theme.current.artwork_canvas : root.primary ? Theme.current.on_accent : Theme.current.text_bright;
+    }
+    TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 12px; shown: root.focused; }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component TvKeyboard inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback edited(string);
+    callback submitted(string);
+    callback closed();
+    public function focus_keys() { scope.focus(); }
+
+    property <[string]> keys: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    property <[string]> labels: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    // 0–35 the grid; 36 Space, 37 Delete, 38 Clear, 39 Search.
+    property <int> idx: 0;
+    property <length> key-w: 76px;
+    property <length> key-h: 64px;
+    property <length> gap: 12px;
+    property <length> action-w: (6 * root.key-w + 5 * root.gap - 3 * root.gap) / 4;
+
+    width: 6 * root.key-w + 5 * root.gap + 48px;
+    height: 100%;
+    background: Theme.current.nav_rail;
+    border-radius: 24px;
+
+    function press(i: int) {
+        if (i < 36) { root.text += root.keys[i]; root.edited(root.text); }
+        else if (i == 36) { root.text += " "; root.edited(root.text); }
+        else if (i == 37) {
+            // Strings have no slicing; Rust drops the last character.
+            if (root.text != "") { root.text = TvText.drop-last(root.text); root.edited(root.text); }
+        }
+        else if (i == 38) { root.text = ""; root.edited(root.text); }
+        else { root.submitted(root.text); }
+    }
+
+    function move(dx: int, dy: int) {
+        if (root.idx < 36) {
+            let col = Math.mod(root.idx, 6);
+            let row = Math.floor(root.idx / 6);
+            if (dx != 0) { root.idx = row * 6 + Math.max(0, Math.min(5, col + dx)); }
+            else if (dy < 0 && row > 0) { root.idx -= 6; }
+            else if (dy > 0) { root.idx = row < 5 ? root.idx + 6 : 36 + Math.min(3, Math.floor(col * 4 / 6)); }
+        } else {
+            let a = root.idx - 36;
+            if (dx != 0) { root.idx = 36 + Math.max(0, Math.min(3, a + dx)); }
+            else if (dy < 0) { root.idx = 30 + Math.min(5, Math.round(a * 6 / 4)); }
+        }
+    }
+
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.LeftArrow) { root.move(-1, 0); accept }
+            else if (e.text == Key.RightArrow) { root.move(1, 0); accept }
+            else if (e.text == Key.UpArrow) { root.move(0, -1); accept }
+            else if (e.text == Key.DownArrow) { root.move(0, 1); accept }
+            else if (e.text == Key.Return) { if (!e.repeat) { root.press(root.idx); } accept }
+            else if (e.text == Key.Back || e.text == Key.Escape) { root.closed(); accept }
+            else if (e.text == Key.Backspace) { root.press(37); accept }
+            else { reject }
+        }
+    }
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 20px;
+        alignment: start;
+        Rectangle {
+            height: 72px;
+            border-radius: 16px;
+            background: Theme.current.artwork_canvas;
+            Text {
+                x: 20px;
+                width: parent.width - 40px;
+                text: root.text == "" ? root.placeholder : root.text + "│";
+                color: root.text == "" ? Theme.current.text_muted : Theme.current.text_bright;
+                font-size: 28px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        for r in 6: HorizontalLayout {
+            spacing: root.gap;
+            height: root.key-h;
+            for c in 6: TvKey {
+                width: root.key-w;
+                label: root.labels[r * 6 + c];
+                focused: root.idx == r * 6 + c;
+                clicked => { root.idx = r * 6 + c; root.press(root.idx); }
+            }
+        }
+        HorizontalLayout {
+            spacing: root.gap;
+            height: root.key-h;
+            TvKey { width: root.action-w; label: @tr("Space"); focused: root.idx == 36; clicked => { root.press(36); } }
+            TvKey { width: root.action-w; label: @tr("Delete"); focused: root.idx == 37; clicked => { root.press(37); } }
+            TvKey { width: root.action-w; label: @tr("Clear"); focused: root.idx == 38; clicked => { root.press(38); } }
+            TvKey { width: root.action-w; label: @tr("Search"); primary: true; focused: root.idx == 39; clicked => { root.press(39); } }
+        }
+    }
+}

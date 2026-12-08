@@ -1,4 +1,4 @@
-import { CastBridge, SettingsBridge, SettingsContent } from "@NovaUiShared";
+import { CastBridge, SettingsBridge, SettingsContent, InterfaceStyle } from "@NovaUiShared";
 
 export struct SettingsSearchTarget {
     key: string,
@@ -109,6 +109,10 @@ export global SettingsSearch {
                 if self.matches(language) { return language; }
                 let interface = self.candidate("interface_mode", @tr("Interface mode"), @tr("Automatic") + " " + @tr("Standard") + " Interface mode Automatic Standard TV Android TV television remote", 6, 7);
                 if self.matches(interface) { return interface; }
+                if InterfaceStyle.tv {
+                    let margins = self.candidate("screen_margins", @tr("Screen margins"), @tr("Off") + " " + @tr("Small") + " " + @tr("Normal") + " Screen margins overscan safe area edges", 6, -3);
+                    if self.matches(margins) { return margins; }
+                }
                 let dates = self.candidate("date_relative", @tr("Relative episode dates"), "Relative episode dates", 6, 0);
                 if self.matches(dates) { return dates; }
                 let metadata = self.candidate("prefetch_metadata", @tr("Prefetch episode metadata"), "Prefetch episode metadata", 6, 1);
