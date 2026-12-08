@@ -71,6 +71,19 @@ export component SettingsDisplayModule inherits Window {
                     }
                 }
             }
+            SettingsCard {
+                SettingsRow {
+                    setting-key: "reduce_effects";
+                    row-title: @tr("Reduce effects");
+                    row-desc: @tr("Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device.");
+                    Segmented {
+                        labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
+                        current-index: SettingsBridge.reduce_effects_index;
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
+                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = -4; SettingsBridge.reduce_effects_index = i; SettingsContent.schedule_setting("reduce_effects"); }
+                    }
+                }
+            }
             SectionHeader { label: @tr("Artwork and metadata"); }
             SettingsCard {
                 if SettingsContent.advanced_visible: VerticalLayout {

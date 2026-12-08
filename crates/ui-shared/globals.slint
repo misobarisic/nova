@@ -13,6 +13,17 @@ export global InterfaceStyle {
     in-out property <int> screen-margins: 2;
 }
 
+// Reduce effects (Settings → Display, device-local): Rust publishes the
+// effective value of Automatic/On/Off here (Automatic = on for Android
+// low-RAM devices). Weak TV boxes stutter under full-screen alpha layers and
+// per-frame motion, so while `reduced` is set pages swap backdrops instead of
+// crossfading them, keep the featured hero on its slide, paint one plain
+// gradient instead of the layered SVG scrims, drop shadows and focus scaling,
+// and stop the row glides.
+export global Effects {
+    in-out property <bool> reduced: false;
+}
+
 // The Home hero that follows the focused TV card. The page reports the
 // focused card (after a short debounce, so a held D-pad does not flood the
 // backend) and Rust publishes that title's artwork and synopsis here.
@@ -240,12 +251,14 @@ export global NovaTheme {
     // Focus: white ring outside a canvas-coloured gap (TV: 4px ring + scale).
     out property <length> focus-width: InterfaceStyle.tv ? 4px : Cinema.focus-width;
     out property <length> focus-gap: InterfaceStyle.tv ? 3px : Cinema.focus-gap;
-    out property <float> focus-scale: InterfaceStyle.tv ? 1.06 : 1;
+    // Reduced effects keep the ring and drop the scale (a scaled card is
+    // re-rasterized every frame of its animation).
+    out property <float> focus-scale: InterfaceStyle.tv && !Effects.reduced ? 1.06 : 1;
     // Motion tokens on top of the kit's Anim (the motion switch zeroes them):
     // TV focus scale/ring (instant with motion off) and the D-pad glide of
     // rows and grids.
-    out property <duration> anim-focus: Anim.hover_fast;
-    out property <duration> anim-scroll: (Anim.enabled && Anim.transitions) ? 240ms : 0ms;
+    out property <duration> anim-focus: Effects.reduced ? 0ms : Anim.hover_fast;
+    out property <duration> anim-scroll: (Anim.enabled && Anim.transitions && !Effects.reduced) ? 240ms : 0ms;
 
     // Motion: arrivals (page push, reveals, sheets) decelerate as in the
     // preview with `easing: cubic-bezier(0.2, 0.7, 0.2, 1)`, paired with an

@@ -1567,8 +1567,50 @@ pub fn image_settings_revision() -> u64 {
 pub fn set_cache_settings(mut settings: CacheSettings) {
     settings.normalize_image_cache_policy();
     let mut current = CURRENT_CACHE_SETTINGS.lock().unwrap();
-    nova_cache::config::set_cache_settings(settings.image_cache_settings());
+    nova_cache::config::set_cache_settings(screen_capped(settings.image_cache_settings()));
     *current = settings;
+}
+
+/// Longest side, in physical pixels, that full-screen backdrops are decoded
+/// at. Sources are often 1920–3840px; decoding them at that size costs
+/// memory and upload bandwidth a weak TV box does not have, and the extra
+/// detail is invisible under the page's scrims. 1920 until the app knows the
+/// display (see `set_backdrop_screen_side`).
+static BACKDROP_SCREEN_SIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1920);
+
+pub fn backdrop_screen_side() -> u32 {
+    BACKDROP_SCREEN_SIDE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Record the display's longest side (720p devices: 1280). A change
+/// re-resolves the active image policy, which bumps the image revision so
+/// in-flight backdrops at the old size are discarded.
+pub fn set_backdrop_screen_side(side: u32) {
+    let side = side.clamp(640, 1920);
+    let previous = BACKDROP_SCREEN_SIDE.swap(side, std::sync::atomic::Ordering::Relaxed);
+    if previous != side {
+        let current = CURRENT_CACHE_SETTINGS.lock().unwrap();
+        nova_cache::config::set_cache_settings(screen_capped(current.image_cache_settings()));
+    }
+}
+
+/// The active (decode-time) policy caps the two full-screen backdrop uses at
+/// the screen size, including "Original". Only the shared runtime policy is
+/// capped: the stored and synced profile settings keep the user's choice, so
+/// moving to a larger screen restores it. Cache keys embed the resolved size,
+/// so backdrops cached above the cap are fetched once more at the capped size
+/// and the old entries age out of the LRU/disk cache normally.
+fn screen_capped(
+    mut policy: nova_cache::config::CacheSettings,
+) -> nova_cache::config::CacheSettings {
+    let cap = backdrop_screen_side();
+    for side in [
+        &mut policy.detail_backdrop_max_side,
+        &mut policy.player_episode_backdrop_max_side,
+    ] {
+        *side = Some(side.map_or(cap, |side| side.min(cap)));
+    }
+    policy
 }
 
 // ---------------------------------------------------------------------------

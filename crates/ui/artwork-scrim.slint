@@ -1,0 +1,32 @@
+// Fade from hero/backdrop artwork into the page canvas.
+//
+// Full effects: the kit's baked bottom and side ramps (`NovaTheme.*_scrim`),
+// two full-size alpha images over the artwork. Reduced effects
+// (`Effects.reduced`): one plain two-stop gradient instead, a single cheap
+// alpha layer for weak TV boxes. Two stops only: multi-stop gradients with
+// alpha stops drew wrong in the software renderer.
+import { Theme, Effects } from "@NovaUiShared";
+
+export component ArtworkScrim inherits Rectangle {
+    in property <image> bottom;
+    in property <image> side;
+    in property <bool> show-side: true;
+
+    if !Effects.reduced: Image {
+        x: 0px; y: 0px;
+        width: root.width; height: root.height;
+        source: root.bottom;
+        image-fit: fill;
+    }
+    if !Effects.reduced && root.show-side: Image {
+        x: 0px; y: 0px;
+        width: root.width; height: root.height;
+        source: root.side;
+        image-fit: fill;
+    }
+    if Effects.reduced: Rectangle {
+        x: 0px; y: 0px;
+        width: root.width; height: root.height;
+        background: @linear-gradient(180deg, Theme.current.artwork_canvas.transparentize(0.8) 0%, Theme.current.artwork_canvas 100%);
+    }
+}

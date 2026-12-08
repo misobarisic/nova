@@ -2780,6 +2780,11 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
             Some(1) => tr("Small").into(),
             _ => tr("Normal").into(),
         },
+        "reduce_effects" => match value.as_i64() {
+            Some(1) => tr("On").into(),
+            Some(2) => tr("Off").into(),
+            _ => tr("Automatic").into(),
+        },
         "interface_mode" => match value.as_str() {
             Some("standard") => tr("Standard").into(),
             Some("tv") => tr("TV").into(),

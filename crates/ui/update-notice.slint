@@ -1,4 +1,6 @@
 import { Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+// Reduced effects (Settings → Display) drop shadows.
+import { Effects } from "@NovaUiShared";
 import { PillButton } from "settings-controls.slint";
 
 // A passive notice: mounting it never moves focus away from the current page.
@@ -12,8 +14,8 @@ export component UpdateNotice inherits Rectangle {
     border-color: Theme.current.border_overlay;
     border-radius: 16px;
     height: content.preferred-height;
-    drop-shadow-blur: 20px;
-    drop-shadow-color: #00000060;
+    drop-shadow-blur: Effects.reduced ? 0px : 20px;
+    drop-shadow-color: Effects.reduced ? transparent : #00000060;
     out property <bool> actions_focused: later.keyboard_focused || view_release.keyboard_focused;
     public function focus_actions() { SettingsStyle.keyboard-mode = true; later.focus(); }
     // The opaque card eats taps on its text/padding, protecting cards below it.

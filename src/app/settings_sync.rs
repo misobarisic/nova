@@ -96,6 +96,10 @@ impl Bridge {
                 "screen_margins",
                 Value::from(app.get_screen_margins_index()),
             ),
+            (
+                super::effects::KEY,
+                Value::from(app.get_reduce_effects_index()),
+            ),
             ("torrent_enabled", Value::Bool(app.get_torrent_enabled())),
             (
                 "torrent_dir",

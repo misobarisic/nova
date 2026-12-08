@@ -2,6 +2,8 @@
 // apps share one look: a pill with a single sort icon (flipped for ascending)
 // opening a menu that grows from the button.
 import { Theme, SettingsStyle, Anim, InterfaceStyle } from "@NovaUiShared";
+// Reduced effects (Settings → Display) drop shadows.
+import { Effects } from "@NovaUiShared";
 import { ControlTouchArea } from "control-input.slint";
 
 export struct LibrarySortChoice { label: string, code: int }
@@ -104,7 +106,7 @@ export component LibrarySortMenu inherits Rectangle {
             background: Theme.current.popup;
             border-radius: Theme.card_corner_radius;
             border-width: 1px; border-color: Theme.current.border_medium;
-            drop-shadow-offset-y: 8px; drop-shadow-blur: 24px; drop-shadow-color: Theme.current.scrim_shadow;
+            drop-shadow-offset-y: 8px; drop-shadow-blur: Effects.reduced ? 0px : 24px; drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
             clip: true;
             opacity: root.fade-progress;
             transform-scale: 0.4 + 0.6 * root.scale-progress;
