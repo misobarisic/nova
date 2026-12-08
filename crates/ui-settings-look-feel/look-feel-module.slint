@@ -26,6 +26,7 @@ export component SettingsLookFeelModule inherits Window {
             vertical-stretch: 0; spacing: 16px;
             SectionHeader { label: @tr("Animations"); }
             SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 0 && SettingsBridge.kb_active;
                     setting-key: "animations";
                     row-title: @tr("Enable animations");
                     row-desc: @tr("Master switch. Turn off to make every transition and hover effect instant.");
@@ -42,6 +43,7 @@ export component SettingsLookFeelModule inherits Window {
                 SectionHeader { label: @tr("Motion options"); }
                 if !SettingsBridge.animations: Text { text: @tr("Enable animations to use the motion options below."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                 SettingsCard { SettingsRow {
+                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 1 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "anim_transitions";
                         row-title: @tr("Page transitions");
@@ -56,6 +58,7 @@ export component SettingsLookFeelModule inherits Window {
                         }
                     }
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 2 && SettingsBridge.kb_active;
                         tinted: false;
                         setting-key: "anim_hover";
                         row-title: @tr("Hover effects");
@@ -70,6 +73,7 @@ export component SettingsLookFeelModule inherits Window {
                         }
                     }
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 3 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "anim_player";
                         row-title: @tr("Player OSD");
@@ -84,6 +88,7 @@ export component SettingsLookFeelModule inherits Window {
                         }
                     }
                     SettingsRow {
+                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 4 && SettingsBridge.kb_active;
                         tinted: false;
                         setting-key: "anim_nav_slide";
                         row-title: @tr("Navigation feedback");

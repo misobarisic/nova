@@ -38,6 +38,7 @@ export component SettingsP2pModule inherits Window {
             // the web build, so the whole section is hidden there.
 
             SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 0 && SettingsBridge.kb_active;
                     setting-key: "torrent_enabled";
                     row-title: @tr("Stream P2P");
                     row-desc: @tr("Play P2P stream rows (Torrentio and friends) in the in-app player using a built-in P2P client. Files are kept for instant replay unless \"No caching\" is on.");
@@ -205,6 +206,7 @@ export component SettingsP2pModule inherits Window {
 
                         // Size cap (wide).
                         if !SettingsContent.narrow: SettingsRow {
+                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 2 && SettingsBridge.kb_active;
                             tinted: true;
                             row-min-height: 88px;
                             setting-key: "torrent_max_mb";
@@ -307,6 +309,7 @@ export component SettingsP2pModule inherits Window {
 
                         // Download rate limit (wide).
                         if !SettingsContent.narrow: SettingsRow {
+                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 3 && SettingsBridge.kb_active;
                             row-min-height: 88px;
                             setting-key: "torrent_down_limit";
                             row-title: @tr("Download rate limit");
@@ -403,6 +406,7 @@ export component SettingsP2pModule inherits Window {
                         }
 
                         SettingsRow {
+                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 4 && SettingsBridge.kb_active;
                             tinted: true;
                             setting-key: "torrent_no_cache";
                             row-title: @tr("No caching");
@@ -417,6 +421,7 @@ export component SettingsP2pModule inherits Window {
                         }
 
                         SettingsRow {
+                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 5 && SettingsBridge.kb_active;
                             setting-key: "torrent_ram_buffer_mb";
                             row-title: @tr("Torrent RAM buffer");
                             row-desc: @tr("Maximum RAM for torrent buffering with No caching, not total app memory. Slow or unstable torrents buffer more; healthy torrents start sooner. Targets stay within this budget.");
@@ -453,6 +458,7 @@ export component SettingsP2pModule inherits Window {
                 SectionHeader { label: @tr("Disk usage and cleanup"); }
                 SettingsCard { VerticalLayout { spacing: 0px; // Disk usage + clear (wide).
                         if !SettingsContent.narrow: SettingsRow {
+                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 6 && SettingsBridge.kb_active;
                             row-title: @tr("Disk usage");
                             row-desc: @tr("Total size of downloaded P2P data on disk.");
 

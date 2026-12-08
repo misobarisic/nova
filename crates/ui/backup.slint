@@ -5,7 +5,7 @@ import { ScrollView } from "scrollview.slint";
 component BackupChoice inherits SettingsRow {
     in property <bool> active: true;
     in property <bool> checked;
-    in property <bool> focused;
+    // `focused` is inherited from Nova's SettingsRow (TV focus card).
     callback picked();
     // A click writes the switch's local checked property. Restore the owner
     // after the callback, including denied/no-op requests; later model/preset

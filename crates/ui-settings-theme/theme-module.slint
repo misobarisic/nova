@@ -88,6 +88,7 @@ export component SettingsThemeModule inherits Window {
                 }
             } }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 1 && SettingsBridge.kb_active;
                 setting-key: "background_style";
                 row-title: @tr("Background style");
                 row-desc: @tr("Use the default palette, a subtle accent tint, or pure black backgrounds.");
@@ -115,6 +116,7 @@ export component SettingsThemeModule inherits Window {
             } }
             // Shape styles: three fixed choices each (no free radii).
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
                 setting-key: "card_style";
                 row-title: @tr("Card style");
                 row-desc: @tr("Choose the corners of posters and cards. Rounded is the default.");
@@ -126,6 +128,7 @@ export component SettingsThemeModule inherits Window {
                 }
             } }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
                 setting-key: "button_style";
                 row-title: @tr("Button style");
                 row-desc: @tr("Choose the shape of buttons, chips and filters. Pill is the default.");
@@ -137,6 +140,7 @@ export component SettingsThemeModule inherits Window {
                 }
             } }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
                 setting-key: "compact_cards";
                 row-title: @tr("Compact");
                 row-desc: @tr("Place cards closer together.");
@@ -150,6 +154,7 @@ export component SettingsThemeModule inherits Window {
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;
                 SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
                     setting-key: "status_bar_gradient";
                     row-title: @tr("Status bar gradient");
                     row-desc: @tr("Darken the top of Home and Detail on narrow screens. Set to 0 to turn off.");
@@ -166,6 +171,7 @@ export component SettingsThemeModule inherits Window {
                     }
                 } }
                 SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 6 && SettingsBridge.kb_active;
                     setting-key: "home_backdrop_size";
                     row-title: @tr("Home backdrop size");
                     row-desc: @tr("Choose how tall the featured artwork is. Sizes adapt to screen width.");
@@ -182,6 +188,7 @@ export component SettingsThemeModule inherits Window {
                     }
                 } }
                 SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
                     setting-key: "detail_backdrop_size";
                     row-title: @tr("Detail backdrop size");
                     row-desc: @tr("Choose how tall the Detail artwork is. Sizes adapt to screen width.");
@@ -198,6 +205,7 @@ export component SettingsThemeModule inherits Window {
                     }
                 } }
                 SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
                     setting-key: "hero_title_alignment";
                     row-title: @tr("Title alignment");
                     row-desc: @tr("Align titles on narrow Home and Detail screens, plus Home featured metadata.");
@@ -214,6 +222,7 @@ export component SettingsThemeModule inherits Window {
                     }
                 } }
                 SettingsCard { SettingsRow {
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
                     setting-key: "transparent_navbar";
                     row-title: @tr("Transparent bottom navigation bar");
                     row-desc: SettingsBridge.phone_layout ? @tr("Show content behind the bottom bar with a dark gradient.") : @tr("Available when using bottom navigation.");

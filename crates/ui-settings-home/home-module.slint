@@ -164,6 +164,7 @@ export component SettingsHomeModule inherits Window {
                 }
             }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 1 && SettingsBridge.kb_active;
                 setting-key: "home_episode_artwork";
                 row-title: @tr("Episode artwork on Home");
                 row-desc: @tr("Use episode thumbnails in Continue Watching and Upcoming. Turn off to use show posters.");
@@ -179,6 +180,7 @@ export component SettingsHomeModule inherits Window {
                 }
             } }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
                 setting-key: "home_landscape_cards";
                 row-title: @tr("Card shape");
                 row-desc: @tr("Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills.");
@@ -197,6 +199,7 @@ export component SettingsHomeModule inherits Window {
                 }
             } }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
                 setting-key: "home_devices_enabled";
                 row-title: @tr("Playing on your devices");
                 row-desc: @tr("Show paired-device playback controls on Home.");
@@ -221,6 +224,7 @@ export component SettingsHomeModule inherits Window {
             // progress. Either falls back to the other when it has nothing to
             // show, so the top of Home is never empty.
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
                 setting-key: "home_resume_hero";
                 row-title: @tr("Top of Home");
                 row-desc: @tr("Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place.");
@@ -271,6 +275,7 @@ export component SettingsHomeModule inherits Window {
                     }
 
                     for home[i] in SettingsBridge.home_catalog_rows: SettingsRow {
+                        focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 5 && SettingsBridge.kb_active;
                         tinted: Math.mod(i, 2) == 0;
                         setting-key: "home_catalog_sources";
                         row-title: home.title;
@@ -312,6 +317,7 @@ export component SettingsHomeModule inherits Window {
             // sits with Home's (same "series poster or episode image" choice).
             SectionHeader { label: @tr("Calendar"); }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
                 setting-key: "calendar_episode_artwork";
                 row-title: @tr("Episode artwork in Calendar");
                 row-desc: @tr("Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster.");
@@ -333,6 +339,7 @@ export component SettingsHomeModule inherits Window {
             // Calendar's here, with the other per-surface artwork choices.
             SectionHeader { label: @tr("Player loading screen"); }
             SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 7 && SettingsBridge.kb_active;
                 setting-key: "player_episode_artwork";
                 row-title: @tr("Episode artwork while loading");
                 row-desc: @tr("Show the episode's image behind the player while a stream loads. Turn off to use the show poster.");
