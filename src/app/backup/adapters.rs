@@ -42,6 +42,7 @@ const DEVICE_FIELDS: &[&str] = &[
     "android_auto_rotate",
     "interface_mode",
     "screen_margins",
+    "reduce_effects",
     "min_grid_columns",
     "lru_cache_mb",
 ];

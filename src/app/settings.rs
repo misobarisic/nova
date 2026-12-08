@@ -366,6 +366,15 @@ impl Bridge {
                     }
                     return;
                 }
+                if field == effects::KEY {
+                    if let Some(app) = b.app() {
+                        let index = app.get_reduce_effects_index().clamp(0, 2);
+                        // Device-local: it describes this device's hardware.
+                        write_json(effects::KEY, &index);
+                        effects::apply(&app, index);
+                    }
+                    return;
+                }
                 if field == "interface_mode" {
                     if let Some(app) = b.app() {
                         let mode =
@@ -559,6 +568,10 @@ impl Bridge {
             app.set_screen_margins_index(margins);
             app.global::<nova_ui::InterfaceStyle>()
                 .set_screen_margins(margins);
+            let reduce_effects = effects::stored_index();
+            app.set_reduce_effects_index(reduce_effects);
+            effects::apply(&app, reduce_effects);
+            effects::init_screen_side();
             app.set_language_index(settings.language.index());
             app.set_language_names(
                 Rc::new(VecModel::<SharedString>::from(language_labels())).into(),

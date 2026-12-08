@@ -113,6 +113,8 @@ export global SettingsSearch {
                     let margins = self.candidate("screen_margins", @tr("Screen margins"), @tr("Off") + " " + @tr("Small") + " " + @tr("Normal") + " Screen margins overscan safe area edges", 6, -3);
                     if self.matches(margins) { return margins; }
                 }
+                let effects = self.candidate("reduce_effects", @tr("Reduce effects"), @tr("Automatic") + " " + @tr("On") + " " + @tr("Off") + " Reduce effects animations motion shadows performance slow low memory", 6, -4);
+                if self.matches(effects) { return effects; }
                 let dates = self.candidate("date_relative", @tr("Relative episode dates"), "Relative episode dates", 6, 0);
                 if self.matches(dates) { return dates; }
                 let metadata = self.candidate("prefetch_metadata", @tr("Prefetch episode metadata"), "Prefetch episode metadata", 6, 1);
