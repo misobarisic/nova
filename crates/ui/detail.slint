@@ -1,7 +1,7 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
-import { NvFocusRing } from "nv-controls.slint";
+import { NvFocusRing, NvButton } from "nv-controls.slint";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
@@ -1290,48 +1290,22 @@ export component DetailPage {
                                     // One solid primary; on wide screens it keeps its natural width.
                                     // TV: the white focus ring and scale; the library button beside it is outlined.
                                     alignment: InterfaceStyle.tv ? start : root.narrow ? stretch : start;
-                                    watch_action_button := Rectangle {
-                                        property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && !root.hero_library_focused;
-                                        horizontal-stretch: InterfaceStyle.tv ? 0 : 1;
+                                    // The one filled button (NvButton primary): full width on
+                                    // phones, natural width on desktop, tv.html's taller 76px
+                                    // primary on TV. Focus ring and TV scale come with it.
+                                    watch_action_button := NvButton {
+                                        kind: 0;
+                                        label: root.watch_label;
+                                        focused: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused;
+                                        stretch: root.narrow;
+                                        horizontal-stretch: InterfaceStyle.tv ? 0 : root.narrow ? 1 : 0;
                                         min-width: InterfaceStyle.tv ? 340px : 0px;
-                                        max-width: InterfaceStyle.tv ? 100000px : root.narrow ? 100000px : 360px;
-                                        preferred-width: InterfaceStyle.tv ? 340px : root.narrow ? 100000px : 300px;
-                                        height: InterfaceStyle.tv ? 72px : 52px;
-                                        border-radius: InterfaceStyle.tv ? 36px : NovaTheme.r-md;
-                                        background: watch_hero.pressed ? Theme.current.accent_pressed : watch_hero.has-hover ? Theme.current.primary_button_hover : Theme.current.primary_button;
-                                        border-width: !InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && !root.hero_library_focused ? 2px : 0px;
-                                        border-color: Theme.current.focus_ring;
-                                        transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
-                                        animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                                        if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: watch_action_button.tv_focused; }
-                                        accessible-role: button;
-                                        accessible-label: root.watch_label;
-                                        HorizontalLayout {
-                                            padding-left: root.narrow ? 12px : 20px;
-                                            padding-right: root.narrow ? 12px : 20px;
-                                            spacing: 8px; alignment: center;
-                                            Rectangle {
-                                                width: 20px; height: 100%; horizontal-stretch: 0;
-                                                IcPlay {
-                                                    y: (parent.height - self.height) / 2;
-                                                    width: 20px; height: 20px;
-                                                    fill: Theme.current.on_accent;
-                                                }
-                                            }
-                                            Text {
-                                                text: root.watch_label;
-                                                color: Theme.current.on_accent;
-                                                font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 15px : 17px);
-                                                font-weight: 700;
-                                                min-width: 0px; horizontal-stretch: 1;
-                                                wrap: word-wrap; max-lines: 2; overflow: elide;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                        watch_hero := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.kb_active = false; root.watch_now(); }
+                                        max-width: InterfaceStyle.tv || root.narrow ? 100000px : 360px;
+                                        height: InterfaceStyle.tv ? 76px : NovaTheme.button-height;
+                                        clicked => { root.kb_active = false; root.watch_now(); }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IcPlay { width: InterfaceStyle.tv ? 28px : 20px; height: self.width; fill: Theme.current.on_accent; }
                                         }
                                     }
                                     library_state_button := Rectangle {
