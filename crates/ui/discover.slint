@@ -374,7 +374,7 @@ component DiscoverHeader {
             property <bool> kb_focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 4;
             opacity: root.context_revealed ? 1.0 : 0.0;
             animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-            width: Math.min(self.preferred-width, 240px, parent.width);
+            width: Math.min(Math.min(self.preferred-width, 240px), parent.width);
             height: NovaTheme.chip-height;
             roomy: true; prominent: true;
             model: [@tr("All"), @tr("Catalogs"), @tr("Library"), @tr("Episodes"), @tr("Downloads"), @tr("Bookmarks")];
