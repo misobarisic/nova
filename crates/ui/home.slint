@@ -1958,7 +1958,7 @@ export component HomePage {
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
-        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.featured_count > 0) { root.kb_zone = 6; land_scroll.content-y = 0px; return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.tv_has_hero) { root.kb_zone = 6; land_scroll.content-y = 0px; return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: a week forward.
             root.upcoming_cal_pick(root.cal_epoch + 7);
@@ -1999,7 +1999,7 @@ export component HomePage {
     // rows placed between the two built-ins.
     function kb_move_catalog(direction: int) {
         let target = root.kb_zone == 6 ? 0 : root.kb_zone == 5 ? root.catalog_order.length + direction : root.catalog_position(root.focused_catalog()) + direction;
-        if (target < 0) { root.kb_zone = InterfaceStyle.tv && root.featured_count > 0 ? 6 : 0; if (root.kb_zone == 6) { land_scroll.content-y = 0px; } return; }
+        if (target < 0) { root.kb_zone = InterfaceStyle.tv && root.tv_has_hero ? 6 : 0; if (root.kb_zone == 6) { land_scroll.content-y = 0px; } return; }
         if (target >= root.catalog_order.length) {
             if (root.history_archive_cards.length > 0) { root.kb_zone = 5; }
             return;
@@ -2077,7 +2077,37 @@ export component HomePage {
         : root.tv_focus_kind == 4 ? root.new_episode_rows[root.kb_idx].media_type + "/" + root.new_episode_rows[root.kb_idx].id : "";
     // The featured slide owns the hero on its buttons and before any card
     // was focused; otherwise the last focused card does.
-    property <bool> tv_hero_featured: root.featured_count > 0 && (root.kb_zone == 6 || TvHero.key == "");
+    // TV hero default: the title in progress (Resume/Details); the catalog
+    // showcase only when nothing is in progress.
+    property <bool> tv_resume: InterfaceStyle.tv && root.continue_enabled && root.continue_rows.length > 0;
+    property <bool> tv_has_hero: root.featured_count > 0 || root.tv_resume;
+    property <bool> tv_hero_featured: root.tv_has_hero && (root.kb_zone == 6 || TvHero.key == "");
+    property <string> tv_hero_title: root.tv_hero_featured ? (root.tv_resume ? root.continue_rows[0].title : root.featured_title) : TvHero.title;
+    property <string> tv_hero_kind: root.tv_hero_featured
+        ? (root.tv_resume ? (root.continue_rows[0].media_type == "movie" ? @tr("Movie") : @tr("Series")) : (root.featured_type == "movie" ? @tr("Movie") : root.featured_type == "" ? "" : @tr("Series")))
+        : TvHero.kind;
+    property <string> tv_hero_meta: root.tv_hero_featured
+        ? (root.tv_resume
+            ? (root.tv_resume_known ? TvHero.meta : "")
+            : root.featured_release_info + (root.featured_runtime == "" ? "" : "  ·  " + root.featured_runtime) + (root.featured_rating == "" ? "" : "  ·  ★ " + root.featured_rating))
+        : TvHero.meta;
+    property <string> tv_hero_description: root.tv_hero_featured ? (root.tv_resume ? (root.tv_resume_known ? TvHero.description : "") : root.featured_description) : TvHero.description;
+    // Rust fills TvHero for the title in progress too (synopsis, year,
+    // genres), as for any focused card; the row itself has no synopsis.
+    // Which Continue row's episode line shows under the synopsis (-1 none).
+    property <int> tv_hero_progress_row: root.tv_hero_featured ? (root.tv_resume ? 0 : -1)
+        : (root.tv_focus_kind == 1 || (root.tv_focus_kind == 0 && root.tv_resume_known)) ? (root.tv_focus_kind == 1 ? root.kb_idx : 0) : -1;
+    property <string> tv_resume_key: root.tv_resume ? root.continue_rows[0].media_type + "/" + root.continue_rows[0].id : "";
+    property <bool> tv_resume_known: root.tv_resume && TvHero.key == root.tv_resume_key;
+    changed tv_resume_key => { tv_resume_publish.restart(); }
+    tv_resume_publish := Timer {
+        interval: 50ms;
+        running: InterfaceStyle.tv;
+        triggered => {
+            self.stop();
+            if (root.tv_resume && (TvHero.key == "" || root.kb_zone == 6 || root.kb_zone == 0)) { TvHero.focused(1, 0); }
+        }
+    }
     property <bool> tv_hero_ready: root.tv_hero_featured || root.tv_focus_kind == 0 || TvHero.key == root.tv_focus_id;
     changed tv_focus_id => {
         if (InterfaceStyle.tv && root.tv_focus_kind > 0) { tv_hero_debounce.restart(); }
@@ -2140,7 +2170,7 @@ export component HomePage {
     function kb_right() {
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 8; return; }
-        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(root.featured_count > 1 ? 3 : 1, root.tv_featured_control + 1); return; }
+        if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(!root.tv_resume && root.featured_count > 1 ? 3 : 1, root.tv_featured_control + 1); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_zone = root.tv_rail_return == 0 ? 1 : root.tv_rail_return; root.kb_clamp_idx(); return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: the next day.
@@ -2171,7 +2201,12 @@ export component HomePage {
         if root.kb_zone == 8 { root.search_picked(); return; }
         if root.kb_zone == 7 { CastBridge.show(); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
-            if (root.tv_featured_control == 0) { root.featured_watch_now(); }
+            if (root.tv_resume) {
+                let r = root.continue_rows[0];
+                root.kb_active = false;
+                root.home_episode_action(false, r.media_type, r.id, r.episode_id, root.tv_featured_control == 0 ? 0 : 1);
+            }
+            else if (root.tv_featured_control == 0) { root.featured_watch_now(); }
             else if (root.tv_featured_control == 1) { root.featured_picked(); }
             else { root.step_featured(root.tv_featured_control == 2 ? -1 : 1); }
             return;
@@ -2203,6 +2238,7 @@ export component HomePage {
                 root.library_picked();
             } else if (root.kb_nav == 3) { root.more_picked(); }
             else if root.kb_nav == 4 { NavState.calendar_picked(); }
+            else if root.kb_nav == 6 { NavState.search_picked(); }
             else { NavState.downloads_picked(); }
         } else if (root.kb_zone == 1) {
             if (root.kb_idx >= 0 && root.kb_idx < root.continue_rows.length) {
@@ -2561,7 +2597,7 @@ export component HomePage {
                                 width: parent.width * 0.75;
                                 height: parent.height * 0.8;
                                 image-fit: cover;
-                                source: root.tv_hero_featured ? root.featured_backdrop : TvHero.backdrop;
+                                source: root.tv_hero_featured ? (root.tv_resume ? root.continue_rows[0].poster : root.featured_backdrop) : TvHero.backdrop;
                                 opacity: root.tv_hero_ready ? 1.0 : 0.55;
                                 animate opacity { duration: 180ms; }
                             }
@@ -2588,36 +2624,61 @@ export component HomePage {
                             opacity: root.tv_hero_ready ? 1.0 : 0.4;
                             animate opacity { duration: 160ms; }
                             Text {
-                                text: root.tv_hero_featured ? root.featured_title : TvHero.title;
-                                font-size: self.text.character-count > 18 ? 48px : 64px;
+                                text: root.tv_hero_title;
+                                font-size: self.text.character-count > 22 ? 56px : 72px;
                                 font-weight: 800;
+                                letter-spacing: -1px;
                                 color: Theme.current.text_bright;
                                 wrap: word-wrap;
                                 overflow: elide;
                                 max-height: 2 * self.font-size * 1.2;
                             }
-                            Text {
-                                text: root.tv_hero_featured
-                                    ? root.featured_release_info + (root.featured_runtime == "" ? "" : "  ·  " + root.featured_runtime) + (root.featured_rating == "" ? "" : "  ·  ★ " + root.featured_rating)
-                                    : (TvHero.kind == "" ? "" : TvHero.kind + "  ·  ") + TvHero.meta;
-                                font-size: 22px;
-                                color: Theme.current.text_primary;
-                                overflow: elide;
+                            HorizontalLayout {
+                                spacing: 14px;
+                                alignment: start;
+                                if root.tv_hero_kind != "": Rectangle {
+                                    height: 36px;
+                                    width: kind_text.preferred-width + 20px;
+                                    border-radius: 6px;
+                                    border-width: 2px;
+                                    border-color: Theme.current.text_primary.transparentize(0.55);
+                                    kind_text := Text {
+                                        text: root.tv_hero_kind;
+                                        font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
+                                        color: Theme.current.text_bright;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    text: root.tv_hero_meta;
+                                    font-size: 24px;
+                                    color: Theme.current.text_primary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
                             }
                             Text {
-                                text: root.tv_hero_featured ? root.featured_description : TvHero.description;
+                                text: root.tv_hero_description;
                                 font-size: 24px;
                                 color: Theme.current.text_description;
                                 wrap: word-wrap;
                                 overflow: elide;
-                                max-height: 3 * 24px * 1.35;
+                                max-height: 3 * 24px * 1.45;
                             }
-                            if root.kb_zone == 6 && root.featured_count > 0: HorizontalLayout {
+                            if root.tv_hero_progress_row >= 0: Text {
+                                property <ContinueRow> crow: root.continue_rows[root.tv_hero_progress_row];
+                                text: self.crow.ep_no
+                                    + (self.crow.episode_title == "" ? "" : " · " + self.crow.episode_title)
+                                    + (self.crow.remaining == "" ? "" : " · " + self.crow.remaining);
+                                font-size: 20px;
+                                color: Theme.current.text_muted;
+                            }
+                            if root.kb_zone == 6 && root.tv_has_hero: HorizontalLayout {
                                 padding-top: 16px;
                                 spacing: 20px;
                                 alignment: start;
                                 TvHeroButton {
-                                    label: root.featured_watch_label; primary: true; play-icon: true;
+                                    label: root.tv_resume ? @tr("Resume") + (root.continue_rows[0].ep_no == "" ? "" : " " + root.continue_rows[0].ep_no) : root.featured_watch_label; primary: true; play-icon: true;
                                     focused: root.kb_active && root.tv_featured_control == 0;
                                     clicked => { root.featured_watch_now(); }
                                 }
@@ -2626,12 +2687,12 @@ export component HomePage {
                                     focused: root.kb_active && root.tv_featured_control == 1;
                                     clicked => { root.featured_picked(); }
                                 }
-                                if root.featured_count > 1: TvHeroButton {
+                                if !root.tv_resume && root.featured_count > 1: TvHeroButton {
                                     label: "‹"; accessible-label: @tr("Previous");
                                     focused: root.kb_active && root.tv_featured_control == 2;
                                     clicked => { root.step_featured(-1); }
                                 }
-                                if root.featured_count > 1: TvHeroButton {
+                                if !root.tv_resume && root.featured_count > 1: TvHeroButton {
                                     label: "›"; accessible-label: @tr("Next");
                                     focused: root.kb_active && root.tv_featured_control == 3;
                                     clicked => { root.step_featured(1); }
