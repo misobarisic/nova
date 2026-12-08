@@ -108,32 +108,6 @@ fn assert_shared_back(app: &nova::AppWindow) {
         size.height
     );
 }
-// A group page is a plain list under its title: the title sits in the header
-// and no intro line is laid out beneath it.
-fn assert_settings_group_header(
-    app: &nova::AppWindow,
-    title_label: &str,
-    subtitle_label: &str,
-    language: &str,
-) {
-    let in_header = |element: &ElementHandle| {
-        let position = element.absolute_position();
-        let size = element.size();
-        position.y >= 12.0
-            && position.y < 110.0
-            && size.width > 100.0
-            && size.height > 0.0
-            && element.computed_opacity() > 0.0
-    };
-    assert!(
-        ElementHandle::find_by_accessible_label(app, title_label).any(|e| in_header(&e)),
-        "{language}: missing Settings group title"
-    );
-    assert!(
-        !ElementHandle::find_by_accessible_label(app, subtitle_label).any(|e| in_header(&e)),
-        "{language}: a Settings group page must not show an intro line"
-    );
-}
 fn tap(app: &nova::AppWindow, item: ElementHandle) {
     let p = item.absolute_position();
     let s = item.size();
@@ -163,11 +137,11 @@ fn more_subpages_slide_fade_and_accept_back_during_entry() {
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     for (enabled, transitions) in [(true, true), (false, true), (true, false)] {
-        // Narrow More lists Settings as group rows; "Experience" opens the
-        // Settings overview scoped to that group.
+        // Narrow More lists the Settings sections; "Language and layout" opens its
+        // section over the index.
         for (label, component) in [
-            ("Experience", "SettingsPage"),
-            ("Sync", "SettingsPage"),
+            ("Language and layout", "SettingsPage"),
+            ("Sync and devices", "SettingsPage"),
             ("About", "AboutPage"),
             ("Calendar", "CalendarPage"),
             ("Downloads", "DownloadsPage"),
@@ -244,23 +218,6 @@ fn more_subpages_slide_fade_and_accept_back_during_entry() {
             let p = page(&app, component);
             assert!(p.absolute_position().x.abs() < 0.1 && p.computed_opacity() > 0.99);
             assert_shared_back(&app);
-            if label == "Experience" {
-                let catalogs = slint::select_bundled_translation("en").is_ok();
-                i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
-                assert_settings_group_header(&app, "Experience", "Make Nova yours", "English");
-                if catalogs {
-                    let _ = slint::select_bundled_translation("hr");
-                    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
-                    assert_settings_group_header(
-                        &app,
-                        "Iskustvo",
-                        "Prilagodi Novu sebi",
-                        "Croatian",
-                    );
-                    let _ = slint::select_bundled_translation("en");
-                    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
-                }
-            }
             if enabled && transitions {
                 assert!(slide && fade);
             }
@@ -809,7 +766,7 @@ fn pending_return_blocks_scroll_and_editor_input() {
     app.show().unwrap();
     let _ = page(&app, "MorePage").size();
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
-    tap(&app, button(&app, "Experience"));
+    tap(&app, button(&app, "Language and layout"));
     for _ in 0..35 {
         let _ = page(&app, "SettingsPage").absolute_position();
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(10));

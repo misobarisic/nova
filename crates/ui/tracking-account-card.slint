@@ -1,4 +1,4 @@
-import { Theme, Anim } from "@NovaUiShared";
+import { Theme, Anim, InterfaceStyle, SettingsContent, SettingsStyle } from "@NovaUiShared";
 import { ControlTouchArea } from "control-input.slint";
 import { IcChevronDown, IcChevronUp } from "icons.slint";
 
@@ -13,6 +13,16 @@ export component TrackingAccountCard inherits Rectangle {
     in property <color> brand_dark: #172b55;
     in-out property <bool> expanded: false;
     callback toggled();
+    // Card index in the Tracking keyboard zone (row kb-card * 10 is this
+    // header); -1 outside it. The card publishes whether it is open so the
+    // shell can skip its hidden rows, and toggles itself on Enter.
+    in property <int> kb-card: -1;
+    private property <bool> kb-header: root.kb-card >= 0 && SettingsContent.trk_focused(root.kb-card * 10);
+    private property <int> kb-act: SettingsContent.kb_trk_act;
+    changed kb-act => { if root.kb-header { root.toggle(); } }
+    changed expanded => { SettingsContent.trk_set_open(root.kb-card, root.expanded); }
+    init => { SettingsContent.trk_set_open(root.kb-card, root.expanded); }
+    changed kb-header => { if root.kb-header { SettingsStyle.reveal_control(header.absolute-position.y, header.height, false); } }
 
     // Animate the disclosure, not the measured content height: status updates,
     // wrapped text and pending mappings must still resize an open card directly.
@@ -24,8 +34,8 @@ export component TrackingAccountCard inherits Rectangle {
     min-width: 0px;
     vertical-stretch: 0;
     border-radius: 20px;
-    border-width: header_focus.has-focus ? 2px : 1px;
-    border-color: header_focus.has-focus ? Theme.current.focus_ring : #ffffff26;
+    border-width: header_focus.has-focus || root.kb-header ? (InterfaceStyle.tv ? 3px : 2px) : 1px;
+    border-color: header_focus.has-focus || root.kb-header ? Theme.current.focus_ring : #ffffff26;
     background: @linear-gradient(105deg, root.brand_color 0%, root.brand_dark 100%);
     clip: true;
 

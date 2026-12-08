@@ -6199,3 +6199,41 @@ msgstr "Pogledano, status, uklanjanje"
 
 msgid "Press key"
 msgstr "Pritisnite tipku"
+msgid "You"
+msgstr "Vi"
+
+msgid "Sources"
+msgstr "Izvori"
+
+msgid "Storage and Nova"
+msgstr "Pohrana i Nova"
+
+msgid "{n} section"
+msgid_plural "{n} sections"
+msgstr[0] "{n} odjeljak"
+msgstr[1] "{n} odjeljka"
+msgstr[2] "{n} odjeljaka"
+
+msgid "Sync and devices"
+msgstr "Sinkronizacija i uređaji"
+
+msgid "Tracking services"
+msgstr "Servisi za praćenje"
+
+msgid "Language and layout"
+msgstr "Jezik i raspored"
+
+msgid "Caches"
+msgstr "Predmemorija"
+
+msgid "Network"
+msgstr "Mreža"
+
+msgid "Player internals"
+msgstr "Napredne postavke reproduktora"
+
+msgid "Sync details"
+msgstr "Detalji sinkronizacije"
+
+msgid "Video decoder and advanced playback options"
+msgstr "Video dekoder i napredne mogućnosti reprodukcije"

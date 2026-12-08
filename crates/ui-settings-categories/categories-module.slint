@@ -232,6 +232,7 @@ export component SettingsCategoriesModule inherits Window {
                     }
 
                     for row[i] in SettingsBridge.category_rows: SettingsRow {
+                        focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsContent.kb_ccol == 0 && SettingsBridge.kb_active;
                         tinted: Math.mod(i, 2) == 1;
                         row-title: row.name;
 
@@ -254,6 +255,7 @@ export component SettingsCategoriesModule inherits Window {
             SectionHeader { label: @tr("Smart collections"); }
             SettingsCard {
                 SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == SettingsBridge.category_rows.length;
                     row-title: @tr("New smart collection");
                     PillButton {
                         label: @tr("Create"); roomy: true;
@@ -267,6 +269,7 @@ export component SettingsCategoriesModule inherits Window {
                     }
                 }
                 for row[i] in SmartCollectionsBridge.rows: SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == SettingsBridge.category_rows.length + 1 + i;
                     row-title: row.name;
                     PillButton {
                         label: @tr("Edit"); roomy: true;

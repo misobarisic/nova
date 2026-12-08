@@ -130,25 +130,27 @@ fn settings_navigation_survives_search_back_breakpoints_and_recreation() {
         settle().await;
         assert!(!app.get_settings_detail_open());
         // Sync is a standalone destination in More, outside Settings search.
+        // index.html's groups: You, Watching, Sources, Storage, then the
+        // folded Advanced head (Image cache and P2P stay hidden until opened).
         let destinations = vec![
-            "home",
-            "display",
+            "tracking",
             "theme",
             "look-and-feel",
+            "home",
+            "display",
             "player",
+            "subtitles",
             "addons",
             "categories",
-            "tracking",
-            "image-cache",
             "downloads",
-            "p2p",
             "data",
+            "advanced",
         ]
         .into_iter()
         .map(|id| format!("settings:{id}"))
         .collect::<Vec<_>>();
         assert_eq!(all_links(&app).await, destinations);
-        click(&app, "Services").await;
+        click(&app, "Sources").await;
         assert_eq!(
             app.get_settings_search_query(),
             "",
@@ -232,7 +234,7 @@ fn settings_navigation_survives_search_back_breakpoints_and_recreation() {
                 .next()
                 .is_some()
         );
-        let services = ElementHandle::find_by_accessible_label(&app, "Services")
+        let services = ElementHandle::find_by_accessible_label(&app, "Sources")
             .find(|e| e.accessible_role() == Some(AccessibleRole::Button))
             .unwrap();
         assert_eq!(services.accessible_enabled(), Some(false));

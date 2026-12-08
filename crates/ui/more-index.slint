@@ -5,9 +5,9 @@
 // `selected` marks the destination shown beside the index on wide layouts:
 // the whole row takes the accent wash, no side stripe. `focused` is keyboard
 // selection owned by the page; on TV it is the white focus row of tv.html.
-import { Theme, Anim, InterfaceStyle, SettingsStyle, NovaTheme, SettingsBridge } from "@NovaUiShared";
+import { Theme, Anim, InterfaceStyle, SettingsStyle, NovaTheme, SettingsBridge, SettingsContent, SettingsDestinations } from "@NovaUiShared";
 import { ControlTouchArea } from "control-input.slint";
-import { IcChevronRight } from "icons.slint";
+import { IcChevronRight, IcChevronDown, IcChevronUp } from "icons.slint";
 
 // What is set in a Settings section now, for the value column. Only data
 // the bridges already publish; sections without a short value show none.
@@ -20,6 +20,63 @@ export global IndexValue {
         if id == 2 { return SettingsBridge.cache_disk_usage; }
         return "";
     }
+    // Position of a Settings section in `SettingsDestinations.entries`,
+    // which lists them in index order (You, Watching, Sources, Storage,
+    // Advanced). Keep in step with crates/ui-shared/globals.slint.
+    pure public function index_of(id: int) -> int {
+        if id == 7 { return 0; }
+        if id == 12 { return 1; }
+        if id == 14 { return 2; }
+        if id == 6 { return 3; }
+        if id == 13 { return 4; }
+        if id == 3 { return 5; }
+        if id == 5 { return 6; }
+        if id == 16 { return 7; }
+        if id == 0 { return 8; }
+        if id == 1 { return 9; }
+        if id == 8 { return 10; }
+        if id == 9 { return 11; }
+        if id == 15 { return 12; }
+        if id == 17 { return 13; }
+        if id == 2 { return 14; }
+        if id == 4 { return 15; }
+        if id == 18 { return 16; }
+        return 0;
+    }
+    // Advanced sections (the preview's collapsed group).
+    pure public function advanced(id: int) -> bool { return id == 17 || id == 2 || id == 4 || id == 18; }
+    // Index-only rows open an existing section: Subtitles and Player
+    // internals open Player, Sync details opens Sync.
+    pure public function section_of(id: int) -> int {
+        if id == 16 || id == 17 { return 5; }
+        if id == 18 { return 7; }
+        return id;
+    }
+    // The row an index-only entry reveals in its section (the Settings
+    // search reveal, see `SettingsContent.index_reveal_*`). "" = none;
+    // a key without a row (Sync details) still shows the Advanced rows.
+    pure public function reveal_key(id: int) -> string {
+        if id == 16 { return "default_subtitle_language"; }
+        if id == 17 {
+            if SettingsBridge.player_backend_index == 0 && SettingsBridge.is_android { return "android_hwdec"; }
+            if SettingsBridge.player_backend_index == 0 && SettingsBridge.desktop_decoder_available { return "desktop_hwdec"; }
+            return "index:player-internals";
+        }
+        if id == 18 { return "index:sync-details"; }
+        return "";
+    }
+    // Keyboard zone and row of that reveal in the section.
+    pure public function reveal_row(id: int) -> int {
+        if id == 16 { return SettingsContent.kb_player_subtitle_language_row(); }
+        if id == 17 { return IndexValue.reveal_key(17) == "index:player-internals" ? -1 : 2; }
+        return -1;
+    }
+    // Ask the Settings shell to reveal an index-only entry's row when its
+    // section opens (consumed by `apply_search_target`).
+    public function request_reveal(id: int) {
+        SettingsContent.index_reveal_key = IndexValue.reveal_key(id);
+        SettingsContent.index_reveal_row = IndexValue.reveal_row(id);
+    }
 }
 
 export component IndexRow inherits Rectangle {
@@ -31,7 +88,7 @@ export component IndexRow inherits Rectangle {
         root.icon-kind == 1 ? @image-url("../../assets/icons/menus/categories.svg") :
         root.icon-kind == 2 ? @image-url("../../assets/icons/menus/image-cache.svg") :
         root.icon-kind == 3 ? @image-url("../../assets/icons/menus/display.svg") :
-        root.icon-kind == 4 ? @image-url("../../assets/icons/menus/storage.svg") :
+        root.icon-kind == 4 ? @image-url("../../assets/icons/menus/network.svg") :
         root.icon-kind == 5 ? @image-url("../../assets/icons/menus/player.svg") :
         root.icon-kind == 6 ? @image-url("../../assets/icons/menus/look-and-feel.svg") :
         root.icon-kind == 7 ? @image-url("../../assets/icons/menus/sync.svg") :
@@ -40,12 +97,19 @@ export component IndexRow inherits Rectangle {
         root.icon-kind == 12 ? @image-url("../../assets/icons/menus/tracking.svg") :
         root.icon-kind == 13 ? @image-url("../../assets/icons/menus/home.svg") :
         root.icon-kind == 14 ? @image-url("../../assets/icons/menus/theme.svg") :
-        root.icon-kind == 15 ? @image-url("../../assets/icons/menus/settings.svg") : root.no-icon;
+        root.icon-kind == 15 ? @image-url("../../assets/icons/menus/settings.svg") :
+        root.icon-kind == 16 ? @image-url("../../assets/icons/menus/captions.svg") :
+        root.icon-kind == 17 ? @image-url("../../assets/icons/menus/cpu.svg") :
+        root.icon-kind == 18 ? @image-url("../../assets/icons/menus/sync.svg") : root.no-icon;
     private property <image> no-icon;
     in property <string> title;
     // A count, a matched-control hint or similar at the trailing edge.
     in property <string> trailing;
     in property <bool> chevron: false;
+    // A disclosure row (the index's Advanced head): a down/up chevron
+    // instead of the right one, and `expanded` for accessibility.
+    in property <bool> disclosure: false;
+    in property <bool> expanded: false;
     in property <string> destination-id;
     in property <bool> selected;
     in property <bool> focused;
@@ -81,8 +145,8 @@ export component IndexRow inherits Rectangle {
     accessible-label: root.title;
     accessible-description: root.trailing;
     accessible-enabled: root.interactive;
-    accessible-checkable: root.selected;
-    accessible-checked: root.selected;
+    accessible-checkable: root.selected || root.disclosure;
+    accessible-checked: root.selected || (root.disclosure && root.expanded);
     accessible-action-default => { if root.interactive { root.picked(); } }
 
     if root.separator: Rectangle {
@@ -121,6 +185,11 @@ export component IndexRow inherits Rectangle {
         if root.chevron: Rectangle {
             width: 18px; height: 100%;
             IcChevronRight { width: 18px; height: 18px; y: (parent.height - self.height) / 2; fill: root.tv-focus ? root.ink : NovaTheme.text-meta; }
+        }
+        if root.disclosure: Rectangle {
+            width: 18px; height: 100%;
+            if !root.expanded: IcChevronDown { width: 18px; height: 18px; y: (parent.height - self.height) / 2; fill: root.tv-focus ? root.ink : NovaTheme.text-meta; }
+            if root.expanded: IcChevronUp { width: 18px; height: 18px; y: (parent.height - self.height) / 2; fill: root.tv-focus ? root.ink : NovaTheme.text-meta; }
         }
     }
     // Selection is the accent wash alone: no side stripe (Cinema).

@@ -9,6 +9,18 @@ export global SettingsContent {
     // Settings group (0–2) the More index asked the overview to open at;
     // consumed by the shell when it is built, -1 when none.
     in-out property <int> landing_group_request: -1;
+    // The index's Advanced group (Image cache, P2P) is folded away until
+    // opened; More and the Settings landing share the state so it stays put
+    // between them. Searching shows matches regardless.
+    in-out property <bool> index_advanced_open: false;
+    // Index-only rows (Subtitles, Player internals, Sync details) open a
+    // section at one row through the search reveal: the shell consumes the
+    // key in `apply_search_target` and pins the target, so it outlives an
+    // empty query. Keys starting "index:" have no row; they only keep the
+    // Advanced rows shown.
+    in-out property <string> index_reveal_key: "";
+    in-out property <int> index_reveal_row: -1;
+    in-out property <bool> search_target_pinned: false;
     in-out property <component-factory> tracking_factory;
     in-out property <component-factory> addons_factory;
     in-out property <component-factory> categories_factory;
@@ -74,6 +86,9 @@ export global SettingsContent {
     // Inline two-step confirm: resetting changes synced fields on paired devices.
     in-out property <bool> theme_restore_confirm: false;
     in-out property <int> kb_tr: 0;
+    // Settings → Sync keyboard row (zone 11); the numbering lives with the
+    // shell's `kb_sync_avail` in crates/ui/settings.slint.
+    in-out property <int> kb_sync: 2;
     in-out property <bool> player_language_input_focused: false;
     in-out property <string> sync_remove_prompt_id: "";
     in-out property <string> sync_remove_prompt_name: "";
@@ -81,6 +96,30 @@ export global SettingsContent {
     in-out property <bool> tracking_blur: false;
     in-out property <bool> tracking_input_focused: false;
     in-out property <bool> tracking_reset_confirm: false;
+    // Tracking services keyboard zone (20). Rows are numbered per card,
+    // ten apart in visual order: 0 MyAnimeList, 10 AniList, 20 Stremio,
+    // 30/40/50 Simkl, MDBList, Trakt, 60 TMDB (+0 is the card header), then
+    // 70 rating prompts, 71 Reset, 72 Confirm, 73 Cancel. The shell owns the
+    // arrows (`kb_trk_*` in crates/ui/settings.slint); a focused control acts
+    // on itself when `kb_trk_act` (Enter) or `kb_trk_side` (Left/Right, with
+    // `kb_trk_dir`) ticks, so card-local logic stays in the cards.
+    in-out property <int> kb_trk: 0;
+    in-out property <int> kb_trk_act: 0;
+    in-out property <int> kb_trk_side: 0;
+    in-out property <int> kb_trk_dir: 1;
+    // Bit k set while card k (row k * 10) is expanded; cards publish it.
+    in-out property <int> kb_trk_open: 0;
+    pure public function trk_focused(row: int) -> bool {
+        return SettingsBridge.kb_zone == 20 && SettingsContent.kb_trk == row && SettingsBridge.kb_active;
+    }
+    pure public function trk_open(card: int) -> bool {
+        return Math.mod(Math.floor(SettingsContent.kb_trk_open / Math.pow(2, card)), 2) == 1;
+    }
+    public function trk_set_open(card: int, open: bool) {
+        if card >= 0 && SettingsContent.trk_open(card) != open {
+            SettingsContent.kb_trk_open += Math.round((open ? 1 : -1) * Math.pow(2, card));
+        }
+    }
     out property <int> button_radius_preset_index: SettingsBridge.button_corner_radius == 0 ? 0 : SettingsBridge.button_corner_radius == 4 ? 1 : SettingsBridge.button_corner_radius == 8 ? 2 : SettingsBridge.button_corner_radius == 12 ? 3 : SettingsBridge.button_corner_radius == 24 ? 4 : -1;
     out property <bool> narrow: SettingsContent.detail_width < 680px;
     out property <int> radius_preset_index: SettingsBridge.card_corner_radius == 0 ? 0 : SettingsBridge.card_corner_radius == 4 ? 1 : SettingsBridge.card_corner_radius == 10 ? 2 : SettingsBridge.card_corner_radius == 16 ? 3 : SettingsBridge.card_corner_radius == 24 ? 4 : -1;
@@ -105,6 +144,7 @@ export global SettingsContent {
         SettingsContent.search_target_pending = false;
         SettingsContent.search_target_key = "";
         SettingsContent.search_target_section = -1;
+        SettingsContent.search_target_pinned = false;
     }
 
     // Filter rows follow all existing Player controls on both backends. Keep
