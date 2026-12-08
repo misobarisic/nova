@@ -315,7 +315,11 @@ pub(crate) struct StreamRowFacts {
 }
 
 pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
-    let mut lines = card.metadata.lines().map(str::trim).filter(|l| !l.is_empty());
+    let mut lines = card
+        .metadata
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty());
     let addon = lines.next().unwrap_or_default().to_owned();
     let quality = std::iter::once(card.metadata.as_str())
         .chain(std::iter::once(card.title.as_str()))
@@ -325,13 +329,21 @@ pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
     if !card.size.is_empty() {
         parts.push(card.size.clone());
     }
-    for line in card.description.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    for line in card
+        .description
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
         if line.contains('👤') || line.contains('💾') || line.contains('⚙') {
             if let Some(seeders) = line
                 .split('👤')
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
-                .filter(|n| n.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'))
+                .filter(|n| {
+                    n.chars()
+                        .all(|c| c.is_ascii_digit() || c == '.' || c == 'k')
+                })
             {
                 parts.push(text::seeders(seeders));
             }

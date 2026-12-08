@@ -3355,7 +3355,13 @@ fn home_shaped_art_url(
     landscape: bool,
 ) -> String {
     let landscape = landscape && !HOME_TV_LAYOUT.load(std::sync::atomic::Ordering::Relaxed);
-    home_wide_art_url(poster_url, background_url, video, episode_artwork, landscape)
+    home_wide_art_url(
+        poster_url,
+        background_url,
+        video,
+        episode_artwork,
+        landscape,
+    )
 }
 
 fn home_wide_art_url(

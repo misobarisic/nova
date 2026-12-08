@@ -2998,9 +2998,9 @@ pub(super) fn stream_source_downloadable(source: &StreamSource) -> bool {
             crate::download::validate_download_url(url).is_ok()
         }
         StreamSource::Torrent { .. } | StreamSource::Resolver { .. } => true,
-        StreamSource::Unsupported | StreamSource::ExternalUrl(_) | StreamSource::Downloaded { .. } => {
-            false
-        }
+        StreamSource::Unsupported
+        | StreamSource::ExternalUrl(_)
+        | StreamSource::Downloaded { .. } => false,
     }
 }
 

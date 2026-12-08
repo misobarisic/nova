@@ -202,7 +202,11 @@ fn update_episode_model(
 /// The episode still for a Downloads row, or `None` for the poster-only row:
 /// only when the setting asks for it, the still exists and no spoiler
 /// protection hides the episode.
-fn downloads_episode_art_url(thumbnail: &str, episode_artwork: bool, protected: bool) -> Option<String> {
+fn downloads_episode_art_url(
+    thumbnail: &str,
+    episode_artwork: bool,
+    protected: bool,
+) -> Option<String> {
     let thumbnail = thumbnail.trim();
     (episode_artwork && !protected && !thumbnail.is_empty()).then(|| thumbnail.to_string())
 }
@@ -740,10 +744,8 @@ impl Bridge {
                 return (Image::default(), SharedString::default());
             };
             let key = super::page_artwork::episode_artwork_key(&job.id);
-            let identity = super::page_artwork::Identity::new(
-                url,
-                ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)),
-            );
+            let identity =
+                super::page_artwork::Identity::new(url, ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)));
             let artwork = if retained.contains(&key) {
                 decoded_cache_get(&identity.cache_key)
                     .map(Image::from_rgba8)

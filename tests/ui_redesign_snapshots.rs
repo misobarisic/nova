@@ -278,35 +278,75 @@ fn populate_streams(app: &nova::AppWindow) {
     app.set_episode_context(s("S1 E3 · The Crossing"));
     app.set_stream_episode_number(s("S1 E3"));
     app.set_stream_episode_title(s("The Crossing"));
-    app.set_stream_addons(
-        Rc::new(VecModel::from(vec![s("Torrentio"), s("MediaFusion")])).into(),
-    );
+    app.set_stream_addons(Rc::new(VecModel::from(vec![s("Torrentio"), s("MediaFusion")])).into());
     app.set_stream_loading(Rc::new(VecModel::from(vec![false, false])).into());
     let rows = [
-        ("4K", "Torrentio", "Harbor.Lights.S01E03.2160p.WEB-DL.DV.HDR.DDP5.1", "14.2 GB · 1.2k seeders · Dolby Vision · HDR10 · 5.1", true, false, false),
-        ("1080p", "Torrentio", "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264", "3.1 GB · 842 seeders · 5.1 · H.264", false, true, false),
-        ("1080p", "Torrentio", "Harbor Lights 1x03 1080p HEVC", "1.4 GB · 391 seeders · HEVC · AAC 2.0", false, false, false),
-        ("720p", "MediaFusion", "Harbor.Lights.S01E03.720p.WEB.x264", "860 MB · 210 seeders · AAC 2.0", false, false, false),
-        ("", "MediaFusion", "Direct · English", "Instant · no download", false, false, true),
+        (
+            "4K",
+            "Torrentio",
+            "Harbor.Lights.S01E03.2160p.WEB-DL.DV.HDR.DDP5.1",
+            "14.2 GB · 1.2k seeders · Dolby Vision · HDR10 · 5.1",
+            true,
+            false,
+            false,
+        ),
+        (
+            "1080p",
+            "Torrentio",
+            "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264",
+            "3.1 GB · 842 seeders · 5.1 · H.264",
+            false,
+            true,
+            false,
+        ),
+        (
+            "1080p",
+            "Torrentio",
+            "Harbor Lights 1x03 1080p HEVC",
+            "1.4 GB · 391 seeders · HEVC · AAC 2.0",
+            false,
+            false,
+            false,
+        ),
+        (
+            "720p",
+            "MediaFusion",
+            "Harbor.Lights.S01E03.720p.WEB.x264",
+            "860 MB · 210 seeders · AAC 2.0",
+            false,
+            false,
+            false,
+        ),
+        (
+            "",
+            "MediaFusion",
+            "Direct · English",
+            "Instant · no download",
+            false,
+            false,
+            true,
+        ),
     ];
     let rows: Vec<nova::StreamRow> = rows
         .iter()
         .enumerate()
-        .map(|(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
-            id: s(&format!("st{i}")),
-            text: s(title),
-            title: s(title),
-            metadata: s(&format!("{addon}\n{q}")),
-            meta: s(meta),
-            quality: s(q),
-            addon: s(addon),
-            recommended: *rec,
-            last_used: *last,
-            external_link: *ext,
-            downloadable: !*ext,
-            lines: 3,
-            ..Default::default()
-        })
+        .map(
+            |(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
+                id: s(&format!("st{i}")),
+                text: s(title),
+                title: s(title),
+                metadata: s(&format!("{addon}\n{q}")),
+                meta: s(meta),
+                quality: s(q),
+                addon: s(addon),
+                recommended: *rec,
+                last_used: *last,
+                external_link: *ext,
+                downloadable: !*ext,
+                lines: 3,
+                ..Default::default()
+            },
+        )
         .collect();
     app.set_stream_total(rows.len() as i32);
     app.set_stream_page_count(1);

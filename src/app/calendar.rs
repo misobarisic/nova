@@ -1447,7 +1447,10 @@ mod tests {
     #[test]
     fn calendar_art_prefers_released_unprotected_episode_stills_only_when_asked() {
         let (poster, still) = ("poster.jpg", " still.jpg ");
-        assert_eq!(calendar_art_url(poster, still, true, false, true), "still.jpg");
+        assert_eq!(
+            calendar_art_url(poster, still, true, false, true),
+            "still.jpg"
+        );
         assert_eq!(calendar_art_url(poster, still, false, false, true), poster);
         assert_eq!(calendar_art_url(poster, still, true, true, true), poster);
         assert_eq!(calendar_art_url(poster, still, true, false, false), poster);

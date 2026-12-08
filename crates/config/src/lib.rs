@@ -2359,12 +2359,24 @@ mod tests {
         assert_eq!(settings.card_style(), CardStyle::Rounded);
         assert!(settings.transparent_navbar);
         assert!(!CacheSettings::default().transparent_navbar);
-        for (radius, style) in [(0, CardStyle::Square), (4, CardStyle::Soft), (7, CardStyle::Soft), (10, CardStyle::Rounded), (24, CardStyle::Rounded)] {
+        for (radius, style) in [
+            (0, CardStyle::Square),
+            (4, CardStyle::Soft),
+            (7, CardStyle::Soft),
+            (10, CardStyle::Rounded),
+            (24, CardStyle::Rounded),
+        ] {
             let old: CacheSettings =
                 serde_json::from_str(&format!(r#"{{"card_corner_radius":{radius}}}"#)).unwrap();
             assert_eq!(old.card_style(), style);
         }
-        for (radius, style) in [(0, ButtonStyle::Square), (2, ButtonStyle::Square), (3, ButtonStyle::Rounded), (15, ButtonStyle::Rounded), (16, ButtonStyle::Pill)] {
+        for (radius, style) in [
+            (0, ButtonStyle::Square),
+            (2, ButtonStyle::Square),
+            (3, ButtonStyle::Rounded),
+            (15, ButtonStyle::Rounded),
+            (16, ButtonStyle::Pill),
+        ] {
             let old: CacheSettings =
                 serde_json::from_str(&format!(r#"{{"button_corner_radius":{radius}}}"#)).unwrap();
             assert_eq!(old.button_style(), style);

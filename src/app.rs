@@ -777,7 +777,6 @@ mod downloads_page;
 mod headless_profile;
 mod home;
 mod home_catalog_fetch;
-mod tv_hero;
 mod intro_skip;
 mod last_stream;
 mod library;
@@ -841,6 +840,7 @@ mod stream_preferences;
 mod stream_prefetch;
 mod subtitles;
 mod sync_inspector;
+mod tv_hero;
 mod unified_search;
 #[cfg(feature = "update-check")]
 mod updates;

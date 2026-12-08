@@ -107,22 +107,49 @@ impl Bridge {
         // Identity and fallbacks come from the row the page is showing.
         let (media_type, id, title, art_url) = match kind {
             1 | 4 => {
-                let rows = if kind == 1 { app.get_home_continue() } else { app.get_home_new_episodes() };
+                let rows = if kind == 1 {
+                    app.get_home_continue()
+                } else {
+                    app.get_home_new_episodes()
+                };
                 let row = rows.row_data(index)?;
-                (row.media_type.to_string(), row.id.to_string(), row.title.to_string(), row.art_url.to_string())
+                (
+                    row.media_type.to_string(),
+                    row.id.to_string(),
+                    row.title.to_string(),
+                    row.art_url.to_string(),
+                )
             }
             2 => {
                 let row = app.get_home_upcoming().row_data(index)?;
-                ("series".to_owned(), row.id.to_string(), row.title.to_string(), row.art_url.to_string())
+                (
+                    "series".to_owned(),
+                    row.id.to_string(),
+                    row.title.to_string(),
+                    row.art_url.to_string(),
+                )
             }
             3 => {
                 let cards = app.get_home_catalog_cards();
-                let card = cards.iter().find(|card| card.flat_index as usize == index)?;
-                let preview = self.shared.lock().unwrap().home_catalog_row_items.get(index).cloned();
+                let card = cards
+                    .iter()
+                    .find(|card| card.flat_index as usize == index)?;
+                let preview = self
+                    .shared
+                    .lock()
+                    .unwrap()
+                    .home_catalog_row_items
+                    .get(index)
+                    .cloned();
                 if let Some(preview) = preview.filter(|p| p.id == card.id.as_str()) {
                     return Some(from_preview(&preview));
                 }
-                (card.media_type.to_string(), card.id.to_string(), card.title.to_string(), card.poster_url.to_string())
+                (
+                    card.media_type.to_string(),
+                    card.id.to_string(),
+                    card.title.to_string(),
+                    card.poster_url.to_string(),
+                )
             }
             _ => return None,
         };
@@ -136,14 +163,22 @@ impl Bridge {
             None => {
                 let mut backdrop_urls = Vec::new();
                 push_url(&mut backdrop_urls, Some(&art_url));
-                HeroInfo { key, title, kind: kind_label(&media_type), backdrop_urls, ..Default::default() }
+                HeroInfo {
+                    key,
+                    title,
+                    kind: kind_label(&media_type),
+                    backdrop_urls,
+                    ..Default::default()
+                }
             }
         })
     }
 
     pub(super) fn tv_hero_focused(&self, kind: i32, index: i32) {
         let Some(app) = self.app() else { return };
-        let Some(info) = self.tv_hero_info(&app, kind, index) else { return };
+        let Some(info) = self.tv_hero_info(&app, kind, index) else {
+            return;
+        };
         let hero = app.global::<nova_ui::TvHero>();
         if hero.get_key() == info.key.as_str() {
             return;
@@ -200,7 +235,10 @@ mod tests {
     #[test]
     fn hero_meta_skips_missing_parts_and_caps_genres() {
         let genres = ["Drama", " ", "Mystery", "Crime", "War"].map(String::from);
-        assert_eq!(hero_meta("2021", "52 min", "8.4", &genres), "2021  ·  52 min  ·  ★ 8.4  ·  Drama · Mystery · Crime");
+        assert_eq!(
+            hero_meta("2021", "52 min", "8.4", &genres),
+            "2021  ·  52 min  ·  ★ 8.4  ·  Drama · Mystery · Crime"
+        );
         assert_eq!(hero_meta("", "", "", &[]), "");
         assert_eq!(hero_meta("2019", "", "", &[]), "2019");
     }

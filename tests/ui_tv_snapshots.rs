@@ -31,12 +31,18 @@ fn art(width: u32, height: u32, a: [u8; 3], b: [u8; 3]) -> Image {
     for (i, px) in buffer.make_mut_slice().iter_mut().enumerate() {
         let x = (i as u32 % width) as f32 / w;
         let y = (i as u32 / width) as f32 / h;
-        let t = ((x * 0.7 + y * 0.3) + 0.08 * ((x * 18.0).sin() + (y * 11.0).cos())).clamp(0.0, 1.0);
+        let t =
+            ((x * 0.7 + y * 0.3) + 0.08 * ((x * 18.0).sin() + (y * 11.0).cos())).clamp(0.0, 1.0);
         let glow = (1.0 - ((x - 0.7).powi(2) + (y - 0.35).powi(2)).sqrt() * 2.2).max(0.0);
         let mix = |c0: u8, c1: u8| {
             ((c0 as f32 * (1.0 - t) + c1 as f32 * t) + glow * 90.0).clamp(0.0, 255.0) as u8
         };
-        *px = Rgba8Pixel { r: mix(a[0], b[0]), g: mix(a[1], b[1]), b: mix(a[2], b[2]), a: 255 };
+        *px = Rgba8Pixel {
+            r: mix(a[0], b[0]),
+            g: mix(a[1], b[1]),
+            b: mix(a[2], b[2]),
+            a: 255,
+        };
     }
     Image::from_rgba8(buffer)
 }
@@ -56,7 +62,8 @@ fn poster(i: usize) -> Image {
 }
 
 fn save(app: &nova::AppWindow, name: &str) {
-    let dir = std::env::var("NOVA_TV_SNAP_DIR").unwrap_or_else(|_| "/tmp/claude-1000/nova-tv".into());
+    let dir =
+        std::env::var("NOVA_TV_SNAP_DIR").unwrap_or_else(|_| "/tmp/claude-1000/nova-tv".into());
     let tag = std::env::var("NOVA_TV_SNAP_TAG").unwrap_or_else(|_| "after".into());
     std::fs::create_dir_all(&dir).unwrap();
     app.window().request_redraw();
@@ -120,11 +127,20 @@ fn populate_home(app: &nova::AppWindow) {
         let (key, title) = match kind {
             1 => {
                 let row = app.get_home_continue().row_data(index as usize).unwrap();
-                (format!("{}/{}", row.media_type, row.id), row.title.to_string())
+                (
+                    format!("{}/{}", row.media_type, row.id),
+                    row.title.to_string(),
+                )
             }
             3 => {
-                let card = app.get_home_catalog_cards().row_data(index as usize).unwrap();
-                (format!("{}/{}", card.media_type, card.id), card.title.to_string())
+                let card = app
+                    .get_home_catalog_cards()
+                    .row_data(index as usize)
+                    .unwrap();
+                (
+                    format!("{}/{}", card.media_type, card.id),
+                    card.title.to_string(),
+                )
             }
             _ => return,
         };
@@ -132,7 +148,16 @@ fn populate_home(app: &nova::AppWindow) {
     });
     app.set_show_home(true);
     app.set_home_view(0);
-    let titles = ["The Long Night", "Harbor Lights", "Ashfall", "Tidewater", "Northern Line", "Paper Moons", "Glass City", "Quiet Hours"];
+    let titles = [
+        "The Long Night",
+        "Harbor Lights",
+        "Ashfall",
+        "Tidewater",
+        "Northern Line",
+        "Paper Moons",
+        "Glass City",
+        "Quiet Hours",
+    ];
     let cont: Vec<nova::ContinueRow> = (0..8)
         .map(|i| nova::ContinueRow {
             id: s(&format!("tt{i}")),
@@ -152,10 +177,33 @@ fn populate_home(app: &nova::AppWindow) {
         .collect();
     app.set_home_continue(Rc::new(VecModel::from(cont)).into());
     let sections = vec![
-        nova::HomeCatalogSection { title: s("Popular movies"), first_card: 0, card_count: 12, ..Default::default() },
-        nova::HomeCatalogSection { title: s("Top series"), first_card: 12, card_count: 12, ..Default::default() },
+        nova::HomeCatalogSection {
+            title: s("Popular movies"),
+            first_card: 0,
+            card_count: 12,
+            ..Default::default()
+        },
+        nova::HomeCatalogSection {
+            title: s("Top series"),
+            first_card: 12,
+            card_count: 12,
+            ..Default::default()
+        },
     ];
-    let names = ["Dune Sea", "Cold Harbor", "Lanterns", "The Orchard", "Iron Bell", "Saltmarsh", "Night Train", "Afterglow", "Red Valley", "Ember", "Sundown", "Riverbend"];
+    let names = [
+        "Dune Sea",
+        "Cold Harbor",
+        "Lanterns",
+        "The Orchard",
+        "Iron Bell",
+        "Saltmarsh",
+        "Night Train",
+        "Afterglow",
+        "Red Valley",
+        "Ember",
+        "Sundown",
+        "Riverbend",
+    ];
     let cards: Vec<nova::HomeCatalogCard> = (0..24)
         .map(|i| nova::HomeCatalogCard {
             section_index: (i / 12) as i32,
@@ -194,11 +242,25 @@ fn populate_detail(app: &nova::AppWindow) {
     app.set_selected_title(s("Harbor Lights"));
     app.set_selected_year(s("2021–2024"));
     app.set_selected_description(s("A coast-guard dispatcher in a storm-battered port town starts receiving distress calls from ships that sank decades ago, and the town's oldest families would rather she stopped listening."));
-    app.set_selected_genre_list(Rc::new(VecModel::from(vec![s("Drama"), s("Mystery"), s("Thriller")])).into());
+    app.set_selected_genre_list(
+        Rc::new(VecModel::from(vec![
+            s("Drama"),
+            s("Mystery"),
+            s("Thriller"),
+        ]))
+        .into(),
+    );
     app.set_selected_backdrop(art(1280, 720, [30, 110, 160], [10, 15, 25]));
     app.set_selected_poster(poster(1));
     app.set_detail_watch_label(s("Resume S1 E3"));
-    app.set_season_names(Rc::new(VecModel::from(vec![s("Season 1"), s("Season 2"), s("Season 3")])).into());
+    app.set_season_names(
+        Rc::new(VecModel::from(vec![
+            s("Season 1"),
+            s("Season 2"),
+            s("Season 3"),
+        ]))
+        .into(),
+    );
     app.set_season_combo_idx(0);
     let episodes: Vec<nova::EpisodeRow> = (0..8)
         .map(|i| nova::EpisodeRow {
@@ -226,13 +288,30 @@ fn populate_streams(app: &nova::AppWindow) {
     app.set_stream_selector_open(true);
     app.set_stream_episode_number(s("S1 E3"));
     app.set_stream_episode_title(s("The Crossing"));
-    app.set_stream_addons(Rc::new(VecModel::from(vec![s("Torrentio"), s("Debrid Search"), s("Local Files")])).into());
+    app.set_stream_addons(
+        Rc::new(VecModel::from(vec![
+            s("Torrentio"),
+            s("Debrid Search"),
+            s("Local Files"),
+        ]))
+        .into(),
+    );
     let rows: Vec<nova::StreamRow> = (0..6)
         .map(|i| nova::StreamRow {
             id: s(&format!("st{i}")),
             text: s("Torrentio 2160p"),
-            title: s(&format!("Harbor.Lights.S01E03.{}.WEB-DL.DDP5.1.HDR.x265", ["2160p", "1080p", "1080p", "720p", "2160p", "480p"][i])),
-            metadata: s(["Torrentio · 4K HDR", "Torrentio · 1080p", "Debrid Search · 1080p", "Torrentio · 720p", "Local Files · 4K", "Torrentio · SD"][i]),
+            title: s(&format!(
+                "Harbor.Lights.S01E03.{}.WEB-DL.DDP5.1.HDR.x265",
+                ["2160p", "1080p", "1080p", "720p", "2160p", "480p"][i]
+            )),
+            metadata: s([
+                "Torrentio · 4K HDR",
+                "Torrentio · 1080p",
+                "Debrid Search · 1080p",
+                "Torrentio · 720p",
+                "Local Files · 4K",
+                "Torrentio · SD",
+            ][i]),
             description: s("English · Dolby Digital Plus 5.1 · HEVC"),
             size: s(["14.2 GB", "4.1 GB", "3.8 GB", "1.2 GB", "15.0 GB", "420 MB"][i]),
             details: s("👤 312 · ⚙ Torrentio"),
@@ -249,13 +328,13 @@ fn populate_streams(app: &nova::AppWindow) {
 #[test]
 #[ignore = "writes design-review screenshots; run explicitly"]
 fn tv_mode_screenshots() {
-    i_slint_core::platform::set_platform(Box::new(
-        i_slint_backend_testing::TestingBackend::new(i_slint_backend_testing::TestingBackendOptions {
+    i_slint_core::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+        i_slint_backend_testing::TestingBackendOptions {
             mock_time: true,
             threading: true,
             renderer_name: Some("software".into()),
-        }),
-    ))
+        },
+    )))
     .expect("platform already initialized");
 
     let app = new_app();
@@ -322,7 +401,12 @@ fn tv_mode_screenshots() {
     // and open the page in the same tick, then type without waiting.
     let app = new_app();
     app.set_discover_search_history(
-        Rc::new(VecModel::from(vec![s("harbor"), s("night train"), s("paper moons")])).into(),
+        Rc::new(VecModel::from(vec![
+            s("harbor"),
+            s("night train"),
+            s("paper moons"),
+        ]))
+        .into(),
     );
     app.show().unwrap();
     settle(300);
@@ -333,7 +417,11 @@ fn tv_mode_screenshots() {
     right(&app);
     down(&app);
     key(&app, &SharedString::from(slint::platform::Key::Return));
-    assert_eq!(app.get_search_text().as_str(), "h", "the keyboard holds the focus");
+    assert_eq!(
+        app.get_search_text().as_str(),
+        "h",
+        "the keyboard holds the focus"
+    );
     app.set_search_text(SharedString::new());
     settle(400);
     save(&app, "search-empty");
@@ -381,7 +469,11 @@ fn tv_mode_screenshots() {
 fn publish_hero(app: &nova::AppWindow, key: &str, title: &str, art_index: usize) {
     let hero = app.global::<nova::TvHero>();
     hero.set_title(s(title));
-    hero.set_kind(s(if key.starts_with("movie") { "Movie" } else { "Series" }));
+    hero.set_kind(s(if key.starts_with("movie") {
+        "Movie"
+    } else {
+        "Series"
+    }));
     hero.set_meta(s("2021  ·  52 min  ·  ★ 8.4  ·  Drama · Mystery"));
     hero.set_description(s("A coast-guard dispatcher in a storm-battered port town starts receiving distress calls from ships that sank decades ago, and the town's oldest families would rather she stopped listening."));
     let (a, b) = PALETTE[art_index % PALETTE.len()];
