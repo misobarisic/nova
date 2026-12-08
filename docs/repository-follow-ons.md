@@ -57,8 +57,10 @@ Still to bring across:
   use, version). Settings → Sync has no keyboard zone, so its Advanced
   disclosure is reachable by Tab only.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
-  genre) so keyboard zones stay put; the search-scope dropdown is not a chip
-  yet. On TV the dropdowns keep the kit fill without its hover mix.
+  genre) so keyboard zones stay put. The search scope and the filters are
+  dropdown chips on every form; tv.html's TV chip rows that list every type,
+  catalog and genre as their own chips are not built (TV keeps one dropdown
+  chip per filter, accent wash + ring on the remote's chip).
 - **Downloads**: the phone bar's Downloads tab opens the page as a More child
   without the bar; it should keep the bar with Downloads selected. Smart
   downloads stays a row button rather than the desktop side panel.
@@ -75,6 +77,18 @@ Still to bring across:
   `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
   that status; the kit's menu sheet closes as slowly as it opens (kit change,
   shared with nova-reader); the arrival curve is written inline because Slint
+  without the bar; it should keep the bar with Downloads selected. Desktop
+  (wide, non-TV) shows Smart downloads as the side panel; phones and TV keep
+  the row button.
+- **Episode artwork elsewhere**: the player's loading screen has its choice
+  (`player_episode_artwork`, Settings → Home after Calendar's, episode image
+  by default); release reminders, party and next-episode carry no artwork.
+  Detail's own episode list keeps its separate `show_unwatched_thumbs`.
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
+  hero Resume and the stream filter chips are still hand-built rather than
+  `NvButton` / `NvChip`; the kit's menu sheet closes as slowly as it opens (kit change,
+  shared with nova-reader); the Advanced row is focusable by Tab but not in the
+  settings keyboard zones; the arrival curve is written inline because Slint
   cannot share an `easing` property across the UI libraries; the TV items
   (M1-M4) belong to the TV branch.
 - **Tests not yet run on the branch** (expectations likely to change; Detail
@@ -613,6 +627,11 @@ gated on `InterfaceStyle.tv`:
 - **Search**: no voice button; recent searches show only when the keyboard
   column has room (1080p, not 720p). Results are a plain poster grid without
   pagination (`search_can_load_more` is ignored).
+- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
+  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
+  "S1 E3 · 24 min left" line under the buttons are not built.
+- **Search**: recent searches show only when the keyboard column has room
+  (1080p, not 720p). Results page in as the D-pad nears the last row.
 - **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
   Best match card and grouping chips are not built.
 - **Player**: seek thumbnails need preview frames from the backend (none exist);
@@ -627,11 +646,17 @@ gated on `InterfaceStyle.tv`:
 - **Library, Discover, Calendar, Downloads, profile picker**: posters already
   use the ring and scale; chip rows with accent-wash selection, the week strip
   and the profile picker's large avatars are still the earlier TV styling.
+- **Library, Discover, Downloads, profile picker**: chips select with the
+  accent wash (the kit's tonal `LibraryFilterChip`; the remote's chip keeps
+  the ring rather than tv.html's white fill), and the picker shows 168px round
+  faces in 220px tiles (focus lifts the tile onto a raised panel). Calendar's
+  week strip is still the earlier TV styling.
 - **Shared controls**: `TvFocusRing` uses the shared focus tokens but is still
   its own component; Library/Discover posters, Detail tabs and the keyboard keys
   still draw their own focus instead of `NvFocusRing`/`NvButton`/`NvChip`. The
-  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows only, not
-  the Library and Discover grids.
+  D-pad glide (`NovaTheme.anim-scroll`) covers Home's rails and rows and the
+  Library and Discover grids (there a 16 ms timer eases the native scroll
+  offset during the 240 ms glide).
 - **Test harness**: in `ui_tv_snapshots` the hero does not follow a focused
   catalog card (the TvHero stand-in is not reached); check on a device.
 - **Device checks**: overscan on real TVs (the Screen margins default), the

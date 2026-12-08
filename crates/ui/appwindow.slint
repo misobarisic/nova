@@ -695,6 +695,7 @@ export component AppWindow inherits Window {
         home_resume_hero <=> root.home_resume_hero;
         calendar_episode_artwork <=> root.calendar_episode_artwork;
         downloads_episode_artwork <=> root.downloads_episode_artwork;
+        player_episode_artwork <=> root.player_episode_artwork;
         home_devices_enabled <=> root.home_devices_enabled;
         remote_control_enabled <=> root.remote_control_enabled;
         home_catalog_candidate_names <=> root.home_catalog_candidate_names;
@@ -1832,6 +1833,8 @@ export component AppWindow inherits Window {
     in-out property <bool> home_resume_hero: false;
     in-out property <bool> calendar_episode_artwork: false;
     in-out property <bool> downloads_episode_artwork: false;
+    // Player loading screen: episode still (default) or series poster.
+    in-out property <bool> player_episode_artwork: true;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];

@@ -108,6 +108,7 @@ export component SettingsPage {
     in-out property <bool> home_resume_hero: false;
     in-out property <bool> calendar_episode_artwork: false;
     in-out property <bool> downloads_episode_artwork: false;
+    in-out property <bool> player_episode_artwork: true;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];
@@ -979,8 +980,9 @@ export component SettingsPage {
     // Four actions per Home catalog, followed by add, artwork, devices, Top of
     // Home, the featured catalogs (remove each, then add) and Calendar artwork.
     // Rows after the catalog rows: Add, Episode artwork, Card shape, devices,
-    // Top of Home, featured catalogs, Add catalog, Calendar artwork.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 7; }
+    // Top of Home, featured catalogs, Add catalog, Calendar artwork and the
+    // player loading screen's artwork.
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 8; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -1010,9 +1012,12 @@ export component SettingsPage {
             root.home_catalog_removed(root.kb_home - rows_end - 5);
         } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 5) {
             root.home_catalog_add_requested();
-        } else {
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 6) {
             root.calendar_episode_artwork = !root.calendar_episode_artwork;
             root.schedule_setting("calendar_episode_artwork");
+        } else {
+            root.player_episode_artwork = !root.player_episode_artwork;
+            root.schedule_setting("player_episode_artwork");
         }
     }
 
