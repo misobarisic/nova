@@ -708,7 +708,9 @@ move across a row). The artwork column becomes a right-hand panel: the episode
 still (`DetailBridge.stream_episode_still`, Detail's decoded episode thumbnail,
 else the backdrop), title and synopsis (`stream_episode_overview`, else
 `selected_description`), set in `episodes.rs::apply_stream_episode_context` and
-cleared for spoiler-hidden episodes.
+cleared for spoiler-hidden episodes. Under it, `DetailBridge.stream_rules_line` is the
+active Universal filter rules as one line (`backend_text::stream_rules_line`,
+published from `compute_stream_view`; empty when rules are off or unset).
 
 TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
 with the focus ring, an outlined library button and pill tabs. Stream rows and

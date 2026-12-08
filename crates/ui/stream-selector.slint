@@ -868,6 +868,8 @@ export component StreamSelector inherits Rectangle {
     in property <string> episode_overview;
     in property <image> still;
     in property <string> description;
+    // The active stream rules as one line (Rust: `stream_rules_line`).
+    in property <string> rules_line;
     in property <bool> searching;
     in property <bool> refresh_enabled: true;
     callback refresh_requested();
@@ -1259,6 +1261,12 @@ export component StreamSelector inherits Rectangle {
                 }
                 Text {
                     text: @tr("Select a source to start watching.");
+                    color: Theme.current.text_muted;
+                    font-size: NovaTheme.fs-meta;
+                    wrap: word-wrap;
+                }
+                if root.rules_line != "": Text {
+                    text: root.rules_line;
                     color: Theme.current.text_muted;
                     font-size: NovaTheme.fs-meta;
                     wrap: word-wrap;

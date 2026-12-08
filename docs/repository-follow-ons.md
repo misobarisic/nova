@@ -568,10 +568,8 @@ gated on `InterfaceStyle.tv`:
   rather than tv.html's chips; episode cards have no 1.1 focus scale.
 - **Search**: no voice button (decided out); recent searches show only when
   the keyboard column has room (1080p, not 720p).
-- **Streams**: the right-hand panel has no "your rules" summary line
-  (tv.html's "1080p or better, English audio, cached first"); Nova has no
-  text form of the Universal filter rules yet. The panel's still is the
-  episode thumbnail only when Detail's episode page already decoded it.
+- **Streams**: the right-hand panel's still is the episode thumbnail only
+  when Detail's episode page already decoded it.
 - **Player**: the Up Next card has no episode artwork or countdown (none
   exists); the sheet has no "Search online" row; subtitle style/delay stay in
   the Playback panel's pages.

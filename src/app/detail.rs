@@ -3620,6 +3620,12 @@ impl Bridge {
         if let Some(app) = self.app() {
             app.global::<crate::StreamFiltersBridge>()
                 .set_hidden_count(hidden.min(i32::MAX as usize) as i32);
+            // TV Streams' panel: the rules behind this ranking, one line.
+            let line = text::stream_rules_line(&rules);
+            let bridge = app.global::<crate::DetailBridge>();
+            if bridge.get_stream_rules_line().as_str() != line {
+                bridge.set_stream_rules_line(line.into());
+            }
         }
         if hidden > 0 {
             if filtered.is_empty() && pending_count == 0 {

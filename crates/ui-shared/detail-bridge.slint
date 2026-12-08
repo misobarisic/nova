@@ -87,6 +87,9 @@ export global DetailBridge {
     in-out property <[int]> stream_addon_counts;
     in-out property <string> stream_episode_overview;
     in-out property <image> stream_episode_still;
+    // The active Universal filter rules as one line ("Your rules: 1080p
+    // first · English audio · cached first"); empty hides it.
+    in-out property <string> stream_rules_line;
     in-out property <bool> stream_refresh_enabled: true;
     in-out property <bool> streams_searching;
     in-out property <int> stream_filter;
