@@ -62,6 +62,17 @@ Still to bring across:
   `src/app/settings.rs` and `tests/settings_controls/theme.rs` (free radii and
   spacing replaced by styles; keyboard steps over three choices), and Downloads
   layout tests that read the episode action's label or size.
+- **Main CI red since v0.0.69** (left red on purpose, 2026-12-08): the
+  "Search, library, downloads and profile UI regressions" job fails
+  (`ui_discover`, `ui_library`, `ui_downloads`, `ui_navigation`,
+  `ui_settings_sync`). 35e1072 updated expectations from reading the code
+  without running them (phone bar now has Downloads and More at index 4, More
+  has no Back on phones, TV default screen margin, Downloads row action and
+  TV order, Advanced collapsed in Settings); the job still fails and the
+  failing cases are unknown. Next step: read the job log (or run the five
+  suites once) and fix exactly those cases. The wider snapshot suites
+  (`ui_redesign_snapshots`, `ui_tv_snapshots`) now render the featured
+  banner by default (Top of Home); set `home_resume_hero` for the old frames.
 - **Stream text emoji**: in `tests/ui_redesign_snapshots.rs` (testing backend,
   software renderer) the emoji and flags in the long addon text draw as gaps;
   to be checked on a device. Release titles wrap at zero-width breaks that
