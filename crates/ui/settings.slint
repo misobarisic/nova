@@ -1519,9 +1519,11 @@ export component SettingsPage {
         else if r == 43 { root.kb_edit = 22; }
         else if r == 44 { SettingsBridge.sync_add_peer(SettingsBridge.sync_peer_input); }
         else if r >= 60 && r < 60 + root.sync_peer_n {
-            let peer = SettingsBridge.sync_peers[r - 60];
-            SettingsContent.sync_remove_prompt_id = peer.id;
-            SettingsContent.sync_remove_prompt_name = peer.name == "" ? peer.id : peer.name;
+            // No struct local: Slint's generated Rust moves a field out of a
+            // `let` struct on first use (E0382 when `peer.id` is read twice).
+            SettingsContent.sync_remove_prompt_id = SettingsBridge.sync_peers[r - 60].id;
+            SettingsContent.sync_remove_prompt_name = SettingsBridge.sync_peers[r - 60].name == ""
+                ? SettingsBridge.sync_peers[r - 60].id : SettingsBridge.sync_peers[r - 60].name;
             SettingsContent.sync_remove_prompt_visible = true;
         }
     }

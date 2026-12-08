@@ -383,7 +383,7 @@ component DiscoverHeader {
                 hero_title := Text {
                     x: 0px; y: 0px;
                     // TV: the title is followed by the filter subtitle.
-                    width: InterfaceStyle.tv ? Math.min(self.preferred-width, parent.width) : 100%;
+                    width: InterfaceStyle.tv ? Math.min(self.preferred-width, parent.width) : parent.width;
                     height: Math.max(44px, self.preferred-height);
                     text: @tr("Discover");
                     font-size: InterfaceStyle.tv ? 42px : (root.narrow ? 28px : 32px);
