@@ -2892,10 +2892,12 @@ impl Bridge {
             // Prefer a ready episode thumbnail without first resizing the
             // poster it replaces. Large cached images are resized on a worker,
             // so opening the selector never waits for a Triangle resample.
+            // Settings → Home "Episode artwork while loading" off keeps the poster.
+            let episode_art = active_cache_settings().player_episode_artwork;
             let pixels = app
                 .get_episode_rows()
                 .row_data(local_index)
-                .filter(|row| row.has_thumb)
+                .filter(|row| episode_art && row.has_thumb)
                 .and_then(|row| row.thumb.to_rgba8())
                 .or_else(|| app.get_selected_poster().to_rgba8());
             app.set_player_poster(Image::default());
@@ -2974,6 +2976,11 @@ impl Bridge {
     }
 
     fn load_player_episode_backdrop(&self, series_id: String, episode_id: String, url: String) {
+        // The loading screen keeps the series poster when episode artwork is
+        // off (Settings → Home, "Episode artwork while loading").
+        if !nova_config::active_cache_settings().player_episode_artwork {
+            return;
+        }
         {
             let state = self.shared.lock().unwrap();
             if state

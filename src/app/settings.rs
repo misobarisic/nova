@@ -479,6 +479,7 @@ impl Bridge {
             app.set_home_resume_hero(settings.home_resume_hero);
             app.set_calendar_episode_artwork(settings.calendar_episode_artwork);
             app.set_downloads_episode_artwork(settings.downloads_episode_artwork);
+            app.set_player_episode_artwork(settings.player_episode_artwork);
             app.set_home_devices_enabled(settings.home_devices_enabled);
             app.set_remote_control_enabled(settings.remote_control_enabled);
             app.set_completion_rating_prompts_enabled(settings.completion_rating_prompts_enabled);
@@ -794,6 +795,7 @@ impl Bridge {
                 home_resume_hero: app.get_home_resume_hero(),
                 calendar_episode_artwork: app.get_calendar_episode_artwork(),
                 downloads_episode_artwork: app.get_downloads_episode_artwork(),
+                player_episode_artwork: app.get_player_episode_artwork(),
                 home_devices_enabled: app.get_home_devices_enabled(),
                 remote_control_enabled: app.get_remote_control_enabled(),
                 completion_rating_prompts_enabled: app.get_completion_rating_prompts_enabled(),

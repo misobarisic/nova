@@ -6088,3 +6088,12 @@ msgstr[2] "{n} pravila"
 
 msgid "Manage rules"
 msgstr "Upravljaj pravilima"
+
+msgid "Player loading screen"
+msgstr "Zaslon učitavanja reproduktora"
+
+msgid "Episode artwork while loading"
+msgstr "Slika epizode tijekom učitavanja"
+
+msgid "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
+msgstr "Prikaži sliku epizode iza reproduktora dok se izvor učitava. Isključite za prikaz postera serije."

@@ -324,6 +324,27 @@ export component SettingsHomeModule inherits Window {
                 }
             } }
 
+            // The player's loading screen has no artwork row on the Player
+            // page; its "series poster or episode image" choice joins
+            // Calendar's here, with the other per-surface artwork choices.
+            SectionHeader { label: @tr("Player loading screen"); }
+            SettingsCard { SettingsRow {
+                setting-key: "player_episode_artwork";
+                row-title: @tr("Episode artwork while loading");
+                row-desc: @tr("Show the episode's image behind the player while a stream loads. Turn off to use the show poster.");
+                ToggleSwitch {
+                    name: @tr("Episode artwork while loading");
+                    checked <=> SettingsBridge.player_episode_artwork;
+                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
+                    toggled => {
+                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.kb_zone = 16;
+                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6;
+                        SettingsContent.schedule_setting("player_episode_artwork");
+                    }
+                }
+            } }
+
         }
     }
     if root.tip_label != "": Rectangle {

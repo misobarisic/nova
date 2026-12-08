@@ -967,6 +967,11 @@ cache_settings_type! {
     /// episode rows (the title card keeps the poster). Synced the same way.
     #[serde(default)]
     pub downloads_episode_artwork: bool,
+    /// Show the episode's still behind the player's loading screen instead
+    /// of the series poster. Synced the same way; defaults to the episode
+    /// image, which the loading screen always used before the choice existed.
+    #[serde(default = "default_true")]
+    pub player_episode_artwork: bool,
     /// Show paired-device playback on Home; synced with general settings.
     #[serde(default = "default_true")]
     pub home_devices_enabled: bool,
@@ -1248,6 +1253,7 @@ impl Default for CacheSettings {
             home_resume_hero: false,
             calendar_episode_artwork: false,
             downloads_episode_artwork: false,
+            player_episode_artwork: true,
             home_devices_enabled: true,
             remote_control_enabled: true,
             completion_rating_prompts_enabled: true,
@@ -2447,6 +2453,21 @@ mod tests {
             let restored: CacheSettings =
                 serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
             assert_eq!(restored.home_devices_enabled, visible);
+        }
+    }
+
+    #[test]
+    fn player_episode_artwork_defaults_on_and_round_trips() {
+        // The loading screen showed episode stills before the choice existed.
+        assert!(CacheSettings::default().player_episode_artwork);
+        let older = r#"{"enabled":false,"format":"webp","quality":85}"#;
+        let mut settings: CacheSettings = serde_json::from_str(older).unwrap();
+        assert!(settings.player_episode_artwork);
+        for episode_art in [false, true] {
+            settings.player_episode_artwork = episode_art;
+            let restored: CacheSettings =
+                serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+            assert_eq!(restored.player_episode_artwork, episode_art);
         }
     }
 

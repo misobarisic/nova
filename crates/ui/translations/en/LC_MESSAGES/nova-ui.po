@@ -2248,3 +2248,12 @@ msgstr[1] "{n} rules"
 
 msgid "Manage rules"
 msgstr "Manage rules"
+
+msgid "Player loading screen"
+msgstr "Player loading screen"
+
+msgid "Episode artwork while loading"
+msgstr "Episode artwork while loading"
+
+msgid "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
+msgstr "Show the episode's image behind the player while a stream loads. Turn off to use the show poster."
