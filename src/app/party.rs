@@ -2498,7 +2498,7 @@ impl Bridge {
         if PARTY_STILL_URL.with(|current| *current.borrow() == url) {
             return;
         }
-        PARTY_STILL_URL.with(|current| current.borrow().clone_from(&url));
+        PARTY_STILL_URL.with(|current| current.borrow_mut().clone_from(&url));
         app.global::<crate::PartyBridge>()
             .set_episode_still(Image::default());
         if url.is_empty() {
