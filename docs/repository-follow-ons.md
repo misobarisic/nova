@@ -576,9 +576,6 @@ gated on `InterfaceStyle.tv`:
 - **Player**: the Up Next card has no episode artwork or countdown (none
   exists); the sheet has no "Search online" row; subtitle style/delay stay in
   the Playback panel's pages.
-- **Library**: tv.html's second chip row of sort options is not built: sort
-  stays the toolbar's sort menu, which also carries the direction and shares
-  its keyboard zone with the grid/list and search buttons the preview drops.
 - **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
   wide cards plus a Later row.
 - **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
