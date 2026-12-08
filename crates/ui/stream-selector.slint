@@ -58,7 +58,7 @@ export component StreamFilterPill inherits Rectangle {
     // Off TV the pills are the Cinema chips: outlined, the selected one an
     // accent wash with accent text; TV keeps its filled pills.
     property <bool> chip: !InterfaceStyle.tv;
-    border-radius: root.chip ? self.height / 2 : Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
+    border-radius: Math.min(Theme.button_corner_radius, Math.min(self.width, self.height) / 2);
     // A released Android touch can retain has-hover without a pointer exit.
     background: root.chip
         ? (root.selected ? Theme.current.selection_wash : (root.touch_feedback ? pill_touch.pressed : pill_touch.has-hover) ? NovaTheme.hover-wash : transparent)

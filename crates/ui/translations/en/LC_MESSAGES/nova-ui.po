@@ -2150,3 +2150,21 @@ msgstr "Portrait"
 
 msgid "Landscape"
 msgstr "Landscape"
+
+msgid "Card style"
+msgstr "Card style"
+
+msgid "Choose the corners of posters and cards. Rounded is the default."
+msgstr "Choose the corners of posters and cards. Rounded is the default."
+
+msgid "Button style"
+msgstr "Button style"
+
+msgid "Choose the shape of buttons, chips and filters. Pill is the default."
+msgstr "Choose the shape of buttons, chips and filters. Pill is the default."
+
+msgid "Pill"
+msgstr "Pill"
+
+msgid "Place cards closer together."
+msgstr "Place cards closer together."

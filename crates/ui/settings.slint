@@ -203,12 +203,14 @@ export component SettingsPage {
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
     in-out property <int> accent_color: 6;
-    in-out property <float> card_corner_radius: 10;
-    property <int> radius_preset_index: root.card_corner_radius == 0 ? 0 : root.card_corner_radius == 4 ? 1 : root.card_corner_radius == 10 ? 2 : root.card_corner_radius == 16 ? 3 : root.card_corner_radius == 24 ? 4 : -1;
-    in-out property <float> button_corner_radius: 8;
-    property <int> button_radius_preset_index: root.button_corner_radius == 0 ? 0 : root.button_corner_radius == 4 ? 1 : root.button_corner_radius == 8 ? 2 : root.button_corner_radius == 12 ? 3 : root.button_corner_radius == 24 ? 4 : -1;
+    // Appearance styles (Card style, Button style, Compact) and the radii /
+    // spacing derived from them, which the theme reads.
+    in-out property <int> card_style_index: 0;
+    in-out property <int> button_style_index: 0;
+    in-out property <bool> compact_cards: false;
+    in-out property <float> card_corner_radius: 12;
+    in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
-    property <int> spacing_preset_index: root.card_spacing == 0 ? 0 : root.card_spacing == 4 ? 1 : root.card_spacing == 8 ? 2 : root.card_spacing == 16 ? 3 : root.card_spacing == 32 ? 4 : -1;
     in-out property <float> status_bar_gradient: 80;
     in-out property <bool> transparent_navbar: false;
     in-out property <int> home_backdrop_size: 1;
@@ -383,28 +385,35 @@ export component SettingsPage {
     }
     public function schedule_setting(field: string) { root.settings_edited(field); }
 
+    // Card style: 0 Rounded (12px), 1 Soft (6px), 2 Square.
     public function pick_card_radius(index: int) {
-        root.card_corner_radius = [0, 4, 10, 16, 24][index];
+        root.card_style_index = Math.max(0, Math.min(2, index));
+        root.card_corner_radius = [12, 6, 0][root.card_style_index];
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 2;
-        root.schedule_setting("card_corner_radius");
+        root.schedule_setting("card_style");
     }
 
+    // Button style: 0 Pill (capped at half the control's height), 1 Rounded
+    // (8px), 2 Square (2px). Mirrors `nova_config::ButtonStyle::radius`.
     public function pick_button_radius(index: int) {
-        root.button_corner_radius = [0, 4, 8, 12, 24][index];
+        root.button_style_index = Math.max(0, Math.min(2, index));
+        root.button_corner_radius = [100, 8, 2][root.button_style_index];
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 3;
-        root.schedule_setting("button_corner_radius");
+        root.schedule_setting("button_style");
     }
 
+    // Compact cards: 1 = tighter (4px) spacing, 0 = the default 8px.
     public function pick_card_spacing(index: int) {
-        root.card_spacing = [0, 4, 8, 16, 32][index];
+        root.compact_cards = index == 1;
+        root.card_spacing = root.compact_cards ? 4 : 8;
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 4;
-        root.schedule_setting("card_spacing");
+        root.schedule_setting("compact_cards");
     }
 
     public function restore_theme_defaults() {
@@ -419,8 +428,11 @@ export component SettingsPage {
         root.true_black = false;
         root.background_style_index = 0;
         root.accent_color = 6;
-        root.card_corner_radius = 10;
-        root.button_corner_radius = 8;
+        root.card_style_index = 0;
+        root.button_style_index = 0;
+        root.compact_cards = false;
+        root.card_corner_radius = 12;
+        root.button_corner_radius = 100;
         root.card_spacing = 8;
         root.status_bar_gradient = 80;
         root.transparent_navbar = false;
@@ -428,9 +440,9 @@ export component SettingsPage {
         root.detail_backdrop_size = 1;
         root.hero_title_alignment = 1;
         root.schedule_setting("background_style");
-        root.schedule_setting("card_corner_radius");
-        root.schedule_setting("button_corner_radius");
-        root.schedule_setting("card_spacing");
+        root.schedule_setting("card_style");
+        root.schedule_setting("button_style");
+        root.schedule_setting("compact_cards");
         root.schedule_setting("status_bar_gradient");
         root.schedule_setting("transparent_navbar");
         root.schedule_setting("home_backdrop_size");
@@ -444,21 +456,11 @@ export component SettingsPage {
             root.true_black = root.background_style_index == 2;
             root.schedule_setting("background_style");
         } else if (root.kb_theme == 2) {
-            // Step to the adjacent preset, including from older custom values.
-            root.card_corner_radius = direction < 0
-                ? (root.card_corner_radius > 16 ? 16 : root.card_corner_radius > 10 ? 10 : root.card_corner_radius > 4 ? 4 : 0)
-                : (root.card_corner_radius < 4 ? 4 : root.card_corner_radius < 10 ? 10 : root.card_corner_radius < 16 ? 16 : 24);
-            root.schedule_setting("card_corner_radius");
+            root.pick_card_radius(root.card_style_index + direction);
         } else if (root.kb_theme == 3) {
-            root.button_corner_radius = direction < 0
-                ? (root.button_corner_radius > 12 ? 12 : root.button_corner_radius > 8 ? 8 : root.button_corner_radius > 4 ? 4 : 0)
-                : (root.button_corner_radius < 4 ? 4 : root.button_corner_radius < 8 ? 8 : root.button_corner_radius < 12 ? 12 : 24);
-            root.schedule_setting("button_corner_radius");
+            root.pick_button_radius(root.button_style_index + direction);
         } else if (root.kb_theme == 4) {
-            root.card_spacing = direction < 0
-                ? (root.card_spacing > 16 ? 16 : root.card_spacing > 8 ? 8 : root.card_spacing > 4 ? 4 : 0)
-                : (root.card_spacing < 4 ? 4 : root.card_spacing < 8 ? 8 : root.card_spacing < 16 ? 16 : 32);
-            root.schedule_setting("card_spacing");
+            root.pick_card_spacing(direction > 0 ? 1 : 0);
         } else if (root.kb_theme == 5) {
             root.status_bar_gradient = Math.max(0, Math.min(100, root.status_bar_gradient + direction));
             root.schedule_setting("status_bar_gradient");

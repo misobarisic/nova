@@ -5959,3 +5959,21 @@ msgstr "Uspravno"
 
 msgid "Landscape"
 msgstr "Položeno"
+
+msgid "Card style"
+msgstr "Stil kartica"
+
+msgid "Choose the corners of posters and cards. Rounded is the default."
+msgstr "Odaberite kutove postera i kartica. Zaobljeno je zadano."
+
+msgid "Button style"
+msgstr "Stil gumba"
+
+msgid "Choose the shape of buttons, chips and filters. Pill is the default."
+msgstr "Odaberite oblik gumba, oznaka i filtara. Kapsula je zadana."
+
+msgid "Pill"
+msgstr "Kapsula"
+
+msgid "Place cards closer together."
+msgstr "Smjestite kartice bliže jednu drugoj."

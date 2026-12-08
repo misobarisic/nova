@@ -271,6 +271,102 @@ impl AccentColor {
     }
 }
 
+/// Corner shape of media and detail cards (Settings → Appearance).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CardStyle {
+    #[default]
+    Rounded,
+    Soft,
+    Square,
+}
+
+impl CardStyle {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Soft,
+            2 => Self::Square,
+            _ => Self::Rounded,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Rounded => 0,
+            Self::Soft => 1,
+            Self::Square => 2,
+        }
+    }
+
+    /// Corner radius in logical pixels.
+    pub fn radius(self) -> u32 {
+        match self {
+            Self::Rounded => 12,
+            Self::Soft => 6,
+            Self::Square => 0,
+        }
+    }
+
+    /// The one-time reading of the old free `card_corner_radius` setting.
+    pub fn from_legacy_radius(radius: u32) -> Self {
+        match radius {
+            0 => Self::Square,
+            1..=7 => Self::Soft,
+            _ => Self::Rounded,
+        }
+    }
+}
+
+/// Corner shape of shared buttons, chips, filter pills and icon buttons.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonStyle {
+    #[default]
+    Pill,
+    Rounded,
+    Square,
+}
+
+impl ButtonStyle {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Rounded,
+            2 => Self::Square,
+            _ => Self::Pill,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Pill => 0,
+            Self::Rounded => 1,
+            Self::Square => 2,
+        }
+    }
+
+    /// Corner radius in logical pixels; controls cap it at half their height,
+    /// so Pill is fully round (and round icon buttons stay circles).
+    pub fn radius(self) -> u32 {
+        match self {
+            Self::Pill => BUTTON_PILL_RADIUS,
+            Self::Rounded => 8,
+            Self::Square => 2,
+        }
+    }
+
+    /// The one-time reading of the old free `button_corner_radius` setting.
+    pub fn from_legacy_radius(radius: u32) -> Self {
+        match radius {
+            0..=2 => Self::Square,
+            3..=15 => Self::Rounded,
+            _ => Self::Pill,
+        }
+    }
+}
+
+/// Radius large enough for every control to cap at half its height.
+pub const BUTTON_PILL_RADIUS: u32 = 100;
+
 /// Shared surface palette, independent of the accent used for actions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1091,15 +1187,25 @@ cache_settings_type! {
     /// Settings saved before accents existed were violet: keep them violet.
     #[serde(default = "legacy_accent_color")]
     pub accent_color: AccentColor,
-    /// Corner radius in logical pixels for shared buttons and controls.
-    /// Synced unless overridden; individual controls cap it at half their size.
-    #[serde(default = "default_button_corner_radius")]
+    /// Card corners (Settings → Appearance → Card style). Synced unless
+    /// overridden. `None` only in settings saved before the style choices:
+    /// `card_style()` then reads the old free radius once, and the next save
+    /// stores the style.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_style: Option<CardStyle>,
+    /// Shared buttons and chips (Settings → Appearance → Button style).
+    /// Synced unless overridden; migrated like `card_style`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_style: Option<ButtonStyle>,
+    /// Tighter spacing between media/detail cards. Synced unless overridden.
+    #[serde(default)]
+    pub compact_cards: bool,
+    /// Old free shape settings, read only to migrate them; never written.
+    #[serde(default = "default_button_corner_radius", skip_serializing)]
     pub button_corner_radius: u32,
-    /// Corner radius in logical pixels for media and detail cards. Synced unless overridden.
-    #[serde(default = "default_card_corner_radius")]
+    #[serde(default = "default_card_corner_radius", skip_serializing)]
     pub card_corner_radius: u32,
-    /// Space in logical pixels between media/detail cards. Synced unless overridden.
-    #[serde(default = "default_card_spacing")]
+    #[serde(default = "default_card_spacing", skip_serializing)]
     pub card_spacing: u32,
     /// Dark top artwork fade strength in percent; zero disables it.
     #[serde(default = "default_status_bar_gradient")]
@@ -1262,6 +1368,9 @@ impl Default for CacheSettings {
             language: Language::English,
             background_style: BackgroundStyle::default(),
             accent_color: AccentColor::default(),
+            card_style: Some(CardStyle::default()),
+            button_style: Some(ButtonStyle::default()),
+            compact_cards: false,
             button_corner_radius: default_button_corner_radius(),
             card_corner_radius: default_card_corner_radius(),
             card_spacing: default_card_spacing(),
@@ -1278,6 +1387,23 @@ impl Default for CacheSettings {
 }
 
 impl CacheSettings {
+    /// Card style, reading the old free radius once for older settings.
+    pub fn card_style(&self) -> CardStyle {
+        self.card_style
+            .unwrap_or_else(|| CardStyle::from_legacy_radius(self.card_corner_radius))
+    }
+
+    /// Button style, reading the old free radius once for older settings.
+    pub fn button_style(&self) -> ButtonStyle {
+        self.button_style
+            .unwrap_or_else(|| ButtonStyle::from_legacy_radius(self.button_corner_radius))
+    }
+
+    /// Gap between cards in logical pixels: today's 8, or 4 when compact.
+    pub fn card_gap(&self) -> u32 {
+        if self.compact_cards { 4 } else { 8 }
+    }
+
     /// Desktop external playback is suspended until its progress tracking is
     /// reworked. Keep the saved device preference for Android and future use.
     pub fn uses_external_player(&self) -> bool {
@@ -2218,32 +2344,40 @@ mod tests {
     }
 
     #[test]
-    fn card_theme_defaults_migrate_older_settings_and_preserve_square_zero_gap() {
+    fn shape_styles_migrate_old_radii_once_and_round_trip() {
         let older = r#"{"enabled":false,"format":"webp","quality":85,"downscale":true}"#;
-        let mut settings: CacheSettings = serde_json::from_str(older).unwrap();
-        assert_eq!(settings.card_corner_radius, 10);
-        assert_eq!(settings.card_spacing, 8);
+        let settings: CacheSettings = serde_json::from_str(older).unwrap();
+        assert_eq!(settings.card_style(), CardStyle::Rounded);
         assert!(settings.transparent_navbar);
         assert!(!CacheSettings::default().transparent_navbar);
-        settings.card_corner_radius = 0;
-        settings.card_spacing = 0;
-        settings.transparent_navbar = false;
-        let restored: CacheSettings =
-            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
-        assert_eq!(restored.card_corner_radius, 0);
-        assert_eq!(restored.card_spacing, 0);
-        assert!(!restored.transparent_navbar);
-    }
-
-    #[test]
-    fn button_radius_defaults_for_older_settings_and_round_trips() {
-        let older = r#"{"enabled":false,"format":"webp","quality":85,"downscale":true}"#;
-        let mut settings: CacheSettings = serde_json::from_str(older).unwrap();
-        assert_eq!(settings.button_corner_radius, 8);
-        settings.button_corner_radius = 24;
-        let restored: CacheSettings =
-            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
-        assert_eq!(restored.button_corner_radius, 24);
+        for (radius, style) in [(0, CardStyle::Square), (4, CardStyle::Soft), (7, CardStyle::Soft), (10, CardStyle::Rounded), (24, CardStyle::Rounded)] {
+            let old: CacheSettings =
+                serde_json::from_str(&format!(r#"{{"card_corner_radius":{radius}}}"#)).unwrap();
+            assert_eq!(old.card_style(), style);
+        }
+        for (radius, style) in [(0, ButtonStyle::Square), (2, ButtonStyle::Square), (3, ButtonStyle::Rounded), (15, ButtonStyle::Rounded), (16, ButtonStyle::Pill)] {
+            let old: CacheSettings =
+                serde_json::from_str(&format!(r#"{{"button_corner_radius":{radius}}}"#)).unwrap();
+            assert_eq!(old.button_style(), style);
+        }
+        // Once a style is stored the old fields are ignored and not written.
+        let mut settings = CacheSettings {
+            card_style: Some(CardStyle::Square),
+            button_style: Some(ButtonStyle::Rounded),
+            compact_cards: true,
+            card_corner_radius: 24,
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&settings).unwrap();
+        assert!(json.get("card_corner_radius").is_none());
+        let restored: CacheSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.card_style(), CardStyle::Square);
+        assert_eq!(restored.button_style(), ButtonStyle::Rounded);
+        assert_eq!(restored.card_gap(), 4);
+        settings.compact_cards = false;
+        assert_eq!(settings.card_gap(), 8);
+        assert_eq!(CacheSettings::default().card_style(), CardStyle::Rounded);
+        assert_eq!(CacheSettings::default().button_style(), ButtonStyle::Pill);
     }
 
     #[test]

@@ -205,8 +205,13 @@ export global SettingsBridge {
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
     in-out property <int> accent_color: 6;
-    in-out property <float> card_corner_radius: 10;
-    in-out property <float> button_corner_radius: 8;
+    in-out property <float> card_corner_radius: 12;
+    // Settings → Appearance styles; the float radii/spacing above and below
+    // are derived from them (Rust `CardStyle`/`ButtonStyle`).
+    in-out property <int> card_style_index: 0;
+    in-out property <int> button_style_index: 0;
+    in-out property <bool> compact_cards: false;
+    in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
     in-out property <float> status_bar_gradient: 80;
     in-out property <bool> transparent_navbar: false;

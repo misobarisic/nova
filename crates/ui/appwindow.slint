@@ -763,6 +763,9 @@ export component AppWindow inherits Window {
         accent_color <=> root.accent_color;
         background_style_index <=> root.background_style_index;
         card_corner_radius <=> root.card_corner_radius;
+        card_style_index <=> root.card_style_index;
+        button_style_index <=> root.button_style_index;
+        compact_cards <=> root.compact_cards;
         button_corner_radius <=> root.button_corner_radius;
         card_spacing <=> root.card_spacing;
         status_bar_gradient <=> root.status_bar_gradient;
@@ -1728,8 +1731,11 @@ export component AppWindow inherits Window {
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
     in-out property <int> accent_color: 6;
-    in-out property <float> card_corner_radius: 10;
-    in-out property <float> button_corner_radius: 8;
+    in-out property <float> card_corner_radius: 12;
+    in-out property <int> card_style_index: 0;
+    in-out property <int> button_style_index: 0;
+    in-out property <bool> compact_cards: false;
+    in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
     in-out property <float> status_bar_gradient: 80;
     in-out property <bool> transparent_navbar: false;
@@ -3289,7 +3295,7 @@ export component AppWindow inherits Window {
         y: root.height - root.safe-area-insets.bottom - self.height - 18px;
         width: Math.max(1px,root.width - root.safe-area-insets.left - root.safe-area-insets.right - 36px);
         height: policy_search_actions.preferred-height + 24px;
-        background: Theme.current.popup; border-radius: Theme.button_corner_radius;
+        background: Theme.current.popup; border-radius: Math.min(Theme.button_corner_radius, 16px);
         policy_search_actions := HorizontalLayout { x:12px; y:12px; width:parent.width - 24px; spacing:12px;
             if root.modal_visible: PillButton { label:@tr("Allow this title"); wrap_label:true; clicked => { MoreBridge.policy_allow_selected_title(); } }
             PillButton { label:@tr("Done choosing titles"); wrap_label:true; clicked => { MoreBridge.policy_finish_title_search(); } }
