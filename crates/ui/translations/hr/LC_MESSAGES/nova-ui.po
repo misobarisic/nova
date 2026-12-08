@@ -6135,3 +6135,9 @@ msgstr "Držite OK"
 
 msgid "To start"
 msgstr "Na početak"
+
+msgid "New"
+msgstr "Novo"
+
+msgid "Show day"
+msgstr "Prikaži dan"
