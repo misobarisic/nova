@@ -1184,36 +1184,7 @@ export component DetailPage {
                                     font-size: root.narrow ? 34px : InterfaceStyle.tv ? 64px : (root.width >= 1200px ? 64px : 44px);
                                     max-lines: 3;
                                 }
-                                // TV: one meta line (kind badge, years, genres), as on Home's hero.
-                                if InterfaceStyle.tv: HorizontalLayout {
-                                    spacing: 14px;
-                                    alignment: start;
-                                    Rectangle {
-                                        height: 36px;
-                                        width: tv_kind.preferred-width + 20px;
-                                        border-radius: 6px;
-                                        border-width: 2px;
-                                        border-color: Theme.current.text_primary.transparentize(0.55);
-                                        tv_kind := Text {
-                                            text: root.is_movie ? @tr("Movie") : @tr("Series");
-                                            font-size: 20px; font-weight: 700; letter-spacing: 0.5px;
-                                            color: Theme.current.text_bright;
-                                            horizontal-alignment: center; vertical-alignment: center;
-                                        }
-                                    }
-                                    Text {
-                                        property <int> n: root.selected_genre_list.length;
-                                        text: root.selected_year
-                                            + (self.n > 0 ? (root.selected_year != "" ? "  ·  " : "") + root.selected_genre_list[0] : "")
-                                            + (self.n > 1 ? " · " + root.selected_genre_list[1] : "")
-                                            + (self.n > 2 ? " · " + root.selected_genre_list[2] : "");
-                                        font-size: 24px;
-                                        color: Theme.current.text_primary;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                }
-                                if root.selected_year != "" && !InterfaceStyle.tv: Text {
+                                if root.selected_year != "": Text {
                                     text: root.selected_year;
                                     color: Theme.current.text_hero_metadata;
                                     font-size: InterfaceStyle.tv ? 26px : (root.narrow ? 16px : 21px);
@@ -1222,7 +1193,7 @@ export component DetailPage {
                                 }
                                 // Chips hug their labels and shrink (eliding) only
                                 // when the row runs out of room.
-                                if !InterfaceStyle.tv: HorizontalLayout {
+                                HorizontalLayout {
                                     min-width: 0px;
                                     spacing: 8px;
                                     alignment: start;

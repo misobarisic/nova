@@ -20,7 +20,7 @@ export component DetailEpisodesModule inherits Window {
         if root.generation == DetailContent.episodes_generation && DetailBridge.detail_tab == 3 { DetailContent.episodes_height = root.measured_height; }
     }
     private property <bool> compact_search: DetailBridge.viewport_width > DetailBridge.viewport_height && DetailBridge.viewport_height < 500px;
-    property <int> ep_cols: DetailBridge.narrow ? 1 : Math.min(4, Math.max(2, Math.floor((root.episode_content_w + root.card-gap) / ((InterfaceStyle.tv ? 380px : 320px) + root.card-gap))));
+    property <int> ep_cols: DetailBridge.narrow ? 1 : Math.min(4, Math.max(2, Math.floor((root.episode_content_w + root.card-gap) / ((InterfaceStyle.tv ? 460px : 320px) + root.card-gap))));
     // Equal-width episode cards: grid columns start at each cell's
     // preferred width (full unwrapped text even when wrapped — see Text
     // docs), so without an explicit cell width columns track content
@@ -499,8 +499,7 @@ export component DetailEpisodesModule inherits Window {
                     // synopsis metadata are unavailable.
                     // TV metadata grows with its measured content, leaving a clear
                     // band for the number/watched badges above long titles.
-                    // TV: a 16:9 still with the title and meta below it.
-                    height: InterfaceStyle.tv ? self.width * 9 / 16 + 84px : Math.max(240px, self.width * 0.43);
+                    height: Math.max(InterfaceStyle.tv ? Math.max(240px, episode_content.preferred-height + 82px) : 240px, self.width * 0.43);
                     // Hard containment: on some renderer
                     // paths overflowing text is painted
                     // past its element instead of being
@@ -508,13 +507,15 @@ export component DetailEpisodesModule inherits Window {
                     // clip (nothing may reach the next
                     // row's thumbnails).
                     clip: true;
-                    background: InterfaceStyle.tv ? transparent : Theme.current.episode_card;
+                    background: Theme.current.episode_card;
                     border-radius: Theme.card_corner_radius;
-                    // TV: focus is a white ring on the still (drawn below).
+                    // TV: the card clips its text, so focus is a thick white
+                    // border plus a slight lift instead of the outer ring.
                     property <bool> kb_here: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i;
-                    property <length> still-h: InterfaceStyle.tv ? self.width * 9 / 16 : self.height;
-                    border-width: InterfaceStyle.tv ? 0px : self.kb_here ? 2px : 1px;
-                    border-color: self.kb_here ? Theme.current.focus_ring : Theme.current.border_card;
+                    border-width: self.kb_here ? (InterfaceStyle.tv ? 4px : 2px) : 1px;
+                    border-color: self.kb_here ? (InterfaceStyle.tv ? #ffffff : Theme.current.focus_ring) : Theme.current.border_card;
+                    transform-scale: InterfaceStyle.tv && self.kb_here ? 1.04 : 1.0;
+                    animate transform-scale { duration: 120ms; easing: ease-out; }
 
                     // Card menu: desktop right-click opens the
                     // native popup at the cursor; touch hold
@@ -590,37 +591,13 @@ export component DetailEpisodesModule inherits Window {
 
                     // Full-bleed artwork: badges stay at the top while
                     // text sits over a dark, continuous bottom scrim.
-                    if InterfaceStyle.tv: Rectangle {
-                        width: 100%; height: ep_card.still-h;
-                        border-radius: Theme.card_corner_radius;
-                        background: Theme.current.episode_card;
-                        clip: true;
-                        if e.has_thumb: Image { width: 100%; height: 100%; source: e.thumb; image-fit: cover; }
-                    }
-                    if e.has_thumb && !InterfaceStyle.tv: episode_artwork := Image {
+                    if e.has_thumb: episode_artwork := Image {
                         x: 0px; y: 0px;
                         width: 100%; height: 100%;
                         source: e.thumb;
                         image-fit: cover;
                     }
-                    if InterfaceStyle.tv && !e.watched && e.progress > 0: Rectangle {
-                        x: 12px; y: ep_card.still-h - 16px;
-                        width: parent.width - 24px; height: 5px;
-                        border-radius: 2.5px;
-                        background: Theme.current.progress_track_overlay;
-                        Rectangle {
-                            x: 0px; height: 100%; border-radius: 2.5px;
-                            width: parent.width * Math.max(0, Math.min(1, e.progress));
-                            background: Theme.current.progress_fill;
-                        }
-                    }
-                    if InterfaceStyle.tv: Rectangle {
-                        width: 100%; height: ep_card.still-h;
-                        border-radius: Theme.card_corner_radius;
-                        border-width: ep_card.kb_here ? 4px : 0px;
-                        border-color: #ffffff;
-                    }
-                    if !InterfaceStyle.tv: Image {
+                    Image {
                         x: 0px; y: 0px;
                         width: 100%; height: 100%;
                         source: @image-url("../../assets/episode-card-scrim.svg");
@@ -628,7 +605,7 @@ export component DetailEpisodesModule inherits Window {
                         image-fit: fill;
                     }
 
-                    if e.ep_no != "" && !InterfaceStyle.tv: Rectangle {
+                    if e.ep_no != "": Rectangle {
                         x: 14px; y: 14px;
                         width: episode_badge.preferred-width + 24px;
                         height: InterfaceStyle.tv ? 36px : 30px;
@@ -664,40 +641,21 @@ export component DetailEpisodesModule inherits Window {
                     // Measure with the same font as the visible title:
                     // a guessed line height can elide its second line.
                     episode_title_measure := Text {
-                        width: (ep_card.width - 32px) * (ep_card.width > 520px ? 0.75 : 1.0);
+                        width: episode_title.width;
                         text: e.text;
-                        font-size: Math.max(18px, Math.min(24px, ep_card.width * 0.045));
+                        font-size: episode_title.font-size;
                         font-weight: 700;
                         wrap: word-wrap;
                         visible: false;
                     }
                     episode_title_two_lines := Text {
                         text: "Ag\nAg";
-                        font-size: Math.max(18px, Math.min(24px, ep_card.width * 0.045));
+                        font-size: episode_title.font-size;
                         font-weight: 700;
                         visible: false;
                     }
 
-                    if InterfaceStyle.tv: VerticalLayout {
-                        y: ep_card.still-h + 12px;
-                        width: ep_card.width;
-                        spacing: 4px;
-                        alignment: start;
-                        Text {
-                            text: e.text;
-                            color: ep_card.kb_here ? Theme.current.text_bright : Theme.current.text_primary;
-                            font-size: 22px;
-                            font-weight: ep_card.kb_here ? 700 : 500;
-                            overflow: elide;
-                        }
-                        Text {
-                            text: e.runtime + (e.runtime != "" && e.date != "" ? " · " : "") + e.date;
-                            color: Theme.current.text_muted;
-                            font-size: 20px;
-                            overflow: elide;
-                        }
-                    }
-                    if !InterfaceStyle.tv: episode_content := VerticalLayout {
+                    episode_content := VerticalLayout {
                         x: 16px;
                         y: ep_card.height - self.height - 16px;
                         width: ep_card.width - 32px;
@@ -709,7 +667,7 @@ export component DetailEpisodesModule inherits Window {
                             width: parent.width * (ep_card.width > 520px ? 0.75 : 1.0);
                             text: e.text;
                             color: Theme.current.text_bright;
-                            font-size: Math.max(18px, Math.min(24px, ep_card.width * 0.045));
+                            font-size: InterfaceStyle.tv ? 26px : Math.max(18px, Math.min(24px, ep_card.width * 0.045));
                             font-weight: 700;
                             height: Math.min(episode_title_measure.preferred-height, episode_title_two_lines.preferred-height) + 1px;
                             vertical-alignment: top;
