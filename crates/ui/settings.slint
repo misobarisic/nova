@@ -1314,7 +1314,7 @@ export component SettingsPage {
     property <bool> adv_zone: (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6)
         || (root.sel == 5 && root.kb_zone == 9) || (root.sel == 6 && root.kb_zone == 10) || (root.sel == 14 && root.kb_zone == 17);
     property <bool> kb_adv_focused: root.kb_active && root.adv_shown && root.adv_zone
-        && (root.kb_adv || (root.kb_zone == 9 && !SettingsContent.advanced_visible && root.kb_pr == root.kb_player_existing_n()));
+        && (root.kb_adv || (root.kb_zone == 9 && !SettingsContent.advanced_visible && root.kb_pr == SettingsContent.kb_player_stream_filters_row()));
     changed kb_zone => { root.kb_adv = false; }
     changed kb_hr => { root.kb_adv = false; }
     changed kb_dr => { root.kb_adv = false; }
