@@ -2135,3 +2135,6 @@ msgstr "No cast or crew listed for this title."
 
 msgid "No similar titles found yet."
 msgstr "No similar titles found yet."
+
+msgid "Download"
+msgstr "Download"

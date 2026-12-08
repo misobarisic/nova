@@ -305,6 +305,63 @@ fn split_stream_card(label: &str, detail: &str) -> StreamCardText {
     }
 }
 
+/// The Cinema stream row's quality badge, addon name and one meta line,
+/// derived from the card text: `metadata` is "Addon\nQuality" for most addons
+/// and the description carries "👤 seeders 💾 size ⚙ site" plus free lines.
+pub(crate) struct StreamRowFacts {
+    pub quality: String,
+    pub addon: String,
+    pub meta: String,
+}
+
+pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
+    let mut lines = card.metadata.lines().map(str::trim).filter(|l| !l.is_empty());
+    let addon = lines.next().unwrap_or_default().to_owned();
+    let quality = std::iter::once(card.metadata.as_str())
+        .chain(std::iter::once(card.title.as_str()))
+        .find_map(stream_quality)
+        .unwrap_or_default();
+    let mut parts: Vec<String> = Vec::new();
+    if !card.size.is_empty() {
+        parts.push(card.size.clone());
+    }
+    for line in card.description.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if line.contains('👤') || line.contains('💾') || line.contains('⚙') {
+            if let Some(seeders) = line
+                .split('👤')
+                .nth(1)
+                .and_then(|rest| rest.split_whitespace().next())
+                .filter(|n| n.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'))
+            {
+                parts.push(text::seeders(seeders));
+            }
+        } else {
+            parts.push(line.to_owned());
+        }
+    }
+    StreamRowFacts {
+        quality,
+        addon,
+        meta: parts.join(" · "),
+    }
+}
+
+/// "4K", "1080p", "720p", "480p" from a label or release name.
+fn stream_quality(text: &str) -> Option<String> {
+    let lower = text.to_ascii_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.iter().any(|w| matches!(*w, "2160p" | "4k" | "uhd")) {
+        return Some("4K".into());
+    }
+    ["1080p", "720p", "576p", "480p"]
+        .into_iter()
+        .find(|q| words.contains(q))
+        .map(str::to_owned)
+}
+
 /// Old download jobs retain only the combined display string. Reconstruct
 /// their presentation without migrating or rewriting the stored jobs.
 pub(crate) fn downloaded_stream_card(job: &DownloadJob) -> StreamCardText {

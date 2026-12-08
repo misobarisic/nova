@@ -5944,3 +5944,6 @@ msgstr "Za ovaj naslov nisu navedeni glumci ni ekipa."
 
 msgid "No similar titles found yet."
 msgstr "Još nema sličnih naslova."
+
+msgid "Download"
+msgstr "Preuzmite"

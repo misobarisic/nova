@@ -1754,6 +1754,22 @@ mod stream_display_tests {
     }
 
     #[test]
+    fn stream_row_facts_lead_with_quality_and_one_meta_line() {
+        let stream = s(
+            Some("Torrentio\n4k DV | HDR"),
+            Some("Show.S01E01.2160p.mkv\n👤 42 💾 1.1 GB ⚙ NyaaSi\nDual audio"),
+            None,
+        );
+        let facts = stream_row_facts(&stream_card_text(&stream));
+        assert_eq!(facts.quality, "4K");
+        assert_eq!(facts.addon, "Torrentio");
+        assert_eq!(facts.meta, "1.1 GB · 42 seeders · Dual audio");
+        let plain = stream_row_facts(&stream_card_text(&s(Some("Addon"), Some("Release"), None)));
+        assert_eq!(plain.quality, "");
+        assert_eq!(plain.meta, "");
+    }
+
+    #[test]
     fn structured_stream_size_wins_over_display_text() {
         let mut stream = s(Some("Addon"), Some("Release\n💾 2.0 GB"), None);
         stream.extra.insert(

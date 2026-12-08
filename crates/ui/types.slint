@@ -80,6 +80,15 @@ export struct StreamRow {
     party_recommended: bool,
     download_progress: float,
     download_action: int,
+    /// Cinema row presentation: the quality badge ("4K", "1080p"; empty when
+    /// unknown), the addon name and one meta line (size · seeders · the
+    /// release's other facts). Built by `streams::stream_row_facts`.
+    quality: string,
+    addon: string,
+    meta: string,
+    /// A file the row's download button may start (not a browser link, an
+    /// unsupported source or an existing download).
+    downloadable: bool,
 }
 
 /// One completed downloaded episode shown in Settings → Downloads →
