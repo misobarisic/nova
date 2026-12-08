@@ -28,10 +28,12 @@ and Card shape in the keyboard zones), Discover's scope chip, Library pills,
 the desktop Smart downloads panel and the player loading artwork choice.
 What still differs from the preview:
 
-- **Calendar**: phones still open on Month (the preview opens on the week
-  strip + Timeline), Timeline has no week stepping, the desktop header keeps
-  the search field and the text Reminders/Export button instead of icon
-  buttons, and agenda rows have no air time or New badge (no data for them).
+- **Calendar**: phones keep an icon for Reminders/Export (the phone preview
+  draws none; reminders must stay reachable) and stack Month/Timeline, scope
+  and the period into rows below 440px; TV keeps previous/next week, Today and
+  reminders chips tv.html does not draw, and drops the series search and
+  Next episode/All releases scope (TV preview has neither). TV cards use the
+  series poster cropped to 16:9 unless episode artwork is on (no backdrops).
 - **Player OSD**: no seek thumbnails (the backend has no preview frames;
   decided out); the top bar has no More button (the gear stays in the bottom
   row).
@@ -583,8 +585,6 @@ gated on `InterfaceStyle.tv`:
   kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
   than tv.html's white fill). Discover keeps one dropdown chip per filter
   instead of tv.html's rows listing every type, catalog and genre.
-- **Calendar**: TV keeps the vertical agenda instead of tv.html's day row of
-  wide cards plus a Later row.
 - **Shared controls**: Home cards and the keyboard use `NvFocusRing`;
   `TvFocusRing` remains in Library and Discover posters, Detail's two hero
   buttons and the player's two round controls.
