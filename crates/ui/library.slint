@@ -809,7 +809,11 @@ export component LibraryPage {
                                 }
 
                                 // The shared quiet pill (dark fill, colour dot); TV keeps the fill.
-                                if card.status != "" && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
+                                // A grid already filtered by this status says it once in
+                                // the selected chip; repeating it on every poster is noise.
+                                // Bucket names and `status_key` share the stored English value.
+                                if card.status != "" && card.status_key != root.library_filter_category
+                                    && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
                                     // Category colors must not depend on translated captions.
                                     status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
                                         : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
