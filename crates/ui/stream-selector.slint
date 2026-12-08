@@ -308,47 +308,17 @@ component StreamList {
                 border-radius: Theme.card_corner_radius;
                 // Black cards need an edge against the black canvas; keyboard
                 // focus retains its stronger accent ring in either theme.
-                // TV: a thick white border reads from the sofa (the row clips,
-                // so the ring cannot sit outside it).
-                border-width: stream_row.focused ? (InterfaceStyle.tv ? 4px : 2px) : (Theme.true_black ? 1px : 0px);
-                border-color: stream_row.focused ? (InterfaceStyle.tv ? #ffffff : Theme.current.focus_ring) : Theme.current.border_soft;
+                border-width: stream_row.focused ? 2px : (Theme.true_black ? 1px : 0px);
+                border-color: stream_row.focused ? Theme.current.focus_ring : Theme.current.border_soft;
                 clip: true;
-
-                // TV quality block: 4K / HD / SD over the exact resolution.
-                if InterfaceStyle.tv && st.quality != "": Rectangle {
-                    x: 20px;
-                    y: (parent.height - self.height) / 2;
-                    width: 96px;
-                    height: 76px;
-                    border-radius: 10px;
-                    background: st.quality == "4K" ? Theme.current.text_bright : Theme.current.control_hover;
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 2px;
-                        Text {
-                            text: st.quality;
-                            font-size: 30px;
-                            font-weight: 800;
-                            horizontal-alignment: center;
-                            color: st.quality == "4K" ? Theme.current.artwork_canvas : Theme.current.text_bright;
-                        }
-                        Text {
-                            text: st.resolution;
-                            font-size: 18px;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            color: st.quality == "4K" ? Theme.current.artwork_canvas : Theme.current.text_secondary;
-                        }
-                    }
-                }
 
                 VerticalLayout {
                     width: 100%;
                     min-width: 0px;
-                    padding-top: InterfaceStyle.tv ? 18px : 12px;
-                    padding-bottom: InterfaceStyle.tv ? 18px : 12px;
-                    padding-left: InterfaceStyle.tv && st.quality != "" ? 136px : InterfaceStyle.tv ? 24px : 16px;
-                    padding-right: InterfaceStyle.tv ? 24px : 16px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    padding-left: 16px;
+                    padding-right: 16px;
                     // Explicit so the hidden `row_measure` (same spacing)
                     // matches this layout's content height exactly.
                     spacing: 6px;
@@ -361,7 +331,7 @@ component StreamList {
                         card_metadata := Text {
                             text: st.metadata;
                             color: Theme.current.text_primary;
-                            font-size: InterfaceStyle.tv ? 24px : 16px;
+                            font-size: InterfaceStyle.tv ? 21px : 16px;
                             font-weight: 700;
                             wrap: word-wrap;
                             vertical-alignment: center;
@@ -371,12 +341,8 @@ component StreamList {
                         Rectangle { width: 44px; horizontal-stretch: 0; }
                     }
 
-                    // TV: the first row is the best match by your stream order;
-                    // say why when there is a reason beyond the order itself.
-                    if st.last_used || st.recommended || st.party_recommended || (InterfaceStyle.tv && i + root.page_start == 0): last_used_label := Text {
-                        text: InterfaceStyle.tv && i + root.page_start == 0
-                            ? @tr("Best match") + (st.party_recommended ? " · " + @tr("Watch party recommended") : st.last_used ? " · " + @tr("Last used") : st.recommended ? " · " + @tr("Like your last choice") : "")
-                            : st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
+                    if st.last_used || st.recommended || st.party_recommended: last_used_label := Text {
+                        text: st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
                         color: Theme.current.accent;
                         font-size: InterfaceStyle.tv ? 18px : 12px;
                         font-weight: 600;
@@ -469,18 +435,16 @@ component StreamList {
                     height: 0;
                     clip: true;
 
-                    // TV: match the quality block's inset and the 18px padding.
                     row_measure := VerticalLayout {
-                        width: Math.max(0px, mrow.width - (InterfaceStyle.tv ? (st.quality != "" ? 160px : 48px) : 32px));
+                        width: Math.max(0px, mrow.width - 32px);
                         spacing: 6px;
-                        padding-top: InterfaceStyle.tv ? 12px : 0px;
 
                         HorizontalLayout {
                             min-height: InterfaceStyle.tv ? 56px : 40px;
                             spacing: 0px;
                             Text {
                                 text: st.metadata;
-                                font-size: InterfaceStyle.tv ? 24px : 16px;
+                                font-size: InterfaceStyle.tv ? 21px : 16px;
                                 font-weight: 700;
                                 wrap: word-wrap;
                                 min-width: 0px;
@@ -489,8 +453,8 @@ component StreamList {
                             Rectangle { width: 44px; horizontal-stretch: 0; }
                         }
 
-                        if st.last_used || st.recommended || st.party_recommended || (InterfaceStyle.tv && i + root.page_start == 0): Text {
-                            text: InterfaceStyle.tv && i + root.page_start == 0 ? @tr("Best match") + " · " + @tr("Like your last choice") : st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
+                        if st.last_used || st.recommended || st.party_recommended: Text {
+                            text: st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
                             font-size: InterfaceStyle.tv ? 18px : 12px;
                             font-weight: 600;
                             wrap: word-wrap;

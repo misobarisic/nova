@@ -500,7 +500,7 @@ Status: the TV pass (branch `ui/tv-redesign`, spec in the approved `tv.html`
 preview) built the Home hero (the title in progress by default, then the focused
 card), the slim expanding rail with a TV-only Search item, the TV focus
 ring/scale, the on-screen keyboard Search page beside live results, Detail's
-one-line meta, season chips and still episode cards, quality-led stream rows,
+TV sizes (stream rows and episode cards stay the phone/desktop ones),
 player control sizing and Settings → Display → Screen margins. Still open, all
 gated on `InterfaceStyle.tv`:
 
@@ -514,17 +514,14 @@ gated on `InterfaceStyle.tv`:
   Left/Right in places.
 - **Home**: the OK / Hold OK / Back legend, the hero's "+" (add to library) and
   long-press side sheet are not built.
-- **Detail**: still has tabs (Overview, Episodes, Cast & crew, More like this);
-  tv.html's single scrolling page (cast and More like this as rows under the
-  episodes), the Trailer button, the "S1 E3 · 24 min left" line under the
-  buttons and a "Season 1 · 10 episodes" heading are not built. Episodes stay a
-  grid, not a horizontal row.
+- **Detail**: keeps the phone/desktop structure (tabs, season cards, episode
+  cards) at TV sizes; tv.html's single scrolling page, Trailer button and the
+  "S1 E3 · 24 min left" line under the buttons are not built.
 - **Search**: no voice button; recent searches show only when the keyboard
   column has room (1080p, not 720p). Results are a plain poster grid without
   pagination (`search_can_load_more` is ignored).
-- **Streams**: grouping chips (By addon / By quality / Sorted) with group
-  headers; today the first row is labelled Best match and addon filter pills
-  remain.
+- **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
+  Best match card and grouping chips are not built.
 - **Player**: seek thumbnails need preview frames from the backend (none exist);
   an Up Next card that takes focus near the end; audio/subtitle choices as a
   two-column side sheet instead of the settings panel's pages.

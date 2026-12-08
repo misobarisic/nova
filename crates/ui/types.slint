@@ -80,12 +80,6 @@ export struct StreamRow {
     party_recommended: bool,
     download_progress: float,
     download_action: int,
-    /// TV quality block: "4K", "HD" or "SD" with the exact resolution
-    /// ("2160p"); empty when the release does not say.
-    quality: string,
-    resolution: string,
-    /// Addon that returned the stream (TV list group headers).
-    addon: string,
 }
 
 /// One completed downloaded episode shown in Settings → Downloads →

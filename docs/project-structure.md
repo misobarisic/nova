@@ -656,10 +656,8 @@ Library, Calendar, Downloads, More; the ends do not wrap), routed through
 own search control opens the same page.
 
 TV Detail uses a 940px hero column, 64px title, a filled 72px primary action
-with the focus ring, an outlined library button and pill tabs. TV stream rows
-show a 4K/HD/SD quality block (`StreamRow.quality/resolution`, from
-`streams::stream_quality_label`), a "Best match" label on the first row with its
-reason, and the addon (`StreamRow.addon`). Player controls are round 64px with
+with the focus ring, an outlined library button and pill tabs. Stream rows and
+episode cards are the phone/desktop ones at TV sizes. Player controls are round 64px with
 the ring, the timeline is 6px (10px focused) and Skip intro is a large pill.
 
 `NumericSetting` measures its 20px value plus padding. Addon configuration uses

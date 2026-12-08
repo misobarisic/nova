@@ -3749,15 +3749,6 @@ impl Bridge {
                         .as_ref()
                         .map(DownloadCoordinator::action_kind)
                         .unwrap_or(0),
-                    quality: stream_quality_label(row.card.filter_facts.height).into(),
-                    resolution: row
-                        .card
-                        .filter_facts
-                        .height
-                        .map(|height| format!("{height}p"))
-                        .unwrap_or_default()
-                        .into(),
-                    addon: SharedString::from(&row.addon),
                 }
             })
             .collect();

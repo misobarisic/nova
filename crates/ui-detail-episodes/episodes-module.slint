@@ -509,13 +509,8 @@ export component DetailEpisodesModule inherits Window {
                     clip: true;
                     background: Theme.current.episode_card;
                     border-radius: Theme.card_corner_radius;
-                    // TV: the card clips its text, so focus is a thick white
-                    // border plus a slight lift instead of the outer ring.
-                    property <bool> kb_here: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i;
-                    border-width: self.kb_here ? (InterfaceStyle.tv ? 4px : 2px) : 1px;
-                    border-color: self.kb_here ? (InterfaceStyle.tv ? #ffffff : Theme.current.focus_ring) : Theme.current.border_card;
-                    transform-scale: InterfaceStyle.tv && self.kb_here ? 1.04 : 1.0;
-                    animate transform-scale { duration: 120ms; easing: ease-out; }
+                    border-width: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i ? 2px : 1px;
+                    border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i ? Theme.current.focus_ring : Theme.current.border_card;
 
                     // Card menu: desktop right-click opens the
                     // native popup at the cursor; touch hold
