@@ -1,5 +1,6 @@
 import { TvSearchPanel } from "tv-keyboard.slint";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvLegend } from "tv-focus.slint";
 import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
 import { PillButton } from "settings-controls.slint";
@@ -2053,6 +2054,15 @@ export component DiscoverPage {
         background: Theme.current.artwork_canvas;
         opacity: root.transition_cover ? 0.16 : 0.0;
         animate opacity { duration: Anim.transition_fade; easing: ease-in-out; }
+    }
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    // The search keyboard panel draws its own.
+    if InterfaceStyle.tv && root.kb_active && !root.tv_keyboard_open && !root.kb_edit: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.kb_zone == 3 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }]
+            : root.kb_zone == 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : [{ key: @tr("OK"), label: @tr("Apply filter") }, { key: "↓", label: @tr("Results") }];
     }
     }
 }

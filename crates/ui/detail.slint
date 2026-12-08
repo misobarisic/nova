@@ -7,6 +7,7 @@ import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkR
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
 import { TitleArtwork } from "title-artwork.slint";
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvLegend } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
 import { ArtworkScrim } from "artwork-scrim.slint";
@@ -1825,6 +1826,25 @@ export component DetailPage {
             closed => { root.close_menu(); }
         }
 
+    }
+
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.kb_active && root.menu_kind < 0 && !root.stream_selector_open && !root.tracking_open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 2 ? [
+            { key: @tr("OK"), label: @tr("Play episode") },
+            { key: @tr("Hold OK"), label: @tr("Episode options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 0 ? [
+            { key: @tr("OK"), label: @tr("Open season") },
+            { key: @tr("Hold OK"), label: @tr("Season options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.in_library && root.kb_zone <= 2 ? [
+            { key: @tr("OK"), label: @tr("Select") },
+            { key: @tr("Hold OK"), label: @tr("Library options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
 
     // A stationary canvas keeps the entrance fade opaque to the previous

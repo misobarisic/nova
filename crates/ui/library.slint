@@ -1,4 +1,5 @@
 import { TvFocusRing, TvFocus } from "tv-focus.slint";
+import { TvLegend } from "tv-focus.slint";
 import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, NavMetrics, NavState, Anim, Theme, NovaTheme } from "@NovaUiShared";
 import { LibraryScroll } from "library-scroll.slint";
@@ -1373,5 +1374,17 @@ export component LibraryPage {
             closed => { root.sort_menu_open = false; nav_scope.focus(); }
         }
 
+    }
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.kb_active && !root.card_menu_open && !root.sort_menu_open && !root.search_open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.kb_zone == 2 ? [
+            { key: @tr("OK"), label: @tr("Open") },
+            { key: @tr("Hold OK"), label: @tr("Watched, status, remove") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.kb_zone == 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : root.kb_zone == 1 ? [{ key: @tr("OK"), label: @tr("Apply") }, { key: "↓", label: @tr("Titles") }]
+            : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
 }

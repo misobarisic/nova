@@ -6,6 +6,7 @@ import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
 import { PageHeader } from "page-header.slint";
 import { MenuSheet } from "menusheet.slint";
+import { TvLegend } from "tv-focus.slint";
 import { SectionHeader } from "settings-controls.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 
@@ -697,6 +698,15 @@ export component CalendarPage inherits Rectangle {
         }
     }
     if !root.narrow && !root.external_navigation: SideNav { kb_zone: InterfaceStyle.tv ? (root.tv-zone == -1 ? 0 : -1) : 0; kb_nav: root.tv-nav; active: 4; viewport-width: root.width; safe-top: root.safe-top; safe-left: root.safe-left; safe-bottom: root.safe-bottom; kb_active <=> root.kb_active; home_picked => { root.home_picked(); } discover_picked => { root.discover_picked(); } library_picked => { root.library_picked(); } more_picked => { root.more_picked(); } }
+    }
+    // TV: the remote legend for the focused thing (tv.html), bottom right.
+    if InterfaceStyle.tv && root.active && root.kb_active && !root.tools-open: TvLegend {
+        x: root.width - self.width - root.safe-right - 48px;
+        y: root.height - self.height - root.safe-bottom - 24px;
+        keys: root.tv-zone < 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
+            : root.tv-zone == 1 ? [{ key: @tr("OK"), label: @tr("Show day") }, { key: "↓", label: @tr("Episodes") }]
+            : root.tv-zone == 2 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }]
+            : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
     MenuSheet {
         open: root.active && root.tools-open && root.reminder-target != "";

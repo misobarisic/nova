@@ -5,6 +5,7 @@
 // grid of the results and moves the focus between the two.
 import { Theme, TvText, MediaCard, NovaTheme } from "@NovaUiShared";
 import { TvFocus } from "tv-focus.slint";
+import { TvLegend } from "tv-focus.slint";
 import { Spinner } from "std-widgets.slint";
 import { NvFocusRing } from "nv-controls.slint";
 
@@ -400,6 +401,13 @@ export component TvSearchPanel inherits Rectangle {
             }
             TouchArea { clicked => { root.picked(card.id, i); } }
         }
+    }
+    // The remote legend (tv.html Search), bottom right of the results.
+    if root.open && !root.on-rail: TvLegend {
+        x: root.width - self.width - root.right-inset;
+        y: root.height - self.height - root.bottom-inset;
+        keys: root.on-results ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Keyboard") }]
+            : [{ key: @tr("OK"), label: @tr("Press key") }, { key: "→", label: @tr("Results") }, { key: @tr("Back"), label: @tr("Close") }];
     }
     // The next page is on its way (bottom of the results column).
     if root.loading-more && root.results.length > 0: Spinner {

@@ -2310,3 +2310,48 @@ msgstr "To start"
 
 msgid "Add to library"
 msgstr "Add to library"
+
+msgid "Actions"
+msgstr "Actions"
+
+msgid "Apply"
+msgstr "Apply"
+
+msgid "Apply filter"
+msgstr "Apply filter"
+
+msgid "Expand or collapse"
+msgstr "Expand or collapse"
+
+msgid "Filter"
+msgstr "Filter"
+
+msgid "Keyboard"
+msgstr "Keyboard"
+
+msgid "Mark as watched"
+msgstr "Mark as watched"
+
+msgid "Not interested"
+msgstr "Not interested"
+
+msgid "Open season"
+msgstr "Open season"
+
+msgid "Play episode"
+msgstr "Play episode"
+
+msgid "Results"
+msgstr "Results"
+
+msgid "Show day"
+msgstr "Show day"
+
+msgid "Titles"
+msgstr "Titles"
+
+msgid "Watched, status, remove"
+msgstr "Watched, status, remove"
+
+msgid "Press key"
+msgstr "Press key"
