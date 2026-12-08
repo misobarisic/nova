@@ -95,6 +95,17 @@ fn downloads_arrows_reach_filters_sort_series_episode_actions_and_transfers() {
     key(&app, Key::DownArrow);
     key(&app, Key::Return);
     assert_eq!(sorts.borrow().len(), 1);
+    // Transfers are drawn above the series cards, so Down reaches them first.
+    key(&app, Key::DownArrow);
+    key(&app, Key::Return);
+    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 0)));
+    key(&app, Key::RightArrow);
+    key(&app, Key::Return);
+    // The transfer's cancel asks first; confirm with the destructive choice.
+    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 0)));
+    key(&app, Key::RightArrow);
+    key(&app, Key::Return);
+    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 1)));
     key(&app, Key::DownArrow);
     key(&app, Key::Return);
     assert_eq!(&*toggles.borrow(), &["series-0"]);
@@ -104,13 +115,10 @@ fn downloads_arrows_reach_filters_sort_series_episode_actions_and_transfers() {
     key(&app, Key::Return);
     // Cancelling deletes partial data, so it opens a confirmation that starts on
     // "Keep downloading"; nothing is cancelled until the destructive choice is made.
-    assert_eq!(&*actions.borrow(), &[("episode-0".into(), 0)]);
+    assert_eq!(actions.borrow().last(), Some(&("episode-0".into(), 0)));
     key(&app, Key::RightArrow);
     key(&app, Key::Return);
-    assert_eq!(
-        &*actions.borrow(),
-        &[("episode-0".into(), 0), ("episode-0".into(), 1)]
-    );
+    assert_eq!(actions.borrow().last(), Some(&("episode-0".into(), 1)));
     // Every following header and episode remains reachable as the list scrolls.
     for _ in 0..22 {
         key(&app, Key::DownArrow);
@@ -126,16 +134,6 @@ fn downloads_arrows_reach_filters_sort_series_episode_actions_and_transfers() {
     );
     key(&app, Key::Return);
     assert_eq!(actions.borrow().last(), Some(&("episode-11".into(), 0)));
-    key(&app, Key::DownArrow);
-    key(&app, Key::Return);
-    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 0)));
-    key(&app, Key::RightArrow);
-    key(&app, Key::Return);
-    // The transfer's cancel also asks first; confirm with the destructive choice.
-    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 0)));
-    key(&app, Key::RightArrow);
-    key(&app, Key::Return);
-    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 1)));
 }
 
 #[test]
@@ -173,26 +171,34 @@ fn failed_downloads_offer_reselection_in_groups_and_transfers() {
     app.invoke_navigate_section(5);
     app.show().unwrap();
     settle(&app);
-    let recovery = ElementHandle::find_by_accessible_label(&app, "Choose another stream")
+    // Transfers now lead the page, so scope the pointer check to the series
+    // card rather than taking the first recovery action in tree order.
+    let recovery = ElementHandle::find_by_element_type_name(&app, "DownloadSeriesCard")
         .next()
+        .expect("failed series card")
+        .query_descendants()
+        .match_predicate(|item| item.accessible_label().as_deref() == Some("Choose another stream"))
+        .find_first()
         .expect("failed episode recovery action");
     assert!(recovery.size().height >= 56.0);
     recovery.mock_single_click(slint::platform::PointerEventButton::Left);
     assert_eq!(actions.borrow().last(), Some(&("group-episode".into(), 2)));
     app.recover_back_focus();
-    // Search -> filters -> sort -> group heading -> failed episode.
-    for _ in 0..4 {
+    // Search -> filters -> sort -> failed transfer (drawn first).
+    for _ in 0..3 {
         key(&app, Key::DownArrow);
     }
     key(&app, Key::RightArrow);
     key(&app, Key::RightArrow);
     key(&app, Key::Return);
-    assert_eq!(actions.borrow().last(), Some(&("group-episode".into(), 2)));
+    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 2)));
+    // -> group heading -> failed episode.
+    key(&app, Key::DownArrow);
     key(&app, Key::DownArrow);
     key(&app, Key::RightArrow);
     key(&app, Key::RightArrow);
     key(&app, Key::Return);
-    assert_eq!(actions.borrow().last(), Some(&("transfer".into(), 2)));
+    assert_eq!(actions.borrow().last(), Some(&("group-episode".into(), 2)));
 }
 
 #[test]

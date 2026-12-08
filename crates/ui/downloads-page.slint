@@ -394,27 +394,27 @@ export component DownloadsPage inherits Rectangle {
     function tv-step(d: int) {
         root.tv-normalize();
         if root.tv-zone < 0 { root.tv-nav = NavState.step(root.tv-nav, d, false); return; }
+        // Down follows the drawn order: sort row, transfers, then series.
         if root.tv-zone == 3 {
             let count = root.groups[root.tv-group].collapsed ? 0 : root.groups[root.tv-group].episodes.length;
             if d > 0 {
                 if root.tv-episode + 1 < count { root.tv-episode += 1; }
                 else if root.tv-group + 1 < root.groups.length { root.tv-group += 1; root.tv-episode = -1; }
-                else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = 0; }
             } else {
                 if root.tv-episode >= 0 { root.tv-episode -= 1; }
                 else if root.tv-group > 0 { root.tv-group -= 1; root.tv-episode = root.groups[root.tv-group].collapsed ? -1 : root.groups[root.tv-group].episodes.length - 1; }
-                else { root.tv-zone = 2; }
+                else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = root.transfers.length - 1; }
+                else { root.tv-zone = 2; root.tv-episode = -1; }
             }
         } else if root.tv-zone == 4 {
-            if d < 0 && root.tv-episode == 0 {
-                root.tv-zone = root.groups.length > 0 ? 3 : 2;
-                root.tv-group = Math.max(0, root.groups.length - 1);
-                root.tv-episode = root.groups[root.tv-group].collapsed ? -1 : root.groups[root.tv-group].episodes.length - 1;
+            if d < 0 && root.tv-episode == 0 { root.tv-zone = 2; root.tv-episode = -1; }
+            else if d > 0 && root.tv-episode + 1 >= root.transfers.length {
+                if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
             } else { root.tv-episode = Math.max(0, Math.min(root.transfers.length - 1, root.tv-episode + d)); }
         } else if d > 0 {
             if root.tv-zone < 2 { root.tv-zone += 1; }
-            else if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
             else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = 0; }
+            else if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
         } else if root.tv-zone > 0 { root.tv-zone -= 1; }
         else { root.tv-zone = -1; }
         // Reverse entry starts at the explanation's tail/recovery action.
