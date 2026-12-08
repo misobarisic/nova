@@ -1369,7 +1369,10 @@ export component AppWindow inherits Window {
     in-out property <length> about_licenses_scroll_y: 0px;
     // More owns transient navigation state while its children share stationary chrome.
     in-out property <bool> more_open: false;
-    changed more_open => { if !root.more_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; } }
+    changed more_open => {
+        if !root.more_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; }
+        else if root.tv_profiles_pending && !root.profiles_require_selection { root.show_tv_profiles(); }
+    }
     in-out property <bool> bookmarks_open <=> BookmarksBridge.open;
     changed bookmarks_open => { if root.more_open { root.preserve_back_focus(); page_release_timer.start(); } else if root.bookmarks_open { root.more_index_return(); } }
     in-out property <bool> journal_open <=> JournalBridge.open;
@@ -1478,6 +1481,7 @@ export component AppWindow inherits Window {
     function route_page(index: int, from_more: bool) {
         if root.profiles_require_selection { return; }
         root.profiles_open = false;
+        root.tv_profiles_pending = false;
         SmartCollectionsBridge.editor_open = false;
         SettingsSync.open = false;
         JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false;
@@ -1522,9 +1526,19 @@ export component AppWindow inherits Window {
     }
     // TV rail avatar (NavState.profile_picked, wired in run.rs): the profile
     // picker inside More, as More's own Profiles entry opens it.
+    // From a More child page (Settings, About) More comes back through its
+    // animated return first; the picker then opens once More is shown
+    // (ui/finish2-tvstreams2: `tv_profiles_pending`, read in `changed more_open`).
+    private property <bool> tv_profiles_pending: false;
     public function tv_open_profiles() {
+        root.tv_profiles_pending = false;
         root.navigate_section(3);
-        if root.profiles_require_selection || !root.more_open { return; }
+        if root.profiles_require_selection { return; }
+        if !root.more_open { root.tv_profiles_pending = root.more_return_pending; return; }
+        root.show_tv_profiles();
+    }
+    function show_tv_profiles() {
+        root.tv_profiles_pending = false;
         root.more_choice = 2;
         root.more_focus_zone = 1;
         root.more_selected = "more:profiles";
