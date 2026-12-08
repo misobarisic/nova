@@ -335,7 +335,7 @@ export component SettingsHomeModule inherits Window {
             SettingsCard { SettingsRow {
                 setting-key: "player_episode_artwork";
                 row-title: @tr("Episode artwork while loading");
-                row-desc: @tr("Show the episode's image behind the player while a stream loads. Turn off to use the show poster.");
+                row-desc: @tr("Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading.");
                 ToggleSwitch {
                     name: @tr("Episode artwork while loading");
                     checked <=> SettingsBridge.player_episode_artwork;

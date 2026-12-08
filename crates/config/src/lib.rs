@@ -970,6 +970,8 @@ cache_settings_type! {
     /// Show the episode's still behind the player's loading screen instead
     /// of the series poster. Synced the same way; defaults to the episode
     /// image, which the loading screen always used before the choice existed.
+    /// Also gates the next episode's still on the Up Next card / banner and
+    /// the shared episode's still in the watch party (off: no image there).
     #[serde(default = "default_true")]
     pub player_episode_artwork: bool,
     /// Show paired-device playback on Home; synced with general settings.

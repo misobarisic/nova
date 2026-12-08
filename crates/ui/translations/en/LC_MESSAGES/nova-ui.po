@@ -2316,3 +2316,12 @@ msgstr "New"
 
 msgid "Show day"
 msgstr "Show day"
+# Player: Up Next still and countdown, TV sheet search, episode artwork setting (player.slint, home-module.slint)
+msgid "Up next in {} s"
+msgstr "Up next in {} s"
+
+msgid "Search online…"
+msgstr "Search online…"
+
+msgid "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
+msgstr "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."

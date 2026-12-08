@@ -35,8 +35,7 @@ What still differs from the preview:
   Next episode/All releases scope (TV preview has neither). TV cards use the
   series poster cropped to 16:9 unless episode artwork is on (no backdrops).
 - **Player OSD**: no seek thumbnails (the backend has no preview frames;
-  decided out); the top bar has no More button (the gear stays in the bottom
-  row).
+  decided out).
 - **Onboarding**: the collage is plain 2:3 tiles (no artwork exists before
   the first add-on); the preview's "Pair with it" link is not built.
 - **Episode cards**: the still sits above the text everywhere (the brief's
@@ -48,9 +47,11 @@ What still differs from the preview:
   disclosure is reachable by Tab only.
 - **Discover**: the filter chips keep today's order (source, type, catalog,
   genre) so keyboard zones stay put.
-- **Episode artwork elsewhere**: release reminders, party and next-episode
-  carry no artwork. Detail's own episode list keeps its separate
-  `show_unwatched_thumbs`.
+- **Episode artwork elsewhere**: release reminders carry no artwork: their
+  surfaces are per-title reminder rows and a text digest (no single episode
+  to picture) plus Android system notifications. The party still needs the
+  title's detail page open on that device (no metadata fetch of its own).
+  Detail's own episode list keeps its separate `show_unwatched_thumbs`.
 - **Design critique leftovers** (`docs/design-critique-cinema.md`): the kit's
   menu sheet closes as slowly as it opens (kit change); the arrival curve is
   written inline because Slint cannot share an `easing` property across the
@@ -578,9 +579,9 @@ gated on `InterfaceStyle.tv`:
   filtered rows); the Best match card has no "why" line (no reason in
   `StreamRow`); tv.html's right-hand episode panel and per-row Download / ⋯
   as separate D-pad stops are not built.
-- **Player**: the Up Next card has no episode artwork or countdown (none
-  exists); the sheet has no "Search online" row; subtitle style/delay stay in
-  the Playback panel's pages.
+- **Player**: the Up Next card is 640px (tv.html's 560px) to fit Choose
+  streams beside Play now and Keep watching; Second subtitles still opens
+  the Playback panel page.
 - **Library, Discover, Downloads**: chips select with the accent wash (the
   kit's tonal `LibraryFilterChip`; the remote's chip keeps the ring rather
   than tv.html's white fill). Discover keeps one dropdown chip per filter

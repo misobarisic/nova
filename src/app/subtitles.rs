@@ -402,6 +402,35 @@ impl Bridge {
         }
     }
 
+    // TV audio/subtitles sheet "Search online…" (tv.html). Unlike the retry
+    // above it also looks again after an empty result, not only a failure.
+    // A running lookup or download is left alone, and found results are
+    // already listed as subtitle tracks, so those just refresh the list.
+    pub(super) fn search_online_subtitles(&self) {
+        let Some(app) = self.app() else { return };
+        if matches!(app.get_subtitle_addon_status(), 1 | 2) {
+            return;
+        }
+        let request = {
+            let state = self.shared.lock().unwrap();
+            (state.addon_subtitles.choices.is_empty() && state.addon_subtitles.pending == 0)
+                .then(|| state.addon_subtitles.request.clone())
+                .flatten()
+        };
+        self.player.refresh_tracks();
+        let Some(lookup) = request else { return };
+        self.start_addon_subtitles(&lookup.media_type, &lookup.id, &lookup.hints);
+        // No add-on serves subtitles for this title: say so rather than
+        // leaving the row without an answer.
+        let idle = {
+            let state = self.shared.lock().unwrap();
+            state.addon_subtitles.choices.is_empty() && state.addon_subtitles.pending == 0
+        };
+        if idle && app.get_subtitle_addon_status() == 0 {
+            app.set_subtitle_addon_status(3);
+        }
+    }
+
     pub(super) fn poll_addon_subtitles(&self) {
         if !self
             .app()

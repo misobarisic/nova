@@ -99,6 +99,11 @@ export global PlayerOsdBridge {
     in-out property <string> next_episode_token;
     in-out property <string> next_episode_title;
     in-out property <string> next_episode_context;
+    // The next episode's still for the Up Next card / next-episode banner;
+    // set from Rust (src/app/next_episode.rs), empty when artwork is off.
+    in-out property <image> next_episode_still;
+    // TV audio/subtitles sheet "Search online…": re-run the subtitle add-on lookup.
+    callback search_online_subtitles();
     in-out property <bool> playback_started;
     in-out property <bool> is_paused;
     in-out property <float> position;
@@ -151,6 +156,9 @@ export global PlayerOsdBridge {
     in-out property <length> safe-bottom;
     callback next_episode_streams(string);
     callback next_episode_dismiss(string);
+    // TV Up Next "Play now": open the next episode's streams and start the
+    // automatic pick (src/app/next_episode.rs::play_next_episode_now).
+    callback next_episode_play_now(string);
     callback restore_playback_default(int);
     callback pick_subtitle_file();
     callback osd_opacity_changed(float);

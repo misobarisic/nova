@@ -18,6 +18,9 @@ export global PartyBridge {
     in-out property <string> title;
     in-out property <string> episode;
     in-out property <bool> spoilers_hidden;
+    // The shared episode's still (src/app/party.rs); empty for films, with
+    // episode artwork off, or while spoiler-hidden.
+    in-out property <image> episode_still;
     in-out property <string> status;
     in-out property <string> error;
     in-out property <string> warning;
