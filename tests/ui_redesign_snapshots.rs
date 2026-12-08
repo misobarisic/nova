@@ -289,17 +289,28 @@ fn populate_streams(app: &nova::AppWindow) {
         ("720p", "MediaFusion", "Harbor.Lights.S01E03.720p.WEB.x264", "860 MB · 210 seeders · AAC 2.0", false, false, false),
         ("", "MediaFusion", "Direct · English", "Instant · no download", false, false, true),
     ];
+    // Real addons send long, multi-line text: a long release name, the source,
+    // language flags and extra name lines (Torrentio / MediaFusion / Comet).
+    let extras = [
+        "4k DV | HDR\n⚙️ ThePirateBay\n🇬🇧 / 🇭🇷 / 🇩🇪 · Multi Subs",
+        "",
+        "🇬🇧 English · Dual audio\n⚙️ 1337x",
+        "",
+        "",
+    ];
+    let long_title = "Harbor.Lights.S01E03.The.Crossing.2160p.AMZN.WEB-DL.DDP5.1.Atmos.DV.HDR10Plus.H.265.MULTi-GROUPNAME[rartv]";
     let rows: Vec<nova::StreamRow> = rows
         .iter()
         .enumerate()
         .map(|(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
             id: s(&format!("st{i}")),
             text: s(title),
-            title: s(title),
+            title: s(if i == 0 { long_title } else { title }),
             metadata: s(&format!("{addon}\n{q}")),
             meta: s(meta),
+            extra: s(extras[i]),
             quality: s(q),
-            addon: s(addon),
+            addon: s(if i == 3 { "MediaFusion | ElfHosted [RD+] Comet 4K Multi-Source Aggregator" } else { addon }),
             recommended: *rec,
             last_used: *last,
             external_link: *ext,

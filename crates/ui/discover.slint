@@ -8,6 +8,7 @@ import { SideNav } from "sidenav.slint";
 import { BottomNav } from "bottomnav.slint";
 import { Dropdown } from "dropdown.slint";
 import { SearchField } from "searchfield.slint";
+import { NvFocusRing } from "nv-controls.slint";
 
 
 import { IcChevronLeft, IcChevronRight, IcDelete, IcSearch, IcImage, IcExtension } from "icons.slint";
@@ -487,7 +488,7 @@ component DiscoverHeader {
                                     if index < root.search_history_contexts.length: Text {
                                         text: root.search_history_contexts[index];
                                         color: Theme.current.text_hint;
-                                        font-size: InterfaceStyle.tv ? 18px : 11px;
+                                        font-size: InterfaceStyle.tv ? 18px : 12px;
                                         overflow: elide;
                                     }
                                 }
@@ -664,13 +665,19 @@ component DiscoverGrid {
                         triggered => { card_slot.item_revealed = true; }
                     }
 
+                    if !InterfaceStyle.tv: NvFocusRing {
+                        visible-focus: root.kb_active && root.kb_zone == 3 && root.kb_idx == i;
+                        radius: Theme.card_corner_radius;
+                        target-width: lift.width; target-height: lift.height;
+                    }
                     lift := Rectangle {
                         width: 100%;
                         height: 100%;
                         // Cinema: posters without card chrome; TV keeps the card.
                         background: InterfaceStyle.tv ? Theme.current.card : transparent;
                         border-radius: Theme.card_corner_radius;
-                        border-width: root.kb_active && root.kb_zone == 3 && root.kb_idx == i ? 2px : InterfaceStyle.tv ? 1px : 0px;
+                        // Phones and desktop focus with the shared outside ring.
+                        border-width: InterfaceStyle.tv ? (root.kb_active && root.kb_zone == 3 && root.kb_idx == i ? 2px : 1px) : 0px;
                         clip: true;
                         border-color: root.kb_active && root.kb_zone == 3 && root.kb_idx == i
                             ? Theme.current.focus_ring : (touch.has-hover && !root.touch_menus ? Theme.current.border_medium : Theme.current.border_soft);
@@ -705,7 +712,7 @@ component DiscoverGrid {
                                     badge_text := Text {
                                         x: 6px; y: 0; width: parent.width - 12px; height: 100%;
                                         text: card.badge; color: Theme.current.text_primary;
-                                        font-size: InterfaceStyle.tv ? 17px : 11px;
+                                        font-size: InterfaceStyle.tv ? 17px : 12px;
                                         vertical-alignment: center; overflow: elide;
                                     }
                                 }

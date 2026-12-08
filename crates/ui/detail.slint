@@ -1,6 +1,7 @@
 import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
+import { NvFocusRing } from "nv-controls.slint";
 import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
@@ -153,7 +154,9 @@ component DetailTabs inherits Rectangle {
             width: root.tab-width;
             height: 48px;
             border-radius: 4px;
-            border-width: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab) ? 2px : 0px;
+            // TV keeps its inner border; phones and desktop use the shared ring.
+            property <bool> tab-focused: tab_focus.has-focus || (root.kb_active && root.focused && root.kb_tab == tab);
+            border-width: InterfaceStyle.tv && self.tab-focused ? 2px : 0px;
             border-color: Theme.current.focus_ring;
             accessible-role: button;
             accessible-label: DetailTabOrder.label(tab);
@@ -174,6 +177,7 @@ component DetailTabs inherits Rectangle {
                 }
             }
             TouchArea { mouse-cursor: pointer; clicked => { root.picked(tab); } }
+            if !InterfaceStyle.tv: NvFocusRing { visible-focus: parent.tab-focused; radius: 4px; target-width: parent.width; target-height: parent.height; }
         }
     }
     // Only selection moves. Resizing recalculates geometry immediately and
@@ -254,6 +258,14 @@ export component DetailPage {
     in-out property <int> detail_tab: 0;
     // Wide phone/desktop layouts give Cast & crew and More like this own tabs.
     property <bool> extra_tabs: !root.narrow && !InterfaceStyle.tv;
+    // Wide layouts lead with Episodes: a series opened on Overview (the
+    // default the app sets) starts on the first tab of that order instead.
+    property <string> opened: root.selected_title + (root.is_movie ? "|m" : "|s");
+    function lead_with_episodes() {
+        if (root.extra_tabs && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+    }
+    changed opened => { root.lead_with_episodes(); }
+    init => { root.lead_with_episodes(); }
     body_fade := ContentEntrance { revision: root.detail_tab; }
     in-out property <string> episode_filter: "";
     in-out property <bool> in_library: false;
@@ -956,6 +968,10 @@ export component DetailPage {
         property <bool> entered: false;
         opacity: self.entered ? 1.0 : 0.0;
         animate opacity { duration: Anim.transition_fade; }
+        // Phones and desktop also rise 16px into place (spatial, so it
+        // follows the transitions switch; TV keeps the plain fade).
+        y: self.entered || InterfaceStyle.tv ? 0px : 16px;
+        animate y { duration: Anim.enabled && Anim.transitions ? Anim.transition_slide : 0ms; easing: NovaTheme.arrival; }
 
         enter_t := Timer {
             interval: 40ms;

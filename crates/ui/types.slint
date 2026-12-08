@@ -86,6 +86,9 @@ export struct StreamRow {
     quality: string,
     addon: string,
     meta: string,
+    /// The addon's other lines (source, flags, extra names), verbatim with
+    /// their line breaks; shown in full under the meta line.
+    extra: string,
     /// A file the row's download button may start (not a browser link, an
     /// unsupported source or an existing download).
     downloadable: bool,

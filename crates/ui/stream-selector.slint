@@ -2,6 +2,7 @@ import { RemoteTargetMenu } from "remote-controls.slint";
 import { InterfaceStyle, PartyBridge, RemoteBridge, Theme, Anim, StreamRow, SheetItem, NovaTheme } from "@NovaUiShared";
 
 import { Spinner } from "std-widgets.slint";
+import { NvFocusRing } from "nv-controls.slint";
 import { PillButton } from "settings-controls.slint";
 import { MenuSheet } from "menusheet.slint";
 import { CardMenu } from "title-menu.slint";
@@ -40,7 +41,8 @@ export component StreamFilterPill inherits Rectangle {
             root.picked();
         }
     }
-    animate refresh_rotation { duration: Anim.enabled && Anim.transitions && Anim.hover ? 450ms : 0ms; easing: ease-out; }
+    // Refresh feedback, not a hover effect: only the transitions switch stops it.
+    animate refresh_rotation { duration: Anim.enabled && Anim.transitions ? 360ms : 0ms; easing: ease-out; }
     click_guard := Timer { interval: 500ms; running: false; triggered => { self.stop(); root.click_locked = false; } }
     // Keep the fetching state visible independently of animation preferences.
     in property <bool> loading;
@@ -309,6 +311,11 @@ component StreamList {
                 running: stream_row.reveal_motion && !stream_row.item_revealed;
                 triggered => { stream_row.item_revealed = true; }
             }
+            if root.cinema: NvFocusRing {
+                visible-focus: stream_row.focused;
+                radius: Theme.card_corner_radius;
+                target-width: stream_row.width; target-height: stream_row.height;
+            }
             row_reveal := Rectangle {
                 width: 100%; height: 100%;
                 opacity: !stream_row.reveal_motion || stream_row.item_revealed ? 1.0 : 0.0;
@@ -321,7 +328,9 @@ component StreamList {
                 border-radius: Theme.card_corner_radius;
                 // Black cards need an edge against the black canvas; keyboard
                 // focus retains its stronger accent ring in either theme.
-                border-width: stream_row.focused ? 2px : (Theme.true_black && !root.cinema ? 1px : 0px);
+                // Cinema rows focus with the shared outside ring (below).
+                border-width: stream_row.focused && !root.cinema ? 2px : (Theme.true_black && !root.cinema ? 1px : 0px);
+                animate background { duration: Anim.hover_fast; }
                 border-color: stream_row.focused ? Theme.current.focus_ring : Theme.current.border_soft;
                 clip: true;
 
@@ -365,11 +374,12 @@ component StreamList {
                             font-size: root.cinema ? 15px : InterfaceStyle.tv ? 21px : 16px;
                             font-weight: 700;
                             // Long release names wrap anywhere (they have no
-                            // spaces) for two lines before eliding.
+                            // spaces) for three lines before eliding; the
+                            // full name is in the row's accessible text and menu.
                             wrap: root.cinema ? char-wrap : word-wrap;
-                            max-lines: root.cinema ? 2 : 0;
+                            max-lines: root.cinema ? 3 : 0;
                             overflow: elide;
-                            vertical-alignment: center;
+                            vertical-alignment: root.cinema ? top : center;
                             min-width: 0px;
                             horizontal-stretch: 1;
                         }
@@ -401,19 +411,32 @@ component StreamList {
                         min-width: 0px;
                     }
 
+                    // The addon's own text, in full: source, language flags,
+                    // extra name lines. Parsed facts above, nothing dropped.
+                    if root.cinema && st.extra != "": card_extra := Text {
+                        text: st.extra;
+                        color: NovaTheme.text-meta;
+                        font-size: NovaTheme.fs-meta;
+                        wrap: word-wrap;
+                        width: 100%;
+                        min-width: 0px;
+                    }
+
                     if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): row_footer := HorizontalLayout {
                         spacing: 8px;
-                        height: 22px;
+                        min-height: 22px;
+                        // Long addon names wrap instead of pushing the badge.
                         if st.addon != "": Text {
                             text: st.addon;
                             color: Theme.current.text_secondary;
                             font-size: NovaTheme.fs-caption; font-weight: 600;
                             vertical-alignment: center;
-                            overflow: elide; min-width: 0px;
-                            horizontal-stretch: 0;
+                            wrap: word-wrap; min-width: 0px;
+                            horizontal-stretch: 1;
                         }
                         if st.last_used || st.recommended || st.party_recommended: row_badge := Rectangle {
                             width: row_badge_text.preferred-width + 14px;
+                            height: 22px;
                             horizontal-stretch: 0;
                             border-radius: NovaTheme.r-xs;
                             background: Theme.current.selection_wash;
@@ -424,7 +447,7 @@ component StreamList {
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
-                        Rectangle { horizontal-stretch: 1; }
+                        if st.addon == "": Rectangle { horizontal-stretch: 1; }
                     }
 
                     if !root.cinema && st.description != "": card_description := Text {
@@ -510,7 +533,7 @@ component StreamList {
                             Text {
                                 text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
                                 font-size: 15px; font-weight: 700;
-                                wrap: char-wrap; max-lines: 2; overflow: elide;
+                                wrap: char-wrap; max-lines: 3; overflow: elide;
                                 min-width: 0px; horizontal-stretch: 1;
                             }
                             Rectangle { width: 92px; horizontal-stretch: 0; }
@@ -521,7 +544,30 @@ component StreamList {
                             wrap: word-wrap; max-lines: 2; overflow: elide;
                             min-width: 0px;
                         }
-                        if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): Rectangle { height: 22px; }
+                        if root.cinema && st.extra != "": Text {
+                            text: st.extra;
+                            font-size: NovaTheme.fs-meta;
+                            wrap: word-wrap;
+                            min-width: 0px;
+                        }
+                        if root.cinema && (st.addon != "" || st.last_used || st.recommended || st.party_recommended): HorizontalLayout {
+                            spacing: 8px;
+                            min-height: 22px;
+                            if st.addon != "": Text {
+                                text: st.addon;
+                                font-size: NovaTheme.fs-caption; font-weight: 600;
+                                wrap: word-wrap; min-width: 0px;
+                                horizontal-stretch: 1;
+                            }
+                            if st.last_used || st.recommended || st.party_recommended: Rectangle {
+                                width: measure_badge.preferred-width + 14px;
+                                horizontal-stretch: 0;
+                                measure_badge := Text {
+                                    text: st.party_recommended ? @tr("Watch party recommended") : st.last_used ? @tr("Last used") : @tr("Recommended");
+                                    font-size: NovaTheme.fs-caption; font-weight: 700;
+                                }
+                            }
+                        }
                         if root.cinema && st.details != "": Text {
                             text: st.details;
                             font-size: 12px;
@@ -1095,7 +1141,26 @@ export component StreamSelector inherits Rectangle {
                         action_selected(id, a) => { root.action_selected(id, a); }
                         focused_row(y, h) => { root.reveal_row(y, h); }
                     }
-                    if root.rows.length == 0: VerticalLayout {
+                    // Cinema: while sources answer, three skeleton rows (badge
+                    // block + two text bars) pulse slowly; static with motion off.
+                    if root.rows.length == 0 && root.searching && !InterfaceStyle.tv: skeleton := VerticalLayout {
+                        width: result_scroll.width;
+                        alignment: start;
+                        spacing: 4px;
+                        accessible-role: text;
+                        accessible-label: @tr("Loading streams…");
+                        property <bool> pulsing: Anim.enabled && Anim.transitions;
+                        property <float> pulse: self.pulsing ? 0.65 + 0.15 * Math.sin(animation-tick() / 1200ms * 360deg) : 0.6;
+                        for k in 3: Rectangle {
+                            height: 88px;
+                            opacity: skeleton.pulse;
+                            Rectangle { x: 12px; y: 14px; width: 52px; height: 28px; border-radius: NovaTheme.r-xs; background: Theme.current.stream_card; }
+                            Rectangle { x: 80px; y: 16px; width: Math.max(0px, (parent.width - 180px) * [0.9, 0.7, 0.8][k]); height: 14px; border-radius: 4px; background: Theme.current.stream_card; }
+                            Rectangle { x: 80px; y: 42px; width: Math.max(0px, (parent.width - 180px) * [0.5, 0.6, 0.4][k]); height: 12px; border-radius: 4px; background: Theme.current.stream_card; }
+                            Rectangle { x: 80px; y: 62px; width: 90px; height: 12px; border-radius: 4px; background: Theme.current.stream_card; }
+                        }
+                    }
+                    if root.rows.length == 0 && !(root.searching && !InterfaceStyle.tv): VerticalLayout {
                         width: result_scroll.width;
                         height: result_scroll.height;
                         alignment: center;

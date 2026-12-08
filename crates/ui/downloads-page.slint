@@ -1,10 +1,11 @@
-import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, NovaTheme } from "@NovaUiShared";
+import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, NovaTheme, SettingsStyle } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
 import { LibraryFilterChip } from "filter-chip.slint";
 import { IcChevronDown, IcDelete, IcPlay, IcPause } from "icons.slint";
+import { NvFocusRing } from "nv-controls.slint";
 import { PageHeader } from "page-header.slint";
 import { SmartDownloads } from "smart-downloads.slint";
 
@@ -47,10 +48,12 @@ component DownloadButton inherits Rectangle {
         transform-rotation: root.expanded ? 180deg : 0deg;
         animate transform-rotation { duration: Anim.transition_fade; easing: ease-in-out; }
     }
-    border-width: key-focus.has-focus || root.tv-focused ? 2px : root.icon != 0 ? 1px : 0px;
+    // TV keeps the inner border; phones and desktop use the shared ring.
+    border-width: InterfaceStyle.tv && (key-focus.has-focus || root.tv-focused) ? 2px : root.icon != 0 ? 1px : 0px;
     border-color: key-focus.has-focus || root.tv-focused ? Theme.current.focus_ring : NovaTheme.line-strong;
     key-focus := FocusScope { key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(); } accept } else { reject } } }
     touch := TouchArea { mouse-cursor: pointer; clicked => { key-focus.focus(); root.picked(); } }
+    if !InterfaceStyle.tv: NvFocusRing { visible-focus: (key-focus.has-focus && SettingsStyle.keyboard-mode) || root.tv-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 component DownloadEpisodeRow inherits Rectangle {
     in property <DownloadEpisode> episode;
@@ -122,13 +125,13 @@ component DownloadEpisodeRow inherits Rectangle {
         height: root.stacked ? 50px : root.base-height - 16px;
         min-width: 0px; spacing: 3px; alignment: center;
         Text { vertical-stretch: 0; min-width: 0px; text: root.episode.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 13px; font-weight: 600; overflow: elide; }
-        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px; overflow: elide; }
+        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px; overflow: elide; }
         if root.episode.state == 1: Rectangle { height: 4px; background: Theme.current.slider_track; border-radius: 2px;
             Rectangle { x: 0px; width: parent.width * root.episode.progress; height: 100%; background: Theme.current.accent; border-radius: 2px; }
         }
         if root.episode.action_kind == 4 && root.episode.state != 1: Text {
             vertical-stretch: 0; min-width: 0px;
-            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px;
+            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px;
         }
     }
     // With episode artwork the badge becomes a 16:9 still carrying the
@@ -145,9 +148,9 @@ component DownloadEpisodeRow inherits Rectangle {
             x: 4px; y: parent.height - self.height - 4px;
             width: badge_on_art.preferred-width + 10px; height: InterfaceStyle.tv ? 26px : 18px;
             border-radius: 4px; background: #000000b0;
-            badge_on_art := Text { text: root.episode.badge; color: #ffffff; font-size: InterfaceStyle.tv ? 15px : 10px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+            badge_on_art := Text { text: root.episode.badge; color: #ffffff; font-size: InterfaceStyle.tv ? 15px : 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
         }
-        if !root.has-art: Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 17px : 11px; horizontal-alignment: center; vertical-alignment: center; }
+        if !root.has-art: Text { text: root.episode.badge; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 17px : 12px; horizontal-alignment: center; vertical-alignment: center; }
     }
     // Cinema: playing, pausing and resuming are one round icon action.
     private property <int> round-icon: InterfaceStyle.tv ? 0
