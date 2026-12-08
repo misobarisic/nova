@@ -250,6 +250,8 @@ pub use crate::external::set_clipboard;
 pub use crate::external::set_content_frame_rate;
 #[cfg(target_os = "android")]
 pub use crate::external::set_system_bars_hidden;
+#[cfg(target_os = "android")]
+pub use crate::external::share_text;
 
 /// Direct MediaCodec interop ("HW+"): decoder output stays on the GPU as
 /// EGLImages. [`State::hwdec_checked`] watches whether it actually engaged; if
