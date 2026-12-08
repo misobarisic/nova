@@ -317,7 +317,11 @@ pub(crate) struct StreamRowFacts {
 }
 
 pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
-    let mut lines = card.metadata.lines().map(str::trim).filter(|l| !l.is_empty());
+    let mut lines = card
+        .metadata
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty());
     let addon = lines.next().unwrap_or_default().to_owned();
     // Every other addon line ("4k DV | HDR", "[RD+]") stays visible as written.
     let mut extra: Vec<String> = lines.map(str::to_owned).collect();
@@ -329,13 +333,21 @@ pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
     if !card.size.is_empty() {
         parts.push(card.size.clone());
     }
-    for line in card.description.lines().map(str::trim).filter(|l| !l.is_empty()) {
+    for line in card
+        .description
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+    {
         if line.contains('👤') || line.contains('💾') {
             if let Some(seeders) = line
                 .split('👤')
                 .nth(1)
                 .and_then(|rest| rest.split_whitespace().next())
-                .filter(|n| n.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'))
+                .filter(|n| {
+                    n.chars()
+                        .all(|c| c.is_ascii_digit() || c == '.' || c == 'k')
+                })
             {
                 parts.push(text::seeders(seeders));
             }
@@ -362,11 +374,15 @@ pub(crate) fn stream_row_facts(card: &StreamCardText) -> StreamRowFacts {
 fn stream_line_residual(line: &str, size_known: bool) -> String {
     // "1.1", "GB", "313.13MB": a number, a unit, or both glued.
     let unit = |t: &str| {
-        let t = t.trim_matches(|c: char| c == ',' || c == '|').to_ascii_lowercase();
+        let t = t
+            .trim_matches(|c: char| c == ',' || c == '|')
+            .to_ascii_lowercase();
         let digits = t.trim_end_matches(|c: char| c.is_ascii_alphabetic());
         let suffix = &t[digits.len()..];
         !t.is_empty()
-            && digits.chars().all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+            && digits
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
             && ["", "b", "kb", "mb", "gb", "tb", "kib", "mib", "gib", "tib"].contains(&suffix)
     };
     let mut kept: Vec<&str> = Vec::new();
@@ -374,7 +390,10 @@ fn stream_line_residual(line: &str, size_known: bool) -> String {
     while let Some(token) = tokens.next() {
         if let Some(rest) = token.strip_prefix('👤') {
             if rest.is_empty() {
-                tokens.next_if(|t| t.chars().all(|c| c.is_ascii_digit() || c == '.' || c == 'k'));
+                tokens.next_if(|t| {
+                    t.chars()
+                        .all(|c| c.is_ascii_digit() || c == '.' || c == 'k')
+                });
             }
             continue;
         }
