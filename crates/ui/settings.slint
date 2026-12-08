@@ -641,7 +641,7 @@ export component SettingsPage {
     // than letting an absent row reveal itself much later.
     private property <bool> search_target_current: SettingsContent.search_target_key == ""
         || (root.active && root.sub_open && root.sel == SettingsContent.search_target_section
-            && SettingsSearch.target(root.sel).key == SettingsContent.search_target_key);
+            && (SettingsContent.search_target_pinned || SettingsSearch.target(root.sel).key == SettingsContent.search_target_key));
     changed search_target_current => { if !root.search_target_current { SettingsContent.clear_search_target(); } }
     property <int> reveal_request: 0;
     in-out property <[length]> page_scrolls: [0px,0px,0px,0px,0px,0px,0px,0px,0px,0px,0px,0px,0px,0px,0px];
@@ -672,6 +672,8 @@ export component SettingsPage {
         if (id == 5) { return true; }
         if (id == 7) { return true; }
         if (id == 8 || id == 9 || id == 12 || id == 13 || id == 14 || id == 15) { return true; }
+        // Index-only rows: Subtitles, Player internals, Sync details.
+        if (id == 16 || id == 17 || id == 18) { return true; }
         return (id >= 0 && id <= 3) || id == 6;
     }
 
@@ -689,45 +691,50 @@ export component SettingsPage {
         if (!root.search_active && IndexValue.advanced(id) && !root.advanced_open) { return false; }
         return id != 7 && root.land_platform_avail(id) && (!root.search_active ? entry.parent < 0 : SettingsSearch.target(id).key != "" || root.search_matches(root.search_query, entry.title + " " + root.land_desc(id) + " " + entry.terms + " " + entry.aliases));
     }
-    private property <bool> advanced_head: !root.search_active && (root.landing_group < 0 || root.landing_group == 4) && (root.show_image_cache || root.show_torrents);
-    private property <int> advanced_count: (root.show_image_cache ? 1 : 0) + (root.show_torrents ? 1 : 0);
+    private property <bool> advanced_head: !root.search_active && (root.landing_group < 0 || root.landing_group == 4);
+    // Player internals and Sync details are always offered.
+    private property <int> advanced_count: 2 + (root.show_image_cache ? 1 : 0) + (root.show_torrents ? 1 : 0);
     function group_available(group: int) -> bool {
         if (root.landing_group >= 0 && !root.search_active && group != root.landing_group) { return false; }
         if (group == 0) { return root.land_avail(12); }
-        if (group == 1) { return root.land_avail(14) || root.land_avail(6) || root.land_avail(13) || root.land_avail(3) || root.land_avail(5); }
+        if (group == 1) { return root.land_avail(14) || root.land_avail(6) || root.land_avail(13) || root.land_avail(3) || root.land_avail(5) || root.land_avail(16); }
         if (group == 2) { return root.land_avail(0) || root.land_avail(1); }
         if (group == 3) { return root.land_avail(8) || root.land_avail(9) || root.land_avail(15); }
-        if (group == 4) { return root.advanced_head || root.land_avail(2) || root.land_avail(4); }
+        if (group == 4) { return root.advanced_head || root.land_avail(17) || root.land_avail(2) || root.land_avail(4) || root.land_avail(18); }
         return false;
     }
     // Keyboard positions in visual order: the entries before Advanced, the
     // Advanced head, then the Advanced entries.
     function land_pos(id: int) -> int {
-        if id == 30 { return 12; }
+        if id == 30 { return 13; }
         let i = root.destination_index(id);
-        return i >= 12 ? i + 1 : i;
+        return i >= 13 ? i + 1 : i;
     }
     function land_at(p: int) -> int {
-        if p == 12 { return 30; }
-        return SettingsDestinations.entries[p > 12 ? p - 1 : p].id;
+        if p == 13 { return 30; }
+        return SettingsDestinations.entries[p > 13 ? p - 1 : p].id;
     }
     // Next available landing row from position `p` in `dir`, or -1.
     function land_step(p: int, dir: int) -> int {
-        let p1 = p + dir; if (p1 < 0 || p1 > 14) { return -1; } if (root.land_avail(root.land_at(p1))) { return root.land_at(p1); }
-        let p2 = p1 + dir; if (p2 < 0 || p2 > 14) { return -1; } if (root.land_avail(root.land_at(p2))) { return root.land_at(p2); }
-        let p3 = p2 + dir; if (p3 < 0 || p3 > 14) { return -1; } if (root.land_avail(root.land_at(p3))) { return root.land_at(p3); }
-        let p4 = p3 + dir; if (p4 < 0 || p4 > 14) { return -1; } if (root.land_avail(root.land_at(p4))) { return root.land_at(p4); }
-        let p5 = p4 + dir; if (p5 < 0 || p5 > 14) { return -1; } if (root.land_avail(root.land_at(p5))) { return root.land_at(p5); }
-        let p6 = p5 + dir; if (p6 < 0 || p6 > 14) { return -1; } if (root.land_avail(root.land_at(p6))) { return root.land_at(p6); }
-        let p7 = p6 + dir; if (p7 < 0 || p7 > 14) { return -1; } if (root.land_avail(root.land_at(p7))) { return root.land_at(p7); }
-        let p8 = p7 + dir; if (p8 < 0 || p8 > 14) { return -1; } if (root.land_avail(root.land_at(p8))) { return root.land_at(p8); }
-        let p9 = p8 + dir; if (p9 < 0 || p9 > 14) { return -1; } if (root.land_avail(root.land_at(p9))) { return root.land_at(p9); }
-        let p10 = p9 + dir; if (p10 < 0 || p10 > 14) { return -1; } if (root.land_avail(root.land_at(p10))) { return root.land_at(p10); }
-        let p11 = p10 + dir; if (p11 < 0 || p11 > 14) { return -1; } if (root.land_avail(root.land_at(p11))) { return root.land_at(p11); }
-        let p12 = p11 + dir; if (p12 < 0 || p12 > 14) { return -1; } if (root.land_avail(root.land_at(p12))) { return root.land_at(p12); }
-        let p13 = p12 + dir; if (p13 < 0 || p13 > 14) { return -1; } if (root.land_avail(root.land_at(p13))) { return root.land_at(p13); }
-        let p14 = p13 + dir; if (p14 < 0 || p14 > 14) { return -1; } if (root.land_avail(root.land_at(p14))) { return root.land_at(p14); }
-        let p15 = p14 + dir; if (p15 < 0 || p15 > 14) { return -1; } if (root.land_avail(root.land_at(p15))) { return root.land_at(p15); }
+        let p1 = p + dir; if (p1 < 0 || p1 > 17) { return -1; } if (root.land_avail(root.land_at(p1))) { return root.land_at(p1); }
+        let p2 = p1 + dir; if (p2 < 0 || p2 > 17) { return -1; } if (root.land_avail(root.land_at(p2))) { return root.land_at(p2); }
+        let p3 = p2 + dir; if (p3 < 0 || p3 > 17) { return -1; } if (root.land_avail(root.land_at(p3))) { return root.land_at(p3); }
+        let p4 = p3 + dir; if (p4 < 0 || p4 > 17) { return -1; } if (root.land_avail(root.land_at(p4))) { return root.land_at(p4); }
+        let p5 = p4 + dir; if (p5 < 0 || p5 > 17) { return -1; } if (root.land_avail(root.land_at(p5))) { return root.land_at(p5); }
+        let p6 = p5 + dir; if (p6 < 0 || p6 > 17) { return -1; } if (root.land_avail(root.land_at(p6))) { return root.land_at(p6); }
+        let p7 = p6 + dir; if (p7 < 0 || p7 > 17) { return -1; } if (root.land_avail(root.land_at(p7))) { return root.land_at(p7); }
+        let p8 = p7 + dir; if (p8 < 0 || p8 > 17) { return -1; } if (root.land_avail(root.land_at(p8))) { return root.land_at(p8); }
+        let p9 = p8 + dir; if (p9 < 0 || p9 > 17) { return -1; } if (root.land_avail(root.land_at(p9))) { return root.land_at(p9); }
+        let p10 = p9 + dir; if (p10 < 0 || p10 > 17) { return -1; } if (root.land_avail(root.land_at(p10))) { return root.land_at(p10); }
+        let p11 = p10 + dir; if (p11 < 0 || p11 > 17) { return -1; } if (root.land_avail(root.land_at(p11))) { return root.land_at(p11); }
+        let p12 = p11 + dir; if (p12 < 0 || p12 > 17) { return -1; } if (root.land_avail(root.land_at(p12))) { return root.land_at(p12); }
+        let p13 = p12 + dir; if (p13 < 0 || p13 > 17) { return -1; } if (root.land_avail(root.land_at(p13))) { return root.land_at(p13); }
+        let p14 = p13 + dir; if (p14 < 0 || p14 > 17) { return -1; } if (root.land_avail(root.land_at(p14))) { return root.land_at(p14); }
+        let p15 = p14 + dir; if (p15 < 0 || p15 > 17) { return -1; } if (root.land_avail(root.land_at(p15))) { return root.land_at(p15); }
+        let p16 = p15 + dir; if (p16 < 0 || p16 > 17) { return -1; } if (root.land_avail(root.land_at(p16))) { return root.land_at(p16); }
+        let p17 = p16 + dir; if (p17 < 0 || p17 > 17) { return -1; } if (root.land_avail(root.land_at(p17))) { return root.land_at(p17); }
+        let p18 = p17 + dir; if (p18 < 0 || p18 > 17) { return -1; } if (root.land_avail(root.land_at(p18))) { return root.land_at(p18); }
+        let p19 = p18 + dir; if (p19 < 0 || p19 > 17) { return -1; } if (root.land_avail(root.land_at(p19))) { return root.land_at(p19); }
         return -1;
     }
     function land_first() -> int {
@@ -746,7 +753,10 @@ export component SettingsPage {
     // Enter or a tap on a landing row: the Advanced head folds, sections open.
     function land_activate(id: int) {
         if id == 30 { SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open; return; }
-        root.open_search_result(id);
+        // Index-only rows open their section at one row.
+        IndexValue.request_reveal(id);
+        root.open_search_result(IndexValue.section_of(id));
+        root.kb_land = id;
     }
     changed search_query => { SettingsContent.clear_search_target(); root.kb_land = root.land_first(); land_scroll.content-y = 0px; }
 
@@ -809,7 +819,19 @@ export component SettingsPage {
             SettingsContent.search_target_section = id;
             SettingsContent.search_target_key = target.key;
             SettingsContent.search_target_pending = true;
+        } else if SettingsContent.index_reveal_key != "" {
+            // An index-only row (Subtitles, Player internals, Sync details).
+            let key = SettingsContent.index_reveal_key;
+            let row = SettingsContent.index_reveal_row;
+            if row >= 0 && id == 5 { root.kb_zone = 9; root.kb_pr = row; }
+            SettingsContent.search_target_section = id;
+            SettingsContent.search_target_key = key;
+            SettingsContent.search_target_pinned = true;
+            // Row-less keys have no anchor to consume a pending reveal.
+            SettingsContent.search_target_pending = row >= 0;
         }
+        SettingsContent.index_reveal_key = "";
+        SettingsContent.index_reveal_row = -1;
     }
 
     function close_page() {
@@ -1069,7 +1091,7 @@ export component SettingsPage {
     }
     function jump_section(group: int) {
         // First row of the group (index order); Storage starts at Downloads.
-        let start = group == 0 ? 1 : group == 1 ? 2 : group == 2 ? 7 : 9;
+        let start = group == 0 ? 1 : group == 1 ? 2 : group == 2 ? 8 : 10;
         let first = root.land_step(start - 1, 1);
         if (first >= 0) { root.kb_land = first; }
         root.kb_zone = 8; root.kb_active = true; root.reveal_request += 1; nav_scope.focus();
@@ -2613,7 +2635,7 @@ export component SettingsPage {
                                                 selected: root.two_pane && root.sel == entry.id;
                                                 focused: root.kb_active && root.kb_zone == 8 && root.kb_land == entry.id;
                                                 interactive: !root.sub_open || root.two_pane;
-                                                picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = entry.id; root.open_search_result(entry.id); }
+                                                picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = entry.id; root.land_activate(entry.id); }
                                                 reveal-request: root.reveal_request;
                                                 reveal(y, h) => { root.reveal_navigation(y - land_scroll.absolute-position.y - land_scroll.content-y, h); }
                                             }

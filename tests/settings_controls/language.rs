@@ -182,12 +182,12 @@ fn display_language_picker_renders_and_reaches_the_backend() {
     // catalogs bundled, the Croatian strings; without them, the English source
     // text the interpreter build falls back to.
     let (hr_header, hr_title): (&'static str, &'static str) = if catalogs {
-        ("Prikaz", "Jezik")
+        ("Jezik i raspored", "Jezik")
     } else {
-        ("Display", "Language")
+        ("Language and layout", "Language")
     };
     let hr_absent: &'static [&'static str] = if catalogs {
-        &["Display", "Language"]
+        &["Language and layout", "Language"]
     } else {
         &[]
     };
@@ -227,9 +227,9 @@ fn display_language_picker_renders_and_reaches_the_backend() {
                     &app,
                     &failures2,
                     "en",
-                    "Display",
+                    "Language and layout",
                     "Language",
-                    &["Prikaz", "Jezik"],
+                    &["Jezik i raspored", "Jezik"],
                 );
                 check_row_fits(&app, 1100.0, &failures2, "Language");
 
@@ -256,9 +256,9 @@ fn display_language_picker_renders_and_reaches_the_backend() {
                             &app,
                             &failures4,
                             "en",
-                            "Display",
+                            "Language and layout",
                             "Language",
-                            &["Prikaz", "Jezik"],
+                            &["Jezik i raspored", "Jezik"],
                         );
 
                         // Phone width: the picker has to fit next to the row

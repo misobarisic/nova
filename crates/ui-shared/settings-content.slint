@@ -13,6 +13,14 @@ export global SettingsContent {
     // opened; More and the Settings landing share the state so it stays put
     // between them. Searching shows matches regardless.
     in-out property <bool> index_advanced_open: false;
+    // Index-only rows (Subtitles, Player internals, Sync details) open a
+    // section at one row through the search reveal: the shell consumes the
+    // key in `apply_search_target` and pins the target, so it outlives an
+    // empty query. Keys starting "index:" have no row; they only keep the
+    // Advanced rows shown.
+    in-out property <string> index_reveal_key: "";
+    in-out property <int> index_reveal_row: -1;
+    in-out property <bool> search_target_pinned: false;
     in-out property <component-factory> tracking_factory;
     in-out property <component-factory> addons_factory;
     in-out property <component-factory> categories_factory;
@@ -112,6 +120,7 @@ export global SettingsContent {
         SettingsContent.search_target_pending = false;
         SettingsContent.search_target_key = "";
         SettingsContent.search_target_section = -1;
+        SettingsContent.search_target_pinned = false;
     }
 
     // Filter rows follow all existing Player controls on both backends. Keep

@@ -137,11 +137,11 @@ fn more_subpages_slide_fade_and_accept_back_during_entry() {
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     for (enabled, transitions) in [(true, true), (false, true), (true, false)] {
-        // Narrow More lists the Settings sections; "Display" opens its
+        // Narrow More lists the Settings sections; "Language and layout" opens its
         // section over the index.
         for (label, component) in [
-            ("Display", "SettingsPage"),
-            ("Sync", "SettingsPage"),
+            ("Language and layout", "SettingsPage"),
+            ("Sync and devices", "SettingsPage"),
             ("About", "AboutPage"),
             ("Calendar", "CalendarPage"),
             ("Downloads", "DownloadsPage"),
@@ -766,7 +766,7 @@ fn pending_return_blocks_scroll_and_editor_input() {
     app.show().unwrap();
     let _ = page(&app, "MorePage").size();
     i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
-    tap(&app, button(&app, "Display"));
+    tap(&app, button(&app, "Language and layout"));
     for _ in 0..35 {
         let _ = page(&app, "SettingsPage").absolute_position();
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(10));

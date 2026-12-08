@@ -169,7 +169,7 @@ export component MorePage inherits Rectangle {
     private property <string> t_journal: @tr("Stats");
     private property <string> t_party: @tr("Watch party");
     private property <string> t_devices: @tr("Devices");
-    private property <string> t_sync: @tr("Sync");
+    private property <string> t_sync: @tr("Sync and devices");
     private property <string> t_profiles: @tr("Profiles");
     private property <string> t_about: @tr("About");
     pure function tool_avail(c: int) -> bool {
@@ -179,7 +179,7 @@ export component MorePage inherits Rectangle {
         if c == 8 { return root.matches(root.t_journal + " " + @tr("Dated sessions, rewatches and your year in stories")); }
         if c == 5 { return root.matches(root.t_party + " " + @tr("Watch together on your own devices")); }
         if c == 4 { return root.matches(root.t_devices + " " + @tr("Control playback on your paired devices")); }
-        if c == 3 { return root.matches(root.t_sync + " " + @tr("Pair devices and sync all profiles")); }
+        if c == 3 { return root.matches(root.t_sync + " Sync " + @tr("Pair devices and sync all profiles")); }
         if c == 2 { return root.matches(root.t_profiles + " " + @tr("Separate libraries, history and preferences")); }
         if c == 7 { return root.matches(root.t_about + " " + @tr("Information about Nova")); }
         return false;
@@ -212,8 +212,9 @@ export component MorePage inherits Rectangle {
     pure function dest_stable(id: int) -> string { return SettingsDestinations.entries[IndexValue.index_of(id)].stable-id; }
     // The Advanced head shows while any Advanced section exists here; a
     // search lists the matches directly instead.
-    private property <bool> advanced_head: !root.search_active && (root.dest_platform(2) || root.dest_platform(4));
-    private property <int> advanced_count: (root.dest_platform(2) ? 1 : 0) + (root.dest_platform(4) ? 1 : 0);
+    private property <bool> advanced_head: !root.search_active;
+    // Player internals and Sync details are always offered.
+    private property <int> advanced_count: 2 + (root.dest_platform(2) ? 1 : 0) + (root.dest_platform(4) ? 1 : 0);
 
     // ---- Keyboard traversal over the visual order -----------------------
     // Phones (not while searching) lead with a row of tool shortcuts:
@@ -222,42 +223,52 @@ export component MorePage inherits Rectangle {
     private property <bool> tiles: root.narrow && !root.search_active;
     // Slots follow index.html's groups:
     //  0–3 shortcuts: Calendar, Watch queue, Bookmarks, Watch party;
-    //  You: 4 Profiles, 5 Sync, 6 Devices, 7 Watch party (row), 8 Integrations;
-    //  Watching: 9 Theme, 10 Look and feel, 11 Home, 12 Display, 13 Player,
-    //   14 Calendar, 15 Watch queue, 16 Bookmarks (rows), 17 Stats;
-    //  Sources: 18 Addons, 19 Categories;
-    //  Storage and Nova: 20 Downloads, 21 Downloaded episodes, 22 Data, 23 About;
-    //  24 the Advanced head, 25 Image cache, 26 P2P.
+    //  You: 4 Profiles, 5 Sync and devices, 6 Devices, 7 Watch party (row),
+    //   8 Tracking services;
+    //  Watching: 9 Appearance, 10 Look and feel, 11 Home, 12 Language and
+    //   layout, 13 Player, 14 Subtitles, 15 Calendar, 16 Watch queue,
+    //   17 Bookmarks (rows), 18 Stats;
+    //  Sources: 19 Addons, 20 Categories;
+    //  Storage and Nova: 21 Downloads, 22 Downloaded episodes, 23 Data, 24 About;
+    //  25 the Advanced head, 26 Player internals, 27 Caches, 28 Network,
+    //   29 Sync details.
     pure function slot_choice(s: int) -> int {
-        if (s == 0 || s == 14) { return 0; }
-        if (s == 1 || s == 15) { return 9; }
-        if (s == 2 || s == 16) { return 10; }
-        if (s == 3 || s == 7) { return 5; }
+        if (s == 0) { return 0; }
+        if (s == 1) { return 9; }
+        if (s == 2) { return 10; }
+        if (s == 3) { return 5; }
         if (s == 4) { return 2; }
         if (s == 5) { return 3; }
         if (s == 6) { return 4; }
+        if (s == 7) { return 5; }
         if (s == 8) { return 112; }
         if (s == 9) { return 114; }
         if (s == 10) { return 106; }
         if (s == 11) { return 113; }
         if (s == 12) { return 103; }
         if (s == 13) { return 105; }
-        if (s == 17) { return 8; }
-        if (s == 18) { return 100; }
-        if (s == 19) { return 101; }
-        if (s == 20) { return 108; }
-        if (s == 21) { return 109; }
-        if (s == 22) { return 115; }
-        if (s == 23) { return 7; }
-        if (s == 24) { return 30; }
-        if (s == 25) { return 102; }
-        if (s == 26) { return 104; }
+        if (s == 14) { return 116; }
+        if (s == 15) { return 0; }
+        if (s == 16) { return 9; }
+        if (s == 17) { return 10; }
+        if (s == 18) { return 8; }
+        if (s == 19) { return 100; }
+        if (s == 20) { return 101; }
+        if (s == 21) { return 108; }
+        if (s == 22) { return 109; }
+        if (s == 23) { return 115; }
+        if (s == 24) { return 7; }
+        if (s == 25) { return 30; }
+        if (s == 26) { return 117; }
+        if (s == 27) { return 102; }
+        if (s == 28) { return 104; }
+        if (s == 29) { return 118; }
         return 2;
     }
     pure function choice_slot(c: int) -> int {
-        if (c == 0) { return root.tiles ? 0 : 14; }
-        if (c == 9) { return root.tiles ? 1 : 15; }
-        if (c == 10) { return root.tiles ? 2 : 16; }
+        if (c == 0) { return root.tiles ? 0 : 15; }
+        if (c == 9) { return root.tiles ? 1 : 16; }
+        if (c == 10) { return root.tiles ? 2 : 17; }
         if (c == 5) { return root.tiles ? 3 : 7; }
         if (c == 2) { return 4; }
         if (c == 3) { return 5; }
@@ -268,69 +279,76 @@ export component MorePage inherits Rectangle {
         if (c == 113) { return 11; }
         if (c == 103) { return 12; }
         if (c == 105) { return 13; }
-        if (c == 8) { return 17; }
-        if (c == 100) { return 18; }
-        if (c == 101) { return 19; }
-        if (c == 108) { return 20; }
-        if (c == 109) { return 21; }
-        if (c == 115) { return 22; }
-        if (c == 7) { return 23; }
-        if (c == 30) { return 24; }
-        if (c == 102) { return 25; }
-        if (c == 104) { return 26; }
+        if (c == 116) { return 14; }
+        if (c == 8) { return 18; }
+        if (c == 100) { return 19; }
+        if (c == 101) { return 20; }
+        if (c == 108) { return 21; }
+        if (c == 109) { return 22; }
+        if (c == 115) { return 23; }
+        if (c == 7) { return 24; }
+        if (c == 30) { return 25; }
+        if (c == 117) { return 26; }
+        if (c == 102) { return 27; }
+        if (c == 104) { return 28; }
+        if (c == 118) { return 29; }
         // Retired choices (the Downloads row, the Settings link and group
         // rows) land on the first Settings row.
         return 9;
     }
     pure function slot_avail(s: int) -> bool {
         if (s <= 3) { return root.tiles && root.tool_avail(root.slot_choice(s)); }
-        if (s == 7 || (s >= 14 && s <= 16)) { return !root.tiles && root.tool_avail(root.slot_choice(s)); }
-        if (s == 24) { return root.advanced_head; }
+        if (s == 7 || (s >= 15 && s <= 17)) { return !root.tiles && root.tool_avail(root.slot_choice(s)); }
+        if (s == 25) { return root.advanced_head; }
         let c = root.slot_choice(s);
         if (c >= 100) { return root.dest_avail(c - 100); }
         return root.tool_avail(c);
     }
     // Next available slot in `dir`, or `s` itself when none remains.
     pure function step_slot(s: int, dir: int) -> int {
-        let s1 = s + dir; if (s1 < 0 || s1 > 26) { return s; } if (root.slot_avail(s1)) { return s1; }
-        let s2 = s1 + dir; if (s2 < 0 || s2 > 26) { return s; } if (root.slot_avail(s2)) { return s2; }
-        let s3 = s2 + dir; if (s3 < 0 || s3 > 26) { return s; } if (root.slot_avail(s3)) { return s3; }
-        let s4 = s3 + dir; if (s4 < 0 || s4 > 26) { return s; } if (root.slot_avail(s4)) { return s4; }
-        let s5 = s4 + dir; if (s5 < 0 || s5 > 26) { return s; } if (root.slot_avail(s5)) { return s5; }
-        let s6 = s5 + dir; if (s6 < 0 || s6 > 26) { return s; } if (root.slot_avail(s6)) { return s6; }
-        let s7 = s6 + dir; if (s7 < 0 || s7 > 26) { return s; } if (root.slot_avail(s7)) { return s7; }
-        let s8 = s7 + dir; if (s8 < 0 || s8 > 26) { return s; } if (root.slot_avail(s8)) { return s8; }
-        let s9 = s8 + dir; if (s9 < 0 || s9 > 26) { return s; } if (root.slot_avail(s9)) { return s9; }
-        let s10 = s9 + dir; if (s10 < 0 || s10 > 26) { return s; } if (root.slot_avail(s10)) { return s10; }
-        let s11 = s10 + dir; if (s11 < 0 || s11 > 26) { return s; } if (root.slot_avail(s11)) { return s11; }
-        let s12 = s11 + dir; if (s12 < 0 || s12 > 26) { return s; } if (root.slot_avail(s12)) { return s12; }
-        let s13 = s12 + dir; if (s13 < 0 || s13 > 26) { return s; } if (root.slot_avail(s13)) { return s13; }
-        let s14 = s13 + dir; if (s14 < 0 || s14 > 26) { return s; } if (root.slot_avail(s14)) { return s14; }
-        let s15 = s14 + dir; if (s15 < 0 || s15 > 26) { return s; } if (root.slot_avail(s15)) { return s15; }
-        let s16 = s15 + dir; if (s16 < 0 || s16 > 26) { return s; } if (root.slot_avail(s16)) { return s16; }
-        let s17 = s16 + dir; if (s17 < 0 || s17 > 26) { return s; } if (root.slot_avail(s17)) { return s17; }
-        let s18 = s17 + dir; if (s18 < 0 || s18 > 26) { return s; } if (root.slot_avail(s18)) { return s18; }
-        let s19 = s18 + dir; if (s19 < 0 || s19 > 26) { return s; } if (root.slot_avail(s19)) { return s19; }
-        let s20 = s19 + dir; if (s20 < 0 || s20 > 26) { return s; } if (root.slot_avail(s20)) { return s20; }
-        let s21 = s20 + dir; if (s21 < 0 || s21 > 26) { return s; } if (root.slot_avail(s21)) { return s21; }
-        let s22 = s21 + dir; if (s22 < 0 || s22 > 26) { return s; } if (root.slot_avail(s22)) { return s22; }
-        let s23 = s22 + dir; if (s23 < 0 || s23 > 26) { return s; } if (root.slot_avail(s23)) { return s23; }
-        let s24 = s23 + dir; if (s24 < 0 || s24 > 26) { return s; } if (root.slot_avail(s24)) { return s24; }
-        let s25 = s24 + dir; if (s25 < 0 || s25 > 26) { return s; } if (root.slot_avail(s25)) { return s25; }
-        let s26 = s25 + dir; if (s26 < 0 || s26 > 26) { return s; } if (root.slot_avail(s26)) { return s26; }
-        let s27 = s26 + dir; if (s27 < 0 || s27 > 26) { return s; } if (root.slot_avail(s27)) { return s27; }
+        let s1 = s + dir; if (s1 < 0 || s1 > 29) { return s; } if (root.slot_avail(s1)) { return s1; }
+        let s2 = s1 + dir; if (s2 < 0 || s2 > 29) { return s; } if (root.slot_avail(s2)) { return s2; }
+        let s3 = s2 + dir; if (s3 < 0 || s3 > 29) { return s; } if (root.slot_avail(s3)) { return s3; }
+        let s4 = s3 + dir; if (s4 < 0 || s4 > 29) { return s; } if (root.slot_avail(s4)) { return s4; }
+        let s5 = s4 + dir; if (s5 < 0 || s5 > 29) { return s; } if (root.slot_avail(s5)) { return s5; }
+        let s6 = s5 + dir; if (s6 < 0 || s6 > 29) { return s; } if (root.slot_avail(s6)) { return s6; }
+        let s7 = s6 + dir; if (s7 < 0 || s7 > 29) { return s; } if (root.slot_avail(s7)) { return s7; }
+        let s8 = s7 + dir; if (s8 < 0 || s8 > 29) { return s; } if (root.slot_avail(s8)) { return s8; }
+        let s9 = s8 + dir; if (s9 < 0 || s9 > 29) { return s; } if (root.slot_avail(s9)) { return s9; }
+        let s10 = s9 + dir; if (s10 < 0 || s10 > 29) { return s; } if (root.slot_avail(s10)) { return s10; }
+        let s11 = s10 + dir; if (s11 < 0 || s11 > 29) { return s; } if (root.slot_avail(s11)) { return s11; }
+        let s12 = s11 + dir; if (s12 < 0 || s12 > 29) { return s; } if (root.slot_avail(s12)) { return s12; }
+        let s13 = s12 + dir; if (s13 < 0 || s13 > 29) { return s; } if (root.slot_avail(s13)) { return s13; }
+        let s14 = s13 + dir; if (s14 < 0 || s14 > 29) { return s; } if (root.slot_avail(s14)) { return s14; }
+        let s15 = s14 + dir; if (s15 < 0 || s15 > 29) { return s; } if (root.slot_avail(s15)) { return s15; }
+        let s16 = s15 + dir; if (s16 < 0 || s16 > 29) { return s; } if (root.slot_avail(s16)) { return s16; }
+        let s17 = s16 + dir; if (s17 < 0 || s17 > 29) { return s; } if (root.slot_avail(s17)) { return s17; }
+        let s18 = s17 + dir; if (s18 < 0 || s18 > 29) { return s; } if (root.slot_avail(s18)) { return s18; }
+        let s19 = s18 + dir; if (s19 < 0 || s19 > 29) { return s; } if (root.slot_avail(s19)) { return s19; }
+        let s20 = s19 + dir; if (s20 < 0 || s20 > 29) { return s; } if (root.slot_avail(s20)) { return s20; }
+        let s21 = s20 + dir; if (s21 < 0 || s21 > 29) { return s; } if (root.slot_avail(s21)) { return s21; }
+        let s22 = s21 + dir; if (s22 < 0 || s22 > 29) { return s; } if (root.slot_avail(s22)) { return s22; }
+        let s23 = s22 + dir; if (s23 < 0 || s23 > 29) { return s; } if (root.slot_avail(s23)) { return s23; }
+        let s24 = s23 + dir; if (s24 < 0 || s24 > 29) { return s; } if (root.slot_avail(s24)) { return s24; }
+        let s25 = s24 + dir; if (s25 < 0 || s25 > 29) { return s; } if (root.slot_avail(s25)) { return s25; }
+        let s26 = s25 + dir; if (s26 < 0 || s26 > 29) { return s; } if (root.slot_avail(s26)) { return s26; }
+        let s27 = s26 + dir; if (s27 < 0 || s27 > 29) { return s; } if (root.slot_avail(s27)) { return s27; }
+        let s28 = s27 + dir; if (s28 < 0 || s28 > 29) { return s; } if (root.slot_avail(s28)) { return s28; }
+        let s29 = s28 + dir; if (s29 < 0 || s29 > 29) { return s; } if (root.slot_avail(s29)) { return s29; }
+        let s30 = s29 + dir; if (s30 < 0 || s30 > 29) { return s; } if (root.slot_avail(s30)) { return s30; }
+        let s31 = s30 + dir; if (s31 < 0 || s31 > 29) { return s; } if (root.slot_avail(s31)) { return s31; }
         return s;
     }
     pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 4 : f; }
-    pure function last_slot() -> int { let l = root.step_slot(27, -1); return l > 26 ? 23 : l; }
+    pure function last_slot() -> int { let l = root.step_slot(30, -1); return l > 29 ? 24 : l; }
     // Whether any slot in `a`..`b` (one group) is drawn.
     pure function range_avail(a: int, b: int) -> bool { let s = root.step_slot(a - 1, 1); return s >= a && s <= b; }
     private property <bool> you_avail: root.range_avail(4, 8);
-    private property <bool> watching_avail: root.range_avail(9, 17);
-    private property <bool> sources_avail: root.range_avail(18, 19);
-    private property <bool> storage_avail: root.range_avail(20, 23);
-    private property <bool> advanced_avail: root.range_avail(24, 26);
-    private property <bool> any_avail: root.range_avail(0, 26);
+    private property <bool> watching_avail: root.range_avail(9, 18);
+    private property <bool> sources_avail: root.range_avail(19, 20);
+    private property <bool> storage_avail: root.range_avail(21, 24);
+    private property <bool> advanced_avail: root.range_avail(25, 29);
+    private property <bool> any_avail: root.range_avail(0, 29);
     function move_choice(delta: int) {
         let current = root.choice_slot(root.choice);
         let next = root.slot_avail(current) ? root.step_slot(current, delta) : (delta > 0 ? root.first_slot() : root.last_slot());
@@ -367,7 +385,11 @@ export component MorePage inherits Rectangle {
         // Data opens the backup sheet rather than a page, as in Settings.
         if id == 15 { BackupBridge.opened(); return; }
         root.selected = root.dest_stable(id);
-        root.settings_section_picked(id);
+        // Index-only rows open their section at one row.
+        IndexValue.request_reveal(id);
+        root.settings_section_picked(IndexValue.section_of(id));
+        // AppWindow records the section; keep the row that was picked.
+        root.choice = 100 + id;
     }
     function toggle_advanced() {
         root.choice = 30; root.kb_zone = 1;
@@ -654,6 +676,12 @@ export component MorePage inherits Rectangle {
                         picked => { root.open_destination(5); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
+                    if root.dest_avail(16): IndexRow {
+                        destination-id: root.dest_stable(16); icon-kind: 16; title: root.dest_row_title(16); trailing: root.dest_trailing(16); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(16); focused: root.kb_active && root.kb_zone == 1 && root.choice == 116; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(16); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
                     if root.tool_avail(0) && !root.tiles: IndexRow {
                         destination-id: "more:calendar"; icon: @image-url("../../assets/icons/menus/calendar.svg"); title: root.t_calendar; chevron: !root.split; dense: root.split;
                         interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 0; reveal-request: root.reveal_request;
@@ -737,6 +765,12 @@ export component MorePage inherits Rectangle {
                         picked => { root.toggle_advanced(); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
+                    if root.dest_avail(17): IndexRow {
+                        destination-id: root.dest_stable(17); icon-kind: 17; title: root.dest_row_title(17); trailing: root.dest_trailing(17); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(17); focused: root.kb_active && root.kb_zone == 1 && root.choice == 117; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(17); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
                     if root.dest_avail(2): IndexRow {
                         destination-id: root.dest_stable(2); icon-kind: 2; title: root.dest_row_title(2); trailing: root.dest_trailing(2); chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == root.dest_stable(2); focused: root.kb_active && root.kb_zone == 1 && root.choice == 102; reveal-request: root.reveal_request;
@@ -747,6 +781,12 @@ export component MorePage inherits Rectangle {
                         destination-id: root.dest_stable(4); icon-kind: 4; title: root.dest_row_title(4); trailing: root.dest_trailing(4); chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == root.dest_stable(4); focused: root.kb_active && root.kb_zone == 1 && root.choice == 104; reveal-request: root.reveal_request;
                         picked => { root.open_destination(4); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
+                    if root.dest_avail(18): IndexRow {
+                        destination-id: root.dest_stable(18); icon-kind: 18; title: root.dest_row_title(18); trailing: root.dest_trailing(18); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(18); focused: root.kb_active && root.kb_zone == 1 && root.choice == 118; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(18); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
                 }

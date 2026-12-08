@@ -224,7 +224,7 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     assert!(app.get_show_home());
 
     open_more(&app);
-    click(&app, button(&app, "Sync"));
+    click(&app, button(&app, "Sync and devices"));
     assert!(app.get_show_settings() && !app.get_more_open());
     assert!(app.global::<nova::SettingsBridge>().get_standalone_sync());
     assert_eq!(app.get_settings_selected_id(), 7);
@@ -250,7 +250,7 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     app.set_settings_search_query("".into());
     settle(&app);
     // A section opens over the index; Back returns to More, then Home.
-    click(&app, button(&app, "Display"));
+    click(&app, button(&app, "Language and layout"));
     assert!(app.get_show_settings() && app.get_settings_detail_open());
     assert_no_bar(&app);
     assert!(!app.global::<nova::SettingsBridge>().get_standalone_sync());
@@ -266,10 +266,11 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     app.set_more_focus_zone(1);
     // Keyboard selection belongs to the More page: from the Calendar
     // shortcut, Down skips the other shortcuts (Queue, Bookmarks, Party) to
-    // You (Profiles, Sync, Devices, Integrations), Watching (Theme, Look and
-    // feel, Home, Display, Player, Stats), Sources (Addons, Categories) and
-    // Storage and Nova (Downloads, Data, About).
-    for _ in 0..15 {
+    // You (Profiles, Sync and devices, Devices, Tracking services), Watching
+    // (Appearance, Look and feel, Home, Language and layout, Player,
+    // Subtitles, Stats), Sources (Addons, Categories) and Storage and Nova
+    // (Downloads, Data, About).
+    for _ in 0..16 {
         key(&app, slint::platform::Key::DownArrow);
     }
     key(&app, slint::platform::Key::Return);
@@ -328,7 +329,7 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     assert!(!app.get_more_two_pane());
     assert_eq!(
         ElementHandle::find_by_element_type_name(&app, "IndexRow").count(),
-        20,
+        21,
         "wide More lists tools, Settings sections, About and the Advanced head"
     );
     // Measure without the reveal scroll so rows below the fold compare in
@@ -345,14 +346,15 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     assert!(row_y("Calendar") < row_y("More"));
     let order = [
         "Profiles",
-        "Sync",
+        "Sync and devices",
         "Devices",
         "Watch party",
-        "Integrations",
-        "Theme",
+        "Tracking services",
+        "Appearance",
         "Look and feel",
-        "Display",
+        "Language and layout",
         "Player",
+        "Subtitles",
         "Watch queue",
         "Bookmarks",
         "Stats",
@@ -370,8 +372,8 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
             pair[1]
         );
     }
-    // Keyboard order follows the visual order: Watch party, Devices, Sync,
-    // Profiles going up; Integrations, Theme going down.
+    // Keyboard order follows the visual order: Watch party, Devices, Sync and
+    // devices, Profiles going up; Tracking services, Appearance going down.
     app.set_more_focus_zone(1);
     app.set_more_choice(5);
     for choice in [112, 114] {
@@ -387,10 +389,10 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
     key(&app, slint::platform::Key::Back);
     assert!(app.get_more_open() && !app.get_profiles_open());
     assert_eq!(backgrounds.get(), 0);
-    for label in ["Display", "About", "Devices", "Watch party"] {
+    for label in ["Language and layout", "About", "Devices", "Watch party"] {
         assert_ne!(button(&app, label).accessible_enabled(), Some(false));
     }
-    click(&app, button(&app, "Display"));
+    click(&app, button(&app, "Language and layout"));
     assert!(app.get_show_settings());
     assert!(!app.get_more_open());
     click(
@@ -403,7 +405,7 @@ fn more_and_its_subpages_route_back_without_backgrounding_home() {
         app.get_more_open(),
         "Settings rail More opens the full page"
     );
-    click(&app, button(&app, "Display"));
+    click(&app, button(&app, "Language and layout"));
     assert!(app.get_show_settings() && !app.get_more_open());
     assert_eq!(
         ElementHandle::find_by_accessible_label(&app, "Back").count(),

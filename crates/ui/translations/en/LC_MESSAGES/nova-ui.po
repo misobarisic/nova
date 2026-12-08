@@ -2324,3 +2324,27 @@ msgid "{n} section"
 msgid_plural "{n} sections"
 msgstr[0] "{n} section"
 msgstr[1] "{n} sections"
+
+msgid "Sync and devices"
+msgstr "Sync and devices"
+
+msgid "Tracking services"
+msgstr "Tracking services"
+
+msgid "Language and layout"
+msgstr "Language and layout"
+
+msgid "Caches"
+msgstr "Caches"
+
+msgid "Network"
+msgstr "Network"
+
+msgid "Player internals"
+msgstr "Player internals"
+
+msgid "Sync details"
+msgstr "Sync details"
+
+msgid "Video decoder and advanced playback options"
+msgstr "Video decoder and advanced playback options"

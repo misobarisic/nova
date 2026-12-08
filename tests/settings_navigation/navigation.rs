@@ -139,6 +139,7 @@ fn settings_navigation_survives_search_back_breakpoints_and_recreation() {
             "home",
             "display",
             "player",
+            "subtitles",
             "addons",
             "categories",
             "downloads",
