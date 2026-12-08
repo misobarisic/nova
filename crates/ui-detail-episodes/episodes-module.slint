@@ -1,8 +1,9 @@
-import { InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent } from "@NovaUiShared";
+import { InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent, NovaTheme } from "@NovaUiShared";
+import { NvFocusRing } from "../ui/nv-controls.slint";
 import { PillButton } from "../ui/settings-controls.slint";
 import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
-import { IcCheck, IcSchedule, IcSearch, IcClose } from "../ui/icons.slint";
+import { IcCheck, IcSearch, IcClose } from "../ui/icons.slint";
 
 export component DetailEpisodesModule inherits Window {
     background: transparent; default-font-family: "Roboto";
@@ -495,22 +496,16 @@ export component DetailEpisodesModule inherits Window {
                     // Fixed shared width (see ep_card_w):
                     // keeps every column equal.
                     width: root.ep_card_w;
-                    // Keep the full canvas even when artwork and
-                    // synopsis metadata are unavailable.
-                    // TV metadata grows with its measured content, leaving a clear
-                    // band for the number/watched badges above long titles.
-                    height: Math.max(InterfaceStyle.tv ? Math.max(240px, episode_content.preferred-height + 82px) : 240px, self.width * 0.43);
-                    // Hard containment: on some renderer
-                    // paths overflowing text is painted
-                    // past its element instead of being
-                    // elided, so the card itself must
-                    // clip (nothing may reach the next
-                    // row's thumbnails).
-                    clip: true;
-                    background: Theme.current.episode_card;
-                    border-radius: Theme.card_corner_radius;
-                    border-width: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i ? 2px : 1px;
-                    border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i ? Theme.current.focus_ring : Theme.current.border_card;
+                    // Cinema episode card: a 16:9 still on its own with the
+                    // text under it (never on the art), no card chrome. The
+                    // text block has a fixed height, so missing artwork,
+                    // dates or synopses never change the card's height and
+                    // every row of the grid stays aligned.
+                    property <length> still_h: self.width * 9 / 16;
+                    property <length> text_gap: InterfaceStyle.tv ? 14px : 10px;
+                    property <bool> kb_focused: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i;
+                    // A short tail below the text separates grid rows.
+                    height: self.still_h + self.text_gap + episode_content.height + (InterfaceStyle.tv ? 16px : 12px);
 
                     // Card menu: desktop right-click opens the
                     // native popup at the cursor; touch hold
@@ -584,59 +579,70 @@ export component DetailEpisodesModule inherits Window {
                         }
                     }
 
-                    // Full-bleed artwork: badges stay at the top while
-                    // text sits over a dark, continuous bottom scrim.
-                    if e.has_thumb: episode_artwork := Image {
+                    // The still: artwork (or the placeholder fill), the
+                    // watched disc and the resume bar on its bottom edge.
+                    // Only this inner rectangle clips; the focus ring sits
+                    // outside it.
+                    episode_still := Rectangle {
                         x: 0px; y: 0px;
-                        width: 100%; height: 100%;
-                        source: e.thumb;
-                        image-fit: cover;
-                    }
-                    Image {
-                        x: 0px; y: 0px;
-                        width: 100%; height: 100%;
-                        source: @image-url("../../assets/episode-card-scrim.svg");
-                        colorize: Theme.current.scrim_episode_card;
-                        image-fit: fill;
-                    }
-
-                    if e.ep_no != "": Rectangle {
-                        x: 14px; y: 14px;
-                        width: episode_badge.preferred-width + 24px;
-                        height: InterfaceStyle.tv ? 36px : 30px;
-                        border-radius: 15px;
-                        background: Theme.current.episode_number_badge;
-                        border-width: 1.5px;
-                        border-color: Theme.current.episode_number_border;
-                        episode_badge := Text {
-                            x: 12px; y: 0px;
-                            height: 100%;
-                            text: e.ep_no;
-                            color: Theme.current.text_bright;
-                            font-size: InterfaceStyle.tv ? 20px : 14px;
-                            font-weight: 700;
-                            vertical-alignment: center;
+                        width: parent.width; height: ep_card.still_h;
+                        Rectangle {
+                            width: 100%; height: 100%;
+                            clip: true;
+                            border-radius: Theme.card_corner_radius;
+                            background: Theme.current.episode_placeholder;
+                            if e.has_thumb: episode_artwork := Image {
+                                width: 100%; height: 100%;
+                                source: e.thumb;
+                                image-fit: cover;
+                            }
+                            // Hover: a plain wash, no extra layer otherwise.
+                            if touch_ep.has-hover: Rectangle {
+                                width: 100%; height: 100%;
+                                background: NovaTheme.hover-wash;
+                            }
+                            // Completed episodes keep the watched disc; only
+                            // unfinished playback needs a resume bar.
+                            if !e.watched && e.progress > 0: episode_progress := Rectangle {
+                                x: 0px; y: parent.height - self.height;
+                                width: 100%; height: InterfaceStyle.tv ? 6px : 4px;
+                                episode_progress_track := Rectangle {
+                                    width: 100%; height: 100%;
+                                    background: Theme.current.progress_track_overlay;
+                                    Rectangle {
+                                        x: 0px;
+                                        width: parent.width * Math.max(0, Math.min(1, e.progress));
+                                        height: 100%;
+                                        background: Theme.current.progress_fill;
+                                    }
+                                }
+                            }
                         }
-                    }
-
-                    if e.watched: episode_watched := Rectangle {
-                        x: parent.width - self.width - 14px;
-                        y: 14px;
-                        width: InterfaceStyle.tv ? 36px : 30px; height: InterfaceStyle.tv ? 36px : 30px;
-                        border-radius: 15px;
-                        background: Theme.current.watched_badge;
-                        IcCheck {
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            width: InterfaceStyle.tv ? 22px : 18px; height: self.width;
-                            fill: Theme.current.episode_card;
+                        if e.watched: episode_watched := Rectangle {
+                            x: parent.width - self.width - (InterfaceStyle.tv ? 12px : 8px);
+                            y: InterfaceStyle.tv ? 12px : 8px;
+                            width: InterfaceStyle.tv ? 38px : 26px; height: self.width;
+                            border-radius: self.width / 2;
+                            background: Theme.current.watched_badge;
+                            IcCheck {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: InterfaceStyle.tv ? 22px : 16px; height: self.width;
+                                fill: Theme.current.on_watched_badge;
+                            }
+                        }
+                        NvFocusRing {
+                            visible-focus: ep_card.kb_focused;
+                            radius: Theme.card_corner_radius;
+                            target-width: parent.width;
+                            target-height: parent.height;
                         }
                     }
 
                     // Measure with the same font as the visible title:
                     // a guessed line height can elide its second line.
                     episode_title_measure := Text {
-                        width: episode_title.width;
+                        width: ep_card.width;
                         text: e.text;
                         font-size: episode_title.font-size;
                         font-weight: 700;
@@ -649,20 +655,47 @@ export component DetailEpisodesModule inherits Window {
                         font-weight: 700;
                         visible: false;
                     }
+                    episode_synopsis_two_lines := Text {
+                        text: "Ag\nAg";
+                        font-size: NovaTheme.fs-meta;
+                        visible: false;
+                    }
+                    episode_meta_line := Text {
+                        text: "Ag";
+                        font-size: NovaTheme.fs-meta;
+                        visible: false;
+                    }
 
+                    // Meta-row measures (outside the layout, see meta_row).
+                    property <length> meta_rest: Math.max(0px, self.width - number_measure.preferred-width - percent_measure.preferred-width);
+                    number_measure := Text {
+                        visible: false;
+                        text: e.ep_no;
+                        font-size: NovaTheme.fs-meta;
+                        font-weight: 600;
+                    }
+                    percent_measure := Text {
+                        visible: false;
+                        text: !e.watched && e.progress > 0 ? " · " + @tr("{}%", Math.round(Math.max(0, Math.min(1, e.progress)) * 100)) : "";
+                        font-size: NovaTheme.fs-meta;
+                    }
+                    // Fixed-height text under the still: up to two lines of
+                    // title, one meta line (number · date · runtime · resume
+                    // percentage) and up to two lines of synopsis. Every text
+                    // has an explicit height and elides, so nothing reaches the
+                    // next row's stills.
                     episode_content := VerticalLayout {
-                        x: 16px;
-                        y: ep_card.height - self.height - 16px;
-                        width: ep_card.width - 32px;
-                        height: self.preferred-height;
-                        spacing: 7px;
+                        x: 0px;
+                        y: ep_card.still_h + ep_card.text_gap;
+                        width: ep_card.width;
+                        height: episode_title_two_lines.preferred-height + episode_meta_line.preferred-height + episode_synopsis_two_lines.preferred-height + 2 * self.spacing + 2px;
+                        spacing: 4px;
                         alignment: start;
 
                         episode_title := Text {
-                            width: parent.width * (ep_card.width > 520px ? 0.75 : 1.0);
                             text: e.text;
-                            color: Theme.current.text_bright;
-                            font-size: InterfaceStyle.tv ? 26px : Math.max(18px, Math.min(24px, ep_card.width * 0.045));
+                            color: ep_card.kb_focused || touch_ep.has-hover ? Theme.current.text_bright : Theme.current.text_primary;
+                            font-size: InterfaceStyle.tv ? 24px : 15px;
                             font-weight: 700;
                             height: Math.min(episode_title_measure.preferred-height, episode_title_two_lines.preferred-height) + 1px;
                             vertical-alignment: top;
@@ -670,88 +703,56 @@ export component DetailEpisodesModule inherits Window {
                             overflow: elide;
                         }
 
-                        if e.date != "" || e.runtime != "": HorizontalLayout {
-                            height: InterfaceStyle.tv ? 26px : 18px;
-                            spacing: e.date != "" && e.runtime != "" ? 12px : 0px;
-                            if e.date != "": HorizontalLayout {
-                                width: Math.min(e.runtime != "" ? (parent.width - 24px) * 0.6 : parent.width, episode_date.preferred-width + 23px);
-                                horizontal-stretch: 0;
-                                spacing: 7px;
-                                Path {
-                                    width: 16px; height: 16px;
-                                    viewbox-width: 24; viewbox-height: 24;
-                                    commands: "M4 5H20V21H4Z M4 10H20 M8 2V7 M16 2V7 M8 13H9 M12 13H13 M16 13H17 M8 17H9 M12 17H13 M16 17H17";
-                                    fill: transparent;
-                                    stroke: Theme.current.text_settings;
-                                    stroke-width: 1.5px;
-                                }
-                                episode_date := Text {
-                                    text: e.date;
-                                    color: Theme.current.text_settings;
-                                    font-size: InterfaceStyle.tv ? 20px : 13px;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
+                        // Long dates and runtimes (Croatian, long formats)
+                        // share what the number and percentage leave: date
+                        // 60 %, runtime 40 %, each eliding inside its share.
+                        meta_row := HorizontalLayout {
+                            height: episode_meta_line.preferred-height;
+                            spacing: 0px;
+                            if e.ep_no != "": episode_number := Text {
+                                text: e.ep_no;
+                                color: Theme.current.text_secondary;
+                                font-size: NovaTheme.fs-meta;
+                                font-weight: 600;
+                                width: Math.min(self.preferred-width, meta_row.width);
+                                overflow: elide;
+                                vertical-alignment: center;
                             }
-                            if e.runtime != "": HorizontalLayout {
-                                width: Math.min(e.date != "" ? (parent.width - 24px) * 0.4 : parent.width, episode_runtime.preferred-width + 23px);
+                            if e.date != "": episode_date := Text {
+                                text: (e.ep_no != "" ? " · " : "") + e.date;
+                                color: Theme.current.text_secondary;
+                                font-size: NovaTheme.fs-meta;
+                                width: Math.min(self.preferred-width, ep_card.meta_rest * (e.runtime != "" ? 0.6 : 1.0));
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            if e.runtime != "": episode_runtime := Text {
+                                text: (e.ep_no != "" || e.date != "" ? " · " : "") + e.runtime;
+                                color: Theme.current.text_secondary;
+                                font-size: NovaTheme.fs-meta;
+                                width: Math.min(self.preferred-width, ep_card.meta_rest * (e.date != "" ? 0.4 : 1.0));
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                            if !e.watched && e.progress > 0: episode_percentage := Text {
+                                text: (e.ep_no != "" || e.date != "" || e.runtime != "" ? " · " : "") + @tr("{}%", Math.round(Math.max(0, Math.min(1, e.progress)) * 100));
+                                accessible-label: @tr("{}%", Math.round(Math.max(0, Math.min(1, e.progress)) * 100));
+                                color: Theme.current.text_primary;
+                                font-size: NovaTheme.fs-meta;
                                 horizontal-stretch: 0;
-                                spacing: 7px;
-                                IcSchedule {
-                                    width: 16px; height: 16px;
-                                    fill: Theme.current.text_settings;
-                                }
-                                episode_runtime := Text {
-                                    text: e.runtime;
-                                    color: Theme.current.text_settings;
-                                    font-size: InterfaceStyle.tv ? 20px : 13px;
-                                    overflow: elide;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
+                                vertical-alignment: center;
                             }
                             Rectangle { horizontal-stretch: 1; }
                         }
 
                         if e.details != "": episode_synopsis := Text {
                             text: e.details;
-                            color: Theme.current.text_settings;
-                            font-size: InterfaceStyle.tv ? 20px : 14px;
-                            height: 2 * self.font-size * 1.4;
+                            color: Theme.current.text_secondary;
+                            font-size: NovaTheme.fs-meta;
+                            height: episode_synopsis_two_lines.preferred-height;
                             vertical-alignment: top;
                             wrap: word-wrap;
                             overflow: elide;
-                        }
-
-                        // Completed episodes keep the watched disc; only
-                        // unfinished playback needs a resume rail.
-                        if !e.watched && e.progress > 0: episode_progress := HorizontalLayout {
-                            height: InterfaceStyle.tv ? 28px : 20px;
-                            spacing: 10px;
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                episode_progress_track := Rectangle {
-                                    x: 0px;
-                                    y: (parent.height - self.height) / 2;
-                                    width: 100%; height: 7px;
-                                    border-radius: 3.5px;
-                                    background: Theme.current.progress_track_overlay;
-                                    Rectangle {
-                                        x: 0px;
-                                        width: parent.width * Math.max(0, Math.min(1, e.progress));
-                                        height: 100%;
-                                        border-radius: 3.5px;
-                                        background: Theme.current.progress_fill;
-                                    }
-                                }
-                            }
-                            episode_percentage := Text {
-                                text: @tr("{}%", Math.round(Math.max(0, Math.min(1, e.progress)) * 100));
-                                color: Theme.current.text_bright;
-                                font-size: InterfaceStyle.tv ? 20px : 14px;
-                                vertical-alignment: center;
-                            }
                         }
                     }
                 }
