@@ -90,6 +90,40 @@ pub(super) fn handoff(_choice: &Choice, _dir: &Path) -> Handoff {
     ))
 }
 
+/// Before opening storage: wait (bounded) for another process running the
+/// same AppImage to exit. "Restart" starts the replaced AppImage and only then
+/// quits this one, whose shutdown (cast, party, tracking) keeps `nova.redb`
+/// locked for a while; a new process that opens the database first gets
+/// "already open" and runs without storage (an empty library until the next
+/// start). Matching on `$APPIMAGE` in `/proc/<pid>/environ` covers restarts
+/// from older releases too, which pass nothing to the new process. A genuine
+/// second copy could not open the database either, so waiting costs nothing
+/// there beyond the bound.
+pub(crate) fn wait_for_previous_instance() {
+    let Some(own) = appimage() else { return };
+    let own = own.as_os_str().as_encoded_bytes().to_vec();
+    let me = std::process::id();
+    let others = || -> Vec<u32> {
+        let Ok(dir) = std::fs::read_dir("/proc") else {
+            return Vec::new();
+        };
+        dir.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+            .filter(|pid| *pid != me)
+            .filter(|pid| {
+                std::fs::read(format!("/proc/{pid}/environ")).is_ok_and(|env| {
+                    env.split(|b| *b == 0)
+                        .filter_map(|var| var.strip_prefix(b"APPIMAGE="))
+                        .any(|path| path == own.as_slice())
+                })
+            })
+            .collect()
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !others().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// Start the (now new) AppImage with the same arguments and quit this one.
 pub(super) fn restart() {
     let Some(file) = appimage() else { return };
