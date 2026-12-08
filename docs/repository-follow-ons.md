@@ -25,9 +25,8 @@ Still to bring across:
 - **Calendar**: a week strip with an agenda by default on phones; on desktop
   posters inside month cells and the agenda beside the grid. Only the agenda
   rows are restyled.
-- **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
-  centred, a 6px timeline with chapter ticks and a thumbnail preview, a
-  labelled Next episode button and Skip intro as the one filled button.
+- **Player OSD**: seek thumbnails (the backend has no preview frames; decided
+  out).
 - **Onboarding**: the poster collage and the plain column with Add add-on /
   Add Cinemeta side by side.
 - **Episode cards**: the preview's image above separate text.
@@ -566,8 +565,8 @@ gated on `InterfaceStyle.tv`:
 - **Streams**: the phone/desktop rows at TV sizes; tv.html's quality block,
   Best match card and grouping chips are not built.
 - **Player**: seek thumbnails need preview frames from the backend (none exist);
-  an Up Next card that takes focus near the end; audio/subtitle choices as a
-  two-column side sheet instead of the settings panel's pages.
+  the Up Next card has no episode artwork or countdown (none exists); the
+  sheet's subtitle style/delay stay in the Playback panel's pages.
 - **Library, Discover, Calendar, Downloads, profile picker**: posters already
   use the ring and scale; chip rows with accent-wash selection, the week strip
   and the profile picker's large avatars are still the earlier TV styling.
