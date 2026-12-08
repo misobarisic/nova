@@ -310,6 +310,25 @@ export component LibraryPage {
     }
 
     private property <int> toolbar_control: 0; // sort, grid, list, search
+    // TV (tv.html Library): the toolbar zone is a row of sort chips instead
+    // (toolbar_control 0-3 = the chip, in the sort menu's order; the grid/list
+    // switch and search button are left out on TV, where Search is on the
+    // rail). OK on a new chip sorts by it; OK on the selected chip flips the
+    // direction, which its ↑/↓ shows.
+    property <[int]> tv_sort_codes: [3, 0, 1, 2];
+    property <[string]> tv_sort_labels: [@tr("Last watched"), @tr("Recently added"), @tr("Title"), @tr("Release year")];
+    function tv_pick_sort(i: int) {
+        if i < 0 || i >= root.tv_sort_codes.length { return; }
+        let code = root.tv_sort_codes[i];
+        if code == root.sort_index { root.sort_reversed = !root.sort_reversed; } else { root.sort_index = code; }
+        root.view_changed();
+    }
+    // Entering the TV sort row lands on the selected sort.
+    function tv_sort_focus() {
+        if InterfaceStyle.tv {
+            root.toolbar_control = root.sort_index == 3 ? 0 : root.sort_index == 0 ? 1 : root.sort_index == 1 ? 2 : 3;
+        }
+    }
     function toggle_search() {
         root.search_open = !root.search_open;
         if (root.search_open) { search_focus_t.start(); }
@@ -350,6 +369,7 @@ export component LibraryPage {
                 root.kb_idx -= root.cols;
             } else {
                 root.kb_zone = 3;
+                root.tv_sort_focus();
             }
         } else if (root.kb_zone == 1) {
             root.kb_zone = 0;
@@ -361,8 +381,10 @@ export component LibraryPage {
         if root.kb_zone == 0 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if (root.kb_zone == 0) {
             root.kb_zone = root.kb_filter_on() ? 1 : 3;
+            if root.kb_zone == 3 { root.tv_sort_focus(); }
         } else if (root.kb_zone == 1) {
             root.kb_zone = 3;
+            root.tv_sort_focus();
         } else if (root.kb_zone == 3) {
             if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); }
         } else if (root.kb_zone == 2 && root.kb_idx + root.cols < root.library.length) {
@@ -387,7 +409,7 @@ export component LibraryPage {
     }
 
     function kb_right() {
-        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; } return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.min(3, root.toolbar_control + 1); return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
@@ -402,6 +424,7 @@ export component LibraryPage {
 
     function kb_enter() {
         if (root.kb_zone == 3) {
+            if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
             if (root.toolbar_control == 0) { root.open_sort_menu(); }
             else if (root.toolbar_control == 3) { root.toggle_search(); }
             else { root.list_view = root.toolbar_control == 2; }
@@ -1090,12 +1113,28 @@ export component LibraryPage {
                                     height: InterfaceStyle.tv ? 56px : 44px;
                                     vertical-stretch: 0;
                                     spacing: 10px;
+                                    // TV: tv.html's sort chip row (see `tv_sort_codes`);
+                                    // the sort button, view switch and search button
+                                    // below collapse to nothing.
+                                    if InterfaceStyle.tv: HorizontalLayout {
+                                        spacing: 14px;
+                                        alignment: start;
+                                        for code[i] in root.tv_sort_codes: LibraryFilterChip {
+                                            tonal: true;
+                                            selected: root.sort_index == code;
+                                            focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == i;
+                                            label: (i < root.tv_sort_labels.length ? root.tv_sort_labels[i] : "")
+                                                + (root.sort_index == code ? (root.sort_descending ? " ↓" : " ↑") : "");
+                                            picked => { root.toolbar_control = i; root.tv_pick_sort(i); }
+                                        }
+                                    }
                                     library_sort := Rectangle {
+                                        visible: !InterfaceStyle.tv;
                                         property <bool> kb_focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 0;
                                         // Shrinks (eliding its label) so narrow phones keep
                                         // the view switch and search button on screen.
-                                        preferred-width: Math.min(sort_label.preferred-width + 56px, 220px);
-                                        min-width: 48px;
+                                        preferred-width: InterfaceStyle.tv ? 0px : Math.min(sort_label.preferred-width + 56px, 220px);
+                                        min-width: InterfaceStyle.tv ? 0px : 48px;
                                         horizontal-stretch: 0;
                                         border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
                                         border-width: self.kb_focused ? 3px : 1px;
@@ -1117,7 +1156,8 @@ export component LibraryPage {
                                     }
                                     Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                     Rectangle {
-                                        width: 88px;
+                                        visible: !InterfaceStyle.tv;
+                                        width: InterfaceStyle.tv ? 0px : 88px;
                                         height: InterfaceStyle.tv ? 56px : 44px;
                                         border-radius: 22px;
                                         border-width: 1px;
@@ -1154,7 +1194,8 @@ export component LibraryPage {
                                         }
                                     }
                                     library_search_button := Rectangle {
-                                        width: 44px;
+                                        visible: !InterfaceStyle.tv;
+                                        width: InterfaceStyle.tv ? 0px : 44px;
                                         height: InterfaceStyle.tv ? 56px : 44px;
                                         border-radius: 22px;
                                         border-width: 1px;
