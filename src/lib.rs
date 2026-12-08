@@ -34,6 +34,9 @@ pub use nova_torrent as torrent;
 // The full catalog app.
 pub mod app;
 mod diagnostics;
+// Windows portable-zip self-update (file swap, rollback); tested on any host.
+#[cfg(all(feature = "update-check", any(windows, test)))]
+pub mod self_update;
 pub mod version;
 
 // Android entry point: cargo-apk / xbuild launch `android_main`, not
