@@ -54,6 +54,7 @@ macro_rules! forward_app_callbacks {
 pub(crate) use forward_app_callbacks;
 
 mod catalog_grouping_bridge;
+mod cinema;
 mod collection_factories;
 mod completion_bridge;
 mod page_factories;
@@ -75,16 +76,23 @@ pub fn settings_search_matches(query: &str, haystack: &str) -> bool {
 
 /// Apply a device's display preference without remounting any controls.
 /// Always derive from the standard palette so toggling off restores every token.
+/// Nova's Cinema surfaces replace the kit's (shared with nova-reader) navy ones.
 pub fn apply_theme(app: &AppWindow, true_black: bool) {
     use slint::ComponentHandle;
     let theme = app.global::<Theme>();
     let mut palette = theme.get_standard();
-    apply_accent(
-        &mut palette,
-        nova_config::AccentColor::from_index(app.get_accent_color()),
-    );
+    cinema::apply_cinema(&mut palette);
+    let accent = nova_config::AccentColor::from_index(app.get_accent_color());
+    apply_accent(&mut palette, accent);
     if !true_black && app.get_background_style_index() == 1 {
-        apply_background_tint(&mut palette);
+        // The tinted ramp keys off the kit's accent hue: the kit bakes one
+        // artwork fade per preset for it, and Cinema's warmer amber mark
+        // would leave a seam where the fade meets the canvas.
+        let tint = match accent {
+            nova_config::AccentColor::Amber => slint::Color::from_rgb_u8(0xfb, 0xbf, 0x24),
+            _ => palette.accent,
+        };
+        apply_background_tint(&mut palette, tint);
     }
     if true_black {
         let black = slint::Color::from_rgb_u8(0, 0, 0);
@@ -134,7 +142,8 @@ pub fn apply_theme(app: &AppWindow, true_black: bool) {
         palette.border_card = slint::Color::from_argb_u8(32, 255, 255, 255);
         palette.border_subtle = slint::Color::from_argb_u8(24, 255, 255, 255);
     }
-    theme.set_button_corner_radius(app.get_button_corner_radius().round().clamp(0.0, 24.0));
+    // Button style Pill is a radius every control caps at half its height.
+    theme.set_button_corner_radius(app.get_button_corner_radius().round().clamp(0.0, 100.0));
     theme.set_card_corner_radius(app.get_card_corner_radius().round().clamp(0.0, 24.0));
     theme.set_card_spacing(app.get_card_spacing().round().clamp(0.0, 32.0));
     theme.set_status_bar_gradient(app.get_status_bar_gradient().round().clamp(0.0, 100.0));
@@ -153,10 +162,9 @@ pub fn apply_theme(app: &AppWindow, true_black: bool) {
 /// Derive a restrained surface ramp from the accent's hue. Equal peak channel
 /// values keep the presets similarly dark; lightness steps keep cards and menus
 /// distinct. Video scrims, semantic badges, text and artwork stay neutral/intact.
-fn apply_background_tint(palette: &mut ThemePalette) {
+fn apply_background_tint(palette: &mut ThemePalette, accent: slint::Color) {
     use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
     use slint::{Brush, Color};
-    let accent = palette.accent;
     let peak = u16::from(accent.red().max(accent.green()).max(accent.blue())).max(1);
     let surface = |level: u8| {
         let channel = |value: u8| level + (u16::from(value) * 12 / peak) as u8;
@@ -226,57 +234,60 @@ fn apply_background_tint(palette: &mut ThemePalette) {
 }
 
 /// Accent roles are deliberately separate from status badges, service branding
-/// and neutral surfaces. Bright presets use dark ink across every filled action.
+/// and neutral surfaces. Filled actions are a solid `fill` with `ink` (dark ink
+/// on every bright accent, white on violet); focus stays the neutral white ring.
 fn apply_accent(palette: &mut ThemePalette, accent: nova_config::AccentColor) {
-    use i_slint_core::graphics::{GradientStop, LinearGradientBrush};
     use nova_config::AccentColor;
     use slint::{Brush, Color};
-    let (base, soft, hover, pressed, dark) = match accent {
-        AccentColor::Purple => return, // Preserve the original palette byte for byte.
-        AccentColor::Orange => (0xff8b35, 0xffbd88, 0xffa157, 0xed7620, 0x783b15),
-        AccentColor::Blue => (0x67a9ff, 0xa4ccff, 0x82baff, 0x4890ea, 0x244975),
-        AccentColor::Teal => (0x36d0b4, 0x86e5d4, 0x5cddc5, 0x18b79d, 0x18594e),
-        AccentColor::Rose => (0xfb7185, 0xfdb1bc, 0xff8d9e, 0xed5d74, 0x762636),
-        AccentColor::Cyan => (0x22d3ee, 0x91eaf6, 0x5cdeef, 0x0db7d0, 0x115666),
-        AccentColor::Amber => (0xfbbf24, 0xffdc80, 0xffd04f, 0xe9a914, 0x70500c),
-        AccentColor::Lime => (0xa3e635, 0xcff18a, 0xb9ed5c, 0x8ccd21, 0x425c13),
+    // (mark, fill, soft/text, hover fill, pressed fill, dark, ink)
+    let (base, fill, soft, hover, pressed, dark, ink) = match accent {
+        AccentColor::Purple => (
+            0x8b5cf6, 0x7c4df0, 0xb9a3ff, 0x8255f0, 0x6d3fe0, 0x3a2a6e, 0xffffff,
+        ),
+        AccentColor::Orange => (
+            0xff8b35, 0xff8b35, 0xffbd88, 0xffa157, 0xed7620, 0x783b15, 0x1a0c04,
+        ),
+        AccentColor::Blue => (
+            0x67a9ff, 0x67a9ff, 0xa4ccff, 0x82baff, 0x4890ea, 0x244975, 0x0b1420,
+        ),
+        AccentColor::Teal => (
+            0x36d0b4, 0x36d0b4, 0x86e5d4, 0x5cddc5, 0x18b79d, 0x18594e, 0x06201b,
+        ),
+        AccentColor::Rose => (
+            0xfb7185, 0xfb7185, 0xfdb1bc, 0xff8d9e, 0xed5d74, 0x762636, 0x1f0a0e,
+        ),
+        AccentColor::Cyan => (
+            0x22d3ee, 0x22d3ee, 0x91eaf6, 0x5cdeef, 0x0db7d0, 0x115666, 0x04191d,
+        ),
+        AccentColor::Amber => (
+            0xf5b544, 0xe9a914, 0xffc766, 0xf2b52e, 0xd99a0b, 0x5c430c, 0x1a1206,
+        ),
+        AccentColor::Lime => (
+            0xa3e635, 0xa3e635, 0xcff18a, 0xb9ed5c, 0x8ccd21, 0x425c13, 0x142004,
+        ),
     };
     let rgb = |value: u32| Color::from_rgb_u8((value >> 16) as u8, (value >> 8) as u8, value as u8);
     let alpha = |value, opacity| {
         let c = rgb(value);
         Color::from_argb_u8(opacity, c.red(), c.green(), c.blue())
     };
-    let gradient = |angle, start, end| {
-        Brush::LinearGradient(LinearGradientBrush::new(
-            angle,
-            [
-                GradientStop {
-                    position: 0.0,
-                    color: rgb(start),
-                },
-                GradientStop {
-                    position: 1.0,
-                    color: rgb(end),
-                },
-            ],
-        ))
-    };
     palette.accent = rgb(base);
     palette.accent_soft = rgb(soft);
-    palette.accent_vivid = rgb(hover);
+    palette.accent_vivid = rgb(soft);
     palette.accent_hover = rgb(hover);
     palette.accent_pressed = rgb(pressed);
-    palette.on_accent = Color::from_rgb_u8(20, 20, 26);
-    palette.focus_ring = rgb(base);
-    palette.focus_soft = alpha(hover, 96);
+    palette.on_accent = rgb(ink);
+    palette.toggle_knob_active = rgb(ink);
+    palette.focus_soft = alpha(base, 96);
     palette.text_selected = rgb(soft);
     palette.selection_fill = rgb(dark);
-    palette.selection_wash = alpha(base, 51);
+    palette.selection_wash = alpha(base, 43);
     palette.input_selection = alpha(base, 85);
     palette.search_icon_focused = rgb(soft);
     palette.search_active_wash = alpha(base, 36);
     palette.settings_selected_wash = alpha(base, 34);
-    palette.primary_button_border = alpha(soft, 112);
+    // No glow edge on filled buttons: a solid fill is the whole affordance.
+    palette.primary_button_border = Color::from_argb_u8(0, 0, 0, 0);
     palette.pairing_prompt = rgb(dark);
     palette.text_download = rgb(soft);
     palette.stream_download = rgb(dark);
@@ -288,13 +299,11 @@ fn apply_accent(palette: &mut ThemePalette, accent: nova_config::AccentColor) {
     palette.episode_number_border = rgb(base);
     palette.text_calendar_today = rgb(soft);
     palette.text_tracking_notice = rgb(soft);
-    palette.nav_selected = rgb(base);
-    palette.nav_selected_border = rgb(hover);
-    palette.nav_selected_glow = alpha(base, 128);
+    palette.nav_selected = alpha(base, 43);
     palette.player_progress_fill = rgb(base);
-    palette.primary_button = gradient(110.0, hover, pressed);
-    palette.primary_button_hover = gradient(110.0, soft, base);
-    palette.progress_fill = gradient(90.0, hover, pressed);
+    palette.primary_button = Brush::SolidColor(rgb(fill));
+    palette.primary_button_hover = Brush::SolidColor(rgb(hover));
+    palette.progress_fill = Brush::SolidColor(rgb(base));
 }
 
 #[cfg(test)]

@@ -3,6 +3,74 @@
 These are planned improvements; they are not implemented by this document
 update.
 
+## Cinema redesign: remaining pages
+
+Status: the design language (Cinema palette in `crates/ui/src/cinema.rs`,
+`NovaTheme` tokens, `crates/ui/nv-controls.slint`), Home's resume hero, Detail's
+buttons and wide tabs, the labelled rail, the five-tab phone bar, Library cards,
+the More index and the profile tiles are built on `ui/redesign`. The reference
+is the approved HTML preview (`index.html`, `tokens.css`, `DESIGN.md`).
+
+Since then (2026-12-08): stream rows (quality badge, one meta line, row
+badges, a visible download; the selector stays a full page), Search and
+Discover (search first at 48px, filter chips, chromeless posters), Settings
+(Card style Rounded/Soft/Square plus Compact, Button style Pill/Rounded/Square,
+a collapsed Advanced section ending the pages with power-user rows), Home's
+Card shape (Portrait / Landscape), Downloads (transfers first, Ready to watch,
+chromeless rows, one round play/pause action), Calendar agenda rows, and the
+"series poster or episode image" choice for Calendar and Downloads.
+
+Still to bring across:
+
+- **Calendar**: a week strip with an agenda by default on phones; on desktop
+  posters inside month cells and the agenda beside the grid. Only the agenda
+  rows are restyled.
+- **Player OSD**: title and stream info in the top bar, play/pause and ±10 s
+  centred, a 6px timeline with chapter ticks and a thumbnail preview, a
+  labelled Next episode button and Skip intro as the one filled button.
+- **Onboarding**: the poster collage and the plain column with Add add-on /
+  Add Cinemeta side by side.
+- **Episode cards**: the preview's image above separate text.
+- **Settings landing**: grouped panels with 56px rows and values on the right;
+  the phone More page's tool shortcuts row. The Advanced disclosure is pointer
+  and touch only on non-TV pages except Player (keyboard focus not wired);
+  Home's Card shape row has no keyboard index either.
+- **Discover**: the filter chips keep today's order (source, type, catalog,
+  genre) so keyboard zones stay put; the search-scope dropdown is not a chip
+  yet. On TV the dropdowns keep the kit fill without its hover mix.
+- **Downloads**: the phone bar's Downloads tab opens the page as a More child
+  without the bar; it should keep the bar with Downloads selected. Smart
+  downloads stays a row button rather than the desktop side panel.
+- **Episode artwork elsewhere**: the player's loading background prefers an
+  episode thumbnail with no setting (full screen, titled); release reminders,
+  party and next-episode carry no artwork. Detail's own episode list keeps its
+  separate `show_unwatched_thumbs`.
+- **Design critique leftovers** (`docs/design-critique-cinema.md`): the Detail
+  hero Resume and the stream filter chips are still hand-built rather than
+  `NvButton` / `NvChip`; Library pills show even when the grid is filtered by
+  that status; the kit's menu sheet closes as slowly as it opens (kit change,
+  shared with nova-reader); the Advanced row is focusable by Tab but not in the
+  settings keyboard zones; the arrival curve is written inline because Slint
+  cannot share an `easing` property across the UI libraries; the TV items
+  (M1-M4) belong to the TV branch.
+- **Tests not yet run on the branch** (expectations likely to change; Detail
+  tabs, Library pills, Download buttons and calendar rows now draw the shared
+  outside focus ring instead of a 2px border on phones and desktop, Detail
+  opens wide series on Episodes, More has no Back on phones):
+  `tests/streams_layout/card_layout.rs` (size pill/label, last-used label and
+  menu position moved into the new row), the theme preset and restore tests in
+  `src/app/settings.rs` and `tests/settings_controls/theme.rs` (free radii and
+  spacing replaced by styles; keyboard steps over three choices), and Downloads
+  layout tests that read the episode action's label or size.
+- **Stream text emoji**: in `tests/ui_redesign_snapshots.rs` (testing backend,
+  software renderer) the emoji and flags in the long addon text draw as gaps;
+  to be checked on a device. Release titles wrap at zero-width breaks that
+  `streams::breakable_release_title` adds after separators, and their height
+  comes from the hidden `m_title` in the row: a padded nested layout or
+  `char-wrap` text is measured as one line.
+- **TV**: the TV branch keeps its own layouts; it can adopt `NovaTheme`,
+  `NvFocusRing` and the profile tiles.
+
 ## Cold start
 
 Reviewed on 2026-12-07 with the `src/startup_trace.rs` timeline. Torrent, sync

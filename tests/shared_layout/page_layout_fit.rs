@@ -442,6 +442,27 @@ fn pages_fit_translations_cutouts_density_and_touch() {
                 app.set_home_view(0);
                 app.set_home_scroll_y(0.0);
                 settle(&app);
+                // Phone and desktop lead with the title in progress; the
+                // catalog showcase takes the hero only when nothing is.
+                if let Some(hero) =
+                    ElementHandle::find_by_element_type_name(&app, "ResumeHero").next()
+                {
+                    text_fits(&failures, &hero, &case);
+                    for action in hero
+                        .query_descendants()
+                        .match_type_name("NvButton")
+                        .find_all()
+                    {
+                        record(
+                            &failures,
+                            Bounds::of(&hero).contains(&action),
+                            format!("{case}: resume action exceeds hero"),
+                        );
+                    }
+                }
+                let continue_rows = app.get_home_continue();
+                app.set_home_continue(slint::ModelRc::default());
+                settle(&app);
                 let banner = ElementHandle::find_by_element_type_name(&app, "FeaturedShowcase")
                     .next()
                     .unwrap();
@@ -495,6 +516,9 @@ fn pages_fit_translations_cutouts_density_and_touch() {
                     a.right + 10.0 <= p.left || a.bottom + 2.0 <= p.top,
                     format!("{case}: featured controls overlap"),
                 );
+                app.set_home_continue(continue_rows);
+                app.set_home_scroll_y(0.0);
+                settle(&app);
                 for heading in ElementHandle::find_by_element_type_name(&app, "SectionHeader") {
                     text_fits(&failures, &heading, &case);
                 }

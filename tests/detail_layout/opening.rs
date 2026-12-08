@@ -30,12 +30,20 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         app.window().set_size(slint::PhysicalSize::new(width, 1400));
         app.set_detail_is_movie(false);
         app.set_detail_tab(0);
+        advance(1);
+        // Wide layouts lead with Episodes and split Overview's extras into
+        // Cast & crew / More like this: [3, 0, 5, 6, 4]; phones keep [0, 3, 4].
+        let wide = ElementHandle::find_by_accessible_label(&app, "Cast & crew")
+            .next()
+            .is_some();
+        let (first, middle_tab) = if wide { (3, 5) } else { (0, 3) };
+        app.set_detail_tab(first);
         app.global::<nova::Anim>().set_enabled(true);
         app.global::<nova::Anim>().set_transitions(true);
         advance(300);
         let start = underline().absolute_position();
         let top = title_y(&app);
-        app.set_detail_tab(3);
+        app.set_detail_tab(middle_tab);
         advance(80);
         let middle = underline().absolute_position();
         assert!(middle.x > start.x);
@@ -48,7 +56,7 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         for (master, transitions) in [(true, false), (false, true)] {
             app.global::<nova::Anim>().set_enabled(master);
             app.global::<nova::Anim>().set_transitions(transitions);
-            app.set_detail_tab(0);
+            app.set_detail_tab(first);
             advance(1);
             assert_eq!(underline().absolute_position().x, start.x);
             app.set_detail_tab(4);
@@ -57,13 +65,14 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         }
         app.global::<nova::Anim>().set_enabled(true);
         app.global::<nova::Anim>().set_transitions(true);
-        app.set_detail_tab(0);
+        app.set_detail_tab(first);
         advance(70);
         app.global::<nova::Anim>().set_enabled(false);
         advance(1);
         assert_eq!(underline().absolute_position().x, start.x);
-        // Movies omit Episodes: Tracking uses the second slot, including
-        // after a viewport resize, with no delayed position adjustment.
+        // Movies omit Episodes: Tracking moves one slot left (the second on
+        // phones), including after a viewport resize, with no delayed position
+        // adjustment.
         app.set_detail_is_movie(true);
         app.set_detail_tab(4);
         advance(1);

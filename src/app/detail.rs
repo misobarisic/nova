@@ -3120,14 +3120,16 @@ impl Bridge {
         if app.get_tracking_open() {
             self.tracking_close();
         }
-        let tab = if tab == 3 && !app.get_detail_is_movie() {
-            3
-        } else {
-            0
+        // 5 (Cast & crew) and 6 (More like this) are the wide layouts' split
+        // of the Overview extras.
+        let tab = match tab {
+            3 if !app.get_detail_is_movie() => 3,
+            5 | 6 => tab,
+            _ => 0,
         };
         app.set_detail_tab(tab);
-        app.set_detail_kb_tab(if tab == 3 { 3 } else { 0 });
-        if tab == 0 {
+        app.set_detail_kb_tab(tab);
+        if tab == 0 || tab == 6 {
             self.load_detail_similar();
         }
     }
@@ -3718,11 +3720,12 @@ impl Bridge {
                 };
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
+                let facts = super::streams::stream_row_facts(&row.card);
                 StreamRow {
                     id: SharedString::from(&row.id),
                     reveal_new: false,
                     text: SharedString::from(&row.display),
-                    title: SharedString::from(&row.card.title),
+                    title: super::streams::breakable_release_title(&row.card.title).into(),
                     metadata: SharedString::from(&row.card.metadata),
                     description: SharedString::from(&row.card.description),
                     size: SharedString::from(&row.card.size),
@@ -3747,6 +3750,12 @@ impl Bridge {
                         .as_ref()
                         .map(DownloadCoordinator::action_kind)
                         .unwrap_or(0),
+                    quality: facts.quality.into(),
+                    addon: facts.addon.into(),
+                    meta: facts.meta.into(),
+                    extra: facts.extra.into(),
+                    downloadable: row.download.is_none()
+                        && super::downloads::stream_source_downloadable(&row.source),
                 }
             })
             .collect();

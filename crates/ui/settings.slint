@@ -1,4 +1,5 @@
-import { CastBridge } from "@NovaUiShared";
+import { CastBridge, NovaTheme } from "@NovaUiShared";
+import { NvFocusRing } from "nv-controls.slint";
 import { SettingsSectionHost } from "settings-section-host.slint";
 import { SettingsSearch } from "settings-search.slint";
 import { BackupBridge } from "@NovaUiShared";
@@ -8,7 +9,7 @@ import { SettingSyncModal } from "settings-sync-modal.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { Dropdown } from "dropdown.slint";
-import { IcSettingsGear, IcExtension, IcDownload, IcChevronRight, IcChevronDown, IcCheck, IcClose, IcChevronLeft, IcTag, IcSync } from "icons.slint";
+import { IcSettingsGear, IcExtension, IcDownload, IcChevronRight, IcChevronDown, IcChevronUp, IcCheck, IcClose, IcChevronLeft, IcTag, IcSync } from "icons.slint";
 import { SearchField } from "searchfield.slint";
 
 import { SideNav } from "sidenav.slint";
@@ -97,6 +98,9 @@ export component SettingsPage {
     in-out property <bool> home_continue_enabled: true;
     in-out property <bool> home_upcoming_enabled: true;
     in-out property <bool> home_episode_artwork: false;
+    in-out property <bool> home_landscape_cards: false;
+    in-out property <bool> calendar_episode_artwork: false;
+    in-out property <bool> downloads_episode_artwork: false;
     in-out property <bool> home_devices_enabled: true;
     in-out property <bool> remote_control_enabled: true;
     in-out property <[string]> home_catalog_candidate_names: [];
@@ -202,14 +206,16 @@ export component SettingsPage {
     in-out property <bool> true_black: false;
     in-out property <int> background_style_index: 0;
     in-out property <int> accent_color: 0;
-    in-out property <float> card_corner_radius: 10;
-    property <int> radius_preset_index: root.card_corner_radius == 0 ? 0 : root.card_corner_radius == 4 ? 1 : root.card_corner_radius == 10 ? 2 : root.card_corner_radius == 16 ? 3 : root.card_corner_radius == 24 ? 4 : -1;
-    in-out property <float> button_corner_radius: 8;
-    property <int> button_radius_preset_index: root.button_corner_radius == 0 ? 0 : root.button_corner_radius == 4 ? 1 : root.button_corner_radius == 8 ? 2 : root.button_corner_radius == 12 ? 3 : root.button_corner_radius == 24 ? 4 : -1;
+    // Appearance styles (Card style, Button style, Compact) and the radii /
+    // spacing derived from them, which the theme reads.
+    in-out property <int> card_style_index: 0;
+    in-out property <int> button_style_index: 0;
+    in-out property <bool> compact_cards: false;
+    in-out property <float> card_corner_radius: 12;
+    in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
-    property <int> spacing_preset_index: root.card_spacing == 0 ? 0 : root.card_spacing == 4 ? 1 : root.card_spacing == 8 ? 2 : root.card_spacing == 16 ? 3 : root.card_spacing == 32 ? 4 : -1;
     in-out property <float> status_bar_gradient: 80;
-    in-out property <bool> transparent_navbar: true;
+    in-out property <bool> transparent_navbar: false;
     in-out property <int> home_backdrop_size: 1;
     in-out property <int> detail_backdrop_size: 1;
     in-out property <int> hero_title_alignment: 1;
@@ -382,28 +388,35 @@ export component SettingsPage {
     }
     public function schedule_setting(field: string) { root.settings_edited(field); }
 
+    // Card style: 0 Rounded (12px), 1 Soft (6px), 2 Square.
     public function pick_card_radius(index: int) {
-        root.card_corner_radius = [0, 4, 10, 16, 24][index];
+        root.card_style_index = Math.max(0, Math.min(2, index));
+        root.card_corner_radius = [12, 6, 0][root.card_style_index];
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 2;
-        root.schedule_setting("card_corner_radius");
+        root.schedule_setting("card_style");
     }
 
+    // Button style: 0 Pill (capped at half the control's height), 1 Rounded
+    // (8px), 2 Square (2px). Mirrors `nova_config::ButtonStyle::radius`.
     public function pick_button_radius(index: int) {
-        root.button_corner_radius = [0, 4, 8, 12, 24][index];
+        root.button_style_index = Math.max(0, Math.min(2, index));
+        root.button_corner_radius = [100, 8, 2][root.button_style_index];
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 3;
-        root.schedule_setting("button_corner_radius");
+        root.schedule_setting("button_style");
     }
 
+    // Compact cards: 1 = tighter (4px) spacing, 0 = the default 8px.
     public function pick_card_spacing(index: int) {
-        root.card_spacing = [0, 4, 8, 16, 32][index];
+        root.compact_cards = index == 1;
+        root.card_spacing = root.compact_cards ? 4 : 8;
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
         root.kb_theme = 4;
-        root.schedule_setting("card_spacing");
+        root.schedule_setting("compact_cards");
     }
 
     public function restore_theme_defaults() {
@@ -418,18 +431,21 @@ export component SettingsPage {
         root.true_black = false;
         root.background_style_index = 0;
         root.accent_color = 0;
-        root.card_corner_radius = 10;
-        root.button_corner_radius = 8;
+        root.card_style_index = 0;
+        root.button_style_index = 0;
+        root.compact_cards = false;
+        root.card_corner_radius = 12;
+        root.button_corner_radius = 100;
         root.card_spacing = 8;
         root.status_bar_gradient = 80;
-        root.transparent_navbar = true;
+        root.transparent_navbar = false;
         root.home_backdrop_size = 1;
         root.detail_backdrop_size = 1;
         root.hero_title_alignment = 1;
         root.schedule_setting("background_style");
-        root.schedule_setting("card_corner_radius");
-        root.schedule_setting("button_corner_radius");
-        root.schedule_setting("card_spacing");
+        root.schedule_setting("card_style");
+        root.schedule_setting("button_style");
+        root.schedule_setting("compact_cards");
         root.schedule_setting("status_bar_gradient");
         root.schedule_setting("transparent_navbar");
         root.schedule_setting("home_backdrop_size");
@@ -443,21 +459,11 @@ export component SettingsPage {
             root.true_black = root.background_style_index == 2;
             root.schedule_setting("background_style");
         } else if (root.kb_theme == 2) {
-            // Step to the adjacent preset, including from older custom values.
-            root.card_corner_radius = direction < 0
-                ? (root.card_corner_radius > 16 ? 16 : root.card_corner_radius > 10 ? 10 : root.card_corner_radius > 4 ? 4 : 0)
-                : (root.card_corner_radius < 4 ? 4 : root.card_corner_radius < 10 ? 10 : root.card_corner_radius < 16 ? 16 : 24);
-            root.schedule_setting("card_corner_radius");
+            root.pick_card_radius(root.card_style_index + direction);
         } else if (root.kb_theme == 3) {
-            root.button_corner_radius = direction < 0
-                ? (root.button_corner_radius > 12 ? 12 : root.button_corner_radius > 8 ? 8 : root.button_corner_radius > 4 ? 4 : 0)
-                : (root.button_corner_radius < 4 ? 4 : root.button_corner_radius < 8 ? 8 : root.button_corner_radius < 12 ? 12 : 24);
-            root.schedule_setting("button_corner_radius");
+            root.pick_button_radius(root.button_style_index + direction);
         } else if (root.kb_theme == 4) {
-            root.card_spacing = direction < 0
-                ? (root.card_spacing > 16 ? 16 : root.card_spacing > 8 ? 8 : root.card_spacing > 4 ? 4 : 0)
-                : (root.card_spacing < 4 ? 4 : root.card_spacing < 8 ? 8 : root.card_spacing < 16 ? 16 : 32);
-            root.schedule_setting("card_spacing");
+            root.pick_card_spacing(direction > 0 ? 1 : 0);
         } else if (root.kb_theme == 5) {
             root.status_bar_gradient = Math.max(0, Math.min(100, root.status_bar_gradient + direction));
             root.schedule_setting("status_bar_gradient");
@@ -962,7 +968,7 @@ export component SettingsPage {
     function kb_torrent_n() -> int { return root.torrent_enabled ? 7 : 1; }
 
     // Four actions per Home catalog, followed by add, artwork, devices, and featured.
-    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 4; }
+    function kb_home_n() -> int { return root.home_row_catalog_rows.length * 4 + root.home_catalog_rows.length + 5; }
 
     function kb_home_activate() {
         let rows_end = root.home_row_catalog_rows.length * 4;
@@ -982,8 +988,11 @@ export component SettingsPage {
             root.schedule_setting("home_devices_enabled");
         } else if (root.kb_home < rows_end + root.home_catalog_rows.length + 3) {
             root.home_catalog_removed(root.kb_home - rows_end - 3);
-        } else {
+        } else if (root.kb_home == rows_end + root.home_catalog_rows.length + 3) {
             root.home_catalog_add_requested();
+        } else {
+            root.calendar_episode_artwork = !root.calendar_episode_artwork;
+            root.schedule_setting("calendar_episode_artwork");
         }
     }
 
@@ -1008,9 +1017,9 @@ export component SettingsPage {
         if (root.kb_tr >= root.kb_torrent_n()) {
             root.kb_tr = root.kb_torrent_n() - 1;
         }
-        // Downloads subpage: 2 rows (delete-after-watched, episodes).
-        if (root.kb_dl > 1) {
-            root.kb_dl = 1;
+        // Downloads subpage: 3 rows (delete-after-watched, episode artwork, episodes).
+        if (root.kb_dl > 2) {
+            root.kb_dl = 2;
         }
         if (root.kb_dlr >= root.downloads_rows.length) {
             root.kb_dlr = Math.max(0, root.downloads_rows.length - 1);
@@ -1165,7 +1174,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 17) {
-            if (root.kb_theme > 0) { root.kb_theme = !SettingsContent.advanced_visible ? Math.min(1, root.kb_theme - 1) : !root.phone_layout && root.kb_theme == 10 ? 8 : root.kb_theme - 1; }
+            if (root.kb_theme > 0) { root.kb_theme = !SettingsContent.advanced_visible ? Math.min(4, root.kb_theme - 1) : !root.phone_layout && root.kb_theme == 10 ? 8 : root.kb_theme - 1; }
             else { root.kb_zone = 0; }
             return;
         }
@@ -1278,7 +1287,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 17) {
-            root.kb_theme = !SettingsContent.advanced_visible ? Math.min(1, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 8 ? 10 : Math.min(10, root.kb_theme + 1);
+            root.kb_theme = !SettingsContent.advanced_visible ? Math.min(4, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 8 ? 10 : Math.min(10, root.kb_theme + 1);
         } else if (root.kb_zone == 16) {
             if (root.kb_home + 1 < root.kb_home_n()) {
                 root.kb_home += 1;
@@ -1336,7 +1345,7 @@ export component SettingsPage {
                 root.kb_nudge(-50px);
             }
         } else if (root.kb_zone == 12) {
-            if (root.kb_dl < 1) {
+            if (root.kb_dl < 2) {
                 root.kb_dl += 1;
             }
             root.kb_nudge(-50px);
@@ -1819,7 +1828,7 @@ export component SettingsPage {
     }
 
     function kb_left() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 0; SettingsBridge.addon_browser_load(false); }
@@ -1893,7 +1902,7 @@ export component SettingsPage {
     }
 
     function kb_right() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 1; SettingsBridge.addon_browser_filter_changed(); }
@@ -1967,7 +1976,7 @@ export component SettingsPage {
     }
 
     function kb_enter() {
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 1)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 4)) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }
             root.kb_down(); return;
@@ -2127,6 +2136,9 @@ export component SettingsPage {
             if (root.kb_dl == 0) {
                 root.download_auto_delete_watched = !root.download_auto_delete_watched;
                 root.download_auto_delete_watched_changed(root.download_auto_delete_watched);
+            } else if (root.kb_dl == 2) {
+                root.downloads_episode_artwork = !root.downloads_episode_artwork;
+                root.schedule_setting("downloads_episode_artwork");
             } else {
                 root.open_page(9);
             }
@@ -2522,6 +2534,8 @@ export component SettingsPage {
                                 width: 100%;
                                 sub_header := SettingsHeader {
                                     title: root.land_title(root.sel);
+                                    // Two panes: the index beside it is already the way back.
+                                    show-back: !root.two_pane || InterfaceStyle.tv;
                                     back_focused: root.phone_layout && root.kb_zone == 0 && root.kb_active && !sticky_sub_header.pinned;
                                     introduction: root.land_desc(root.sel);
                                     back => { root.submenu_back(); }
@@ -2587,6 +2601,62 @@ export component SettingsPage {
                                 if root.sel == 9: SettingsSectionHost {
                                     factory: SettingsContent.downloaded_episodes_factory;
                                     slot_width: self.width; slot_height: self.height;
+                                }
+
+                                // Pages with power-user rows end in a collapsed
+                                // Advanced section (player internals, caches,
+                                // grid and fade tuning). TV shows every row.
+                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 14) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
+                                    // What this page keeps behind Advanced.
+                                    property <string> summary: root.sel == 2 ? @tr("Storage limits, formats and compression")
+                                        : root.sel == 3 ? @tr("Grid columns, grouping and catalog names")
+                                        : root.sel == 5 ? @tr("Decoder, buffers, recovery and stream filters")
+                                        : root.sel == 6 ? @tr("Each motion effect on its own")
+                                        : @tr("Backdrop sizes, fades and title alignment");
+                                    height: 56px;
+                                    border-radius: NovaTheme.r-md;
+                                    background: advanced_touch.has-hover ? NovaTheme.hover-wash : transparent;
+                                    animate background { duration: Anim.hover_fast; }
+                                    border-width: 1px; border-color: NovaTheme.line-strong;
+                                    accessible-role: button;
+                                    accessible-label: @tr("Advanced");
+                                    accessible-description: SettingsBridge.advanced ? @tr("Hide advanced settings") : @tr("Show advanced settings");
+                                    accessible-expandable: true;
+                                    accessible-expanded: SettingsBridge.advanced;
+                                    accessible-action-default => { self.toggle(); }
+                                    accessible-action-expand => { self.toggle(); }
+                                    function toggle() {
+                                        SettingsBridge.advanced = !SettingsBridge.advanced;
+                                        SettingsBridge.view_changed(true);
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 16px; padding-right: 16px; spacing: 12px;
+                                        VerticalLayout {
+                                            alignment: center; spacing: 2px;
+                                            Text { text: @tr("Advanced"); color: Theme.current.text_bright; font-size: NovaTheme.fs-body; font-weight: 600; }
+                                            Text { text: SettingsBridge.advanced ? @tr("Hide power-user options") : advanced_toggle.summary; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; overflow: elide; min-width: 0px; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center; horizontal-stretch: 0;
+                                            // One chevron turning over (as Downloads' expanders do).
+                                            IcChevronDown {
+                                                width: 20px; height: 20px; fill: NovaTheme.text-meta;
+                                                transform-rotation: SettingsBridge.advanced ? 180deg : 0deg;
+                                                animate transform-rotation { duration: Anim.enabled ? Anim.control_state : 0ms; easing: ease-in-out; }
+                                            }
+                                        }
+                                    }
+                                    advanced_touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { advanced_toggle.toggle(); }
+                                    }
+                                    advanced_focus := FocusScope {
+                                        key-pressed(event) => {
+                                            if (event.text == " " || event.text == "\n") { advanced_toggle.toggle(); return accept; }
+                                            reject
+                                        }
+                                    }
+                                    NvFocusRing { visible-focus: advanced_focus.has-focus && SettingsStyle.keyboard-mode; radius: advanced_toggle.border-radius; target-width: advanced_toggle.width; target-height: advanced_toggle.height; }
                                 }
 
                                 // Absorbs the Flickable's slack so a short subpage stays
@@ -2657,7 +2727,7 @@ export component SettingsPage {
                             padding-left: root.two_pane ? 16px : 18px + root.safe-left;
                             padding-right: 18px + root.safe-right;
                             padding-top: 8px; padding-bottom: 8px; spacing: 12px;
-                            SettingsBackButton { reveal-on-focus: false; focused: root.phone_layout && root.kb_zone == 0 && root.kb_active; clicked => { root.submenu_back(); } }
+                            if !root.two_pane || InterfaceStyle.tv: SettingsBackButton { reveal-on-focus: false; focused: root.phone_layout && root.kb_zone == 0 && root.kb_active; clicked => { root.submenu_back(); } }
                             Text { text: root.land_title(root.sel); font-size: 20px; font-weight: 700; color: Theme.current.text_bright; vertical-alignment: center; overflow: elide; }
                         }
                         // Stacked sticky controls form one opaque header. The

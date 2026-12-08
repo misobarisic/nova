@@ -1754,6 +1754,41 @@ mod stream_display_tests {
     }
 
     #[test]
+    fn release_titles_break_after_separators_only() {
+        use crate::app::streams::breakable_release_title;
+        assert_eq!(
+            breakable_release_title("A.B-C_D [x]"),
+            "A.\u{200B}B-\u{200B}C_\u{200B}D [x]\u{200B}"
+        );
+        assert_eq!(breakable_release_title("Plain name"), "Plain name");
+    }
+
+    #[test]
+    fn stream_row_facts_lead_with_quality_and_keep_remaining_lines() {
+        let stream = s(
+            Some("Torrentio\n4k DV | HDR"),
+            Some("Show.S01E01.2160p.mkv\n👤 42 💾 1.1 GB ⚙ NyaaSi\nDual audio"),
+            None,
+        );
+        let facts = stream_row_facts(&stream_card_text(&stream));
+        assert_eq!(facts.quality, "4K");
+        assert_eq!(facts.addon, "Torrentio");
+        assert_eq!(facts.meta, "1.1 GB · 42 seeders");
+        // Nothing the meta line doesn't carry is dropped, line breaks kept.
+        assert_eq!(facts.extra, "4k DV | HDR\n⚙ NyaaSi\nDual audio");
+        let plain = stream_row_facts(&stream_card_text(&s(Some("Addon"), Some("Release"), None)));
+        assert_eq!(plain.quality, "");
+        assert_eq!(plain.meta, "");
+        assert_eq!(plain.extra, "");
+        let flags = stream_row_facts(&stream_card_text(&s(
+            Some("[RD+] Comet 4K"),
+            Some("Show.S01E01.2160p.mkv\n🇬🇧 / 🇭🇷\n👤 7"),
+            None,
+        )));
+        assert_eq!(flags.extra, "🇬🇧 / 🇭🇷");
+    }
+
+    #[test]
     fn structured_stream_size_wins_over_display_text() {
         let mut stream = s(Some("Addon"), Some("Release\n💾 2.0 GB"), None);
         stream.extra.insert(

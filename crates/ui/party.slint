@@ -298,7 +298,7 @@ export component PartyPage inherits Rectangle {
                     PartySectionHeader { label: @tr("People"); people: true; }
                     for member[index] in PartyBridge.participants: participant := Rectangle {
                         height: Math.max(64px, member_col.preferred-height + 20px);
-                        background: transparent; border-radius: Theme.button_corner_radius;
+                        background: transparent; border-radius: Math.min(Theme.button_corner_radius, 12px);
                         HorizontalLayout { padding: 10px; spacing: 10px;
                             SessionAvatar { initial: member.initial; y: (parent.height - self.height) / 2; }
                             member_col := VerticalLayout { min-width: 0px; horizontal-stretch: 1; spacing: 4px; alignment: center;
@@ -388,7 +388,7 @@ export component PartyPage inherits Rectangle {
 
 // AppWindow binds visibility and opacity to the player OSD fade.
 export component PartyPlayerBadge inherits Rectangle {
-    height: 44px; border-radius: Theme.button_corner_radius;
+    height: 44px; border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     background: Theme.current.player_menu; border-width: 1px; border-color: Theme.current.player_menu_border;
     accessible-role: button; accessible-label: @tr("Open watch party");
     IcSync { x: 12px; y: 12px; width: 20px; height: 20px; fill: Theme.current.accent_soft; }

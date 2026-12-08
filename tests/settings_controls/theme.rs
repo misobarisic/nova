@@ -259,15 +259,17 @@ fn theme_search_toggle_resize_and_android_back() {
     // Restoring defaults resets synced settings on every device, so the first
     // Return only asks; the second one confirms.
     key(&app, slint::platform::Key::Return.into());
-    assert!(!app.get_transparent_navbar());
+    assert_eq!(app.get_accent_color(), 7);
     key(&app, slint::platform::Key::Return.into());
-    assert!(app.get_transparent_navbar());
-    assert!(app.global::<nova::Theme>().get_transparent_navbar());
+    // The Cinema bar is solid by default.
+    assert!(!app.get_transparent_navbar());
+    assert!(!app.global::<nova::Theme>().get_transparent_navbar());
     assert!(!app.get_true_black());
     assert!(!app.global::<nova::Theme>().get_true_black());
     assert_eq!(app.get_accent_color(), 0);
-    assert_eq!(app.get_card_corner_radius(), 10.0);
-    assert_eq!(app.get_button_corner_radius(), 8.0);
+    // Card style Rounded (12px) and Button style Pill are the defaults.
+    assert_eq!(app.get_card_corner_radius(), 12.0);
+    assert_eq!(app.get_button_corner_radius(), 100.0);
     assert_eq!(app.get_card_spacing(), 8.0);
     assert_eq!(app.get_hero_title_alignment(), 1);
     assert_eq!(app.global::<nova::Theme>().get_card_corner_radius(), 10.0);

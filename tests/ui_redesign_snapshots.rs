@@ -1,0 +1,620 @@
+//! Opt-in phone and desktop screenshots of the Cinema redesign, for design
+//! review against the HTML preview (not an assertion suite).
+//!
+//! Renders Home, Detail, Streams, Library, Settings, More and Profiles at 412x915
+//! (phone) and 1440x900 (desktop) with the testing backend's software
+//! renderer and Nova's real theme (`apply_theme`), and writes PNGs to `NOVA_SNAP_DIR` (default
+//! `/tmp/claude-1000/nova-design/impl`). Run with:
+//!
+//! `cargo test --test ui_redesign_snapshots -- --ignored --nocapture`
+use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use std::rc::Rc;
+use std::time::Duration;
+
+fn s(text: &str) -> SharedString {
+    SharedString::from(text)
+}
+
+fn settle(ms: u64) {
+    for _ in 0..(ms / 16).max(1) {
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+        slint::platform::update_timers_and_animations();
+    }
+}
+
+/// A procedural "artwork": a two-colour diagonal gradient with soft bands,
+/// enough structure to judge scrims, outlines and text contrast.
+fn art(width: u32, height: u32, a: [u8; 3], b: [u8; 3]) -> Image {
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    let w = width as f32;
+    let h = height as f32;
+    for (i, px) in buffer.make_mut_slice().iter_mut().enumerate() {
+        let x = (i as u32 % width) as f32 / w;
+        let y = (i as u32 / width) as f32 / h;
+        let t =
+            ((x * 0.7 + y * 0.3) + 0.08 * ((x * 18.0).sin() + (y * 11.0).cos())).clamp(0.0, 1.0);
+        let glow = (1.0 - ((x - 0.7).powi(2) + (y - 0.35).powi(2)).sqrt() * 2.2).max(0.0);
+        let mix = |c0: u8, c1: u8| {
+            ((c0 as f32 * (1.0 - t) + c1 as f32 * t) + glow * 90.0).clamp(0.0, 255.0) as u8
+        };
+        *px = Rgba8Pixel {
+            r: mix(a[0], b[0]),
+            g: mix(a[1], b[1]),
+            b: mix(a[2], b[2]),
+            a: 255,
+        };
+    }
+    Image::from_rgba8(buffer)
+}
+
+const PALETTE: [([u8; 3], [u8; 3]); 6] = [
+    ([200, 90, 40], [40, 20, 60]),
+    ([30, 110, 160], [10, 20, 30]),
+    ([230, 200, 120], [90, 40, 20]),
+    ([60, 150, 90], [10, 40, 50]),
+    ([240, 240, 240], [120, 130, 160]),
+    ([170, 40, 70], [30, 10, 20]),
+];
+
+fn poster(i: usize) -> Image {
+    let (a, b) = PALETTE[i % PALETTE.len()];
+    art(200, 300, a, b)
+}
+
+fn save(app: &nova::AppWindow, name: &str) {
+    let dir = std::env::var("NOVA_SNAP_DIR")
+        .unwrap_or_else(|_| "/tmp/claude-1000/nova-design/impl".into());
+    let tag = std::env::var("NOVA_SNAP_TAG").unwrap_or_else(|_| "impl".into());
+    std::fs::create_dir_all(&dir).unwrap();
+    app.window().request_redraw();
+    let shot = app.window().take_snapshot().expect("software snapshot");
+    let path = format!("{dir}/{tag}-{name}.png");
+    image::save_buffer(
+        &path,
+        shot.as_bytes(),
+        shot.width(),
+        shot.height(),
+        image::ExtendedColorType::Rgba8,
+    )
+    .unwrap();
+    println!("wrote {path}");
+}
+
+fn new_app(width: u32, height: u32) -> nova::AppWindow {
+    let app = nova::AppWindow::new().unwrap();
+    nova_ui::initialize_fonts(app.window());
+    app.global::<nova::Anim>().set_enabled(false);
+    nova_ui::apply_theme(&app, false);
+    app.window()
+        .set_size(slint::PhysicalSize::new(width, height));
+    app
+}
+
+fn populate_home(app: &nova::AppWindow) {
+    app.set_show_home(true);
+    app.set_home_view(0);
+    let titles = [
+        "The Long Night",
+        "Harbor Lights",
+        "Ashfall",
+        "Tidewater",
+        "Northern Line",
+        "Paper Moons",
+        "Glass City",
+        "Quiet Hours",
+    ];
+    let cont: Vec<nova::ContinueRow> = (0..8)
+        .map(|i| nova::ContinueRow {
+            id: s(&format!("tt{i}")),
+            media_type: s("series"),
+            episode_id: s(&format!("tt{i}:1:{}", i + 2)),
+            title: s(titles[i]),
+            subtitle: s("S1 E3 · The Crossing"),
+            episode_title: s("The Crossing"),
+            ep_no: s("S1 E3"),
+            remaining: s("24 min left"),
+            art_url: s(&format!("art{i}")),
+            poster: art(320, 180, PALETTE[i % 6].0, PALETTE[i % 6].1),
+            is_loaded: true,
+            progress: 0.15 + 0.1 * i as f32,
+            ..Default::default()
+        })
+        .collect();
+    app.set_home_continue(Rc::new(VecModel::from(cont)).into());
+    let sections = vec![
+        nova::HomeCatalogSection {
+            title: s("Popular movies"),
+            first_card: 0,
+            card_count: 12,
+            ..Default::default()
+        },
+        nova::HomeCatalogSection {
+            title: s("Top series"),
+            first_card: 12,
+            card_count: 12,
+            ..Default::default()
+        },
+    ];
+    let names = [
+        "Dune Sea",
+        "Cold Harbor",
+        "Lanterns",
+        "The Orchard",
+        "Iron Bell",
+        "Saltmarsh",
+        "Night Train",
+        "Afterglow",
+        "Red Valley",
+        "Ember",
+        "Sundown",
+        "Riverbend",
+    ];
+    let cards: Vec<nova::HomeCatalogCard> = (0..24)
+        .map(|i| nova::HomeCatalogCard {
+            section_index: (i / 12) as i32,
+            flat_index: i as i32,
+            id: s(&format!("c{i}")),
+            media_type: s(if i < 12 { "movie" } else { "series" }),
+            title: s(names[i % 12]),
+            year: s("2024"),
+            poster_url: s(&format!("p{i}")),
+            poster: poster(i),
+            is_loaded: true,
+            ..Default::default()
+        })
+        .collect();
+    app.set_home_catalog_sections(Rc::new(VecModel::from(sections)).into());
+    app.set_home_catalog_cards(Rc::new(VecModel::from(cards)).into());
+    app.set_home_catalog_order(Rc::new(VecModel::from(vec![-1, 0, 1])).into());
+    app.set_home_catalog_positions(Rc::new(VecModel::from(vec![0, 3, 1, 2])).into());
+    app.set_home_featured_title(s("The Long Night"));
+    app.set_home_featured_type(s("series"));
+    app.set_home_featured_rating(s("84"));
+    app.set_home_featured_runtime(s("52 min"));
+    app.set_home_featured_release_info(s("2019–2023"));
+    app.set_home_featured_description(s("When the sun fails to rise over a remote fishing town, a reluctant harbour master and a stranded meteorologist must keep the lights on through a winter that will not end."));
+    app.set_home_featured_backdrop(art(1280, 720, [210, 120, 60], [20, 30, 70]));
+    app.set_home_featured_count(5);
+    app.set_home_featured_index(0);
+}
+
+fn populate_detail(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_modal_visible(true);
+    app.set_in_library(true);
+    app.set_detail_is_movie(false);
+    app.set_detail_tab(0);
+    app.set_selected_title(s("Harbor Lights"));
+    app.set_selected_year(s("2021–2024"));
+    app.set_selected_description(s("A coast-guard dispatcher in a storm-battered port town starts receiving distress calls from ships that sank decades ago, and the town's oldest families would rather she stopped listening."));
+    app.set_selected_genre_list(
+        Rc::new(VecModel::from(vec![
+            s("Drama"),
+            s("Mystery"),
+            s("Thriller"),
+        ]))
+        .into(),
+    );
+    app.set_selected_backdrop(art(1280, 720, [30, 110, 160], [10, 15, 25]));
+    app.set_selected_poster(poster(1));
+    app.set_detail_watch_label(s("Resume S1 E3"));
+    app.set_season_names(
+        Rc::new(VecModel::from(vec![
+            s("Season 1"),
+            s("Season 2"),
+            s("Season 3"),
+        ]))
+        .into(),
+    );
+    app.set_season_combo_idx(0);
+    let episodes: Vec<nova::EpisodeRow> = (0..8)
+        .map(|i| nova::EpisodeRow {
+            id: s(&format!("e{i}")),
+            text: s(&format!("{}. Episode title number {}", i + 1, i + 1)),
+            details: s("The dispatcher hears a voice she recognises, and the harbour master refuses to answer."),
+            lines: 3,
+            thumb: art(320, 180, PALETTE[(i + 2) % 6].0, PALETTE[(i + 2) % 6].1),
+            has_thumb: true,
+            watched: i < 2,
+            progress: if i < 2 { 1.0 } else if i == 2 { 0.4 } else { 0.0 },
+            ep_no: s(&format!("EP {}", i + 1)),
+            date: s("12 Mar 2021"),
+            runtime: s("48 min"),
+            ..Default::default()
+        })
+        .collect();
+    app.set_episode_total(episodes.len() as i32);
+    app.set_episode_rows(Rc::new(VecModel::from(episodes)).into());
+    app.set_modal_episodes(true);
+}
+
+fn populate_library(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_show_library(true);
+    let names = [
+        "Northbound",
+        "Paper Moons",
+        "Salt and Ember",
+        "Glass Garden",
+        "Copperline",
+        "Night Ferry",
+        "Low Orbit",
+        "Tidewater",
+        "Quiet Harbour",
+        "Red Lanterns",
+        "Wild Orchard",
+        "Signal Fires",
+    ];
+    let statuses = [
+        // The real keys are the English status labels.
+        ("Watching", "Watching"),
+        ("Completed", "Completed"),
+        ("Plan to Watch", "Plan to Watch"),
+        ("On Hold", "On Hold"),
+        ("Dropped", "Dropped"),
+    ];
+    let cards: Vec<nova::MediaCard> = (0..12)
+        .map(|i| nova::MediaCard {
+            id: s(&format!("l{i}")),
+            title: s(names[i]),
+            year: s(&format!("{}", 2016 + i)),
+            poster_path: s(&format!("p{i}")),
+            poster: poster(i),
+            is_loaded: true,
+            status: s(statuses[i % 5].0),
+            status_key: s(statuses[i % 5].1),
+            media_type: s(if i % 2 == 0 { "series" } else { "movie" }),
+            watched_count: if i % 2 == 0 { 4 } else { 0 },
+            episode_count: if i % 2 == 0 { 10 } else { 0 },
+            ..Default::default()
+        })
+        .collect();
+    app.set_library(Rc::new(VecModel::from(cards)).into());
+}
+
+fn populate_streams(app: &nova::AppWindow) {
+    populate_detail(app);
+    app.set_stream_selector_open(true);
+    app.set_episode_context(s("S1 E3 · The Crossing"));
+    app.set_stream_episode_number(s("S1 E3"));
+    app.set_stream_episode_title(s("The Crossing"));
+    app.set_stream_addons(Rc::new(VecModel::from(vec![s("Torrentio"), s("MediaFusion")])).into());
+    app.set_stream_loading(Rc::new(VecModel::from(vec![false, false])).into());
+    let rows = [
+        (
+            "4K",
+            "Torrentio",
+            "Harbor.Lights.S01E03.2160p.WEB-DL.DV.HDR.DDP5.1",
+            "14.2 GB · 1.2k seeders · Dolby Vision · HDR10 · 5.1",
+            true,
+            false,
+            false,
+        ),
+        (
+            "1080p",
+            "Torrentio",
+            "Harbor.Lights.S01E03.1080p.WEB-DL.DDP5.1.H.264",
+            "3.1 GB · 842 seeders · 5.1 · H.264",
+            false,
+            true,
+            false,
+        ),
+        (
+            "1080p",
+            "Torrentio",
+            "Harbor Lights 1x03 1080p HEVC",
+            "1.4 GB · 391 seeders · HEVC · AAC 2.0",
+            false,
+            false,
+            false,
+        ),
+        (
+            "720p",
+            "MediaFusion",
+            "Harbor.Lights.S01E03.720p.WEB.x264",
+            "860 MB · 210 seeders · AAC 2.0",
+            false,
+            false,
+            false,
+        ),
+        (
+            "",
+            "MediaFusion",
+            "Direct · English",
+            "Instant · no download",
+            false,
+            false,
+            true,
+        ),
+    ];
+    // Real addons send long, multi-line text: a long release name, the source,
+    // language flags and extra name lines (Torrentio / MediaFusion / Comet).
+    let extras = [
+        "4k DV | HDR\n⚙️ ThePirateBay\n🇬🇧 / 🇭🇷 / 🇩🇪 · Multi Subs",
+        "",
+        "🇬🇧 English · Dual audio\n⚙️ 1337x",
+        "",
+        "",
+    ];
+    let long_title = "Harbor.Lights.S01E03.The.Crossing.2160p.AMZN.WEB-DL.DDP5.1.Atmos.DV.HDR10Plus.H.265.MULTi-GROUPNAME[rartv]";
+    let rows: Vec<nova::StreamRow> = rows
+        .iter()
+        .enumerate()
+        .map(
+            |(i, (q, addon, title, meta, rec, last, ext))| nova::StreamRow {
+                id: s(&format!("st{i}")),
+                text: s(title),
+                // As `streams::breakable_release_title` sends them: zero-width
+                // breaks after separators.
+                title: s(&(if i == 0 { long_title } else { title })
+                    .chars()
+                    .flat_map(|c| {
+                        let brk = matches!(c, '.' | '_' | '-' | '/' | ']' | ')');
+                        std::iter::once(c).chain(brk.then_some('\u{200B}'))
+                    })
+                    .collect::<String>()),
+                metadata: s(&format!("{addon}\n{q}")),
+                meta: s(meta),
+                extra: s(extras[i]),
+                quality: s(q),
+                addon: s(if i == 3 {
+                    "MediaFusion | ElfHosted [RD+] Comet 4K Multi-Source Aggregator"
+                } else {
+                    addon
+                }),
+                recommended: *rec,
+                last_used: *last,
+                external_link: *ext,
+                downloadable: !*ext,
+                lines: 3,
+                ..Default::default()
+            },
+        )
+        .collect();
+    app.set_stream_total(rows.len() as i32);
+    app.set_stream_page_count(1);
+    app.set_streams(Rc::new(VecModel::from(rows)).into());
+}
+
+fn strings(items: &[&str]) -> slint::ModelRc<SharedString> {
+    Rc::new(VecModel::from(
+        items.iter().map(|t| s(t)).collect::<Vec<_>>(),
+    ))
+    .into()
+}
+
+fn populate_discover(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    let names = [
+        "Signal Fires",
+        "Blue Meridian",
+        "Wild Orchard",
+        "The Cartographer",
+        "Quiet Harbour",
+        "Red Lanterns",
+        "Northbound",
+        "Paper Moons",
+        "Salt and Ember",
+        "Glass Garden",
+        "Copperline",
+        "Night Ferry",
+        "Low Orbit",
+        "Tidewater",
+        "Afterglow",
+        "The Relay",
+    ];
+    let cards: Vec<nova::MediaCard> = (0..16)
+        .map(|i| nova::MediaCard {
+            id: s(&format!("d{i}")),
+            title: s(names[i]),
+            year: s(&format!("{}", 2016 + i % 8)),
+            poster_path: s(&format!("dp{i}")),
+            poster: poster(i + 3),
+            is_loaded: true,
+            media_type: s(if i % 3 == 0 { "series" } else { "movie" }),
+            ..Default::default()
+        })
+        .collect();
+    app.set_catalog(Rc::new(VecModel::from(cards)).into());
+    app.set_addon_names(strings(&["Cinemeta", "Anime Kitsu"]));
+    app.set_type_names(strings(&["Movies", "Series"]));
+    app.set_catalog_names(strings(&["Popular", "New", "Featured"]));
+    app.set_genre_names(strings(&["All genres", "Drama", "Comedy"]));
+}
+
+fn populate_downloads(app: &nova::AppWindow) {
+    app.set_show_home(false);
+    app.set_show_downloads(true);
+    let transfer =
+        |id: &str, title: &str, details: &str, progress: f32, kind: i32| nova::DownloadEpisode {
+            id: s(id),
+            title: s(title),
+            badge: s("↓"),
+            details: s(details),
+            state: 1,
+            progress,
+            action_label: s(if kind == 1 {
+                "Pause download"
+            } else {
+                "Resume download"
+            }),
+            action_kind: kind,
+            ..Default::default()
+        };
+    app.set_downloads_page_transfers(
+        Rc::new(VecModel::from(vec![
+            transfer(
+                "t1",
+                "Salt and Ember · S1 E3",
+                "64% · 1.9 GB of 3.1 GB · 6.2 MB/s",
+                0.64,
+                1,
+            ),
+            transfer("t2", "Signal Fires", "Paused · 1.7 GB of 14.2 GB", 0.12, 2),
+        ]))
+        .into(),
+    );
+    let group =
+        |id: &str, title: &str, subtitle: &str, i: usize, episodes: Vec<nova::DownloadEpisode>| {
+            nova::DownloadGroup {
+                id: s(id),
+                title: s(title),
+                subtitle: s(subtitle),
+                artwork: poster(i),
+                artwork_identity: s(id),
+                collapsed: episodes.is_empty(),
+                episodes: Rc::new(VecModel::from(episodes)).into(),
+                ..Default::default()
+            }
+        };
+    let episode = |id: &str, title: &str, badge: &str, state: i32, still: Option<usize>| {
+        nova::DownloadEpisode {
+            id: s(id),
+            title: s(title),
+            badge: s(badge),
+            details: s("1.2 GB"),
+            state,
+            action_label: s("Play"),
+            action_kind: 4,
+            artwork: still
+                .map(|i| art(320, 180, [40 + 30 * i as u8, 60, 90], [10, 12, 20]))
+                .unwrap_or_default(),
+            artwork_identity: s(if still.is_some() { id } else { "" }),
+            ..Default::default()
+        }
+    };
+    app.set_downloads_page_groups(
+        Rc::new(VecModel::from(vec![
+            group(
+                "g1",
+                "The Long Winter",
+                "Season 1 · 2 episodes · 2.4 GB",
+                0,
+                vec![
+                    episode("e1", "Pilot", "S1 E1", 2, None),
+                    episode("e2", "The Thaw", "S1 E2", 0, Some(2)),
+                ],
+            ),
+            group("g2", "Copperline", "Movie · 1 item · 2.4 GB", 4, vec![]),
+            group(
+                "g3",
+                "Quiet Harbour",
+                "Season 2 · 2 episodes · 1.8 GB",
+                8,
+                vec![],
+            ),
+        ]))
+        .into(),
+    );
+    app.set_downloads_page_summary(s("12 downloads · 3 series · 18.4 GB"));
+    app.set_downloads_page_counts(Rc::new(VecModel::from(vec![12, 5, 2, 5])).into());
+}
+
+fn shoot(width: u32, height: u32, form: &str) {
+    let app = new_app(width, height);
+    populate_home(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("home-{form}"));
+    // Settings → Home → Card shape: Landscape.
+    app.set_home_landscape_cards(true);
+    settle(800);
+    save(&app, &format!("home-landscape-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_detail(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("detail-{form}"));
+    app.set_detail_tab(3);
+    settle(800);
+    save(&app, &format!("detail-episodes-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_streams(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("streams-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_discover(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("discover-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_downloads(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("downloads-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    populate_library(&app);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("library-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_show_settings(true);
+    app.set_settings_selected_id(3);
+    app.set_settings_detail_open(form == "desktop");
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("settings-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_more_open(true);
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("more-{form}"));
+    app.hide().unwrap();
+
+    let app = new_app(width, height);
+    app.set_show_home(false);
+    app.set_more_open(true);
+    app.set_profiles_open(true);
+    let profiles: Vec<nova::ProfileRow> = [
+        ("Ana", "A", true, (120, 72, 40), (255, 214, 170)),
+        ("Marko", "M", false, (34, 80, 110), (190, 226, 255)),
+        ("Kids", "K", false, (60, 100, 60), (210, 245, 200)),
+    ]
+    .into_iter()
+    .map(|(name, initial, active, bg, fg)| nova::ProfileRow {
+        id: s(&name.to_lowercase()),
+        name: s(name),
+        active,
+        initial: s(initial),
+        avatar_background: slint::Color::from_rgb_u8(bg.0, bg.1, bg.2),
+        avatar_foreground: slint::Color::from_rgb_u8(fg.0, fg.1, fg.2),
+    })
+    .collect();
+    app.set_profiles(Rc::new(VecModel::from(profiles)).into());
+    app.show().unwrap();
+    settle(800);
+    save(&app, &format!("profiles-{form}"));
+    app.hide().unwrap();
+}
+
+#[test]
+#[ignore = "writes design-review screenshots; run explicitly"]
+fn redesign_screenshots() {
+    i_slint_core::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+        i_slint_backend_testing::TestingBackendOptions {
+            mock_time: true,
+            threading: true,
+            renderer_name: Some("software".into()),
+        },
+    )))
+    .expect("platform already initialized");
+    shoot(412, 915, "phone");
+    shoot(1440, 900, "desktop");
+}

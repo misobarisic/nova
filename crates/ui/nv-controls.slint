@@ -1,0 +1,230 @@
+// Nova's design-language building blocks (Cinema): the focus ring, buttons,
+// chips, status pills and row headers that phone, desktop and TV pages share.
+// Colours come from `Theme.current` (Nova's palette, see crates/ui/src/cinema.rs);
+// sizes, type and focus geometry from `NovaTheme`. Reference: the redesign
+// preview's tokens.css / DESIGN.md.
+import { InterfaceStyle, Theme, Anim, SettingsStyle, NovaTheme } from "@NovaUiShared";
+import { ControlTouchArea } from "control-input.slint";
+
+// White ring outside a canvas-coloured gap, drawn around its parent. Place it
+// as the last child of the focusable element, with `target-width/height` and
+// `radius` = the element's size and border radius. Readable on cards, artwork
+// and accent fills alike.
+export component NvFocusRing inherits Rectangle {
+    in property <bool> visible-focus;
+    in property <length> radius: NovaTheme.r-md;
+    in property <length> target-width;
+    in property <length> target-height;
+    x: -(NovaTheme.focus-gap + NovaTheme.focus-width);
+    y: -(NovaTheme.focus-gap + NovaTheme.focus-width);
+    width: root.target-width + 2 * (NovaTheme.focus-gap + NovaTheme.focus-width);
+    height: root.target-height + 2 * (NovaTheme.focus-gap + NovaTheme.focus-width);
+    border-radius: root.radius + NovaTheme.focus-gap + NovaTheme.focus-width;
+    border-width: root.visible-focus ? NovaTheme.focus-width : 0px;
+    border-color: Theme.current.focus_ring;
+    background: transparent;
+
+    Rectangle {
+        x: NovaTheme.focus-width;
+        y: NovaTheme.focus-width;
+        width: parent.width - 2 * NovaTheme.focus-width;
+        height: parent.height - 2 * NovaTheme.focus-width;
+        border-radius: root.radius + NovaTheme.focus-gap;
+        border-width: root.visible-focus ? NovaTheme.focus-gap : 0px;
+        border-color: Theme.current.canvas;
+    }
+}
+
+// Button kinds: 0 primary (solid accent fill; one per view), 1 secondary
+// (outlined), 2 tertiary (text only), 3 glass (on artwork).
+export component NvButton inherits Rectangle {
+    // An optional leading icon goes in as a child (sized 20px, `fill: self.ink`).
+    in property <string> label;
+    in property <int> kind: 1;
+    in property <bool> enabled: true;
+    // Externally driven focus (keyboard zones that track focus themselves).
+    in property <bool> focused: false;
+    in property <bool> dense: false;
+    in property <bool> stretch: false;
+    callback clicked();
+    public function focus_control() { key_focus.focus(); }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+
+    out property <bool> keyboard-focused: root.enabled && (root.focused || (key_focus.has-focus && SettingsStyle.keyboard-mode));
+    out property <color> ink: root.kind == 0 ? Theme.current.on_accent : Theme.current.text_primary;
+    property <length> pad: root.kind == 2 ? 12px : (InterfaceStyle.tv ? 28px : 20px);
+
+    min-width: root.stretch ? 0px : row.preferred-width + 2 * root.pad;
+    preferred-width: row.preferred-width + 2 * root.pad;
+    height: root.dense ? NovaTheme.button-height-dense : NovaTheme.button-height;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.kind == 0 ? (touch.pressed ? Theme.current.accent_pressed : touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button)
+        : root.kind == 3 ? (touch.feedback-active ? Theme.current.hero_control_hover : Theme.current.hero_control)
+        : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
+    border-width: root.kind == 1 ? 1px : 0px;
+    border-color: NovaTheme.line-strong;
+    animate background { duration: Anim.hover_fast; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-left: root.pad;
+        padding-right: root.pad;
+        @children
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            font-size: InterfaceStyle.tv ? 24px : (root.dense ? 14px : 15px);
+            font-weight: root.kind == 0 ? 700 : 600;
+            color: root.ink;
+            overflow: elide;
+        }
+    }
+
+    touch := ControlTouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    key_focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    NvFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Round icon button: outlined (secondary) or glass (on artwork). 48px hit area.
+// The icon goes in as a child (22px, centred by the caller).
+export component NvIconButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> glass: false;
+    in property <bool> focused: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    public function focus_control() { key_focus.focus(); }
+    out property <bool> keyboard-focused: root.enabled && (root.focused || (key_focus.has-focus && SettingsStyle.keyboard-mode));
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    width: InterfaceStyle.tv ? 64px : 48px;
+    height: self.width;
+    border-radius: Math.min(Theme.button_corner_radius, self.width / 2);
+    background: root.glass ? (touch.feedback-active ? Theme.current.hero_control_hover : Theme.current.hero_control) : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
+    border-width: root.glass ? 0px : 1px;
+    border-color: NovaTheme.line-strong;
+    opacity: root.enabled ? 1 : 0.45;
+    animate background { duration: Anim.hover_fast; }
+    @children
+    touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    key_focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }
+            reject
+        }
+    }
+    NvFocusRing { visible-focus: root.keyboard-focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Filter chip: outlined; selected = accent wash + accent text (+ check).
+export component NvChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    height: NovaTheme.chip-height;
+    min-width: lbl.preferred-width + 32px;
+    preferred-width: lbl.preferred-width + 32px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: root.selected ? Theme.current.selection_wash : (touch.feedback-active ? NovaTheme.hover-wash : transparent);
+    border-width: root.selected ? 0px : 1px;
+    border-color: NovaTheme.line-strong;
+    animate background { duration: Anim.hover_fast; }
+    lbl := Text {
+        text: root.label;
+        font-size: InterfaceStyle.tv ? 22px : 14px;
+        font-weight: root.selected ? 700 : 500;
+        color: root.selected ? Theme.current.text_selected : Theme.current.text_secondary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := ControlTouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    NvFocusRing { visible-focus: root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
+}
+
+// Library status pill (Watching, Completed…): label always shown; colour is a
+// second cue. `status`: 0 watching, 1 completed, 2 plan, 3 on hold, 4 dropped.
+// Phones and desktop draw it quietly over artwork (a dark translucent pill,
+// a 6px colour dot and white text) so the poster leads; TV keeps the fill.
+// `max-width-cap` elides long labels.
+export component NvStatusPill inherits Rectangle {
+    in property <string> label;
+    in property <int> status;
+    in property <length> max-width-cap: 1000px;
+    property <int> index: Math.max(0, Math.min(4, root.status));
+    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped][root.index];
+    property <bool> quiet: !InterfaceStyle.tv;
+    property <length> lead: root.quiet ? 20px : (InterfaceStyle.tv ? 10px : 7px);
+    height: InterfaceStyle.tv ? 32px : 22px;
+    width: Math.min(root.max-width-cap, lbl.preferred-width + root.lead + (InterfaceStyle.tv ? 10px : 8px));
+    border-radius: NovaTheme.r-xs;
+    background: root.quiet ? #000000a8 : root.hue;
+    accessible-role: text;
+    accessible-label: root.label;
+    if root.quiet: Rectangle {
+        x: 8px; y: (parent.height - self.height) / 2;
+        width: 6px; height: 6px; border-radius: 3px;
+        background: root.hue.brighter(0.35);
+    }
+    lbl := Text {
+        x: root.lead;
+        width: Math.max(1px, parent.width - root.lead - (InterfaceStyle.tv ? 10px : 8px));
+        text: root.label;
+        font-size: NovaTheme.fs-caption;
+        font-weight: root.quiet ? 600 : 700;
+        vertical-alignment: center;
+        overflow: elide;
+        color: root.quiet ? #ffffff : [NovaTheme.st-watching-ink, NovaTheme.st-completed-ink, NovaTheme.st-plan-ink, NovaTheme.st-hold-ink, NovaTheme.st-dropped-ink][root.index];
+    }
+}
+
+// Row heading with an optional "See all" text action.
+export component NvSectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> action;
+    callback action-clicked();
+    height: InterfaceStyle.tv ? 48px : 32px;
+    Text {
+        text: root.title;
+        font-size: NovaTheme.fs-section;
+        font-weight: 700;
+        color: Theme.current.text_primary;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    if root.action != "": NvButton {
+        kind: 2; dense: true;
+        label: root.action;
+        clicked => { root.action-clicked(); }
+    }
+}
+
+// Small overline label ("CONTINUE · S1 E4 · 24 MIN LEFT").
+export component NvOverline inherits Text {
+    font-size: NovaTheme.fs-caption;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: Theme.current.accent_soft;
+}

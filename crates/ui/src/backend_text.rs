@@ -1758,6 +1758,7 @@ pub fn tr(english: &str) -> &str {
         "Subtle" => "Suptilno",
         "Soft" => "Meko",
         "Rounded" => "Zaobljeno",
+        "Pill" => "Kapsula",
         "Extra rounded" => "Jako zaobljeno",
         "None" => "Bez",
         "Tight" => "Zbijeno",
@@ -1912,6 +1913,15 @@ pub fn downloading_files(pending: usize) -> String {
         )
     } else {
         format!("Downloading {pending} file(s)")
+    }
+}
+
+/// `"1.2k seeders"` on a stream row's meta line (the count as the addon wrote it).
+pub fn seeders(count: &str) -> String {
+    if croatian() {
+        format!("{count} seedera")
+    } else {
+        format!("{count} seeders")
     }
 }
 
@@ -2825,6 +2835,18 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
         | "screenshot_avif_quality"
         | "screenshot_jxl_quality"
         | "status_bar_gradient" => format!("{}%", value),
+        "card_style" => match value.as_str() {
+            Some("rounded") => tr("Rounded").into(),
+            Some("soft") => tr("Soft").into(),
+            Some("square") => tr("Square").into(),
+            _ => value.to_string(),
+        },
+        "button_style" => match value.as_str() {
+            Some("pill") => tr("Pill").into(),
+            Some("rounded") => tr("Rounded").into(),
+            Some("square") => tr("Square").into(),
+            _ => value.to_string(),
+        },
         "card_corner_radius" => match value.as_u64() {
             Some(0) => tr("Square").into(),
             Some(4) => tr("Subtle").into(),

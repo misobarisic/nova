@@ -488,6 +488,25 @@ fn paint(app: &AppWindow, page: Page, key: &str, pixels: Option<Pixels>, identit
         }
         Page::Downloads => {
             let model = app.get_downloads_page_groups();
+            if let Some(job) = key.strip_prefix(EPISODE_ARTWORK_PREFIX) {
+                let image = pixels.clone().map(Image::from_rgba8).unwrap_or_default();
+                let set = |episodes: &slint::ModelRc<crate::DownloadEpisode>| {
+                    for index in 0..episodes.row_count() {
+                        if let Some(mut row) = episodes.row_data(index)
+                            && row.id == job
+                            && (identity.is_empty() || row.artwork_identity == identity)
+                        {
+                            row.artwork = image.clone();
+                            episodes.set_row_data(index, row);
+                        }
+                    }
+                };
+                set(&app.get_downloads_page_transfers());
+                for group in model.iter() {
+                    set(&group.episodes);
+                }
+                return;
+            }
             for index in 0..model.row_count() {
                 if let Some(mut row) = model.row_data(index)
                     && row.id == key
@@ -499,6 +518,14 @@ fn paint(app: &AppWindow, page: Page, key: &str, pixels: Option<Pixels>, identit
             }
         }
     }
+}
+
+/// Downloads episode stills share the page's scheduler under their own keys;
+/// group ids never start with this control character.
+const EPISODE_ARTWORK_PREFIX: &str = "\u{2}";
+
+pub(super) fn episode_artwork_key(job_id: &str) -> String {
+    format!("{EPISODE_ARTWORK_PREFIX}{job_id}")
 }
 /// Invalidate subscriptions before calling this: clearing retained pixels must
 /// never allow an older in-flight delivery to repaint a hidden page.
@@ -519,12 +546,24 @@ fn clear_page_artwork(app: &AppWindow, page: Page) {
         }
         Page::Downloads => {
             let model = app.get_downloads_page_groups();
+            let clear = |episodes: &slint::ModelRc<crate::DownloadEpisode>| {
+                for index in 0..episodes.row_count() {
+                    if let Some(mut row) = episodes.row_data(index)
+                        && row.artwork.size().width != 0
+                    {
+                        row.artwork = Image::default();
+                        episodes.set_row_data(index, row);
+                    }
+                }
+            };
+            clear(&app.get_downloads_page_transfers());
             for index in 0..model.row_count() {
-                if let Some(mut row) = model.row_data(index)
-                    && row.artwork.size().width != 0
-                {
-                    row.artwork = Image::default();
-                    model.set_row_data(index, row);
+                if let Some(mut row) = model.row_data(index) {
+                    clear(&row.episodes);
+                    if row.artwork.size().width != 0 {
+                        row.artwork = Image::default();
+                        model.set_row_data(index, row);
+                    }
                 }
             }
         }

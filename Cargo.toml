@@ -218,7 +218,7 @@ nova-android = { workspace = true }
 skrifa = "=0.44.0"
 # Headless UI tests (drag-scroll regression): drives the real AppWindow
 # through synthetic pointer events, no display needed.
-i-slint-backend-testing = { workspace = true }
+i-slint-backend-testing = { workspace = true, features = ["renderer-software"] }
 # Feed real touch phases (rather than mouse events) to the carousel gesture test.
 i-slint-core = { workspace = true }
 # Test fixtures build small PNGs.

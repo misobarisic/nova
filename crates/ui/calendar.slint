@@ -1,6 +1,7 @@
-import { Theme, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge } from "@NovaUiShared";
+import { Theme, InterfaceStyle, NavState, NavMetrics, CalendarDay, CalendarRelease, CalendarBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
+import { NvFocusRing } from "nv-controls.slint";
 import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
 import { PageHeader } from "page-header.slint";
@@ -53,12 +54,12 @@ component PlannerDay inherits Rectangle {
     selection_fill := Rectangle { width: 100%; height: 100%; background: Theme.current.accent; border-radius: root.border-radius; border-width: root.border-width; border-color: root.border-color; opacity: selection.value; }
     VerticalLayout {
         padding: root.compact ? 3px : 8px; spacing: 4px;
-        if root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.weekday; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px; horizontal-alignment: center; }
+        if root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.weekday; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px; horizontal-alignment: center; }
         HorizontalLayout {
             Text { vertical-stretch: 0; min-width: 0; text: root.item.cell.day; color: Theme.current.on_accent.mix(root.item.cell.in_month ? Theme.current.text_bright : Theme.current.text_muted, selection.value); font-size: InterfaceStyle.tv ? 22px : root.compact ? 12px : 15px; }
             if root.item.cell.count > 0: Text { vertical-stretch: 0; min-width: 0; text: root.compact ? "•" : root.item.cell.count; color: Theme.current.on_accent.mix(Theme.current.accent, selection.value); horizontal-alignment: right; font-size: InterfaceStyle.tv ? 18px : 12px; }
         }
-        if !root.compact && !root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.on_accent.mix(Theme.current.text_muted, selection.value); font-size: InterfaceStyle.tv ? 17px : 11px; overflow: elide; wrap: word-wrap; }
+        if !root.compact && !root.week: Text { vertical-stretch: 0; min-width: 0; text: root.item.preview; color: Theme.current.on_accent.mix(Theme.current.text_muted, selection.value); font-size: InterfaceStyle.tv ? 17px : 13px; overflow: elide; wrap: word-wrap; }
         Rectangle { vertical-stretch: 1; }
     }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(root.item.cell.epoch); } accept } else { reject } } }
@@ -85,28 +86,32 @@ component ReleaseCard inherits Rectangle {
     changed tv-focused => { if root.tv-focused { root.reveal(self.absolute-position.y, self.height); } }
     callback picked(string);
     height: InterfaceStyle.tv ? 136px : 112px;
-    background: Theme.current.control;
+    // Cinema agenda rows: no card, a hover wash and the white focus ring.
+    background: InterfaceStyle.tv ? Theme.current.control : release_touch.has-hover ? NovaTheme.hover-wash : transparent;
     border-radius: Theme.card_corner_radius;
-    border-width: (scope.has-focus || root.tv-focused) ? 2px : 1px;
-    border-color: (scope.has-focus || root.tv-focused) ? Theme.current.accent : Theme.current.control_hover;
+    border-width: InterfaceStyle.tv ? ((scope.has-focus || root.tv-focused) ? 2px : 1px) : 0px;
+    border-color: (scope.has-focus || root.tv-focused) ? (InterfaceStyle.tv ? Theme.current.accent : Theme.current.focus_ring) : Theme.current.control_hover;
     accessible-role: button;
     accessible-label: root.release.title + " " + root.release.subtitle;
     HorizontalLayout {
         padding: 8px; spacing: 12px;
         // Match Home's 2:3 show posters without cropping them to the row's shape.
+        // Settings → Calendar episode artwork: a 16:9 still beside the
+        // series name (kept as the title so the row stays recognisable).
         Rectangle {
-            height: root.height - 16px;
-            width: self.height * 2 / 3;
+            height: root.release.episode_art ? (InterfaceStyle.tv ? 90px : 72px) : root.height - 16px;
+            width: root.release.episode_art ? self.height * 16 / 9 : self.height * 2 / 3;
             background: Theme.current.control_hover;
             border-radius: 6px;
             clip: true;
             Image { width: 100%; height: 100%; source: root.release.poster; image-fit: cover; }
         }
-        VerticalLayout { spacing: 3px; Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.date; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 12px; overflow: elide; } }
+        VerticalLayout { alignment: center; spacing: 3px; Text { vertical-stretch: 0; min-width: 0; text: root.release.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: InterfaceStyle.tv ? 400 : 700; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.subtitle; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 18px : NovaTheme.fs-meta; overflow: elide; } Text { vertical-stretch: 0; min-width: 0; text: root.release.date; color: InterfaceStyle.tv ? Theme.current.text_muted : NovaTheme.text-meta; font-size: InterfaceStyle.tv ? 18px : NovaTheme.fs-meta; overflow: elide; } }
         Text { width: 12px; text: "›"; color: Theme.current.text_muted; vertical-alignment: center; }
     }
     scope := FocusScope { width: 100%; height: 100%; key-pressed(e) => { if (e.text == Key.Return || e.text == " ") { if (!e.repeat) { root.picked(root.release.key); } accept } else { reject } } }
-    TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.release.key); } }
+    release_touch := TouchArea { mouse-cursor: pointer; clicked => { scope.focus(); root.picked(root.release.key); } }
+    if !InterfaceStyle.tv: NvFocusRing { visible-focus: scope.has-focus && SettingsStyle.keyboard-mode; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 component PlannerViews inherits Rectangle {
     in property <int> current;
@@ -437,7 +442,7 @@ export component CalendarPage inherits Rectangle {
                             spacing: 3px;
                             for label in [@tr("Mon"), @tr("Tue"), @tr("Wed"), @tr("Thu"), @tr("Fri"), @tr("Sat"), @tr("Sun")]: weekday_heading := Text {
                                 vertical-stretch: 0; min-width: 0; preferred-width: 0px; horizontal-stretch: 1;
-                                text: label; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 11px; horizontal-alignment: center;
+                                text: label; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 17px : 13px; horizontal-alignment: center;
                             }
                         }
                         for week in 6: HorizontalLayout { spacing: 3px; height: InterfaceStyle.tv ? 96px : root.narrow ? 43px : 85px; for col in 7: PlannerDay { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-day == week * 7 + col; reveal(y,h) => { root.tv-reveal(y,h); } item: root.cells[week * 7 + col]; compact: root.narrow; picked(day) => { root.day_picked(day); } } }

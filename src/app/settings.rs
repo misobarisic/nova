@@ -465,6 +465,9 @@ impl Bridge {
             );
             app.set_home_upcoming_enabled(settings.home_row_enabled(&HomeRowSource::Upcoming));
             app.set_home_episode_artwork(settings.home_episode_artwork);
+            app.set_home_landscape_cards(settings.home_landscape_cards);
+            app.set_calendar_episode_artwork(settings.calendar_episode_artwork);
+            app.set_downloads_episode_artwork(settings.downloads_episode_artwork);
             app.set_home_devices_enabled(settings.home_devices_enabled);
             app.set_remote_control_enabled(settings.remote_control_enabled);
             app.set_completion_rating_prompts_enabled(settings.completion_rating_prompts_enabled);
@@ -526,9 +529,7 @@ impl Bridge {
                 settings.background_style == nova_config::BackgroundStyle::TrueBlack,
             );
             app.set_accent_color(settings.accent_color.index());
-            app.set_button_corner_radius(settings.button_corner_radius.min(24) as f32);
-            app.set_card_corner_radius(settings.card_corner_radius.min(24) as f32);
-            app.set_card_spacing(settings.card_spacing.min(32) as f32);
+            apply_shape_styles(&app, &settings);
             app.set_status_bar_gradient(settings.status_bar_gradient.min(100) as f32);
             app.set_transparent_navbar(settings.transparent_navbar);
             app.set_home_backdrop_size(settings.home_backdrop_size.index());
@@ -774,6 +775,9 @@ impl Bridge {
                 home_continue_enabled: app.get_home_continue_enabled(),
                 home_upcoming_enabled: app.get_home_upcoming_enabled(),
                 home_episode_artwork: app.get_home_episode_artwork(),
+                home_landscape_cards: app.get_home_landscape_cards(),
+                calendar_episode_artwork: app.get_calendar_episode_artwork(),
+                downloads_episode_artwork: app.get_downloads_episode_artwork(),
                 home_devices_enabled: app.get_home_devices_enabled(),
                 remote_control_enabled: app.get_remote_control_enabled(),
                 completion_rating_prompts_enabled: app.get_completion_rating_prompts_enabled(),
@@ -852,10 +856,17 @@ impl Bridge {
                     app.get_background_style_index(),
                 ),
                 accent_color: nova_config::AccentColor::from_index(app.get_accent_color()),
-                button_corner_radius: app.get_button_corner_radius().round().clamp(0.0, 24.0)
-                    as u32,
-                card_corner_radius: app.get_card_corner_radius().round().clamp(0.0, 24.0) as u32,
-                card_spacing: app.get_card_spacing().round().clamp(0.0, 32.0) as u32,
+                card_style: Some(nova_config::CardStyle::from_index(
+                    app.get_card_style_index(),
+                )),
+                button_style: Some(nova_config::ButtonStyle::from_index(
+                    app.get_button_style_index(),
+                )),
+                compact_cards: app.get_compact_cards(),
+                // Legacy radii: kept as read, never written (skip_serializing).
+                button_corner_radius: state.cache_settings.button_corner_radius,
+                card_corner_radius: state.cache_settings.card_corner_radius,
+                card_spacing: state.cache_settings.card_spacing,
                 status_bar_gradient: app.get_status_bar_gradient().round().clamp(0.0, 100.0) as u32,
                 transparent_navbar: app.get_transparent_navbar(),
                 home_backdrop_size: BackdropSize::from_index(app.get_home_backdrop_size()),
@@ -875,9 +886,7 @@ impl Bridge {
         // autosave (no need to reopen the page).
         app.set_discover_min_cols(settings.discover_min_cols as i32);
         app.set_library_min_cols(settings.library_min_cols as i32);
-        app.set_button_corner_radius(settings.button_corner_radius as f32);
-        app.set_card_corner_radius(settings.card_corner_radius as f32);
-        app.set_card_spacing(settings.card_spacing as f32);
+        apply_shape_styles(&app, &settings);
         app.set_status_bar_gradient(settings.status_bar_gradient as f32);
         app.set_transparent_navbar(settings.transparent_navbar);
         app.set_home_backdrop_size(settings.home_backdrop_size.index());
@@ -893,8 +902,21 @@ impl Bridge {
                 || state.cache_settings.show_unwatched_thumbs != settings.show_unwatched_thumbs;
             let remote_changed =
                 state.cache_settings.remote_control_enabled != settings.remote_control_enabled;
+            // Card shape and artwork choose each episode card's image URL.
+            let home_art_changed = state.cache_settings.home_landscape_cards
+                != settings.home_landscape_cards
+                || state.cache_settings.home_episode_artwork != settings.home_episode_artwork;
+            let downloads_art_changed = state.cache_settings.downloads_episode_artwork
+                != settings.downloads_episode_artwork;
             state.cache_settings = settings.clone();
             drop(state);
+            if downloads_art_changed && !spoiler_changed {
+                self.refresh_downloads_page();
+            }
+            if home_art_changed && !spoiler_changed {
+                set_active_cache_settings(settings.clone());
+                self.apply_home_to_ui();
+            }
             if spoiler_changed {
                 if settings.spoiler_protection {
                     release_reminders::cancel_profile_notifications(
@@ -1536,11 +1558,25 @@ impl Bridge {
     }
 }
 
+/// Card/Button style and Compact, plus the radii and spacing the theme reads.
+/// Older settings migrate here from their free radii (`CacheSettings::card_style`).
+fn apply_shape_styles(app: &nova_ui::AppWindow, settings: &nova_config::CacheSettings) {
+    let card = settings.card_style();
+    let button = settings.button_style();
+    app.set_card_style_index(card.index());
+    app.set_button_style_index(button.index());
+    app.set_compact_cards(settings.compact_cards);
+    app.set_card_corner_radius(card.radius() as f32);
+    app.set_button_corner_radius(button.radius() as f32);
+    app.set_card_spacing(settings.card_gap() as f32);
+}
+
 /// Publish startup and live choices through the same path. Remotes need a
 /// visible initial focus marker before the first directional event arrives.
 fn apply_interface_mode(app: &nova_ui::AppWindow, mode: nova_config::InterfaceMode) {
     let tv = mode.is_tv(interface_is_television());
     app.global::<nova_ui::InterfaceStyle>().set_tv(tv);
+    super::home::set_home_tv_layout(tv);
     app.set_touch_menus(cfg!(target_os = "android") && !tv);
     if tv {
         app.set_kb_active(true);

@@ -2351,6 +2351,7 @@ impl Bridge {
                 return Vec::new();
             }
             let episode_artwork = state.cache_settings.home_episode_artwork;
+            let landscape = state.cache_settings.home_landscape_cards;
             let current = if new {
                 &state.new_episodes_list
             } else {
@@ -2399,7 +2400,13 @@ impl Bridge {
                     .is_some_and(|p| p.watched)
             };
             let badge = continue_badge(&c.series_id, started, &c.episode_id, &episodes, is_watched);
-            let art_url = home_card_art_url(&e.poster_url, video, episode_artwork);
+            let art_url = home_shaped_art_url(
+                &e.poster_url,
+                &e.background_url,
+                video,
+                episode_artwork,
+                landscape,
+            );
             drafts.push(ContinueRowDraft {
                 id: c.series_id.clone(),
                 type_: c.type_.clone(),
@@ -2745,6 +2752,7 @@ impl Bridge {
             }
             let date_relative = state.cache_settings.date_relative;
             let episode_artwork = state.cache_settings.home_episode_artwork;
+            let landscape = state.cache_settings.home_landscape_cards;
             if !upcoming_entry_matches_at(&state.upcoming_list, i, u) {
                 continue;
             }
@@ -2771,7 +2779,13 @@ impl Bridge {
                 .as_deref()
                 .and_then(|d| Bridge::format_human_date(d, date_relative))
                 .unwrap_or_default();
-            let art_url = home_card_art_url(&e.poster_url, Some(v), episode_artwork);
+            let art_url = home_shaped_art_url(
+                &e.poster_url,
+                &e.background_url,
+                Some(v),
+                episode_artwork,
+                landscape,
+            );
             drafts.push(UpcomingRowDraft {
                 id: u.series_id.clone(),
                 title: e.name.clone(),
@@ -3320,6 +3334,50 @@ fn home_card_art_url(poster_url: &str, video: Option<&Video>, episode_artwork: b
         .filter(|url| !url.is_empty())
         .unwrap_or(poster_url.trim())
         .to_string()
+}
+
+/// Whether Home lays out the TV interface, which keeps its poster cards
+/// whatever the card shape setting says.
+static HOME_TV_LAYOUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn set_home_tv_layout(tv: bool) {
+    HOME_TV_LAYOUT.store(tv, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Episode-rail art for the chosen card shape: the episode thumbnail when
+/// enabled and allowed, then — for landscape cards — the series backdrop,
+/// then the poster. Portrait cards keep `home_card_art_url` exactly.
+fn home_shaped_art_url(
+    poster_url: &str,
+    background_url: &str,
+    video: Option<&Video>,
+    episode_artwork: bool,
+    landscape: bool,
+) -> String {
+    let landscape = landscape && !HOME_TV_LAYOUT.load(std::sync::atomic::Ordering::Relaxed);
+    home_wide_art_url(
+        poster_url,
+        background_url,
+        video,
+        episode_artwork,
+        landscape,
+    )
+}
+
+fn home_wide_art_url(
+    poster_url: &str,
+    background_url: &str,
+    video: Option<&Video>,
+    episode_artwork: bool,
+    wide: bool,
+) -> String {
+    let poster = home_card_art_url(poster_url, video, episode_artwork);
+    let background = background_url.trim();
+    if wide && poster == poster_url.trim() && !background.is_empty() {
+        background.to_string()
+    } else {
+        poster
+    }
 }
 
 fn home_card_image(url: &str, fallback: &str) -> (Image, bool) {
@@ -4324,6 +4382,21 @@ mod tests {
         );
         assert_eq!(home_card_art_url(poster, Some(&episode), false), poster);
         assert_eq!(home_card_art_url(poster, None, true), poster);
+        // Landscape cards fall back to the backdrop, never over a thumbnail.
+        let backdrop = "https://example.invalid/backdrop.jpg";
+        assert_eq!(
+            home_wide_art_url(poster, backdrop, Some(&episode), true, true),
+            "https://example.invalid/episode.jpg"
+        );
+        assert_eq!(
+            home_wide_art_url(poster, backdrop, Some(&episode), false, true),
+            backdrop
+        );
+        assert_eq!(
+            home_wide_art_url(poster, backdrop, Some(&episode), false, false),
+            poster
+        );
+        assert_eq!(home_wide_art_url(poster, " ", None, false, true), poster);
         episode.thumbnail = Some("  ".into());
         assert_eq!(home_card_art_url(poster, Some(&episode), true), poster);
         episode.thumbnail = None;
@@ -6488,8 +6561,9 @@ pub(super) fn prepare_progress_home_with_policy(
                     } else {
                         continue_remaining(record)
                     },
-                    art_url: home_card_art_url(
+                    art_url: home_shaped_art_url(
                         &e.poster_url,
+                        &e.background_url,
                         video,
                         state.cache_settings.home_episode_artwork
                             && spoiler::artwork_allowed(
@@ -6498,6 +6572,7 @@ pub(super) fn prepare_progress_home_with_policy(
                                 &c.series_id,
                                 &c.episode_id,
                             ),
+                        state.cache_settings.home_landscape_cards,
                     ),
                     poster_url: e.poster_url.clone(),
                     progress: if new {
@@ -6555,8 +6630,9 @@ pub(super) fn prepare_progress_home_with_policy(
                         episode_row_label(video)
                     },
                     ep_no: episode_badge(video),
-                    art_url: home_card_art_url(
+                    art_url: home_shaped_art_url(
                         &e.poster_url,
+                        &e.background_url,
                         Some(video),
                         state.cache_settings.home_episode_artwork
                             && spoiler::artwork_allowed(
@@ -6565,6 +6641,7 @@ pub(super) fn prepare_progress_home_with_policy(
                                 &u.series_id,
                                 &u.episode_id,
                             ),
+                        state.cache_settings.home_landscape_cards,
                     ),
                     poster_url: e.poster_url.clone(),
                     index,

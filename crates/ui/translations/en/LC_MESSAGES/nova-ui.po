@@ -2123,3 +2123,99 @@ msgstr "Mark as new episodes"
 
 msgid "Add subtitle file…"
 msgstr "Add subtitle file…"
+
+msgid "Cast & crew"
+msgstr "Cast & crew"
+
+msgid "More like this"
+msgstr "More like this"
+
+msgid "No cast or crew listed for this title."
+msgstr "No cast or crew listed for this title."
+
+msgid "No similar titles found yet."
+msgstr "No similar titles found yet."
+
+msgid "Download"
+msgstr "Download"
+
+msgid "Card shape"
+msgstr "Card shape"
+
+msgid "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+msgstr "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+
+msgid "Portrait"
+msgstr "Portrait"
+
+msgid "Landscape"
+msgstr "Landscape"
+
+msgid "Card style"
+msgstr "Card style"
+
+msgid "Choose the corners of posters and cards. Rounded is the default."
+msgstr "Choose the corners of posters and cards. Rounded is the default."
+
+msgid "Button style"
+msgstr "Button style"
+
+msgid "Choose the shape of buttons, chips and filters. Pill is the default."
+msgstr "Choose the shape of buttons, chips and filters. Pill is the default."
+
+msgid "Pill"
+msgstr "Pill"
+
+msgid "Place cards closer together."
+msgstr "Place cards closer together."
+
+msgid "Advanced"
+msgstr "Advanced"
+
+msgid "Hide advanced settings"
+msgstr "Hide advanced settings"
+
+msgid "Show advanced settings"
+msgstr "Show advanced settings"
+
+msgid "Hide power-user options"
+msgstr "Hide power-user options"
+
+msgid "Player internals, caches and fine tuning"
+msgstr "Player internals, caches and fine tuning"
+
+msgid "Search titles, people, episodes"
+msgstr "Search titles, people, episodes"
+
+msgid "Episode artwork in Downloads"
+msgstr "Episode artwork in Downloads"
+
+msgid "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+msgstr "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+
+msgid "Episode artwork in Calendar"
+msgstr "Episode artwork in Calendar"
+
+msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+msgstr "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+
+msgid "Ready to watch"
+msgstr "Ready to watch"
+
+msgid "Storage limits, formats and compression"
+msgstr "Storage limits, formats and compression"
+
+msgid "Grid columns, grouping and catalog names"
+msgstr "Grid columns, grouping and catalog names"
+
+msgid "Decoder, buffers, recovery and stream filters"
+msgstr "Decoder, buffers, recovery and stream filters"
+
+msgid "Each motion effect on its own"
+msgstr "Each motion effect on its own"
+
+msgid "Backdrop sizes, fades and title alignment"
+msgstr "Backdrop sizes, fades and title alignment"
+
+msgid "No profile"
+msgstr "No profile"

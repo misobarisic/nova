@@ -2989,6 +2989,21 @@ impl DownloadCoordinator {
     }
 }
 
+/// Whether a stream can be saved for offline playback (the row's download
+/// button and the action menu's Download entry).
+pub(super) fn stream_source_downloadable(source: &StreamSource) -> bool {
+    match source {
+        StreamSource::Url(url) => crate::download::validate_download_url(url).is_ok(),
+        StreamSource::UrlWithOptions { url, .. } => {
+            crate::download::validate_download_url(url).is_ok()
+        }
+        StreamSource::Torrent { .. } | StreamSource::Resolver { .. } => true,
+        StreamSource::Unsupported
+        | StreamSource::ExternalUrl(_)
+        | StreamSource::Downloaded { .. } => false,
+    }
+}
+
 impl Bridge {
     pub(super) fn open_stream_action(&self, stream_id: &str) {
         let Some(app) = self.app() else { return };
@@ -3064,16 +3079,7 @@ impl Bridge {
                 )
             }
             None => {
-                let downloadable = match &stream.source {
-                    StreamSource::Url(url) => crate::download::validate_download_url(url).is_ok(),
-                    StreamSource::UrlWithOptions { url, .. } => {
-                        crate::download::validate_download_url(url).is_ok()
-                    }
-                    StreamSource::Torrent { .. } | StreamSource::Resolver { .. } => true,
-                    StreamSource::Unsupported
-                    | StreamSource::ExternalUrl(_)
-                    | StreamSource::Downloaded { .. } => false,
-                };
+                let downloadable = stream_source_downloadable(&stream.source);
                 let external = matches!(stream.source, StreamSource::ExternalUrl(_));
                 let mut items = vec![SheetItem {
                     label: SharedString::from(text::tr(if external {

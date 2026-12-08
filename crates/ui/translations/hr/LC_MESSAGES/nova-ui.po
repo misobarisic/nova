@@ -5932,3 +5932,96 @@ msgstr "uzlazno"
 
 msgid "Add subtitle file…"
 msgstr "Dodaj datoteku titlova…"
+
+msgid "Cast & crew"
+msgstr "Glumci i ekipa"
+
+msgid "More like this"
+msgstr "Slično ovome"
+
+msgid "No cast or crew listed for this title."
+msgstr "Za ovaj naslov nisu navedeni glumci ni ekipa."
+
+msgid "No similar titles found yet."
+msgstr "Još nema sličnih naslova."
+
+msgid "Download"
+msgstr "Preuzmite"
+
+msgid "Card shape"
+msgstr "Oblik kartica"
+
+msgid "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
+msgstr "Prikaži Nastavak gledanja, Nove epizode i Uskoro kao uspravne postere ili široke položene sličice."
+
+msgid "Portrait"
+msgstr "Uspravno"
+
+msgid "Landscape"
+msgstr "Položeno"
+
+msgid "Card style"
+msgstr "Stil kartica"
+
+msgid "Choose the corners of posters and cards. Rounded is the default."
+msgstr "Odaberite kutove postera i kartica. Zaobljeno je zadano."
+
+msgid "Button style"
+msgstr "Stil gumba"
+
+msgid "Choose the shape of buttons, chips and filters. Pill is the default."
+msgstr "Odaberite oblik gumba, oznaka i filtara. Kapsula je zadana."
+
+msgid "Pill"
+msgstr "Kapsula"
+
+msgid "Place cards closer together."
+msgstr "Smjestite kartice bliže jednu drugoj."
+
+msgid "Hide advanced settings"
+msgstr "Sakrij napredne postavke"
+
+msgid "Show advanced settings"
+msgstr "Prikaži napredne postavke"
+
+msgid "Hide power-user options"
+msgstr "Sakrij opcije za napredne korisnike"
+
+msgid "Player internals, caches and fine tuning"
+msgstr "Unutrašnjost playera, predmemorije i fino podešavanje"
+
+msgid "Search titles, people, episodes"
+msgstr "Pretražite naslove, osobe, epizode"
+
+msgid "Episode artwork in Downloads"
+msgstr "Slike epizoda u Preuzimanjima"
+
+msgid "Show episode images on transfers and downloaded episodes. Turn off to use show posters."
+msgstr "Prikaži slike epizoda na prijenosima i preuzetim epizodama. Isključite za postere serija."
+
+msgid "Episode artwork in Calendar"
+msgstr "Slike epizoda u Kalendaru"
+
+msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
+msgstr "Prikaži slike objavljenih epizoda u Kalendaru. Nadolazeće epizode i one zaštićene od spojlera zadržavaju poster serije."
+
+msgid "Ready to watch"
+msgstr "Spremno za gledanje"
+
+msgid "Storage limits, formats and compression"
+msgstr "Ograničenja pohrane, formati i kompresija"
+
+msgid "Grid columns, grouping and catalog names"
+msgstr "Stupci mreže, grupiranje i nazivi kataloga"
+
+msgid "Decoder, buffers, recovery and stream filters"
+msgstr "Dekoder, međuspremnici, oporavak i filtri streamova"
+
+msgid "Each motion effect on its own"
+msgstr "Svaki efekt pokreta zasebno"
+
+msgid "Backdrop sizes, fades and title alignment"
+msgstr "Veličine pozadine, prijelazi i poravnanje naslova"
+
+msgid "No profile"
+msgstr "Nema profila"

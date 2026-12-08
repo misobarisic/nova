@@ -190,15 +190,21 @@ fn home_card_geometry_menus_and_footer_flick_remain_usable() {
     app.set_home_featured_count(3);
     app.set_home_featured_revision(1);
     idle(400);
-    let banner = elements(&app, "FeaturedShowcase").remove(0);
+    // A title in progress leads Home with the resume hero (the catalog
+    // showcase takes the hero only when nothing is in progress). Its caption
+    // holds the Resume / Details actions on the 16px phone gutter.
+    let banner = elements(&app, "ResumeHero").remove(0);
     assert!(banner.absolute_position().x.abs() < 0.5);
     assert!(banner.absolute_position().y.abs() < 0.5);
     assert!((banner.size().width - 390.0).abs() < 0.5);
-    let caption = child(&banner, "FeaturedShowcase::current_caption");
-    assert!(caption.absolute_position().x >= 12.0 + 18.0 - 0.5);
-    assert!(caption.absolute_position().y >= 28.0);
-    let action = child(&banner, "FeaturedShowcase::featured_actions");
-    assert!(action.absolute_position().x >= 12.0 + 18.0 - 0.5);
+    let resume = banner
+        .query_descendants()
+        .match_predicate(|e: &ElementHandle| e.accessible_label().as_deref() == Some("Resume"))
+        .find_first()
+        .expect("resume action");
+    assert!(resume.absolute_position().x >= 12.0 + 16.0 - 0.5);
+    assert!(resume.absolute_position().y >= 28.0);
+    assert!(resume.absolute_position().x + resume.size().width <= 390.0 - 8.0 - 16.0 + 0.5);
     for id in ["HomePage::rail_continue", "HomePage::rail_upcoming"] {
         let rail = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
             .next()
@@ -264,8 +270,9 @@ fn home_card_geometry_menus_and_footer_flick_remain_usable() {
     tap(&app, &elements(&app, "UpcomingCard")[0]);
     assert_eq!(upcoming.borrow().as_slice(), [0]);
 
-    // A short viewport lets a stolen vertical gesture actually scroll the page.
-    app.window().set_size(slint::PhysicalSize::new(390, 650));
+    // A short viewport lets a stolen vertical gesture actually scroll the page
+    // (Home is still taller than 1000px; the resume hero takes the first 487).
+    app.window().set_size(slint::PhysicalSize::new(390, 1000));
     idle(400);
     // The footer's right edge uses the card's normal gesture handling now
     // that the unsupported menu glyph/button has been removed.

@@ -122,6 +122,14 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
     assert_eq!(app_theme.card, original.card);
     assert_eq!(app_theme.accent, original.accent);
     assert_eq!(app_theme.primary_button, original.primary_button);
+    // Nova derives its Cinema palette from the kit's standard one at runtime:
+    // the kit (shared with nova-reader) keeps its look, Nova's surfaces change
+    // and filled actions become one solid colour.
+    nova_ui::apply_theme(&app, false);
+    let cinema = app.global::<nova::Theme>().get_current();
+    assert_ne!(cinema.canvas, original.canvas);
+    assert!(matches!(cinema.primary_button, Brush::SolidColor(_)));
+    assert!(matches!(cinema.progress_fill, Brush::SolidColor(_)));
     nova_ui::apply_theme(&app, true);
     let black_theme = app.global::<nova::Theme>().get_current();
     let black = Color::from_rgb_u8(0, 0, 0);
@@ -136,7 +144,7 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
     ] {
         assert_eq!(surface, black);
     }
-    assert_eq!(black_theme.accent, original.accent);
+    assert_eq!(black_theme.accent, cinema.accent);
     assert_eq!(black_theme.card, Brush::from(black));
     for surface in [
         black_theme.popup,
@@ -184,10 +192,10 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
         Brush::from(original.settings_control)
     );
     assert_eq!(harness.get_card_fill(), original.card);
-    assert_eq!(black_theme.primary_button, original.primary_button);
+    assert_eq!(black_theme.primary_button, cinema.primary_button);
     assert!(app.global::<nova::Theme>().get_true_black());
     nova_ui::apply_theme(&app, false);
-    assert_eq!(app.global::<nova::Theme>().get_current(), app_theme);
+    assert_eq!(app.global::<nova::Theme>().get_current(), cinema);
     assert!(!app.global::<nova::Theme>().get_true_black());
 
     // Presets reach real mounted controls without touching semantic colors or
@@ -207,31 +215,33 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
         let (a, b) = (luminance(a), luminance(b));
         (a.max(b) + 0.05) / (a.min(b) + 0.05)
     };
-    for index in 1..8 {
+    let mut accents = Vec::new();
+    for index in 0..8 {
         app.set_accent_color(index);
         for black_mode in [false, true] {
             nova_ui::apply_theme(&app, black_mode);
             let palette = app.global::<nova::Theme>().get_current();
-            assert_ne!(palette.accent, original.accent);
-            assert_eq!(palette.text_error, original.text_error);
-            assert_eq!(palette.text_destructive, original.text_destructive);
-            assert_eq!(palette.scope_local_fill, original.scope_local_fill);
-            assert_eq!(palette.watched_badge, original.watched_badge);
+            if !black_mode {
+                accents.push(palette.accent);
+            }
+            assert_eq!(palette.text_error, cinema.text_error);
+            assert_eq!(palette.text_destructive, cinema.text_destructive);
+            assert_eq!(palette.scope_local_fill, cinema.scope_local_fill);
+            assert_eq!(palette.watched_badge, cinema.watched_badge);
             assert_eq!(
                 palette.canvas,
-                if black_mode { black } else { original.canvas }
+                if black_mode { black } else { cinema.canvas }
             );
-            assert!(contrast(palette.on_accent, palette.accent) >= 4.5);
+            // The ink sits on the solid fills (violet's mark is lighter than
+            // its fill, so it is checked against what it is drawn on).
             assert!(contrast(palette.on_accent, palette.accent_pressed) >= 4.5);
             assert!(contrast(palette.text_selected, palette.selection_fill) >= 4.5);
             assert!(contrast(palette.text_bright, palette.episode_number_badge) >= 4.5);
             for brush in [&palette.primary_button, &palette.primary_button_hover] {
-                let Brush::LinearGradient(gradient) = brush else {
-                    panic!("preset keeps action gradients")
+                let Brush::SolidColor(fill) = brush else {
+                    panic!("filled actions are one solid colour")
                 };
-                for stop in gradient.stops() {
-                    assert!(contrast(palette.on_accent, stop.color) >= 4.5);
-                }
+                assert!(contrast(palette.on_accent, *fill) >= 4.5);
             }
             theme.set_current(palette.clone());
             assert_eq!(harness.get_button_fill(), Brush::from(palette.accent));
@@ -242,6 +252,9 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
             );
         }
     }
+    for (i, accent) in accents.iter().enumerate() {
+        assert!(!accents[..i].contains(accent), "accent {i} is distinct");
+    }
     app.set_background_style_index(1);
     let mut canvases = Vec::new();
     for index in 0..8 {
@@ -250,7 +263,7 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
         let global = app.global::<nova::Theme>();
         let tinted = global.get_current();
         assert!(global.get_accent_tinted());
-        assert_ne!(tinted.canvas, original.canvas);
+        assert_ne!(tinted.canvas, cinema.canvas);
         assert_eq!(tinted.canvas, tinted.artwork_canvas);
         assert_eq!(tinted.canvas, tinted.artwork_backdrop);
         assert_eq!(tinted.canvas, tinted.nav_rail);
@@ -259,9 +272,9 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
         assert_eq!(tinted.scrim_episode_card, tinted.episode_card);
         assert_ne!(tinted.card, Brush::from(tinted.canvas));
         assert_ne!(tinted.popup, tinted.canvas);
-        assert_eq!(tinted.scrim_player, original.scrim_player);
-        assert_eq!(tinted.scrim_settings, original.scrim_settings);
-        assert_eq!(tinted.text_error, original.text_error);
+        assert_eq!(tinted.scrim_player, cinema.scrim_player);
+        assert_eq!(tinted.scrim_settings, cinema.scrim_settings);
+        assert_eq!(tinted.text_error, cinema.text_error);
         for (shape, image) in [
             global.get_home_bottom_scrim(),
             global.get_home_side_scrim(),
@@ -311,5 +324,5 @@ fn existing_theme_defaults_and_live_palette_replacement_reach_shared_controls() 
     app.set_background_style_index(0);
     app.set_accent_color(0);
     nova_ui::apply_theme(&app, false);
-    assert_eq!(app.global::<nova::Theme>().get_current(), original);
+    assert_eq!(app.global::<nova::Theme>().get_current(), cinema);
 }

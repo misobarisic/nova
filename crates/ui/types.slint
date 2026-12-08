@@ -80,6 +80,18 @@ export struct StreamRow {
     party_recommended: bool,
     download_progress: float,
     download_action: int,
+    /// Cinema row presentation: the quality badge ("4K", "1080p"; empty when
+    /// unknown), the addon name and one meta line (size · seeders · the
+    /// release's other facts). Built by `streams::stream_row_facts`.
+    quality: string,
+    addon: string,
+    meta: string,
+    /// The addon's other lines (source, flags, extra names), verbatim with
+    /// their line breaks; shown in full under the meta line.
+    extra: string,
+    /// A file the row's download button may start (not a browser link, an
+    /// unsupported source or an existing download).
+    downloadable: bool,
 }
 
 /// One completed downloaded episode shown in Settings → Downloads →
@@ -357,11 +369,13 @@ export struct TrackingSetupRow { title:string, season:string, coverage:string, s
 export { SettingSyncInfo } from "@NovaUiBase/sync-types.slint";
 
 export struct CalendarDay { cell: CalCell, preview: string, weekday: string }
-export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool }
+export struct CalendarRelease { key: string, artwork_identity: string, title: string, subtitle: string, date: string, group: string, poster: image, is_loaded: bool, episode_art: bool }
 
 export struct DownloadEpisode {
     id: string, title: string, badge: string, details: string,
     state: int, progress: float, action_label: string, action_kind: int,
+    // Episode still (Settings → Downloads episode artwork); empty identity = none.
+    artwork: image, artwork_identity: string,
 }
 
 export struct DownloadGroup {
