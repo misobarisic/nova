@@ -4,11 +4,11 @@ import { PlayerLoadingArtwork } from "player-loading.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge } from "@NovaUiShared";
 import { SleepTimerMenu } from "sleep-timer.slint";
-import { PlayerOsdBridge, InterfaceStyle, SubtitleStyle, PartyBridge, SettingsBridge, Theme, ChapterRow, SceneBookmarkRow, TrackRow, Anim, PlaybackSpeed, SliderGesture } from "@NovaUiShared";
+import { PlayerOsdBridge, InterfaceStyle, SubtitleStyle, PartyBridge, SettingsBridge, Theme, ChapterRow, SceneBookmarkRow, TrackRow, Anim, PlaybackSpeed, SliderGesture, NovaTheme } from "@NovaUiShared";
 
 import { ScrollView } from "scrollview.slint";
 
-import { IcPlay, IcPause, IcVolumeUp, IcVolumeOff, IcReplay10, IcForward10, IcCaptions, IcMusic, IcFullscreen, IcFullscreenExit, IcClose, IcChevronRight, IcChevronLeft, IcSettingsGear, IcCamera } from "icons.slint";
+import { IcPlay, IcPause, IcVolumeUp, IcVolumeOff, IcReplay10, IcForward10, IcCaptions, IcMusic, IcFullscreen, IcFullscreenExit, IcClose, IcChevronRight, IcChevronLeft, IcSettingsGear, IcCamera, IcCheck } from "icons.slint";
 
 import { SubtitleControls } from "subtitle-controls.slint";
 
@@ -29,6 +29,12 @@ component IconBtn inherits Rectangle {
     // the bottom-bar buttons sit on the dark scrim. The Android center
     // transport passes a dark fill so its glyphs read over bright video.
     in property <color> base: transparent;
+    // Hover fill; a light base (the white play button) passes a light hover
+    // so its dark glyph stays readable.
+    in property <color> hover_base: Theme.current.player_control_hover;
+    // False lets pointer input fall through to what lies beneath (the hidden
+    // desktop centre transport leaves video clicks to the backdrop).
+    in property <bool> pointer_enabled: true;
     in-out property <bool> hovered: touch.has-hover;
     callback clicked();
     callback wheel(float) -> bool;
@@ -40,14 +46,14 @@ component IconBtn inherits Rectangle {
     border-width: focused && !InterfaceStyle.tv ? 2px : 0px;
     border-color: Theme.current.focus_ring;
     background: root.active ? Theme.current.selection_fill
-        : touch.has-hover ? Theme.current.player_control_hover
+        : touch.has-hover ? root.hover_base
         : InterfaceStyle.tv && root.base == transparent ? #ffffff1f : root.base;
     opacity: root.enabled ? 1 : 0.4;
     transform-scale: InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
     if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 32px; shown: root.focused; }
     touch := TouchArea {
-        enabled: root.enabled;
+        enabled: root.enabled && root.pointer_enabled;
         width: 100%;
         height: 100%;
         mouse-cursor: pointer;
@@ -1327,6 +1333,241 @@ component NextEpisodeBanner inherits Rectangle {
     }
 }
 
+// TV end-of-episode card (tv.html "Up next"): the same offer as the phone
+// banner, with its two actions as large D-pad buttons. Selecting a source
+// stays explicit, so the primary action still opens the stream list. Focus is
+// driven by the overlay (`focused_action`: 1 choose, 2 keep watching). Plain
+// fills only: no shadow or blur on weak TV boxes.
+component TvUpNextCard inherits Rectangle {
+    in property <bool> choose_enabled: true;
+    in property <string> title;
+    in property <string> context;
+    in property <int> focused_action: 0;
+    callback choose();
+    callback dismiss();
+    private property <bool> open_motion: Anim.enabled && Anim.player;
+    private property <float> open_progress: 0;
+    animate open_progress { duration: root.open_motion ? Anim.player_slide : 0ms; easing: ease-out; }
+    init => { if root.open_motion { open_timer.start(); } else { root.open_progress = 1; } }
+    open_timer := Timer {
+        interval: 1ms; running: false;
+        triggered => { self.stop(); root.open_progress = 1; }
+    }
+    opacity: root.open_progress;
+    height: card_col.preferred-height;
+    background: Theme.current.player_menu;
+    border-radius: 16px;
+    border-width: 1px; border-color: Theme.current.player_menu_border;
+    // Consume empty-card clicks; they must not toggle the video OSD.
+    TouchArea { width: 100%; height: 100%; }
+    card_col := VerticalLayout {
+        padding: 20px; spacing: 18px;
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: @tr("Next episode"); font-size: 20px; font-weight: 700;
+                color: Theme.current.text_player_secondary; overflow: elide;
+            }
+            Text {
+                text: root.context + (root.title != root.context ? " · " + root.title : "");
+                font-size: 24px; font-weight: 600; color: Theme.current.text_bright;
+                wrap: no-wrap; overflow: elide;
+            }
+        }
+        HorizontalLayout {
+            spacing: 18px; alignment: start;
+            for i in 2: up_next_action := Rectangle {
+                property <bool> primary: i == 0;
+                property <bool> focused: root.focused_action == i + 1;
+                property <bool> enabled: i == 1 || root.choose_enabled;
+                width: action_label.preferred-width + 56px; height: 60px;
+                border-radius: 30px;
+                // tv.html: the primary is the accent fill with a ring on focus;
+                // the secondary turns white with dark text.
+                background: self.primary ? Theme.current.primary_button
+                    : self.focused ? Theme.current.text_bright : transparent;
+                border-width: self.primary ? 0px : 2px;
+                border-color: self.focused ? Theme.current.text_bright : Theme.current.player_menu_border;
+                opacity: self.enabled ? 1 : 0.45;
+                transform-scale: self.focused ? TvFocus.control-scale : 1.0;
+                animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+                accessible-role: button;
+                accessible-label: action_label.text;
+                accessible-enabled: self.enabled;
+                accessible-action-default => { if i == 0 { if root.choose_enabled { root.choose(); } } else { root.dismiss(); } }
+                action_label := Text {
+                    width: 100%; height: 100%;
+                    text: i == 0 ? @tr("Choose streams") : @tr("Keep watching");
+                    font-size: 20px; font-weight: 600;
+                    color: up_next_action.primary ? Theme.current.on_accent
+                        : up_next_action.focused ? Theme.current.artwork_canvas : Theme.current.text_bright;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                if i == 0: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 37px; shown: root.focused_action == 1; }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { if i == 0 { if root.choose_enabled { root.choose(); } } else { root.dismiss(); } }
+                }
+            }
+        }
+    }
+}
+
+// One row of the TV audio/subtitles sheet: tv.html's 76px list row, white
+// with dark text while focused, a check on the current choice.
+component TvSheetRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> selected;
+    in property <bool> focused;
+    in property <bool> chevron;
+    callback activate();
+    height: 76px;
+    border-radius: 12px;
+    background: root.focused ? Theme.current.text_bright : transparent;
+    transform-scale: root.focused ? 1.02 : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.value;
+    accessible-action-default => { root.activate(); }
+    HorizontalLayout {
+        padding-left: 22px; padding-right: 22px; spacing: 18px;
+        VerticalLayout {
+            alignment: center; spacing: 2px; horizontal-stretch: 1;
+            Text {
+                text: root.label; font-size: 24px; font-weight: root.selected ? 600 : 400;
+                color: root.focused ? Theme.current.artwork_canvas
+                    : root.selected ? Theme.current.text_bright : Theme.current.text_player_caption;
+                overflow: elide; min-width: 0px;
+            }
+            if root.value != "": Text {
+                text: root.value; font-size: 20px;
+                color: root.focused ? Theme.current.artwork_canvas : Theme.current.text_player_secondary;
+                overflow: elide; min-width: 0px;
+            }
+        }
+        if root.selected || root.chevron: Rectangle {
+            width: 28px;
+            if root.selected: IcCheck {
+                y: (parent.height - self.height) / 2; width: 28px; height: 28px;
+                fill: root.focused ? Theme.current.artwork_canvas : Theme.current.accent;
+            }
+            if !root.selected: IcChevronRight {
+                y: (parent.height - self.height) / 2; width: 28px; height: 28px;
+                fill: root.focused ? Theme.current.artwork_canvas : Theme.current.text_player_secondary;
+            }
+        }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { root.activate(); } }
+}
+
+// TV audio and subtitles (tv.html): one right-hand sheet with the two track
+// lists side by side, replacing the two anchored track popups on TV. The
+// options are the same as the phone/desktop pickers: audio tracks; subtitles
+// Off, the tracks, then the two subtitle tools. The overlay drives D-pad focus
+// (`column` 0 audio / 1 subtitles, `row` within it). A solid panel, no scrim
+// or shadow; columns clip and glide to the focused row instead of scrolling.
+component TvTrackSheet inherits Rectangle {
+    in property <[TrackRow]> audio_tracks;
+    in property <[TrackRow]> sub_tracks;
+    in property <bool> sub_off;
+    in property <string> secondary_label;
+    in property <int> subtitle_addon_status;
+    in property <bool> kb_active;
+    in property <int> column;
+    in property <int> row;
+    in property <length> inset_top;
+    in property <length> inset_right;
+    in property <length> inset_bottom;
+    callback pick_audio(int);
+    callback pick_sub(int);
+    // Subtitle tools: settings page 5 (appearance & timing) or 8 (second subtitles).
+    callback tool(int);
+    // Each column keeps its own scroll row when focus moves to the other.
+    private property <int> audio_row: 0;
+    private property <int> sub_row: 0;
+    function remember() { if root.column == 0 { root.audio_row = root.row; } else { root.sub_row = root.row; } }
+    changed row => { root.remember(); }
+    changed column => { root.remember(); }
+    init => { root.remember(); }
+    private property <length> pitch: 84px;
+    private property <length> pad_left: 56px;
+    private property <length> list_top: root.inset_top + 40px + 56px + 28px;
+    private property <length> col_gap: 40px;
+    private property <length> col_width: Math.max(0px, (root.width - root.pad_left - root.inset_right - root.col_gap) / 2);
+    private property <length> col_height: Math.max(0px, root.height - root.list_top - root.inset_bottom - 24px);
+    background: Theme.current.player_menu;
+    // Swallow clicks on the sheet so they don't reach the video.
+    TouchArea { width: 100%; height: 100%; }
+    Text {
+        x: root.pad_left; y: root.inset_top + 40px;
+        width: Math.max(0px, root.width - root.pad_left - root.inset_right); height: 56px;
+        text: @tr("Audio and subtitles"); font-size: 40px; font-weight: 700;
+        color: Theme.current.text_bright; vertical-alignment: center; overflow: elide;
+    }
+    for c in 2: Rectangle {
+        x: root.pad_left + c * (root.col_width + root.col_gap);
+        y: root.list_top;
+        width: root.col_width;
+        height: root.col_height + 34px;
+        Text {
+            height: 26px;
+            text: c == 0 ? @tr("Audio") : @tr("Subtitles");
+            font-size: 20px; font-weight: 700; color: Theme.current.text_player_secondary;
+        }
+        Rectangle {
+            y: 34px; height: root.col_height; clip: true;
+            property <int> rows: c == 0 ? Math.max(1, root.audio_tracks.length) : root.sub_tracks.length + 3;
+            property <int> keep: c == 0 ? root.audio_row : root.sub_row;
+            VerticalLayout {
+                alignment: start; spacing: root.pitch - 76px;
+                y: -Math.clamp(parent.keep * root.pitch - (parent.height - 76px) / 2, 0px,
+                    Math.max(0px, parent.rows * root.pitch - parent.height));
+                animate y { duration: NovaTheme.anim-scroll; easing: ease-out; }
+                if c == 0 && root.audio_tracks.length == 0: TvSheetRow { label: @tr("No tracks available."); }
+                if c == 0: VerticalLayout {
+                    spacing: root.pitch - 76px;
+                    for track[i] in root.audio_tracks: TvSheetRow {
+                        label: track.lang + (track.title != "" ? " — " + track.title : "");
+                        value: track.codec;
+                        selected: track.selected;
+                        focused: root.kb_active && root.column == 0 && root.row == i;
+                        activate => { root.pick_audio(track.index); }
+                    }
+                }
+                if c == 1: VerticalLayout {
+                    spacing: root.pitch - 76px;
+                    TvSheetRow {
+                        label: @tr("Off"); selected: root.sub_off;
+                        focused: root.kb_active && root.column == 1 && root.row == 0;
+                        activate => { root.pick_sub(-1); }
+                    }
+                    for track[i] in root.sub_tracks: TvSheetRow {
+                        label: track.lang + (track.title != "" ? " — " + track.title : "");
+                        value: track.codec;
+                        selected: track.selected;
+                        focused: root.kb_active && root.column == 1 && root.row == i + 1;
+                        activate => { root.pick_sub(track.index); }
+                    }
+                    TvSheetRow {
+                        label: @tr("Appearance & timing"); chevron: true;
+                        focused: root.kb_active && root.column == 1 && root.row == root.sub_tracks.length + 1;
+                        activate => { root.tool(5); }
+                    }
+                    TvSheetRow {
+                        label: @tr("Second subtitles"); chevron: true;
+                        value: root.secondary_label != "" ? root.secondary_label : @tr("Off");
+                        focused: root.kb_active && root.column == 1 && root.row == root.sub_tracks.length + 2;
+                        activate => { root.tool(8); }
+                    }
+                    if root.subtitle_addon_status > 0: SubtitleAddonStatus { status: root.subtitle_addon_status; }
+                }
+            }
+        }
+    }
+}
+
 export component PlayerOverlay {
     // Called after publication only while AppWindow retains baseline focus.
     public function focus_shell() {
@@ -1374,6 +1615,29 @@ export component PlayerOverlay {
     callback next_episode_dismiss(string);
     private property <bool> skip_segment_shown: root.skip_segment_kind > 0 && root.open_popup == 0 && root.timeline_control_allowed;
     property <bool> next_episode_shown: root.next_episode_visible && root.open_popup == 0;
+    // TV: the Up Next card takes the D-pad focus when the (unchanged) offer
+    // appears, unless the user is mid-seek or in a menu. Party guests without
+    // control land on Keep watching, since Choose streams is disabled for them.
+    changed next_episode_visible => {
+        if InterfaceStyle.tv && root.next_episode_visible && root.playback_started
+            && root.open_popup == 0 && !root.tv_scrubbing {
+            root.kb_active = true;
+            root.kb_idx = root.timeline_control_allowed ? 10 : 11;
+        }
+    }
+    // With the OSD hidden the card keeps the focus: Left/Right pick an action
+    // and OK runs it (instead of seeking or pausing); Up/Down wake the
+    // controls as before.
+    function tv_up_next_key(text: string, repeated: bool) {
+        root.kb_active = true;
+        if text == Key.Return {
+            if repeated { return; }
+            if root.kb_idx != 11 && root.timeline_control_allowed { root.next_episode_streams(root.next_episode_token); }
+            else { root.next_episode_dismiss(root.next_episode_token); }
+        } else {
+            root.kb_idx = text == Key.RightArrow || !root.timeline_control_allowed ? 11 : 10;
+        }
+    }
     preferred-width: 100%;
     preferred-height: 100%;
 
@@ -1701,7 +1965,9 @@ export component PlayerOverlay {
         if index == 17 { return root.footer_picture_visible; }
         if index == 1 { return root.timeline_control_allowed; }
         if index == 3 || index == 4 { return root.tv_can_seek(); }
-        if index == 5 || index == 6 { return !root.narrow; }
+        // TV has one Audio and subtitles button (5); audio (6) is folded into its sheet.
+        if index == 5 { return !root.narrow; }
+        if index == 6 { return false; }
         if index == 7 { return true; }
         if index == 9 { return root.playback_started && !root.screenshot_busy; }
         if index == 10 { return (root.next_episode_shown || root.skip_segment_shown) && root.timeline_control_allowed; }
@@ -1746,6 +2012,9 @@ export component PlayerOverlay {
     }
 
     function kb_menu_n() -> int {
+        if root.open_popup == 5 {
+            return root.tv_sheet_col == 0 ? root.audio_tracks.length : root.sub_tracks.length + 3;
+        }
         if (root.open_popup == 2) {
             return root.sub_tracks.length + 3;
         }
@@ -1794,6 +2063,13 @@ export component PlayerOverlay {
                 root.subtitle_return_motion = true;
                 root.settings_page = 0;
                 root.open_popup = 2;
+            } else if origin == 5 {
+                // Back to the TV sheet's subtitle column, on the tool's row.
+                root.tv_sheet_col = 1;
+                root.subtitle_return_focus = root.sub_tracks.length + 1 + focused;
+                root.settings_page = 0;
+                root.open_popup = 5;
+                return;
             } else {
                 root.settings_page = 2;
             }
@@ -1984,7 +2260,8 @@ export component PlayerOverlay {
         } else if (root.kb_idx == 4) {
             if root.timeline_control_allowed && (!InterfaceStyle.tv || root.tv_can_seek()) { root.seek_relative(10); }
         } else if (root.kb_idx == 5) {
-            if (root.open_popup == 2) {
+            if InterfaceStyle.tv { root.open_tv_tracks(); }
+            else if (root.open_popup == 2) {
                 root.open_popup = 0;
             } else {
                 root.open_popup = 2;
@@ -2014,6 +2291,22 @@ export component PlayerOverlay {
     }
 
     function kb_menu_pick() {
+        if root.open_popup == 5 {
+            // TV sheet: the same picks as the track popups; it stays open so
+            // the check visibly moves.
+            if root.tv_sheet_col == 0 {
+                if root.kb_menu < root.audio_tracks.length { root.pick_audio_track(root.audio_tracks[root.kb_menu].index); }
+            } else if root.kb_menu == 0 {
+                root.pick_sub_track(-1);
+            } else if root.kb_menu - 1 < root.sub_tracks.length {
+                root.pick_sub_track(root.sub_tracks[root.kb_menu - 1].index);
+            } else if root.kb_menu == root.sub_tracks.length + 1 {
+                root.open_subtitle_tool(5, 5);
+            } else {
+                root.open_subtitle_tool(8, 5);
+            }
+            return;
+        }
         if (root.open_popup == 2) {
             if root.kb_menu < 2 {
                 root.open_subtitle_tool(root.kb_menu == 0 ? 5 : 8, 2);
@@ -2138,8 +2431,21 @@ export component PlayerOverlay {
         }
     }
 
-    // Internal: which popup is open (0=none, 1=audio, 2=subs, 4=settings).
+    // Internal: which popup is open (0=none, 1=audio, 2=subs, 4=settings,
+    // 5=TV audio and subtitles sheet).
     private property <int> open_popup: 0;
+    // TV sheet column with the D-pad focus: 0 audio, 1 subtitles.
+    private property <int> tv_sheet_col: 0;
+    // TV: one Audio and subtitles button opens the two-column sheet; the
+    // separate audio button and the anchored popups are phone/desktop only.
+    function open_tv_tracks() {
+        if root.open_popup == 5 { root.open_popup = 0; return; }
+        root.tv_sheet_col = 0;
+        root.subtitle_return_focus = 0;
+        root.open_popup = 5;
+        root.tracks_popup_opened(1);
+        root.tracks_popup_opened(2);
+    }
     // Playback opened from the footer speed button rather than the gear.
     private property <bool> speed_direct: false;
     private property <length> speed_anchor_x: 0px;
@@ -2285,7 +2591,7 @@ export component PlayerOverlay {
     // display density; short windows may need to lift subtitles past halfway
     // while the controls are visible, then restore their authored baseline.
     private property <float> subtitle_clearance_fraction: root.height > 0px
-        ? Math.clamp(Math.max(root.height - player_header.y + 8px,
+        ? Math.clamp(Math.max(root.height - root.footer_top + 8px,
             Math.max(root.next_episode_shown ? root.next_episode_clearance : 0px,
                 root.skip_segment_shown ? root.skip_segment_clearance : 0px)) / root.height, 0, 1) : 0;
     // A conditional banner's id is scoped to its own subtree. It publishes
@@ -2305,12 +2611,25 @@ export component PlayerOverlay {
         ? Math.clamp(Math.max(root.next_episode_shown ? root.next_episode_clearance : 0px,
             root.skip_segment_shown ? root.skip_segment_clearance : 0px) / root.height, 0, 1) : 0;
     changed offer_clearance_fraction => { root.offer_clearance_changed(root.offer_clearance_fraction); }
-    // Watch-party controls retain the safe top lane after captions move down.
-    private property <length> header_bottom: root.safe-top + 56px;
+    // Cinema layout: Back, the title and the stream info share the top bar;
+    // play/pause and ±10 s sit in the centre (phone and desktop); the bottom
+    // holds only the timeline and one control row. Watch-party controls sit
+    // under the top bar (`header_bottom`).
+    private property <length> top_bar_y: root.safe-top + 16px;
+    private property <length> top_bar_height: InterfaceStyle.tv ? 72px : 48px;
+    private property <length> header_bottom: root.top_bar_y + root.top_bar_height;
     private property <length> content_left: root.safe-left + (root.narrow ? 16px : 24px);
     private property <length> content_right: root.safe-right + (root.narrow ? 16px : 24px);
-    private property <bool> mobile_landscape: root.is_android && !root.narrow && !InterfaceStyle.tv;
-    private property <length> rail_height: InterfaceStyle.tv ? 104px : root.mobile_landscape ? 54px : 102px;
+    // Control size: 48px buttons on phone landscape and desktop; narrow
+    // (portrait) windows keep 40px so the row still fits; TV keeps its 64px.
+    private property <length> ctl: InterfaceStyle.tv ? 64px : root.narrow ? 40px : 48px;
+    // Wide phone/desktop put "position / duration" at the start of the control
+    // row; narrow windows keep the times lane under the timeline.
+    private property <bool> times_in_row: !InterfaceStyle.tv && !root.narrow;
+    private property <length> rail_height: InterfaceStyle.tv ? 104px : root.narrow ? 102px : 80px;
+    // Top of the bottom controls (timeline included); offers and subtitles
+    // clear it while the controls are up.
+    private property <length> footer_top: root.height - root.safe-bottom - root.rail_height - 8px;
     // At the smallest desktop portrait width, speed remains in Playback's
     // menu rather than squeezing seven touch targets past the safe viewport.
     private property <bool> footer_speed_visible: !InterfaceStyle.tv && !(root.narrow && !root.is_android
@@ -2319,18 +2638,23 @@ export component PlayerOverlay {
     // it stays in the Playback menu, leaving the existing row unchanged.
     private property <bool> footer_picture_visible: !(root.narrow && !root.is_android
         && root.width - root.content_left - root.content_right < (root.next_episode_button_available ? 334px : 292px));
-    private property <length> utility_width: (root.is_android ? 5 * 40px + 4 * 8px : 6 * 40px + 5 * 8px)
-        + (root.next_episode_button_available ? 48px : 0px) + 48px;
-    private property <length> caption_height: show_heading.height + episode_heading.height
-        + badge_lane.height + summary_heading.height + 12px;
     // Shared deterministic geometry keeps offer avoidance aligned with the
-    // conditional Android transport without reaching through its Slint scope.
-    private property <length> center_transport_width: 252px;
-    private property <length> center_transport_height: 72px;
+    // conditional centre transport without reaching through its Slint scope.
+    // Phone: 56/72/56 with 40px gaps; desktop: a larger 84px play button.
+    private property <bool> center_compact: root.is_android || root.narrow;
+    // Android keeps the faded transport hit-testable so a tap there only wakes
+    // the controls; desktop leaves a hidden centre to the video backdrop, so a
+    // click still pauses as before the transport moved there.
+    private property <bool> center_pointer: root.is_android || root.controls_active;
+    private property <length> center_play_size: root.center_compact ? 72px : 84px;
+    private property <length> center_side_size: 56px;
+    private property <length> center_gap: root.center_compact ? 40px : 56px;
+    private property <length> center_transport_width: 2 * root.center_side_size + root.center_play_size + 2 * root.center_gap;
+    private property <length> center_transport_height: root.center_play_size;
     private property <length> center_transport_x: (root.width - root.center_transport_width) / 2;
-    private property <length> center_transport_y: Math.max(root.safe-top + 64px,
+    private property <length> center_transport_y: Math.max(root.header_bottom + 8px,
         Math.min((root.height - root.center_transport_height) / 2,
-            player_header.y - root.center_transport_height - 12px));
+            root.footer_top - root.center_transport_height - 12px));
     changed header_bottom => { root.header_geometry_changed(root.header_bottom); }
 
     // Re-arm the OSD wake whenever a popup opens or closes: while browsing
@@ -2348,7 +2672,7 @@ export component PlayerOverlay {
         SliderGesture.hovered = false;
         tap_timer.stop();
         root.tap_side = -2;
-        root.kb_menu = root.open_popup == 2 ? root.subtitle_return_focus : 0;
+        root.kb_menu = root.open_popup == 2 || root.open_popup == 5 ? root.subtitle_return_focus : 0;
         root.subtitle_return_focus = 0;
         if root.open_popup != 4 { root.subtitle_tools_origin = 0; }
         if root.open_popup != 2 { root.subtitle_return_motion = false; }
@@ -2533,6 +2857,11 @@ export component PlayerOverlay {
                     accept
                 } else if root.media_key(e.text, e.repeat) {
                     accept
+                } else if InterfaceStyle.tv && root.open_popup == 0 && root.next_episode_shown && !root.controls_active
+                    && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
+                    && (e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Return) {
+                    root.tv_up_next_key(e.text, e.repeat);
+                    accept
                 } else if InterfaceStyle.tv && root.open_popup == 0
                     && !e.modifiers.control && !e.modifiers.alt && !e.modifiers.meta
                     && (e.text == Key.UpArrow || e.text == Key.DownArrow
@@ -2648,6 +2977,11 @@ export component PlayerOverlay {
                         if (root.kb_menu + 1 < root.kb_menu_n()) {
                             root.kb_menu += 1;
                         }
+                        accept
+                    } else if root.open_popup == 5 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
+                        // TV sheet: Left/Right switch columns at the same row.
+                        root.tv_sheet_col = e.text == Key.RightArrow ? 1 : 0;
+                        root.kb_menu = Math.max(0, Math.min(root.kb_menu, root.kb_menu_n() - 1));
                         accept
                     } else if root.open_popup == 2 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) && root.kb_menu < 2 {
                         root.kb_menu = e.text == Key.RightArrow ? 1 : 0;
@@ -2870,8 +3204,16 @@ export component PlayerOverlay {
             opacity: root.controls_active ? (root.playback_started ? 0.12 : 0.35) : 0;
             animate opacity { duration: Anim.player_fade; }
         }
+        // The title moved to the top bar: a short top fade keeps it readable,
+        // and the bottom fade only covers the timeline, controls and offers.
+        top_scrim := Rectangle {
+            width: 100%; height: Math.min(root.height / 2, root.safe-top + (InterfaceStyle.tv ? 240px : root.height < 500px ? 110px : 160px));
+            background: @linear-gradient(180deg, #000000b0 0%, transparent 100%);
+            opacity: root.playback_started && root.controls_active ? 1 : 0;
+            animate opacity { duration: Anim.player_fade; }
+        }
         bottom_scrim := Rectangle {
-            width: 100%; height: Math.min(root.height, root.caption_height + root.rail_height + root.safe-bottom + 100px);
+            width: 100%; height: Math.min(root.height, root.rail_height + root.safe-bottom + (InterfaceStyle.tv ? 220px : 120px));
             y: root.height - self.height;
             background: @linear-gradient(180deg, transparent 0%, #00000088 40%, #000000df 100%);
             opacity: root.controls_active ? 1 : 0;
@@ -2881,8 +3223,8 @@ export component PlayerOverlay {
         // as readable as the controls over paused video.
         if !root.playback_started
             || (root.automatic_stream_recovery_visible && !root.is_paused && root.open_popup == 0): loading_status := VerticalLayout {
-            y: root.safe-top + 56px;
-            width: 100%; height: Math.max(0px, (root.playback_started ? player_header.y : root.height - root.safe-bottom - 24px) - root.safe-top - 56px); alignment: center;
+            y: root.header_bottom;
+            width: 100%; height: Math.max(0px, (root.playback_started ? root.footer_top : root.height - root.safe-bottom - 24px) - root.header_bottom); alignment: center;
             spacing: Math.min(64px, self.height * 0.1);
             if !root.playback_started: HorizontalLayout {
                 alignment: center;
@@ -2938,59 +3280,57 @@ export component PlayerOverlay {
             }
         }
 
+        // Top bar (Cinema): the title over one line of stream info, beside
+        // Back. TV has no Back button while playing, so the title starts at
+        // the content edge; Cast keeps its slot at the right.
         player_header := VerticalLayout {
             visible: root.playback_started;
-            x: root.content_left;
-            y: root.height - root.safe-bottom - root.rail_height - self.height - 8px + 10px * root.header_lift;
-            width: Math.max(0px, root.width - root.content_left - root.content_right
-                - (root.mobile_landscape ? root.utility_width + 24px : 0px));
-            height: root.caption_height;
-            spacing: 4px;
+            x: InterfaceStyle.tv ? root.content_left : root.safe-left + 16px + close_button.width + 12px;
+            y: root.top_bar_y - 10px * root.header_lift;
+            width: Math.max(0px, root.width - self.x - root.content_right - (CastBridge.available ? 60px : 0px));
+            height: root.top_bar_height;
+            alignment: center;
+            spacing: 2px;
             opacity: root.playback_started && root.controls_active && !root.flash_show ? 1 : 0;
             animate opacity { duration: Anim.player_fade; }
             show_heading := Text {
                 text: root.player_show_title != "" ? root.player_show_title : root.player_title;
-                height: self.text == "" ? 0px : (InterfaceStyle.tv ? 38px : root.narrow ? 28px : root.height < 420px ? 30px : 38px);
-                font-size: InterfaceStyle.tv ? 32px : root.narrow ? 22px : root.height < 420px ? 24px : 30px;
-                font-weight: 800; color: Theme.current.text_bright;
-                overflow: elide; max-lines: 1;
+                height: self.text == "" ? 0px : (InterfaceStyle.tv ? 40px : root.narrow ? 22px : 26px);
+                font-size: InterfaceStyle.tv ? 32px : root.narrow ? 17px : 20px;
+                font-weight: 700; color: Theme.current.text_bright;
+                overflow: elide; max-lines: 1; vertical-alignment: center;
             }
-            episode_heading := Text {
-                text: root.player_episode_title;
-                height: self.text == "" ? 0px : (InterfaceStyle.tv ? 28px : 20px);
-                font-size: InterfaceStyle.tv ? 20px : 14px;
-                font-weight: 500; color: Theme.current.text_player_caption;
-                overflow: elide; max-lines: 1;
-            }
-            badge_lane := Rectangle {
-                height: root.player_badges.length == 0 ? 0px : 24px;
-                clip: true;
-                HorizontalLayout {
-                    height: parent.height; spacing: 6px; alignment: start;
-                    for badge in root.player_badges: Rectangle {
-                        width: badge_text.preferred-width + 16px; height: 24px;
-                        background: Theme.current.player_control;
-                        border-radius: 7px; border-width: 1px;
-                        border-color: Theme.current.text_player_muted;
-                        badge_text := Text {
-                            text: badge; color: Theme.current.text_player_caption;
-                            font-size: 11px; font-weight: 600;
-                            horizontal-alignment: center; vertical-alignment: center;
-                        }
-                    }
+            // "S1 E2 · Title · 1080p · 5.1 · summary" as one plain line
+            // instead of the badge pills; every part elides rather than wraps.
+            meta_line := HorizontalLayout {
+                height: root.player_episode_title == "" && root.player_badges.length == 0
+                    && root.player_media_summary == "" ? 0px : (InterfaceStyle.tv ? 28px : 18px);
+                alignment: start;
+                episode_heading := Text {
+                    text: root.player_episode_title;
+                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
+                    font-weight: 500; color: Theme.current.text_player_caption;
+                    overflow: elide; max-lines: 1; vertical-alignment: center;
                 }
-            }
-            summary_heading := Text {
-                text: root.player_media_summary;
-                height: self.text == "" ? 0px : 18px;
-                font-size: 12px; color: Theme.current.text_player_secondary;
-                overflow: elide; max-lines: 1;
+                for badge[i] in root.player_badges: Text {
+                    text: (i == 0 && root.player_episode_title == "" ? "" : " · ") + badge;
+                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
+                    color: Theme.current.text_player_caption;
+                    overflow: elide; max-lines: 1; vertical-alignment: center;
+                }
+                summary_heading := Text {
+                    text: root.player_media_summary == "" ? ""
+                        : (root.player_episode_title == "" && root.player_badges.length == 0 ? "" : " · ") + root.player_media_summary;
+                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px; horizontal-stretch: 1;
+                    color: Theme.current.text_player_secondary;
+                    overflow: elide; max-lines: 1; vertical-alignment: center;
+                }
             }
         }
         screenshot_message := Text {
             visible: root.screenshot_notice != "";
             x: Math.max(root.safe-left + 16px, root.width - root.safe-right - self.width - 16px);
-            y: root.safe-top + ((PartyBridge.active || PartyBridge.busy) ? 128px : 64px);
+            y: root.header_bottom + ((PartyBridge.active || PartyBridge.busy) ? 72px : 8px);
             width: Math.min(240px, Math.max(0px, root.width - root.safe-left - root.safe-right - 32px));
             text: root.screenshot_notice; font-size: InterfaceStyle.tv ? 20px : 12px;
             color: Theme.current.text_player_caption;
@@ -3007,11 +3347,11 @@ export component PlayerOverlay {
             accessible-label: @tr("Back");
             accessible-action-default => { if !root.playback_started || root.guard_osd_control() { root.close_player(); } }
             x: 16px + safe-left;
-            y: 16px + safe-top - 12px * root.osd_lift;
+            y: root.top_bar_y + (root.top_bar_height - self.height) / 2 - 12px * root.osd_lift;
             visible: !InterfaceStyle.tv || !root.playback_started;
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
+            width: root.narrow ? 40px : 48px;
+            height: self.width;
+            border-radius: self.width / 2;
             border-width: root.kb_active && root.kb_idx == 0 && root.open_popup == 0 ? 2px : 0px;
             border-color: Theme.current.focus_ring;
             // A dark base keeps the white back arrow readable over bright video;
@@ -3042,17 +3382,15 @@ export component PlayerOverlay {
             }
         }
 
-        // ---- Android center transport (⏪10 ▶/⏸ ⏩10) ----------------
-        // Android has no volume control and no bottom-row play/rw/ff: the
-        // transport floats in the middle of the video like a mobile player.
-        // Hidden while loading (the centered status text shows instead) and
-        // whenever the OSD fades, but still hit-tested so a tap wakes it.
-        // Declared *before* the OSD so the track popups and the settings
-        // modal paint in front of it; the dark base keeps the glyphs
-        // readable over bright video. The three buttons keep their logical
-        // keyboard indices (play 1, rewind 3, forward 4); on-screen they read
-        // 3, 1, 4 left to right.
-        if root.is_android && !InterfaceStyle.tv: center_transport := Rectangle {
+        // ---- Centre transport (⏪10 ▶/⏸ ⏩10) -------------------------
+        // Phone and desktop (Cinema): the transport floats in the middle of
+        // the video; TV keeps it in its remote-control strip. Hidden while
+        // loading (the centred status text shows instead) and whenever the
+        // OSD fades, but still hit-tested so a tap wakes it. Declared
+        // *before* the OSD so the track popups and the settings modal paint
+        // in front of it. The three buttons keep their logical keyboard
+        // indices (play 1, rewind 3, forward 4); on-screen they read 3, 1, 4.
+        if !InterfaceStyle.tv: center_transport := Rectangle {
             visible: root.playback_started;
             width: root.center_transport_width;
             height: root.center_transport_height;
@@ -3064,13 +3402,15 @@ export component PlayerOverlay {
             // Rewind 10s.
             IconBtn {
                 x: 0px;
-                y: 10px;
-                width: 52px;
-                height: 52px;
-                border-radius: 26px;
+                y: (parent.height - self.height) / 2;
+                width: root.center_side_size;
+                height: root.center_side_size;
+                border-radius: self.width / 2;
                 base: Theme.current.player_control;
                 enabled: root.timeline_control_allowed;
+                pointer_enabled: root.center_pointer;
                 focused: root.kb_active && root.kb_idx == 3 && root.open_popup == 0;
+                accessible-role: button; accessible-label: "-10 s";
                 clicked => {
                     if (!root.guard_osd_control()) { return; }
                     root.kb_active = false;
@@ -3081,22 +3421,26 @@ export component PlayerOverlay {
                 IcReplay10 {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 34px;
-                    height: 34px;
+                    width: 32px;
+                    height: 32px;
                     fill: Theme.current.text_bright;
                 }
             }
 
-            // Play/pause (larger, circular).
-            IconBtn {
-                x: 90px;
+            // Play/pause: the solid white circle with a dark glyph.
+            center_play := IconBtn {
+                x: root.center_side_size + root.center_gap;
                 y: 0px;
-                width: 72px;
-                height: 72px;
-                border-radius: 36px;
-                base: Theme.current.player_control;
+                width: root.center_play_size;
+                height: root.center_play_size;
+                border-radius: self.width / 2;
+                base: Theme.current.text_bright;
+                hover_base: Theme.current.text_bright.darker(0.12);
                 enabled: root.timeline_control_allowed;
+                pointer_enabled: root.center_pointer;
                 focused: root.kb_active && root.kb_idx == 1 && root.open_popup == 0;
+                accessible-role: button;
+                accessible-label: root.transport_paused ? @tr("Play") : @tr("Pause");
                 clicked => {
                     if (!root.guard_osd_control()) { return; }
                     root.kb_active = false; root.kb_idx = 1; root.osd_mouse_moved(); root.toggle_pause();
@@ -3104,29 +3448,31 @@ export component PlayerOverlay {
                 if root.transport_paused: IcPlay {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 40px;
-                    height: 40px;
-                    fill: Theme.current.text_bright;
+                    width: root.center_compact ? 36px : 40px;
+                    height: self.width;
+                    fill: #111827;
                 }
                 if !root.transport_paused: IcPause {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 40px;
-                    height: 40px;
-                    fill: Theme.current.text_bright;
+                    width: root.center_compact ? 36px : 40px;
+                    height: self.width;
+                    fill: #111827;
                 }
             }
 
             // Forward 10s.
             IconBtn {
-                x: 200px;
-                y: 10px;
-                width: 52px;
-                height: 52px;
-                border-radius: 26px;
+                x: parent.width - self.width;
+                y: (parent.height - self.height) / 2;
+                width: root.center_side_size;
+                height: root.center_side_size;
+                border-radius: self.width / 2;
                 base: Theme.current.player_control;
                 enabled: root.timeline_control_allowed;
+                pointer_enabled: root.center_pointer;
                 focused: root.kb_active && root.kb_idx == 4 && root.open_popup == 0;
+                accessible-role: button; accessible-label: "+10 s";
                 clicked => {
                     if (!root.guard_osd_control()) { return; }
                     root.kb_active = false;
@@ -3137,8 +3483,8 @@ export component PlayerOverlay {
                 IcForward10 {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
-                    width: 34px;
-                    height: 34px;
+                    width: 32px;
+                    height: 32px;
                     fill: Theme.current.text_bright;
                 }
             }
@@ -3237,11 +3583,11 @@ export component PlayerOverlay {
                         unbuffered_track := Rectangle {
                             x: 0;
                             // TV: a 6px bar that grows to 10px while it holds the focus.
-                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
-                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 9px;
+                            height: root.tv_timeline_focused ? 10px : 6px;
                             width: 100%;
                             background: Theme.current.player_secondary;
-                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 3px;
                         }
 
                         // Estimated forward cache. Keep it within the unplayed
@@ -3249,47 +3595,49 @@ export component PlayerOverlay {
                         buffered_track := Rectangle {
                             x: root.duration > 0 ? Math.clamp(root.displayed_position / root.duration, 0, 1) * parent.width : 0px;
                             // TV: a 6px bar that grows to 10px while it holds the focus.
-                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
-                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 9px;
+                            height: root.tv_timeline_focused ? 10px : 6px;
                             width: root.playback_started && root.duration > 0
                                 ? Math.max(0, Math.clamp(root.buffered_until / root.duration, 0, 1)
                                     - Math.clamp(root.displayed_position / root.duration, 0, 1)) * parent.width
                                 : 0px;
                             background: Theme.current.player_buffered_fill;
-                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 3px;
                         }
 
                         // Played portion (anchored to the left edge).
                         played_track := Rectangle {
                             x: 0;
                             // TV: a 6px bar that grows to 10px while it holds the focus.
-                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 10px;
-                            height: root.tv_timeline_focused ? 10px : (InterfaceStyle.tv ? 6px : 3px);
+                            y: InterfaceStyle.tv ? (root.tv_timeline_focused ? 15px : 17px) : 9px;
+                            height: root.tv_timeline_focused ? 10px : 6px;
                             width: root.duration > 0 ? (root.displayed_position / root.duration) * parent.width : 0;
                             background: Theme.current.player_progress_fill;
-                            border-radius: InterfaceStyle.tv ? 5px : 1.5px;
+                            border-radius: InterfaceStyle.tv ? 5px : 3px;
                         }
 
                         // Embedded start times split the timeline into real
                         // chapters; ordinary media retains its continuous bar.
+                        // Cinema: ticks are dark cuts through the bar.
                         for chapter in root.player_chapters: chapter_marker := Rectangle {
                             visible: SettingsBridge.show_chapters && root.duration > 0 && chapter.position > 0 && chapter.position < root.duration;
                             x: root.duration > 0 ? Math.clamp(chapter.position / root.duration, 0, 1) * parent.width - 1.5px : 0px;
-                            y: played_track.y - 1px;
-                            width: 3px; height: played_track.height + 2px;
-                            background: Theme.current.player_tooltip;
+                            y: played_track.y;
+                            width: 3px; height: played_track.height;
+                            background: #00000088;
                         }
 
                         // Android keeps its scrub handle visible without hover.
                         Rectangle {
+                            property <length> size: InterfaceStyle.tv ? 11px : 18px;
                             x: Math.clamp(
-                                root.duration > 0 ? (root.displayed_position / root.duration) * (parent.width - 11px) : 0,
-                                0, parent.width - 11px);
-                            y: (parent.height - 11px) / 2;
-                            width: 11px;
-                            height: 11px;
+                                root.duration > 0 ? (root.displayed_position / root.duration) * (parent.width - self.size) : 0,
+                                0, parent.width - self.size);
+                            y: (parent.height - self.size) / 2;
+                            width: self.size;
+                            height: self.size;
                             background: Theme.current.player_progress_fill;
-                            border-radius: 5.5px;
+                            border-radius: self.size / 2;
                             opacity: root.is_android || root.pointer_scrubbing || seek_touch.has-hover || root.tv_timeline_focused ? 1.0 : 0.0;
                             animate opacity { duration: Anim.player_fast; }
                         }
@@ -3362,16 +3710,32 @@ export component PlayerOverlay {
                     }
                 }
 
-                if !InterfaceStyle.tv: timeline_times := Rectangle {
-                    x: root.content_left; y: 24px;
-                    width: Math.max(0px, root.width - root.content_left - root.content_right); height: 20px;
-                    Text { x: 0px; width: 100%; height: 100%; text: root.format_time(root.displayed_position); font-size: 12px; color: Theme.current.text_player_caption; }
-                    Text { x: 0px; width: 100%; height: 100%; text: root.format_time(root.duration); font-size: 12px; color: Theme.current.text_player_caption; horizontal-alignment: right; }
+                // Narrow: position left, duration right under the timeline.
+                // Wide: "position / duration" opens the control row and the
+                // current chapter follows it. Not conditional, so the row can
+                // start after its measured width.
+                timeline_times := Rectangle {
+                    visible: !InterfaceStyle.tv;
+                    x: root.content_left; y: root.times_in_row ? 28px : 24px;
+                    width: root.times_in_row
+                        ? time_label.preferred-width + (root.chapter_shortcut_available ? 12px + 180px : 0px)
+                        : Math.max(0px, root.width - root.content_left - root.content_right);
+                    height: root.times_in_row ? root.ctl : 20px;
+                    time_label := Text {
+                        x: 0px; height: 100%;
+                        text: root.times_in_row ? root.format_time(root.displayed_position) + " / " + root.format_time(root.duration) : root.format_time(root.displayed_position);
+                        font-size: root.times_in_row ? 14px : 12px; font-weight: root.times_in_row ? 600 : 400;
+                        color: root.times_in_row ? Theme.current.text_bright : Theme.current.text_player_caption;
+                        vertical-alignment: center;
+                    }
+                    if !root.times_in_row: Text { x: 0px; width: 100%; height: 100%; text: root.format_time(root.duration); font-size: 12px; color: Theme.current.text_player_caption; horizontal-alignment: right; vertical-alignment: center; }
                     for chapter[i] in root.player_chapters: current_chapter_title := Text {
                         visible: SettingsBridge.show_chapters && root.chapter_contains(i, root.displayed_position);
-                        x: 64px; width: Math.max(0px, parent.width - 128px); height: 100%;
-                        text: chapter.title; horizontal-alignment: center; overflow: elide;
-                        font-size: 12px;
+                        x: root.times_in_row ? time_label.preferred-width + 12px : 64px;
+                        width: root.times_in_row ? 180px : Math.max(0px, parent.width - 128px); height: 100%;
+                        text: chapter.title; horizontal-alignment: root.times_in_row ? left : center; overflow: elide;
+                        vertical-alignment: center;
+                        font-size: root.times_in_row ? 13px : 12px;
                         color: chapter_title_touch.has-hover ? Theme.current.text_bright : Theme.current.text_player_caption;
                         accessible-role: button;
                         accessible-label: chapter.title;
@@ -3390,17 +3754,18 @@ export component PlayerOverlay {
                     }
                 }
                 // ---- Control row ----------------------------------------
-                // Android landscape aligns utilities beside metadata; desktop and
-                // portrait place them beneath the timeline.
+                // One row beneath the timeline on every form; wide windows start
+                // it after the times.
                 control_row := HorizontalLayout {
-                    x: root.mobile_landscape ? root.width - root.content_right - root.utility_width : root.content_left;
-                    y: root.mobile_landscape ? -52px : (InterfaceStyle.tv ? 40px : 48px);
-                    width: root.mobile_landscape ? root.utility_width : Math.max(0px, root.width - root.content_left - root.content_right);
-                    height: InterfaceStyle.tv ? 64px : 44px;
+                    x: root.times_in_row ? root.content_left + timeline_times.width + 8px : root.content_left;
+                    y: InterfaceStyle.tv ? 40px : root.narrow ? 48px : 28px;
+                    width: Math.max(0px, root.width - self.x - root.content_right);
+                    height: InterfaceStyle.tv ? 64px : root.narrow ? 44px : 48px;
                     spacing: root.narrow ? 2px : 8px;
                     // -- Left cluster --
-                    // Desktop transport stays at the left; Android uses the center cluster.
-                    if !root.is_android || InterfaceStyle.tv: desktop_pause := IconBtn {
+                    // TV keeps the transport in its remote strip; phone and
+                    // desktop use the centre cluster.
+                    if InterfaceStyle.tv: desktop_pause := IconBtn {
                         base: InterfaceStyle.tv ? transparent : Theme.current.text_bright;
                         border-radius: self.height / 2;
                         enabled: root.timeline_control_allowed;
@@ -3427,7 +3792,7 @@ export component PlayerOverlay {
                         }
                     }
 
-                    if (!root.is_android && !root.narrow) || InterfaceStyle.tv: rewind_button := IconBtn {
+                    if InterfaceStyle.tv: rewind_button := IconBtn {
                         enabled: root.timeline_control_allowed && (!InterfaceStyle.tv || root.tv_can_seek());
                         focused: root.kb_active && root.kb_idx == 3 && root.open_popup == 0;
                         clicked => {
@@ -3446,7 +3811,7 @@ export component PlayerOverlay {
                         }
                     }
 
-                    if (!root.is_android && !root.narrow) || InterfaceStyle.tv: forward_button := IconBtn {
+                    if InterfaceStyle.tv: forward_button := IconBtn {
                         enabled: root.timeline_control_allowed && (!InterfaceStyle.tv || root.tv_can_seek());
                         focused: root.kb_active && root.kb_idx == 4 && root.open_popup == 0;
                         clicked => {
@@ -3471,8 +3836,8 @@ export component PlayerOverlay {
                     // the cursor across never collapses the slider.
                     // Android hides it entirely: volume is pinned to 100%.
                     if !root.is_android && !InterfaceStyle.tv: vol_group := Rectangle {
-                        height: 40px;
-                        width: 40px + (self.vol_open ? 106px : 0px);
+                        height: root.ctl;
+                        width: root.ctl + (self.vol_open ? 106px : 0px);
                             animate width { duration: Anim.player_slide; }
                         property <bool> vol_open:
                             !root.narrow && (vol_btn.hovered || vol_catch.has-hover || vol_slider_touch.has-hover);
@@ -3485,10 +3850,10 @@ export component PlayerOverlay {
                         }
 
                         vol_catch := TouchArea {
-                            x: 40px;
+                            x: root.ctl;
                             y: 0;
                             width: 6px;
-                            height: 40px;
+                            height: root.ctl;
                             moved => { root.osd_mouse_moved(); }
                             scroll-event(event) => { if vol_group.wheel(event.delta_y / 1px) { accept } else { reject } }
                         }
@@ -3497,6 +3862,7 @@ export component PlayerOverlay {
                             wheel(delta) => { vol_group.wheel(delta) }
                             x: 0;
                             y: 0;
+                            width: root.ctl; height: root.ctl;
                             focused: root.kb_active && root.kb_idx == 2 && root.open_popup == 0;
                             clicked => {
                                 if (!root.guard_osd_control()) { return; }
@@ -3519,30 +3885,30 @@ export component PlayerOverlay {
                         }
 
                         vol_slider := Rectangle {
-                            x: 46px;
+                            x: root.ctl + 6px;
                             y: 0;
                             width: vol_group.vol_open ? 100px : 0px;
-                            height: 40px;
+                            height: root.ctl;
                             clip: true;
                         animate width { duration: Anim.player_slide; }
 
                             property <float> vol_pct: Math.clamp((root.muted ? 0 : root.volume) / 100, 0, 1);
 
                             vol_fill := Rectangle {
-                                y: 18px;
+                                y: (root.ctl - 4px) / 2;
                                 x: 8px;
                                 width: parent.vol_pct * Math.max(0px, parent.width - 16px);
-                                height: 3px;
+                                height: 4px;
                                 background: Theme.current.player_progress_fill;
-                                border-radius: InterfaceStyle.tv ? 5px : 1.5px;
+                                border-radius: 2px;
                             }
                             vol_remaining := Rectangle {
-                                y: 18px;
+                                y: (root.ctl - 4px) / 2;
                                 x: 8px + parent.vol_pct * Math.max(0px, parent.width - 16px);
                                 width: (1 - parent.vol_pct) * Math.max(0px, parent.width - 16px);
-                                height: 3px;
+                                height: 4px;
                                 background: Theme.current.player_secondary;
-                                border-radius: InterfaceStyle.tv ? 5px : 1.5px;
+                                border-radius: 2px;
                             }
                             // Thumb — same as the playback slider's, only
                             // shown while the slider is hovered.
@@ -3583,7 +3949,7 @@ export component PlayerOverlay {
                         Rectangle {
                             width: vol_tip.preferred-width + 12px;
                             height: 20px;
-                            x: 46px + Math.clamp(vol_slider_touch.mouse-x - self.width / 2, 0px, 100px - self.width);
+                            x: root.ctl + 6px + Math.clamp(vol_slider_touch.mouse-x - self.width / 2, 0px, 100px - self.width);
                             y: -self.height - 4px;
                             border-radius: 5px;
                             background: Theme.current.player_tooltip;
@@ -3609,8 +3975,13 @@ export component PlayerOverlay {
                         text: root.time_text; font-size: 20px; color: Theme.current.text_bright;
                         vertical-alignment: center;
                     }
-                    if !root.mobile_landscape: Rectangle { horizontal-stretch: 1; height: 40px; }
+                    Rectangle { horizontal-stretch: 1; height: 40px; }
+                    // Wide phone/desktop: a labelled "Next episode" button;
+                    // narrow and TV keep the icon.
                     if root.next_episode_button_available: next_episode_button := IconBtn {
+                        property <bool> labelled: root.times_in_row;
+                        width: self.labelled ? next_label.preferred-width + 26px + 8px + 28px : root.ctl;
+                        height: root.ctl;
                         enabled: root.footer_next_enabled;
                         accessible-role: button;
                         accessible-label: @tr("Next episode");
@@ -3626,15 +3997,23 @@ export component PlayerOverlay {
                             root.choose_footer_next();
                         }
                         Image {
-                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                            width: 26px; height: 26px;
+                            x: next_episode_button.labelled ? 14px : (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            width: next_episode_button.labelled ? 22px : 26px; height: self.width;
                             source: @image-url("../../assets/icons/player/skip-forward.svg");
                             colorize: Theme.current.text_bright;
+                        }
+                        next_label := Text {
+                            visible: next_episode_button.labelled;
+                            x: 14px + 22px + 8px; height: 100%;
+                            text: @tr("Next episode");
+                            font-size: 14px; font-weight: 600; color: Theme.current.text_bright;
+                            vertical-alignment: center;
                         }
                     }
                     // Picture (scaling, aspect, zoom, rotation): a compact popup
                     // that grows from this button; the same page is in Playback.
                     if root.footer_picture_visible: picture_button := IconBtn {
+                        width: root.ctl; height: root.ctl;
                         accessible-role: button;
                         accessible-label: @tr("Picture") + ": " + root.picture_scale_text();
                         base: Theme.current.player_control;
@@ -3662,17 +4041,21 @@ export component PlayerOverlay {
                     // Subtitle button + popup anchored above it (right edge
                     // flush with the button, 8px gap). Wide only: on narrow
                     // layouts track selection lives in the settings panel.
+                    // TV: this is the one Audio and subtitles button (its sheet).
                     if !root.narrow: Rectangle {
-                        width: InterfaceStyle.tv ? 56px : 40px;
-                        height: InterfaceStyle.tv ? 56px : 40px;
+                        width: InterfaceStyle.tv ? 56px : root.ctl;
+                        height: InterfaceStyle.tv ? 56px : root.ctl;
 
                         subtitle_button := IconBtn {
                             x: 0;
                             y: 0;
+                            width: root.ctl; height: root.ctl;
+                            accessible-role: button;
+                            accessible-label: InterfaceStyle.tv ? @tr("Audio and subtitles") : @tr("Subtitles");
                             base: Theme.current.player_control;
                             border-width: self.focused ? 2px : 1px;
                             border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
-                            active: root.open_popup == 2 || (root.open_popup == 4 && root.subtitle_tools_origin == 2);
+                            active: root.open_popup == 2 || root.open_popup == 5 || (root.open_popup == 4 && (root.subtitle_tools_origin == 2 || root.subtitle_tools_origin == 5));
                             focused: root.kb_active && root.kb_idx == 5 && root.open_popup == 0;
                             property <length> anchor_right: self.absolute-position.x - root.absolute-position.x + self.width;
                             property <length> anchor_top: self.absolute-position.y - root.absolute-position.y;
@@ -3683,7 +4066,9 @@ export component PlayerOverlay {
                                 if (!root.guard_osd_control()) { return; }
                                 root.kb_active = false;
                                 root.kb_idx = 5;
-                                if (root.open_popup == 2) {
+                                if InterfaceStyle.tv {
+                                    root.open_tv_tracks();
+                                } else if (root.open_popup == 2) {
                                     root.open_popup = 0;
                                 } else {
                                     root.open_popup = 2;
@@ -3724,13 +4109,15 @@ export component PlayerOverlay {
                     // Audio track button + popup anchored above it. Wide only:
                     // on narrow layouts track selection lives in the settings
                     // panel.
-                    if !root.narrow: Rectangle {
-                        width: InterfaceStyle.tv ? 56px : 40px;
-                        height: InterfaceStyle.tv ? 56px : 40px;
+                    if !root.narrow && !InterfaceStyle.tv: Rectangle {
+                        width: root.ctl;
+                        height: root.ctl;
 
                         IconBtn {
                             x: 0;
                             y: 0;
+                            width: root.ctl; height: root.ctl;
+                            accessible-role: button; accessible-label: @tr("Audio");
                             base: Theme.current.player_control;
                             border-width: self.focused ? 2px : 1px;
                             border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
@@ -3773,6 +4160,7 @@ export component PlayerOverlay {
                     }
 
                     if root.footer_speed_visible: speed_button := IconBtn {
+                        width: root.ctl; height: root.ctl;
                         enabled: !PartyBridge.busy;
                         base: Theme.current.player_control;
                         border-width: self.focused ? 2px : 1px;
@@ -3791,10 +4179,10 @@ export component PlayerOverlay {
                             root.kb_active = false; root.kb_idx = 13;
                             root.open_speed_popup();
                         }
-                        Text { text: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : Math.mod(Math.round(root.playback_speed * 100), 100) == 0 ? Math.round(root.playback_speed) + "×" : PlaybackSpeed.label(root.playback_speed); font-size: 12px; color: Theme.current.text_bright; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : Math.mod(Math.round(root.playback_speed * 100), 100) == 0 ? Math.round(root.playback_speed) + "×" : PlaybackSpeed.label(root.playback_speed); font-size: 13px; font-weight: 700; color: Theme.current.text_bright; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     if !InterfaceStyle.tv: screenshot_button := Rectangle {
-                        width: 40px; height: 40px; border-radius: 10px;
+                        width: root.ctl; height: root.ctl; border-radius: 10px;
                         property <bool> can_capture: root.playback_started && !root.screenshot_busy;
                         accessible-role: button; accessible-label: @tr("Take screenshot");
                         accessible-enabled: self.can_capture;
@@ -3804,7 +4192,7 @@ export component PlayerOverlay {
                         opacity: root.controls_active ? 1 : 0;
                         animate opacity { duration: Anim.player_fade; }
                         IcCamera {
-                            x: 8px; y: 8px; width: 24px; height: 24px;
+                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 24px; height: 24px;
                             fill: Theme.current.text_bright;
                             opacity: screenshot_button.can_capture ? 1 : 0.4;
                         }
@@ -3821,6 +4209,7 @@ export component PlayerOverlay {
                     // scene bookmarks and stream recovery share this entry.
                     // Second to last, right before fullscreen.
                     settings_gear := IconBtn {
+                        width: root.ctl; height: root.ctl;
                         accessible-role: button; accessible-label: @tr("Playback");
                         base: Theme.current.player_control;
                         border-width: self.focused ? 2px : 1px;
@@ -3869,6 +4258,7 @@ export component PlayerOverlay {
                     }
 
                     if !InterfaceStyle.tv && !root.is_android: fullscreen_button := IconBtn {
+                        width: root.ctl; height: root.ctl;
                         base: Theme.current.player_control;
                         border-width: self.focused ? 2px : 1px;
                         border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
@@ -3899,7 +4289,7 @@ export component PlayerOverlay {
         // Stay visible with the OSD hidden, then clear the measured footer
         // when it wakes. Paint above the OSD so its transparent hover zone cannot
         // intercept offer taps, even while the controls are hidden.
-        if root.playback_started && root.next_episode_shown: next_episode_banner := NextEpisodeBanner {
+        if root.playback_started && root.next_episode_shown && !InterfaceStyle.tv: next_episode_banner := NextEpisodeBanner {
             property <length> subtitle_clearance: root.height - self.y + 8px;
             init => { root.next_episode_clearance = self.subtitle_clearance; }
             changed subtitle_clearance => { root.next_episode_clearance = self.subtitle_clearance; }
@@ -3907,7 +4297,7 @@ export component PlayerOverlay {
                 root.width - root.safe-left - root.safe-right - 32px));
             x: root.width - root.safe-right - self.width - 16px;
             property <length> footer_y: Math.max(root.safe-top + 16px,
-                root.height - self.height - (root.controls_active ? (root.height - player_header.y + 12px) : 16px));
+                root.height - self.height - (root.controls_active ? (root.height - root.footer_top + 12px) : 16px));
             // On short Android windows, the measured footer lane can meet the
             // centered transport. Move the offer only when their rectangles
             // actually intersect; ordinary layouts retain bottom-right placement.
@@ -3927,6 +4317,24 @@ export component PlayerOverlay {
             choose => { if root.timeline_control_allowed { root.next_episode_streams(root.next_episode_token); } }
             dismiss => { root.next_episode_dismiss(root.next_episode_token); }
         }
+        // TV: the same offer as the Up Next card (tv.html), above the footer.
+        // While the OSD is hidden it keeps the focus (see `tv_up_next_key`).
+        if root.playback_started && root.next_episode_shown && InterfaceStyle.tv: tv_up_next := TvUpNextCard {
+            property <length> subtitle_clearance: root.height - self.y + 8px;
+            init => { root.next_episode_clearance = self.subtitle_clearance; }
+            changed subtitle_clearance => { root.next_episode_clearance = self.subtitle_clearance; }
+            width: Math.max(0px, Math.min(560px, root.width - root.safe-left - root.safe-right - 32px));
+            x: root.width - root.safe-right - self.width - 16px;
+            y: Math.max(root.safe-top + 16px,
+                root.height - self.height - (root.controls_active ? (root.height - root.footer_top + 12px) : root.safe-bottom + 24px));
+            title: root.next_episode_title;
+            context: root.next_episode_context;
+            focused_action: !root.controls_active ? (root.kb_idx == 11 || !root.timeline_control_allowed ? 2 : 1)
+                : root.kb_active ? (root.kb_idx == 10 ? 1 : root.kb_idx == 11 ? 2 : 0) : 0;
+            choose_enabled: root.timeline_control_allowed;
+            choose => { if root.timeline_control_allowed { root.next_episode_streams(root.next_episode_token); } }
+            dismiss => { root.next_episode_dismiss(root.next_episode_token); }
+        }
 
         // Share the offer lane and keyboard indices: validated intro/recap intervals
         // end in the first 60% of an episode, away from the next-episode offer.
@@ -3936,12 +4344,14 @@ export component PlayerOverlay {
             height: InterfaceStyle.tv ? 72px : 48px;
             x: root.width - root.safe-right - self.width - 16px;
             y: Math.max(root.safe-top + 16px,
-                root.height - self.height - (root.controls_active ? root.height - player_header.y + 12px : 16px));
+                root.height - self.height - (root.controls_active ? root.height - root.footer_top + 12px : 16px));
             // TV: a large pill; focus turns it white-ringed and slightly larger.
-            background: InterfaceStyle.tv && root.kb_active && root.kb_idx == 10 ? Theme.current.text_bright : Theme.current.player_control_hover;
-            border-radius: InterfaceStyle.tv ? 36px : 10px;
+            // Phone/desktop (Cinema): the screen's one filled (accent) button.
+            background: InterfaceStyle.tv ? (root.kb_active && root.kb_idx == 10 ? Theme.current.text_bright : Theme.current.player_control_hover)
+                : Theme.current.primary_button;
+            border-radius: InterfaceStyle.tv ? 36px : self.height / 2;
             border-width: InterfaceStyle.tv ? 0px : root.kb_active && root.kb_idx == 10 ? 2px : 1px;
-            border-color: root.kb_active && root.kb_idx == 10 ? Theme.current.focus_ring : Theme.current.text_player_muted;
+            border-color: root.kb_active && root.kb_idx == 10 ? Theme.current.focus_ring : Theme.current.primary_button;
             transform-scale: InterfaceStyle.tv && root.kb_active && (root.kb_idx == 10 || root.kb_idx == 11) ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             if InterfaceStyle.tv: TvFocusRing { x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px; radius: 36px; shown: root.kb_active && root.kb_idx == 10; }
@@ -3956,9 +4366,10 @@ export component PlayerOverlay {
                 Text {
                     x: 8px; width: parent.width - 16px; height: 100%;
                     text: root.skip_segment_kind == 2 ? @tr("Skip recap") : @tr("Skip intro");
-                    color: InterfaceStyle.tv && root.kb_active && root.kb_idx == 10 ? Theme.current.artwork_canvas : Theme.current.text_bright;
-                    font-size: InterfaceStyle.tv ? 26px : 16px;
-                    font-weight: InterfaceStyle.tv ? 700 : 400;
+                    color: InterfaceStyle.tv ? (root.kb_active && root.kb_idx == 10 ? Theme.current.artwork_canvas : Theme.current.text_bright)
+                        : Theme.current.on_accent;
+                    font-size: InterfaceStyle.tv ? 26px : 15px;
+                    font-weight: 700;
                     horizontal-alignment: center; vertical-alignment: center;
                     overflow: elide;
                 }
@@ -3970,12 +4381,13 @@ export component PlayerOverlay {
             skip_dismiss := IconBtn {
                 x: parent.width - self.width;
                 width: parent.height; height: parent.height;
+                border-radius: InterfaceStyle.tv ? 32px : self.height / 2;
                 focused: root.kb_active && root.kb_idx == 11;
                 accessible-role: button;
                 accessible-label: @tr("Dismiss skip prompt");
                 accessible-action-default => { root.dismiss_skip_segment(); }
                 clicked => { root.dismiss_skip_segment(); }
-                IcClose { width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_player_muted; }
+                IcClose { width: 20px; height: 20px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: InterfaceStyle.tv ? Theme.current.text_player_muted : Theme.current.on_accent; }
             }
         }
 
@@ -3985,6 +4397,25 @@ export component PlayerOverlay {
             width: Math.max(0px, parent.width - root.safe-left - root.safe-right - 36px);
             color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 13px;
             horizontal-alignment: right;
+        }
+
+        if root.playback_started && root.open_popup == 5: TvTrackSheet {
+            width: Math.min(root.width - root.safe-left - 120px, Math.max(640px, root.width * 0.56));
+            height: root.height;
+            x: root.width - self.width;
+            y: 0px;
+            inset_top: root.safe-top; inset_right: root.safe-right + 48px; inset_bottom: root.safe-bottom;
+            audio_tracks: root.audio_tracks;
+            sub_tracks: root.sub_tracks;
+            sub_off: root.sub_off;
+            secondary_label: root.secondary_sub_track_label;
+            subtitle_addon_status: root.subtitle_addon_status;
+            kb_active: root.kb_active;
+            column: root.tv_sheet_col;
+            row: root.kb_menu;
+            pick_audio(i) => { root.pick_audio_track(i); }
+            pick_sub(i) => { root.pick_sub_track(i); }
+            tool(page) => { root.open_subtitle_tool(page, 5); }
         }
 
         // Playback menu (gear button): subtitle + audio track pickers
@@ -4067,7 +4498,7 @@ export component PlayerOverlay {
             closed => { root.open_popup = 0; }
         }
     }
-    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.safe-left, root.width - root.safe-right - self.width - 16px); y: root.safe-top + 12px; }
+    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.safe-left, root.width - root.safe-right - self.width - 16px); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
 
     // Diagnostics stays painted while the ordinary transport auto-hides.
     stats_overlay := PlayerStats {

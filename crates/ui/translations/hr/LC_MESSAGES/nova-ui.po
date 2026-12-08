@@ -6073,3 +6073,9 @@ msgstr "Naslov u tijeku"
 
 msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
 msgstr "Na vrhu početne stranice prikaži istaknute kataloge u nastavku ili naslov koji gledate. Kad jedan nema što prikazati, prikazuje se drugi."
+
+msgid "Keep watching"
+msgstr "Nastavi gledati"
+
+msgid "Audio and subtitles"
+msgstr "Zvuk i titlovi"

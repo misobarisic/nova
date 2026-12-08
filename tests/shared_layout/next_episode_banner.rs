@@ -126,11 +126,12 @@ fn banner_fits_and_routes_actions_without_interrupting_playback() {
                         "{width}x{height}, android={android}, osd={osd_visible}, language={language}, banner={p:?} {s:?}, bottom_gap={actual_gap}"
                     );
                     if osd_visible {
-                        let footer =
-                            ElementHandle::find_by_element_id(&app, "PlayerOverlay::player_header")
-                                .next()
-                                .expect("measured player footer caption");
-                        let footer_top = footer.absolute_position().y;
+                        // The title moved to the top bar; the footer lane starts
+                        // 8px above the bottom controls (`footer_top`).
+                        let footer = ElementHandle::find_by_element_id(&app, "PlayerOverlay::osd")
+                            .next()
+                            .expect("measured player footer");
+                        let footer_top = footer.absolute_position().y - 8.0;
                         assert!(
                             footer.computed_opacity() > 0.99,
                             "fixture must reveal controls: {state}"
