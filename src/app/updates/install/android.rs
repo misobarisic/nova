@@ -132,6 +132,37 @@ pub(super) fn available() -> bool {
     true
 }
 
+/// Startup: the installed (or older) APK of a finished update, downloads that
+/// died with an earlier process, and anything else in `cache/updates`. A newer
+/// APK stays for an hour in case its installer screen is still open while
+/// this activity is recreated; after that it goes too.
+pub(super) fn sweep() {
+    use std::time::Duration;
+    let Some(dir) = updates_dir() else {
+        return;
+    };
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let keep = if path.is_dir() {
+            false
+        } else if name.ends_with(".part") {
+            !super::preflight::untouched_for(&path, Duration::from_secs(60))
+        } else {
+            assets::apk_newer_than(&name, crate::version::BASE)
+                && !super::preflight::untouched_for(&path, Duration::from_secs(60 * 60))
+        };
+        if !keep {
+            let _ = if path.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            };
+        }
+    }
+}
+
 /// Nothing to unpack: a verified APK is ready as downloaded.
 pub(super) fn finish(_choice: &Choice, _dir: &std::path::Path) -> Result<(), &'static str> {
     Ok(())

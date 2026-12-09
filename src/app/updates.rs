@@ -435,6 +435,10 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
         let c = controller.clone();
         app.on_update_dialog_action(move |index| c.dialog_action(index));
     }
+    // Leftovers of an earlier update: the installed APK, a download that died
+    // with its process.
+    #[cfg(any(target_os = "android", target_os = "linux"))]
+    install::sweep();
     #[cfg(windows)]
     {
         // Leftovers of a finished update (`*.old`, the staging folder); the

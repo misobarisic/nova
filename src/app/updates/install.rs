@@ -37,6 +37,13 @@ enum Handoff {
     Failed(&'static str),
 }
 
+/// Startup: remove files an earlier update left behind (Windows does this in
+/// `crate::self_update::cleanup`).
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(super) fn sweep() {
+    platform::sweep();
+}
+
 /// Can this install update itself (Linux: only as an AppImage)?
 pub(super) fn available() -> bool {
     platform::available()

@@ -66,6 +66,27 @@ pub(super) fn clean(dir: &Path) {
     }
 }
 
+/// Startup: temp files of a download that died with its process (quit or
+/// crash mid-download). One still being written belongs to another running
+/// copy and stays.
+pub(super) fn sweep() {
+    let Some(dir) = appimage().and_then(|file| file.parent().map(PathBuf::from)) else {
+        return;
+    };
+    for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".nova-update-")
+            && path.is_file()
+            && super::preflight::untouched_for(&path, std::time::Duration::from_secs(60))
+        {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 /// Replace `$APPIMAGE` with the verified temp file, keeping the old mode.
 pub(super) fn finish(choice: &Choice, dir: &Path) -> Result<(), &'static str> {
     use std::os::unix::fs::PermissionsExt;

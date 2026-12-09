@@ -25,6 +25,19 @@ fn variant_matches(name: &str, variant: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('-') && rest.ends_with(".apk"))
 }
 
+/// Is `Nova-Android-<variant>-<version>.apk` newer than the running `base`?
+/// An APK that isn't is already installed (or older) and only takes space.
+pub(super) fn apk_newer_than(name: &str, base: &str) -> bool {
+    let version = name
+        .strip_prefix("Nova-Android-")
+        .and_then(|rest| rest.strip_suffix(".apk"))
+        .and_then(|rest| rest.rsplit_once('-'))
+        .and_then(|(_, version)| semver::Version::parse(version).ok());
+    version
+        .zip(semver::Version::parse(base).ok())
+        .is_some_and(|(apk, current)| apk.cmp_precedence(&current).is_gt())
+}
+
 /// GitHub's `digest` field: `sha256:<64 hex>`. Anything else is ignored.
 pub(super) fn parse_digest(digest: Option<&str>) -> Option<String> {
     let hex = digest?.strip_prefix("sha256:")?;
@@ -148,6 +161,25 @@ pub(super) fn plain_notes(markdown: &str, limit: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_newer_apk_is_still_pending() {
+        assert!(apk_newer_than(
+            "Nova-Android-universal-0.0.74.apk",
+            "0.0.73"
+        ));
+        assert!(apk_newer_than("Nova-Android-arm64-v8a-0.1.0.apk", "0.0.73"));
+        assert!(!apk_newer_than(
+            "Nova-Android-arm64-v8a-0.0.73.apk",
+            "0.0.73"
+        ));
+        assert!(!apk_newer_than("Nova-Android-x86_64-0.0.72.apk", "0.0.73"));
+        assert!(!apk_newer_than(
+            "Nova-Android-universal-0.0.74.apk.part",
+            "0.0.73"
+        ));
+        assert!(!apk_newer_than("junk.apk", "0.0.73"));
+    }
 
     fn asset(name: &str) -> Asset {
         Asset {

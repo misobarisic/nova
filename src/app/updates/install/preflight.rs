@@ -84,6 +84,17 @@ pub(super) fn check_dir(dir: &Path, size: u64, copies: u64) -> Result<(), Reason
 
 /// Empties a directory this updater owns (never call it on a user's folder).
 #[cfg(any(target_os = "android", windows))]
+/// Nobody has written to `path` for `age`: a download whose process is gone
+/// (a live one touches its file every few milliseconds).
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub(super) fn untouched_for(path: &Path, age: std::time::Duration) -> bool {
+    std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|time| time.elapsed().ok())
+        .is_some_and(|elapsed| elapsed >= age)
+}
+
 pub(super) fn clear_dir(dir: &Path) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();

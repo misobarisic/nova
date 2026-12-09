@@ -148,9 +148,15 @@ fn apply_with(
     Ok(())
 }
 
-/// Removes `*.old` files and `.update-*` folders left by a finished update.
+/// Removes `*.old` files and `.update-*` folders left by a finished update,
+/// and `update-error.log` (a rolled-back update) after printing it once.
 /// Failures (a file still in use) are ignored; the next start tries again.
 pub fn cleanup(install: &Path) {
+    let log = install.join("update-error.log");
+    if let Ok(message) = fs::read_to_string(&log) {
+        eprintln!("nova: the last update was rolled back: {message}");
+        let _ = fs::remove_file(&log);
+    }
     fn old_files(dir: &Path, depth: u32) {
         for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
