@@ -1665,6 +1665,58 @@ component TvTrackSheet inherits Rectangle {
     }
 }
 
+// The top bar's title and stream-info line. PlayerOverlay paints it twice:
+// once as a soft dark copy 1px down/right, then the real text on top, so the
+// white text stays legible over bright frames. Both copies are this one
+// component with the same inputs, so their text, size and elision always
+// match; only the colours differ.
+component PlayerHeaderLines inherits VerticalLayout {
+    in property <bool> shadow: false;
+    in property <string> heading;
+    in property <string> episode_title;
+    in property <[string]> badges;
+    in property <string> summary;
+    in property <bool> narrow;
+    property <color> shadow_color: #00000080;
+    alignment: center;
+    spacing: 2px;
+    Text {
+        text: root.heading;
+        height: self.text == "" ? 0px : (InterfaceStyle.tv ? 40px : root.narrow ? 22px : 26px);
+        font-size: InterfaceStyle.tv ? 32px : root.narrow ? 17px : 20px;
+        font-weight: 700; color: root.shadow ? root.shadow_color : Theme.current.text_bright;
+        overflow: elide; max-lines: 1; vertical-alignment: center;
+    }
+    // "S1 E2 · Title · 1080p · 5.1 · summary" as one plain line
+    // instead of the badge pills; every part elides rather than wraps.
+    HorizontalLayout {
+        height: root.episode_title == "" && root.badges.length == 0
+            && root.summary == "" ? 0px : (InterfaceStyle.tv ? 28px : 18px);
+        alignment: start;
+        Text {
+            text: root.episode_title;
+            font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
+            font-weight: 500; color: root.shadow ? root.shadow_color : Theme.current.text_player_caption;
+            overflow: elide; max-lines: 1; vertical-alignment: center;
+        }
+        for badge[i] in root.badges: Text {
+            text: (i == 0 && root.episode_title == "" ? "" : " · ") + badge;
+            font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
+            color: root.shadow ? root.shadow_color : Theme.current.text_player_caption;
+            overflow: elide; max-lines: 1; vertical-alignment: center;
+        }
+        // Caption strength, not the dimmer secondary tone: the summary sat
+        // under the title on bright frames where 60% white disappeared.
+        Text {
+            text: root.summary == "" ? ""
+                : (root.episode_title == "" && root.badges.length == 0 ? "" : " · ") + root.summary;
+            font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px; horizontal-stretch: 1;
+            color: root.shadow ? root.shadow_color : Theme.current.text_player_caption;
+            overflow: elide; max-lines: 1; vertical-alignment: center;
+        }
+    }
+}
+
 export component PlayerOverlay {
     // Called after publication only while AppWindow retains baseline focus.
     public function focus_shell() {
@@ -2762,8 +2814,12 @@ export component PlayerOverlay {
     // Width the top bar's More button (phone/desktop) reserves at the right.
     private property <length> top_more_slot: InterfaceStyle.tv ? 0px : (root.narrow ? 40px : 48px) + 8px;
     private property <length> header_bottom: root.top_bar_y + root.top_bar_height;
-    private property <length> content_left: root.safe-left + (root.narrow ? 16px : 24px);
-    private property <length> content_right: root.safe-right + (root.narrow ? 16px : 24px);
+    // Landscape phones report the cutout on one side only. Insetting both
+    // sides by the larger value keeps the layout symmetric instead of pushing
+    // everything away from the notch and leaving the other edge tight.
+    private property <length> side_inset: Math.max(root.safe-left, root.safe-right);
+    private property <length> content_left: root.side_inset + (root.narrow ? 16px : 24px);
+    private property <length> content_right: root.side_inset + (root.narrow ? 16px : 24px);
     // Control size: 48px buttons on phone landscape and desktop; narrow
     // (portrait) windows keep 40px so the row still fits; TV keeps its 64px.
     private property <length> ctl: InterfaceStyle.tv ? 64px : root.narrow ? 40px : 48px;
@@ -3339,27 +3395,33 @@ export component PlayerOverlay {
         // A plain element — taps pass through to the backdrop below.
         // Stay mounted so clearing the flag can animate out; actions and the
         // transient playback rate still change immediately, not after a fade.
-        // Dim the entire video or loading artwork behind the controls. Anchor to the viewport,
-        // not to the bottom control lane or the title's measured height.
+        // Dim the loading artwork behind the status text. During playback the
+        // two gradients below carry the contrast on their own: a flat dim over
+        // the whole frame only showed up as a grey band between them.
         osd_scrim := Rectangle {
             x: 0px; y: 0px;
             width: 100%; height: 100%;
             background: Theme.current.scrim_player;
-            opacity: root.controls_active ? (root.playback_started ? 0.12 : 0.35) : 0;
+            opacity: root.controls_active && !root.playback_started ? 0.35 : 0;
             animate opacity { duration: Anim.player_fade; }
         }
-        // The title moved to the top bar: a short top fade keeps it readable,
-        // and the bottom fade only covers the timeline, controls and offers.
+        // Eased gradients from the window edges: the many stops approximate an
+        // ease curve, so neither fade has a visible edge where it ends. Both
+        // are the same paused and playing. The top one reaches past the title
+        // and stream info; the bottom one starts above the timeline lane.
         top_scrim := Rectangle {
-            width: 100%; height: Math.min(root.height / 2, root.safe-top + (InterfaceStyle.tv ? 240px : root.height < 500px ? 110px : 160px));
-            background: @linear-gradient(180deg, #000000b0 0%, transparent 100%);
+            y: 0px;
+            width: 100%;
+            height: Math.min(root.height, root.header_bottom + (InterfaceStyle.tv ? 96px : 56px));
+            background: @linear-gradient(180deg, #000000bf 0%, #000000a8 15%, #00000094 30%, #00000066 50%, #0000002e 70%, #0000000d 88%, #00000000 100%);
             opacity: root.playback_started && root.controls_active ? 1 : 0;
             animate opacity { duration: Anim.player_fade; }
         }
         bottom_scrim := Rectangle {
-            width: 100%; height: Math.min(root.height, root.rail_height + root.safe-bottom + (InterfaceStyle.tv ? 220px : 120px));
-            y: root.height - self.height;
-            background: @linear-gradient(180deg, transparent 0%, #00000088 40%, #000000df 100%);
+            y: Math.max(0px, root.footer_top - (InterfaceStyle.tv ? 160px : 96px));
+            width: 100%;
+            height: root.height - self.y;
+            background: @linear-gradient(180deg, #00000000 0%, #0000000d 12%, #0000002e 30%, #00000061 50%, #0000008f 70%, #000000ad 85%, #000000bf 100%);
             opacity: root.controls_active ? 1 : 0;
             animate opacity { duration: Anim.player_fade; }
         }
@@ -3427,48 +3489,30 @@ export component PlayerOverlay {
         // Top bar (Cinema): the title over one line of stream info, beside
         // Back. TV has no Back button while playing, so the title starts at
         // the content edge; Cast keeps its slot at the right.
-        player_header := VerticalLayout {
+        player_header := Rectangle {
             visible: root.playback_started;
-            x: InterfaceStyle.tv ? root.content_left : root.safe-left + 16px + close_button.width + 12px;
+            x: InterfaceStyle.tv ? root.content_left : root.side_inset + 16px + close_button.width + 12px;
             y: root.top_bar_y - 10px * root.header_lift;
             width: Math.max(0px, root.width - self.x - root.content_right - root.top_more_slot - (CastBridge.available ? 60px : 0px));
             height: root.top_bar_height;
-            alignment: center;
-            spacing: 2px;
             opacity: root.playback_started && root.controls_active && !root.flash_show ? 1 : 0;
             animate opacity { duration: Anim.player_fade; }
-            show_heading := Text {
-                text: root.player_show_title != "" ? root.player_show_title : root.player_title;
-                height: self.text == "" ? 0px : (InterfaceStyle.tv ? 40px : root.narrow ? 22px : 26px);
-                font-size: InterfaceStyle.tv ? 32px : root.narrow ? 17px : 20px;
-                font-weight: 700; color: Theme.current.text_bright;
-                overflow: elide; max-lines: 1; vertical-alignment: center;
+            PlayerHeaderLines {
+                x: 1px; y: 1px; width: parent.width; height: parent.height;
+                shadow: true;
+                heading: root.player_show_title != "" ? root.player_show_title : root.player_title;
+                episode_title: root.player_episode_title;
+                badges: root.player_badges;
+                summary: root.player_media_summary;
+                narrow: root.narrow;
             }
-            // "S1 E2 · Title · 1080p · 5.1 · summary" as one plain line
-            // instead of the badge pills; every part elides rather than wraps.
-            meta_line := HorizontalLayout {
-                height: root.player_episode_title == "" && root.player_badges.length == 0
-                    && root.player_media_summary == "" ? 0px : (InterfaceStyle.tv ? 28px : 18px);
-                alignment: start;
-                episode_heading := Text {
-                    text: root.player_episode_title;
-                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
-                    font-weight: 500; color: Theme.current.text_player_caption;
-                    overflow: elide; max-lines: 1; vertical-alignment: center;
-                }
-                for badge[i] in root.player_badges: Text {
-                    text: (i == 0 && root.player_episode_title == "" ? "" : " · ") + badge;
-                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px;
-                    color: Theme.current.text_player_caption;
-                    overflow: elide; max-lines: 1; vertical-alignment: center;
-                }
-                summary_heading := Text {
-                    text: root.player_media_summary == "" ? ""
-                        : (root.player_episode_title == "" && root.player_badges.length == 0 ? "" : " · ") + root.player_media_summary;
-                    font-size: InterfaceStyle.tv ? 20px : 13px; min-width: 0px; horizontal-stretch: 1;
-                    color: Theme.current.text_player_secondary;
-                    overflow: elide; max-lines: 1; vertical-alignment: center;
-                }
+            PlayerHeaderLines {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                heading: root.player_show_title != "" ? root.player_show_title : root.player_title;
+                episode_title: root.player_episode_title;
+                badges: root.player_badges;
+                summary: root.player_media_summary;
+                narrow: root.narrow;
             }
         }
         screenshot_message := Text {
@@ -3490,7 +3534,7 @@ export component PlayerOverlay {
             accessible-role: button;
             accessible-label: @tr("Back");
             accessible-action-default => { if !root.playback_started || root.guard_osd_control() { root.close_player(); } }
-            x: 16px + safe-left;
+            x: root.side_inset + 16px;
             y: root.top_bar_y + (root.top_bar_height - self.height) / 2 - 12px * root.osd_lift;
             visible: !InterfaceStyle.tv || !root.playback_started;
             width: root.narrow ? 40px : 48px;
@@ -4366,12 +4410,18 @@ export component PlayerOverlay {
                             root.kb_idx = 7;
                             root.toggle_playback_menu();
                         }
+                        // A quarter turn as the controls fade in, settling with
+                        // the OSD fade. With player motion off or reduced
+                        // effects the gear stays still rather than snapping.
                         IcSettingsGear {
+                            property <bool> turns: root.osd_motion && !Effects.reduced;
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
                             width: 24px;
                             height: 24px;
                             fill: Theme.current.text_bright;
+                            transform-rotation: self.turns && !root.controls_active ? -90deg : 0deg;
+                            animate transform-rotation { duration: self.turns ? Anim.player_fade : 0ms; easing: ease-out; }
                         }
                     }
 
@@ -4643,7 +4693,7 @@ export component PlayerOverlay {
             closed => { root.open_popup = 0; }
         }
     }
-    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.safe-left, root.width - root.safe-right - self.width - 16px - root.top_more_slot); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
+    if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.side_inset, root.width - root.side_inset - self.width - 16px - root.top_more_slot); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
     // Top bar More (index.html, phone/desktop): the Playback panel the gear
     // opens; the gear stays in the bottom row as the preview shows. Keyboard
     // index 18 sits between Cast and the chapter shortcut; the strip's other
@@ -4651,7 +4701,7 @@ export component PlayerOverlay {
     if root.top_more_shown && root.controls_active: top_more := IconBtn {
         width: root.narrow ? 40px : 48px; height: self.width;
         border-radius: self.width / 2;
-        x: root.width - root.safe-right - self.width - 16px;
+        x: root.width - root.side_inset - self.width - 16px;
         y: root.top_bar_y + (root.top_bar_height - self.height) / 2;
         base: Theme.current.player_control;
         active: root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2;
