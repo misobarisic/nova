@@ -425,8 +425,15 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-22.04
+            jobs: 4
+            swap: 0
+          # v0.0.77's ARM build was stopped (exit 143) out of memory 35 min into
+          # the fat-LTO build with four parallel crates; build two at a time
+          # with swap as headroom.
           - arch: aarch64
             runner: ubuntu-22.04-arm
+            jobs: 2
+            swap: 8
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
@@ -460,7 +467,18 @@ jobs:
       - name: Install cargo-about
         run: cargo install cargo-about --locked --version 0.9.1 --features cli
 
+      - name: Add swap for the release build
+        if: matrix.swap != 0
+        run: |
+          sudo fallocate -l "${{ matrix.swap }}G" /nova-swap
+          sudo chmod 600 /nova-swap
+          sudo mkswap /nova-swap
+          sudo swapon /nova-swap
+          free -h
+
       - name: Build Nova release binary
+        env:
+          CARGO_BUILD_JOBS: ${{ matrix.jobs }}
         run: cargo build --locked --profile "$NOVA_RELEASE_PROFILE" --bin nova
 
       - name: Package Debian and AppImage artifacts
