@@ -845,6 +845,8 @@ mod tv_hero;
 mod unified_search;
 #[cfg(feature = "update-check")]
 mod updates;
+#[cfg(all(feature = "update-check", windows))]
+pub(crate) use updates::product as update_product;
 mod viewing_journal;
 mod watch_history;
 mod watch_history_actions;

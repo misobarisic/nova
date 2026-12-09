@@ -6,7 +6,7 @@ import android.net.Uri;
 import android.os.Build;
 import java.io.File;
 
-/** Small static bridge for the in-app updater (src/app/updates/android.rs). The
+/** Small static bridge for the in-app updater (nova-update's android.rs). The
  * download itself runs in Rust; Java only answers device questions and starts
  * the system installer, which owns the actual install and its confirmation. */
 public final class NovaUpdateInstaller {

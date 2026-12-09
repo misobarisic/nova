@@ -160,9 +160,6 @@ fn dispatch_bytes(
     handle
 }
 
-#[cfg(feature = "update-check")]
-pub mod updates;
-
 #[path = "public_directory.rs"]
 pub mod public_directory;
 

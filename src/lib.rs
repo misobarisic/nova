@@ -36,8 +36,8 @@ pub mod app;
 mod diagnostics;
 // Saved, size-capped copy of the tracing output (Settings → Advanced → Logs).
 mod log_file;
-// Windows portable-zip self-update (file swap, rollback); tested on any host.
-#[cfg(all(feature = "update-check", any(windows, test)))]
+// Windows portable-zip self-update: the swap helper entry (nova-update).
+#[cfg(all(feature = "update-check", windows))]
 pub mod self_update;
 pub mod startup_trace;
 pub mod version;

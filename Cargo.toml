@@ -74,18 +74,19 @@ i-slint-compiler = { path = "vendor/i-slint-compiler" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "f19f77e38562e7e373bc58bbbb20b68e58c71fef" }
 
 [workspace.dependencies]
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
 # Shared kit crates; local development aliases opt into the sibling checkout.
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-addons = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba", default-features = false }
-nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "8a0e173604d31b3f26443e2a162cb8b5622cb1ba" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+addons = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449", default-features = false }
+nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
+nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "4af154a05f0bb24261e4d51a5e299c4db0e20449" }
 
 # Slint GUI toolkit: single source of truth for the version. Crates opt into
 # backend/renderer features through the root package; avoid Slint's default
@@ -109,7 +110,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["desktop", "update-check"]
 # Packagers can omit this feature to remove all GitHub update checks.
-update-check = ["nova-media/update-check"]
+update-check = ["dep:nova-update"]
 # Desktop entry: Winit/FemtoVG backend. The app code
 # itself compiles on desktop and Android (the APK builds with
 # `--no-default-features --features android`).
@@ -167,6 +168,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 # The license catalog uses the same zstd implementation as local storage.
 zstd = { version = "0.13", default-features = false }
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+# In-app updater (feature `update-check`); Android adds its JNI calls below.
+nova-update = { workspace = true, features = ["net"], optional = true }
 
 # QR encoding for the sync invite ticket (Settings → Sync). Disable default
 # features so we don't pull the `image` crate: we read the module matrix via
@@ -183,7 +186,6 @@ tikv-jemallocator = "0.6"
 # Query smart-download network cost/power directly, without a shell process.
 windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_System_Power", "Win32_System_WinRT", "Win32_Storage_FileSystem"] }
 
-# Free disk space for the in-app updater's preflight.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
@@ -202,6 +204,7 @@ jni = "0.21"
 ndk-context = "0.1"
 # JNI context, class lookup and the download service state machine shared with Reader.
 nova-android = { workspace = true, features = ["jni"] }
+nova-update = { workspace = true, features = ["net", "jni"], optional = true }
 # QR decoding for the camera scan pipeline (android_qr.rs) and, on desktop, the
 # QR round-trip test below. `default-features = false` drops the optional
 # `image` crate; we decode the camera's luma plane through the greyscale

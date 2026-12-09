@@ -73,9 +73,9 @@ portable Windows build; there is no installer. Flow, all inside `update-check`:
    again at the next update), so a still-exiting helper does not block it.
 
 A folder Nova cannot write to (for example Program Files) cannot self-update:
-the dialog says so and opens the release page. `src/self_update.rs` holds the
-swap, rollback and unpack code (host-tested); `src/app/updates/install/windows.rs`
-the dialog side. The zip layout comes from `.github/scripts/package-windows.sh`;
+the dialog says so and opens the release page. Kit `nova-update` holds the
+swap, rollback and unpack code (`swap`, host-tested) and the dialog flow (`flow`);
+`src/self_update.rs` only passes Nova's product to the helper. The zip layout comes from `.github/scripts/package-windows.sh`;
 keep `nova.exe` and `libmpv-2.dll` in its root or the updater refuses the bundle.
 Windows builds are not code-signed at the moment, so SmartScreen behaviour for the
 relaunched helper is untested.
