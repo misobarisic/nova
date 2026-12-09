@@ -3139,6 +3139,7 @@ export component AppWindow inherits Window {
         x: 48px * root.more_subpage_offset;
         opacity: root.more_subpage_alpha;
         external_navigation: true;
+        show_back: root.more_parent;
         active: !root.more_return_pending;
         groups: root.downloads_page_groups; transfers: root.downloads_page_transfers; summary: root.downloads_page_summary; counts: root.downloads_page_counts;
         safe-top: root.ui-inset-top; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;

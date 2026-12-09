@@ -494,6 +494,9 @@ export component DownloadsPage inherits Rectangle {
         }
     }
     in property <bool> external_navigation: false;
+    // Downloads is a navbar destination; only a visit from More's list is a
+    // subpage with a way back. System Back still works either way.
+    in property <bool> show_back: false;
     in property <bool> active: true;
     background: Theme.current.artwork_canvas;
     in property <[DownloadGroup]> groups;
@@ -653,6 +656,7 @@ export component DownloadsPage inherits Rectangle {
         y: 18px + root.safe-top + (root.scrolling_landscape ? groups-scroll.content-y : 0px);
         width: root.available-width;
         title: @tr("Downloads"); subtitle: root.summary; narrow: root.narrow;
+        show-back: root.narrow && root.show_back;
         back => { root.back(); }
     }
     // Independent controls preserve native text focus and horizontal chip
