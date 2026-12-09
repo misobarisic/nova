@@ -337,6 +337,33 @@ impl HeroTitleAlignment {
     }
 }
 
+/// Where an episode card's number and title sit (Settings → Appearance →
+/// Episode titles): over the lower part of the still (the default), or in the
+/// text block under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EpisodeTitlePlacement {
+    #[default]
+    OnImage,
+    BelowImage,
+}
+
+impl EpisodeTitlePlacement {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::BelowImage,
+            _ => Self::OnImage,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::OnImage => 0,
+            Self::BelowImage => 1,
+        }
+    }
+}
+
 /// Default torrent cache cap in MB (20 GiB).
 fn default_torrent_max_mb() -> u64 {
     20480
@@ -1124,6 +1151,10 @@ cache_settings_type! {
     /// stores the style.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card_style: Option<CardStyle>,
+    /// Episode card titles on or below the still (Settings → Appearance →
+    /// Episode titles). Synced unless overridden.
+    #[serde(default)]
+    pub episode_title_placement: EpisodeTitlePlacement,
     /// Shared buttons and chips (Settings → Appearance → Button style).
     /// Synced unless overridden; migrated like `card_style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1304,6 +1335,7 @@ impl Default for CacheSettings {
             background_style: BackgroundStyle::default(),
             accent_color: AccentColor::default(),
             card_style: Some(CardStyle::default()),
+            episode_title_placement: EpisodeTitlePlacement::default(),
             button_style: Some(ButtonStyle::default()),
             compact_cards: false,
             button_corner_radius: default_button_corner_radius(),

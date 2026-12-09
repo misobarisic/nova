@@ -129,102 +129,120 @@ export component SettingsThemeModule inherits Window {
                     picked(i) => { SettingsContent.pick_card_radius(i); }
                 }
             } }
+            // Episode card titles over the still (default) or under it.
             SettingsCard { SettingsRow {
                 focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
+                setting-key: "episode_title_placement";
+                row-title: @tr("Episode titles");
+                row-desc: @tr("Show episode numbers and titles on the episode image, or in the text below it.");
+                Segmented {
+                    labels: [@tr("On the image"), @tr("Below the image")];
+                    current_index: SettingsBridge.episode_title_placement_index;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
+                    picked(i) => {
+                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                        SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 3;
+                        SettingsBridge.episode_title_placement_index = i;
+                        SettingsContent.schedule_setting("episode_title_placement");
+                    }
+                }
+            } }
+            SettingsCard { SettingsRow {
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
                 setting-key: "button_style";
                 row-title: @tr("Button style");
                 row-desc: @tr("Choose the shape of buttons, chips and filters. Pill is the default.");
                 Segmented {
                     labels: [@tr("Pill"), @tr("Rounded"), @tr("Square")];
                     current_index: SettingsBridge.button_style_index;
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
                     picked(i) => { SettingsContent.pick_button_radius(i); }
                 }
             } }
             SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
+                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
                 setting-key: "compact_cards";
                 row-title: @tr("Compact");
                 row-desc: @tr("Place cards closer together.");
                 ToggleSwitch {
                     name: @tr("Compact");
                     checked: SettingsBridge.compact_cards;
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
                     toggled => { SettingsContent.pick_card_spacing(SettingsBridge.compact_cards ? 0 : 1); }
                 }
             } }
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;
                 SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 6 && SettingsBridge.kb_active;
                     setting-key: "status_bar_gradient";
                     row-title: @tr("Status bar gradient");
                     row-desc: @tr("Darken the top of Home and Detail on narrow screens. Set to 0 to turn off.");
                     NumericSetting {
                         value <=> SettingsBridge.status_bar_gradient;
                         minimum: 0; maximum: 100; step: 1; suffix: "%";
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 6 && SettingsBridge.kb_active;
                         changed(v) => {
                             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                             SettingsBridge.kb_zone = 17;
-                            SettingsContent.kb_theme = 5;
+                            SettingsContent.kb_theme = 6;
                             SettingsContent.schedule_setting("status_bar_gradient");
                         }
                     }
                 } }
                 SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 6 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
                     setting-key: "home_backdrop_size";
                     row-title: @tr("Home backdrop size");
                     row-desc: @tr("Choose how tall the featured artwork is. Sizes adapt to screen width.");
                     Segmented {
                         labels: [@tr("Small"), @tr("Medium"), @tr("Large")];
                         current_index: SettingsBridge.home_backdrop_size;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 6 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
                         picked(i) => {
                             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 6;
+                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 7;
                             SettingsBridge.home_backdrop_size = i;
                             SettingsContent.schedule_setting("home_backdrop_size");
                         }
                     }
                 } }
                 SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
                     setting-key: "detail_backdrop_size";
                     row-title: @tr("Detail backdrop size");
                     row-desc: @tr("Choose how tall the Detail artwork is. Sizes adapt to screen width.");
                     Segmented {
                         labels: [@tr("Small"), @tr("Medium"), @tr("Large")];
                         current_index: SettingsBridge.detail_backdrop_size;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
                         picked(i) => {
                             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 7;
+                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 8;
                             SettingsBridge.detail_backdrop_size = i;
                             SettingsContent.schedule_setting("detail_backdrop_size");
                         }
                     }
                 } }
                 SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
                     setting-key: "hero_title_alignment";
                     row-title: @tr("Title alignment");
                     row-desc: @tr("Align titles on narrow Home and Detail screens, plus Home featured metadata.");
                     Segmented {
                         labels: [@tr("Left"), @tr("Center"), @tr("Right")];
                         current_index: SettingsBridge.hero_title_alignment;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
                         picked(i) => {
                             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 8;
+                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 9;
                             SettingsBridge.hero_title_alignment = i;
                             SettingsContent.schedule_setting("hero_title_alignment");
                         }
                     }
                 } }
                 SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 10 && SettingsBridge.kb_active;
                     setting-key: "transparent_navbar";
                     row-title: @tr("Transparent bottom navigation bar");
                     row-desc: SettingsBridge.phone_layout ? @tr("Show content behind the bottom bar with a dark gradient.") : @tr("Available when using bottom navigation.");
@@ -232,10 +250,10 @@ export component SettingsThemeModule inherits Window {
                         name: @tr("Transparent bottom navigation bar");
                         enabled: SettingsBridge.phone_layout;
                         checked: SettingsBridge.transparent_navbar;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 10 && SettingsBridge.kb_active;
                         toggled => {
                             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 9;
+                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 10;
                             SettingsBridge.transparent_navbar = self.checked;
                             SettingsContent.schedule_setting("transparent_navbar");
                         }
@@ -255,11 +273,11 @@ export component SettingsThemeModule inherits Window {
                         PillButton {
                             label: SettingsContent.theme_restore_confirm ? @tr("Restore defaults") : @tr("Restore theme defaults");
                             destructive: SettingsContent.theme_restore_confirm;
-                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 10 && SettingsBridge.kb_active;
+                            focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 11 && SettingsBridge.kb_active;
                             clicked => {
                                 SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
                                 SettingsBridge.kb_zone = 17;
-                                SettingsContent.kb_theme = 10;
+                                SettingsContent.kb_theme = 11;
                                 SettingsContent.restore_theme_defaults();
                             }
                         }

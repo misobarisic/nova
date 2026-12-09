@@ -214,6 +214,9 @@ export global SettingsBridge {
     // Settings → Appearance styles; the float radii/spacing above and below
     // are derived from them (Rust `CardStyle`/`ButtonStyle`).
     in-out property <int> card_style_index: 0;
+    // Episode card titles: 0 on the still (default), 1 below it
+    // (Rust `EpisodeTitlePlacement`). The episodes leaf reads it directly.
+    in-out property <int> episode_title_placement_index: 0;
     in-out property <int> button_style_index: 0;
     in-out property <bool> compact_cards: false;
     in-out property <float> button_corner_radius: 100;

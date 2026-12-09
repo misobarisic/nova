@@ -557,6 +557,7 @@ impl Bridge {
             app.set_home_backdrop_size(settings.home_backdrop_size.index());
             app.set_detail_backdrop_size(settings.detail_backdrop_size.index());
             app.set_hero_title_alignment(settings.hero_title_alignment.index());
+            app.set_episode_title_placement_index(settings.episode_title_placement.index());
             app.set_animations(settings.animations);
             app.set_anim_transitions(settings.anim_transitions);
             app.set_anim_hover(settings.anim_hover);
@@ -895,6 +896,9 @@ impl Bridge {
                 card_style: Some(nova_config::CardStyle::from_index(
                     app.get_card_style_index(),
                 )),
+                episode_title_placement: nova_config::EpisodeTitlePlacement::from_index(
+                    app.get_episode_title_placement_index(),
+                ),
                 button_style: Some(nova_config::ButtonStyle::from_index(
                     app.get_button_style_index(),
                 )),
@@ -928,6 +932,7 @@ impl Bridge {
         app.set_home_backdrop_size(settings.home_backdrop_size.index());
         app.set_detail_backdrop_size(settings.detail_backdrop_size.index());
         app.set_hero_title_alignment(settings.hero_title_alignment.index());
+        app.set_episode_title_placement_index(settings.episode_title_placement.index());
         let progress_scope_changed = {
             let mut state = self.shared.lock().unwrap();
             let progress_scope_changed = state.cache_settings.include_specials_in_progress
