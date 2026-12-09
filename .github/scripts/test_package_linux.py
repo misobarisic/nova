@@ -13,25 +13,39 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = (ROOT / '.github/scripts/package-linux.sh').read_text()
 EXPECTED_TOOLS = [
     (
-        'https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage',
-        '$tools_dir/linuxdeploy-x86_64.AppImage',
-        'c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d',
+        'https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-${arch}.AppImage',
+        '$tools_dir/linuxdeploy-${arch}.AppImage',
+        '$linuxdeploy_sha256',
     ),
     (
-        'https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage',
-        '$tools_dir/linuxdeploy-plugin-appimage-x86_64.AppImage',
-        '992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3',
+        'https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-${arch}.AppImage',
+        '$tools_dir/linuxdeploy-plugin-appimage-${arch}.AppImage',
+        '$plugin_sha256',
     ),
+]
+# Reviewed per-architecture pins: (arch, deb arch, linuxdeploy, plugin).
+EXPECTED_PINS = [
+    ('x86_64', 'amd64',
+     'c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d',
+     '992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3'),
+    ('aarch64', 'arm64',
+     '620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff',
+     '83c292149274965a865dcd44c135cfca8ba28c6b7de3eb628d4b8b5f248af17c'),
 ]
 
 
 class LinuxToolPinTests(unittest.TestCase):
     def test_tools_use_reviewed_dated_urls_and_exact_hashes(self):
         downloads = re.findall(
-            r'^download_verified \\\n  "([^"\n]+)" \\\n  "([^"\n]+)" \\\n  "([0-9a-f]{64})"$',
+            r'^download_verified \\\n  "([^"\n]+)" \\\n  "([^"\n]+)" \\\n  "([^"\n]+)"$',
             SCRIPT, re.MULTILINE,
         )
         self.assertEqual(downloads, EXPECTED_TOOLS)
+        pins = re.findall(
+            r'^  ([a-z0-9_]+)\)\n    deb_arch=([a-z0-9]+)\n    linuxdeploy_sha256=([0-9a-f]{64})\n    plugin_sha256=([0-9a-f]{64})\n',
+            SCRIPT, re.MULTILINE,
+        )
+        self.assertEqual(pins, EXPECTED_PINS)
         self.assertNotIn('/download/continuous/', SCRIPT)
 
     @unittest.skipUnless(shutil.which('bash') and shutil.which('sha256sum'), 'requires packaging shell tools')

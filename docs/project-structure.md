@@ -78,9 +78,9 @@ and Windows GNU and ARM64 Android target checks. Test/script changes also trigge
 Android Nix shell with `--no-default-features --features android,update-check --lib -p nova`
 and `--target aarch64-linux-android`.
 Pushing a Git tag selects the `cd-release` Cargo profile through the workflow's
-`NOVA_RELEASE_PROFILE`, building four Android APKs, a Linux
-x86_64 `.deb` and AppImage, and a Windows x86_64 ZIP, then attaches all seven
-files to a GitHub Release. Android release filenames are
+`NOVA_RELEASE_PROFILE`, building four Android APKs, a Linux `.deb` and
+AppImage for each of x86_64 and aarch64, and a Windows x86_64 ZIP, then
+attaches all nine files to a GitHub Release. Android release filenames are
 `Nova-Android-arm64-v8a-<version>.apk`, `Nova-Android-armeabi-v7a-<version>.apk`,
 `Nova-Android-x86_64-<version>.apk`, and `Nova-Android-universal-<version>.apk`
 (version is the tag without its leading `v`, with `/` replaced by `-`).
@@ -94,8 +94,12 @@ places the executable, DLLs, and license/source notices directly inside it.
 The Actions upload uses `archive: false`, so downloading the build artifact
 returns that ZIP directly. The release job downloads it by artifact ID with
 `skip-decompress: true` to preserve the ZIP for publishing. Linux release
-files are named `nova-x86_64-<tag>.deb` and
-`nova-x86_64-<tag>.AppImage`; both come from one native Ubuntu 22.04 build.
+files are named `Nova-Linux-<arch>-<version>.deb` and
+`Nova-Linux-<arch>-<version>.AppImage` (`x86_64` or `aarch64`, Rust's arch name,
+which the AppImage updater matches); `linux-build` is a matrix of native
+Ubuntu 22.04 builds (`ubuntu-22.04` and `ubuntu-22.04-arm`), each packaging its
+own architecture (`package-linux.sh` picks pins and the Debian arch from
+`uname -m`); the release job merges the `nova-linux-*` artifacts.
 The `.deb` declares shared-library dependencies, while the AppImage bundles
 libraries using linuxdeploy. Nova uses Slint's Winit/FemtoVG backend; Qt is
 not required.

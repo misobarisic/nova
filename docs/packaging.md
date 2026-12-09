@@ -8,10 +8,16 @@ remain separate from the tag release graph.
 `.github/scripts/package-linux.sh` uses dated upstream assets, with SHA-256
 verification before execution. The pins match Reader's reviewed packaging tools:
 
-| Tool | Upstream release | SHA-256 |
-| --- | --- | --- |
-| linuxdeploy | `1-alpha-20251107-1` | `c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d` |
-| linuxdeploy-plugin-appimage | `1-alpha-20250213-1` | `992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3` |
+| Tool | Upstream release | Arch | SHA-256 |
+| --- | --- | --- | --- |
+| linuxdeploy | `1-alpha-20251107-1` | x86_64 | `c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d` |
+| linuxdeploy-plugin-appimage | `1-alpha-20250213-1` | x86_64 | `992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3` |
+| linuxdeploy | `1-alpha-20251107-1` | aarch64 | `620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff` |
+| linuxdeploy-plugin-appimage | `1-alpha-20250213-1` | aarch64 | `83c292149274965a865dcd44c135cfca8ba28c6b7de3eb628d4b8b5f248af17c` |
+
+The aarch64 pins (added for v0.0.77) match GitHub's published digest for
+linuxdeploy and a direct download for the plugin, whose release publishes no
+digests; the same method reproduced the x86_64 plugin pin.
 
 Both downloads were checked against these hashes when fixing v0.0.53's checksum
 failure. `continuous` assets change in place and must not be combined with a

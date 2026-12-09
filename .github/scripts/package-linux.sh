@@ -52,19 +52,39 @@ download_verified() {
   chmod 755 "$output"
 }
 
+# The build host's architecture. File names use the kernel/Rust name
+# (x86_64, aarch64): the in-app updater looks for `Nova-Linux-<arch>-` with
+# Rust's `std::env::consts::ARCH`. The .deb uses Debian's (amd64, arm64).
+arch="$(uname -m)"
 # Dated releases isolate packaging from continuous updates; verified SHA-256
 # pins still fail closed if upstream replaces a dated asset. See docs/packaging.md.
+case "$arch" in
+  x86_64)
+    deb_arch=amd64
+    linuxdeploy_sha256=c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+    plugin_sha256=992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3
+    ;;
+  aarch64)
+    deb_arch=arm64
+    linuxdeploy_sha256=620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff
+    plugin_sha256=83c292149274965a865dcd44c135cfca8ba28c6b7de3eb628d4b8b5f248af17c
+    ;;
+  *)
+    echo "Unsupported Linux packaging architecture: $arch" >&2
+    exit 1
+    ;;
+esac
 download_verified \
-  "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage" \
-  "$tools_dir/linuxdeploy-x86_64.AppImage" \
-  "c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d"
+  "https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-${arch}.AppImage" \
+  "$tools_dir/linuxdeploy-${arch}.AppImage" \
+  "$linuxdeploy_sha256"
 download_verified \
-  "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-x86_64.AppImage" \
-  "$tools_dir/linuxdeploy-plugin-appimage-x86_64.AppImage" \
-  "992d502a248e14ab185448ddf6f6e7d25558cb84d4623c354c3af350c25fccb3"
+  "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-appimage-${arch}.AppImage" \
+  "$tools_dir/linuxdeploy-plugin-appimage-${arch}.AppImage" \
+  "$plugin_sha256"
 
-appimage="$dist/Nova-Linux-x86_64-${artifact_tag}.AppImage"
-deb_file="$dist/Nova-Linux-x86_64-${artifact_tag}.deb"
+appimage="$dist/Nova-Linux-${arch}-${artifact_tag}.AppImage"
+deb_file="$dist/Nova-Linux-${arch}-${artifact_tag}.deb"
 app_icon="$appdir/usr/share/icons/hicolor/512x512/apps/nova.png"
 icon_512="$work/nova-512.png"
 
@@ -95,7 +115,7 @@ Maintainer: Nova project <50531162+misobarisic@users.noreply.github.com>
 Standards-Version: 4.6.0
 
 Package: nova
-Architecture: amd64
+Architecture: $deb_arch
 Depends: \${shlibs:Depends}, \${misc:Depends}
 Description: Cross-platform media catalog and player
  Nova is a media catalog and player for desktop and Android.
@@ -114,7 +134,7 @@ Package: nova
 Version: $debian_version
 Section: video
 Priority: optional
-Architecture: amd64
+Architecture: $deb_arch
 Maintainer: Nova project <50531162+misobarisic@users.noreply.github.com>
 Depends: $dependencies
 Description: Cross-platform media catalog and player
@@ -126,7 +146,7 @@ dpkg-deb --root-owner-group --build "$deb_root" "$deb_file"
 # AppImage tools are AppImages themselves. This lets the build work on hosted
 # runners without relying on FUSE being available.
 export APPIMAGE_EXTRACT_AND_RUN=1
-export ARCH=x86_64
+export ARCH="$arch"
 
 linuxdeploy_args=(
   --appdir "$appdir"
@@ -137,7 +157,7 @@ linuxdeploy_args=(
 
 LINUXDEPLOY_OUTPUT_VERSION="$debian_version" \
 LDAI_OUTPUT="$appimage" \
-  "$tools_dir/linuxdeploy-x86_64.AppImage" \
+  "$tools_dir/linuxdeploy-${arch}.AppImage" \
     "${linuxdeploy_args[@]}" --output appimage
 
 test -s "$appimage"
