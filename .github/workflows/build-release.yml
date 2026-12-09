@@ -431,10 +431,11 @@ jobs:
           # The ARM runner was stopped (exit 143) under memory pressure with
           # cd-release twice: v0.0.77 at four jobs, v0.0.78 at two jobs with
           # swap, still compiling dependencies after 54 min. Plain release
-          # (no fat LTO, parallel codegen units) needs far less per crate.
+          # (no fat LTO, parallel codegen units) needs far less per crate, so
+          # it keeps all four cores; swap stays as headroom.
           - arch: aarch64
             runner: ubuntu-22.04-arm
-            jobs: 2
+            jobs: 4
             swap: 8
             profile: release
     runs-on: ${{ matrix.runner }}
