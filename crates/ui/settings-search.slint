@@ -32,6 +32,8 @@ export global SettingsSearch {
                 if SettingsBridge.player_backend_index == 0 {
                     let picture = self.candidate("picture_scale", @tr("Picture"), @tr("Fit to screen") + " " + @tr("Fill screen (crop)") + " " + @tr("Stretch") + " Picture scaling crop zoom fill stretch aspect ratio 16:9 4:3 21:9", 9, SettingsContent.kb_player_picture_row());
                     if self.matches(picture) { return picture; }
+                    let control_bar = self.candidate("control_bar", @tr("Control bar"), @tr("Full") + " " + @tr("Compact") + " Control bar player buttons picture screenshot gear", 9, SettingsContent.kb_player_control_bar_row());
+                    if self.matches(control_bar) { return control_bar; }
                     let recovery = self.candidate("auto_retry_streams", @tr("Automatically try another source"), "Automatically try another source retry recovery buffering stalled", 9, SettingsContent.kb_player_recovery_row());
                     if self.matches(recovery) { return recovery; }
                     let dialogue = self.candidate("dialogue_boost", SettingsBridge.listening_label(0), "Dialogue boost speech voices equalizer night listening", 9, SettingsContent.kb_player_listening_row());

@@ -8,6 +8,15 @@ export global PlayerOsdBridge {
     in-out property <string> stats_notice;
     callback stats_copy();
     callback stats_visibility_changed(bool);
+    // Title actions in the player's More menu (phone/desktop top bar; TV gear
+    // group). Availability is published with the playing title; the actions
+    // leave playback for the title's page or stream chooser.
+    in-out property <bool> title_actions_available;
+    // Series only: opens the title page on its Episodes tab.
+    in-out property <bool> title_episodes_available;
+    callback choose_title_streams();
+    callback show_title_info();
+    callback show_title_episodes();
     in-out property <string> sleep_timer_label;
     in-out property <string> sleep_timer_notice;
     in-out property <bool> sleep_timer_available;

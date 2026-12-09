@@ -2122,6 +2122,11 @@ impl Bridge {
             app.set_player_episode_title(context.osd_episode_title.clone().into());
             app.set_player_show_title(context.title.clone().into());
             app.set_player_media_summary(context.media_summary.clone().into());
+            // The player's More menu acts on this title (page, episodes, streams).
+            let osd = app.global::<crate::PlayerOsdBridge>();
+            let titled = !context.media_id.is_empty() && !context.media_type.is_empty();
+            osd.set_title_actions_available(titled);
+            osd.set_title_episodes_available(titled && context.media_type != "movie");
             app.set_screenshot_busy(false);
             app.set_screenshot_notice(SharedString::default());
         }

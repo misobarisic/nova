@@ -534,6 +534,7 @@ impl Bridge {
             let bridge = app.global::<crate::SettingsBridge>();
             bridge.set_picture_scale_index(i32::from(settings.picture_scale));
             bridge.set_picture_aspect_index(i32::from(settings.picture_aspect));
+            bridge.set_control_bar_index(settings.control_bar.index());
             app.set_prefetch_next_episode_streams(settings.prefetch_next_episode_streams);
             app.set_show_chapters(settings.show_chapters);
             app.set_keep_controls_visible_while_paused(settings.keep_controls_visible_while_paused);
@@ -873,6 +874,10 @@ impl Bridge {
                     .global::<crate::SettingsBridge>()
                     .get_picture_aspect_index()
                     .clamp(0, 6) as u8,
+                control_bar: nova_config::ControlBar::from_index(
+                    app.global::<crate::SettingsBridge>()
+                        .get_control_bar_index(),
+                ),
                 prefetch_next_episode_streams: app.get_prefetch_next_episode_streams(),
                 show_chapters: app.get_show_chapters(),
                 keep_controls_visible_while_paused: app.get_keep_controls_visible_while_paused(),

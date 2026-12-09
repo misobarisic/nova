@@ -6306,3 +6306,39 @@ msgstr "Na slici"
 
 msgid "Below the image"
 msgstr "Ispod slike"
+
+msgid "Control bar"
+msgstr "Traka kontrola"
+
+msgid "Full"
+msgstr "Puna"
+
+msgid "Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear."
+msgstr "Puna zadržava sve kontrole na traci; kompaktna premješta sliku i snimanje zaslona u zupčanik."
+
+msgid "Audio & subtitles"
+msgstr "Zvuk i titlovi"
+
+msgid "Speed"
+msgstr "Brzina"
+
+msgid "Picture"
+msgstr "Slika"
+
+msgid "Skipping"
+msgstr "Preskakanje"
+
+msgid "Chapters, bookmarks, timer…"
+msgstr "Poglavlja, oznake, mjerač spavanja…"
+
+msgid "Streams and episodes"
+msgstr "Izvori i epizode"
+
+msgid "All available streams"
+msgstr "Svi dostupni streamovi"
+
+msgid "Show info"
+msgstr "Informacije o naslovu"
+
+msgid "Open the title page"
+msgstr "Otvorite stranicu naslova"

@@ -906,6 +906,74 @@ impl Bridge {
         }
     }
 
+    /// Player More menu: leave playback for the playing title's page, on its
+    /// Episodes tab when asked (series only). The same hand-off as the
+    /// end-of-playback "Details" action, but available mid-playback.
+    pub(super) fn player_open_title(&self, episodes: bool) {
+        if self.party_active() {
+            return;
+        }
+        let Some(context) = self.playback_end_context() else {
+            return;
+        };
+        if self
+            .execute_playback_action(nova_playback_api::PlaybackAction::Stop)
+            .is_err()
+        {
+            return;
+        }
+        self.open_preview(context.preview(), 0, false, None, false);
+        if let Some(app) = self.app() {
+            app.set_detail_deep_stream(false);
+            app.set_stream_selector_open(false);
+            let series = context.session.type_ != "movie";
+            self.detail_tab_picked(if episodes && series { 3 } else { 0 });
+        }
+    }
+
+    /// Player More menu: pick another stream for what is playing. A series
+    /// episode the open title page already knows goes straight to its stream
+    /// picker (as Up Next's Choose streams does for the next episode); a
+    /// movie opens its picker; anything else lands on the title page.
+    pub(super) fn player_choose_streams(&self) {
+        if self.party_active() {
+            return;
+        }
+        let Some(context) = self.playback_end_context() else {
+            return;
+        };
+        let movie = context.session.type_ == "movie";
+        let known = !movie
+            && self.app().is_some_and(|app| app.get_modal_visible())
+            && self
+                .shared
+                .lock()
+                .unwrap()
+                .modal_item
+                .as_ref()
+                .is_some_and(|m| {
+                    m.id == context.session.title
+                        && m.type_ == context.session.type_
+                        && m.videos.iter().any(|v| v.id == context.session.episode)
+                });
+        if self
+            .execute_playback_action(nova_playback_api::PlaybackAction::Stop)
+            .is_err()
+        {
+            return;
+        }
+        if known {
+            self.episode_streams_by_id(&context.session.title, &context.session.episode);
+            return;
+        }
+        self.open_preview(context.preview(), 0, false, None, movie);
+        if !movie && let Some(app) = self.app() {
+            app.set_detail_deep_stream(false);
+            app.set_stream_selector_open(false);
+            self.detail_tab_picked(3);
+        }
+    }
+
     pub(super) fn playback_end_next(&self) {
         let Some(context) = self.current_playback_end_action() else {
             return;

@@ -2897,6 +2897,10 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
             Some("square") => tr("Square").into(),
             _ => value.to_string(),
         },
+        "control_bar" => match value.as_str() {
+            Some("compact") => tr("Compact").into(),
+            _ => tr("Full").into(),
+        },
         "episode_title_placement" => match value.as_str() {
             Some("below_image") => tr("Below the image").into(),
             _ => tr("On the image").into(),

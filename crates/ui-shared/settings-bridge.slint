@@ -161,6 +161,9 @@ export global SettingsBridge {
     // Settings → Player → Picture default (see CacheSettings::picture_*).
     in-out property <int> picture_scale_index: 0;
     in-out property <int> picture_aspect_index: 0;
+    // Player control bar: 0 Full (default), 1 Compact (Rust `ControlBar`). The
+    // player reads it directly.
+    in-out property <int> control_bar_index: 0;
     in-out property <bool> android_auto_continue: false;
     in-out property <bool> android_pip_enabled: true;
     in-out property <bool> android_auto_rotate: true;

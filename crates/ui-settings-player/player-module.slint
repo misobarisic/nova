@@ -943,6 +943,24 @@ export component SettingsPlayerModule inherits Window {
                             }
                         }
                     }
+                    SettingsRow {
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();
+                        setting-key: "control_bar";
+                        row-title: @tr("Control bar");
+                        row-desc: @tr("Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear.");
+                        Segmented {
+                            labels: [@tr("Full"), @tr("Compact")];
+                            current_index: SettingsBridge.control_bar_index;
+                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();
+                            picked(i) => {
+                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                                SettingsBridge.kb_zone = 9;
+                                SettingsContent.kb_pr = SettingsContent.kb_player_control_bar_row();
+                                SettingsBridge.control_bar_index = i;
+                                SettingsContent.schedule_setting("control_bar");
+                            }
+                        }
+                    }
                 }
             }
 

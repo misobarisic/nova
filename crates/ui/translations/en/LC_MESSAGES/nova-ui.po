@@ -2478,3 +2478,39 @@ msgstr "On the image"
 
 msgid "Below the image"
 msgstr "Below the image"
+
+msgid "Control bar"
+msgstr "Control bar"
+
+msgid "Full"
+msgstr "Full"
+
+msgid "Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear."
+msgstr "Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear."
+
+msgid "Audio & subtitles"
+msgstr "Audio & subtitles"
+
+msgid "Speed"
+msgstr "Speed"
+
+msgid "Picture"
+msgstr "Picture"
+
+msgid "Skipping"
+msgstr "Skipping"
+
+msgid "Chapters, bookmarks, timer…"
+msgstr "Chapters, bookmarks, timer…"
+
+msgid "Streams and episodes"
+msgstr "Streams and episodes"
+
+msgid "All available streams"
+msgstr "All available streams"
+
+msgid "Show info"
+msgstr "Show info"
+
+msgid "Open the title page"
+msgstr "Open the title page"

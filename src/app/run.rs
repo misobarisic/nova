@@ -1360,6 +1360,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.global::<crate::PlayerOsdBridge>()
         .on_sleep_timer_changed(move |mode, value| b.sleep_timer_ui(mode, value));
+    // Player More menu (phone/desktop top bar; TV gear group).
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_choose_title_streams(move || b.player_choose_streams());
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_show_title_info(move || b.player_open_title(false));
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_show_title_episodes(move || b.player_open_title(true));
     let b = bridge.clone();
     app.on_playback_end_next(move || b.playback_end_next());
     let b = bridge.clone();

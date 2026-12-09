@@ -350,6 +350,55 @@ component PictureStepRow inherits Rectangle {
     }
 }
 
+// The title-level actions: pick a stream, try another one, open the series'
+// episodes or the title's page. Shared by the phone/desktop top-bar More menu
+// and TV's "Streams and episodes" gear group. Keyboard rows: 0 choose, 1 try
+// another, 2 episodes (series only), then info.
+component TitleActions inherits VerticalLayout {
+    in property <int> focused_idx: -1;
+    in property <bool> try_enabled: false;
+    callback choose_streams();
+    callback try_another();
+    callback episodes();
+    callback info();
+    callback reveal(length, length);
+    spacing: 4px;
+    private property <bool> usable: PlayerOsdBridge.title_actions_available && !PartyBridge.active && !PartyBridge.busy;
+    MenuRow {
+        reveal(y, h) => { root.reveal(y, h); }
+        label: @tr("Choose streams");
+        value: @tr("All available streams");
+        enabled: root.usable;
+        focused: root.focused_idx == 0;
+        activate => { root.choose_streams(); }
+    }
+    MenuRow {
+        reveal(y, h) => { root.reveal(y, h); }
+        icon: @image-url("../../assets/icons/player/refresh-cw.svg");
+        label: @tr("Try another stream");
+        value: @tr("Keep position and track preferences");
+        enabled: root.try_enabled;
+        focused: root.focused_idx == 1;
+        activate => { root.try_another(); }
+    }
+    if PlayerOsdBridge.title_episodes_available: MenuRow {
+        reveal(y, h) => { root.reveal(y, h); }
+        icon: @image-url("../../assets/icons/player/list-video.svg");
+        label: @tr("Episodes");
+        enabled: root.usable;
+        focused: root.focused_idx == 2;
+        activate => { root.episodes(); }
+    }
+    MenuRow {
+        reveal(y, h) => { root.reveal(y, h); }
+        label: @tr("Show info");
+        value: @tr("Open the title page");
+        enabled: root.usable;
+        focused: root.focused_idx == (PlayerOsdBridge.title_episodes_available ? 3 : 2);
+        activate => { root.info(); }
+    }
+}
+
 component SettingsMenu inherits Rectangle {
     in property <bool> reveal_direct_subtitle_tool: false;
     // Opened from the footer speed button: a compact speed-only popup with
@@ -393,7 +442,8 @@ component SettingsMenu inherits Rectangle {
     // Current submenu: 0 = root, 1 = hardware decoding (Android/Windows/Linux), 2 =
     // subtitles, 3 = audio, 4 = playback speed, 5 = subtitle appearance,
     // 6 = intro skipping, 7 = chapters, 8 = second subtitles, 9 = bookmarks,
-    // 10 = sleep timer, 11 = night listening, 12 = picture.
+    // 10 = sleep timer, 11 = night listening, 12 = picture, 13 = audio &
+    // subtitles group, 14 = more group, 15 = streams and episodes group (TV).
     // Two-way bound to PlayerOverlay
     // so the keyboard handler can drive it.
     in-out property <int> page: 0;
@@ -408,7 +458,9 @@ component SettingsMenu inherits Rectangle {
         // Replace the page immediately, including its focus and action targets.
         // Only the incoming content is painted during the short push/pop reveal.
         root.page_direction = root.page == 0
-            || ((root.previous_page == 5 || root.previous_page == 8) && root.page == 2) ? -1 : 1;
+            || ((root.previous_page == 5 || root.previous_page == 8) && (root.page == 2 || root.page == 13))
+            || (root.page == 14 && (root.previous_page == 1 || root.previous_page == 7 || root.previous_page == 9 || root.previous_page == 10))
+            || (root.page == 13 && (root.previous_page == 2 || root.previous_page == 3 || root.previous_page == 11)) ? -1 : 1;
         root.previous_page = root.page;
         root.page_revealed = !root.page_motion;
         // Assign both endpoints: a delayed frame must not coalesce a lazy
@@ -513,6 +565,14 @@ component SettingsMenu inherits Rectangle {
     callback back_requested();
     callback subtitle_tool_requested(int);
     callback stats_requested();
+    // More group rows that act on the player rather than opening a page.
+    callback screenshot_requested();
+    callback copy_diagnostics_requested();
+    in property <bool> screenshot_available: false;
+    // TV's "Streams and episodes" group (phone/desktop use the top-bar More menu).
+    callback choose_streams_requested();
+    callback episodes_requested();
+    callback info_requested();
     callback closed();
     function reveal_row(y: length, h: length) {
         let top = y - settings_scroll.absolute-position.y;
@@ -548,13 +608,16 @@ component SettingsMenu inherits Rectangle {
             return @tr("Playback speed");
         }
         if root.page == 5 { return @tr("Subtitle appearance and timing"); }
-        if root.page == 6 { return @tr("Intro skipping"); }
+        if root.page == 6 { return @tr("Skipping"); }
         if root.page == 7 { return @tr("Chapters"); }
         if root.page == 8 { return @tr("Second subtitles"); }
         if root.page == 9 { return @tr("Scene bookmarks"); }
         if root.page == 10 { return @tr("Sleep timer"); }
         if root.page == 11 { return @tr("Night listening and dialogue"); }
         if root.page == 12 { return @tr("Picture"); }
+        if root.page == 13 { return @tr("Audio & subtitles"); }
+        if root.page == 14 { return @tr("More"); }
+        if root.page == 15 { return @tr("Streams and episodes"); }
         return @tr("Playback");
     }
 
@@ -699,7 +762,10 @@ component SettingsMenu inherits Rectangle {
                     width: 100%;
                     spacing: 4px;
 
-                    // Root categories.
+                    // Root: five groups (a sixth on TV, which has no top-bar More).
+                    // Each opens the existing page(s) for that topic; the rows'
+                    // focused_idx values are the keyboard rows used by
+                    // PlayerOverlay.kb_menu_pick.
                     if root.page == 0: VerticalLayout {
                         width: 100%;
                         spacing: 4px;
@@ -707,59 +773,130 @@ component SettingsMenu inherits Rectangle {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 2; submenu: true;
                             icon: @image-url("../../assets/icons/player/captions.svg");
-                            label: @tr("Subtitles");
-                            value: root.sub_off ? @tr("Off") : root.sub_label;
+                            label: @tr("Audio & subtitles");
+                            value: root.audio_label == "" ? (root.sub_off ? "" : root.sub_label)
+                                : root.sub_off ? root.audio_label : root.audio_label + " · " + root.sub_label;
                             focused: root.focused_idx == 0;
-                            activate => { root.page = 2; }
-                        }
-                        MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            icon_kind: 1; submenu: true;
-                            icon: @image-url("../../assets/icons/player/eighth-note.svg");
-                            label: @tr("Audio");
-                            value: root.audio_label;
-                            focused: root.focused_idx == 1;
-                            activate => { root.page = 3; }
-                        }
-                        if root.decoder_available: MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            icon_kind: 4; submenu: true;
-                            icon: @image-url("../../assets/icons/player/cpu.svg");
-                            label: @tr("Hardware decoding");
-                            value: root.hwdec_label != "" ? root.hwdec_label : "…";
-                            focused: root.focused_idx == 2;
-                            activate => { root.page = 1; }
+                            activate => { root.page = 13; }
                         }
                         // Same value as Settings → Player (per device).
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 3; submenu: true;
                             icon: @image-url("../../assets/icons/player/gauge.svg");
-                            label: @tr("Playback speed");
+                            label: @tr("Speed");
                             enabled: !PartyBridge.busy;
                             value: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : PlaybackSpeed.label(root.playback_speed);
-                            focused: root.focused_idx == (root.decoder_available ? 3 : 2);
+                            focused: root.focused_idx == 1;
                             activate => { root.page = 4; }
+                        }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/ratio.svg");
+                            label: @tr("Picture");
+                            value: root.picture_summary();
+                            focused: root.focused_idx == 2;
+                            activate => { root.page = 12; }
                         }
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 3; submenu: true;
                             icon: @image-url("../../assets/icons/player/skip-forward.svg");
-                            label: @tr("Intro skipping");
+                            label: @tr("Skipping");
                             value: root.intro_skip_override_index < 0
                                 ? @tr("Default ({})", SettingsBridge.intro_skip_mode_index == 0 ? @tr("Off")
                                     : SettingsBridge.intro_skip_mode_index == 1 ? @tr("Show skip prompt") : @tr("Auto skip"))
                                 : root.intro_skip_override_index == 0 ? @tr("Off")
                                 : root.intro_skip_override_index == 1 ? @tr("Show skip prompt") : @tr("Auto skip");
-                            focused: root.focused_idx == (root.decoder_available ? 4 : 3);
+                            focused: root.focused_idx == 3;
                             activate => { root.page = 6; }
                         }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/sliders-horizontal.svg");
+                            label: @tr("More");
+                            value: @tr("Chapters, bookmarks, timer…");
+                            focused: root.focused_idx == 4;
+                            activate => { root.page = 14; }
+                        }
+                        if InterfaceStyle.tv: MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/list-video.svg");
+                            label: @tr("Streams and episodes");
+                            focused: root.focused_idx == 5;
+                            activate => { root.page = 15; }
+                        }
+                    }
+
+                    // Audio & subtitles: the track pages plus the subtitle tools.
+                    if root.page == 13: VerticalLayout {
+                        width: 100%;
+                        spacing: 4px;
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            icon_kind: 1; submenu: true;
+                            label: @tr("Audio");
+                            value: root.audio_label;
+                            focused: root.focused_idx == 0;
+                            activate => { root.page = 3; }
+                        }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            icon_kind: 2; submenu: true;
+                            label: @tr("Subtitles");
+                            value: root.sub_off ? @tr("Off") : root.sub_label;
+                            focused: root.focused_idx == 1;
+                            activate => { root.page = 2; }
+                        }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/eighth-note.svg");
+                            label: @tr("Night listening and dialogue");
+                            value: @tr("This device");
+                            focused: root.focused_idx == 2;
+                            activate => { root.page = 11; }
+                        }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/sliders-horizontal.svg");
+                            label: @tr("Appearance & timing");
+                            focused: root.focused_idx == 3;
+                            activate => { root.page = 5; }
+                        }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            submenu: true;
+                            icon: @image-url("../../assets/icons/player/languages.svg");
+                            label: @tr("Second subtitles");
+                            value: root.secondary_sub_track_label != "" ? root.secondary_sub_track_label : @tr("Off");
+                            focused: root.focused_idx == 4;
+                            activate => { root.page = 8; }
+                        }
+                        if !PlayerOsdBridge.is_android: MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            icon_kind: 2;
+                            label: @tr("Add subtitle file…");
+                            focused: root.focused_idx == 5;
+                            activate => { root.pick_subtitle_file(); }
+                        }
+                    }
+
+                    // More: chapters, bookmarks, sleep timer, screenshot, decoder and
+                    // diagnostics. Row order matches PlayerOverlay.more_row().
+                    if root.page == 14: VerticalLayout {
+                        width: 100%;
+                        spacing: 4px;
                         if root.player_chapters.length > 0: MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             submenu: true;
                             label: @tr("Chapters");
                             icon: @image-url("../../assets/icons/player/list-video.svg");
-                            focused: root.focused_idx == (root.decoder_available ? 5 : 4);
+                            focused: root.focused_idx == 0;
                             activate => { root.page = 7; }
                         }
                         MenuRow {
@@ -767,50 +904,61 @@ component SettingsMenu inherits Rectangle {
                             submenu: true;
                             icon: @image-url("../../assets/icons/player/bookmark.svg");
                             label: @tr("Scene bookmarks");
-                            focused: root.focused_idx == (root.decoder_available ? 5 : 4) + (root.player_chapters.length > 0 ? 1 : 0);
+                            focused: root.focused_idx == (root.player_chapters.length > 0 ? 1 : 0);
                             activate => { root.page = 9; }
                         }
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
-                            icon: @image-url("../../assets/icons/player/refresh-cw.svg");
-                            label: @tr("Try another stream");
-                            value: @tr("Keep position and track preferences");
-                            enabled: root.try_another_stream_available;
-                            focused: root.focused_idx == (root.decoder_available ? 6 : 5) + (root.player_chapters.length > 0 ? 1 : 0);
-                            activate => { root.try_another_stream(); root.closed(); }
-                        }
-                        MenuRow {
                             label: @tr("Sleep timer"); value: PlayerOsdBridge.sleep_timer_label; submenu: true;
                             icon: @image-url("../../assets/icons/player/moon-star.svg");
                             enabled: PlayerOsdBridge.sleep_timer_available;
-                            focused: root.focused_idx == (root.decoder_available ? 7 : 6) + (root.player_chapters.length > 0 ? 1 : 0);
-                            reveal(y,h) => { root.reveal_row(y,h); }
+                            focused: root.focused_idx == (root.player_chapters.length > 0 ? 2 : 1);
                             activate => { root.page = 10; }
                         }
                         MenuRow {
-                            label: @tr("Night listening and dialogue"); submenu: true;
-                            value: @tr("This device");
-                            icon: @image-url("../../assets/icons/player/eighth-note.svg");
-                            focused: root.focused_idx == (root.decoder_available ? 8 : 7) + (root.player_chapters.length > 0 ? 1 : 0);
-                            reveal(y,h) => { root.reveal_row(y,h); }
-                            activate => { root.page = 11; }
-                        }
-                        MenuRow {
-                            label: @tr("Picture"); submenu: true;
-                            value: root.picture_summary();
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            label: @tr("Take screenshot");
                             icon: @image-url("../../assets/icons/player/ratio.svg");
-                            focused: root.focused_idx == (root.decoder_available ? 9 : 8) + (root.player_chapters.length > 0 ? 1 : 0);
-                            reveal(y,h) => { root.reveal_row(y,h); }
-                            activate => { root.page = 12; }
+                            enabled: root.screenshot_available;
+                            focused: root.focused_idx == (root.player_chapters.length > 0 ? 3 : 2);
+                            activate => { root.screenshot_requested(); }
+                        }
+                        if root.decoder_available: MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            icon_kind: 4; submenu: true;
+                            icon: @image-url("../../assets/icons/player/cpu.svg");
+                            label: @tr("Hardware decoding");
+                            value: root.hwdec_label != "" ? root.hwdec_label : "…";
+                            focused: root.focused_idx == (root.player_chapters.length > 0 ? 4 : 3);
+                            activate => { root.page = 1; }
                         }
                         MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Stats for nerds");
                             value: @tr("This device");
                             icon: @image-url("../../assets/icons/menus/about.svg");
-                            focused: root.focused_idx == (root.decoder_available ? 10 : 9) + (root.player_chapters.length > 0 ? 1 : 0);
-                            reveal(y,h) => { root.reveal_row(y,h); }
+                            focused: root.focused_idx == (root.decoder_available ? 5 : 4) - (root.player_chapters.length > 0 ? 0 : 1);
                             activate => { root.stats_requested(); }
                         }
+                        MenuRow {
+                            reveal(y, h) => { root.reveal_row(y, h); }
+                            label: @tr("Copy diagnostics");
+                            icon: @image-url("../../assets/icons/menus/about.svg");
+                            focused: root.focused_idx == (root.decoder_available ? 6 : 5) - (root.player_chapters.length > 0 ? 0 : 1);
+                            activate => { root.copy_diagnostics_requested(); }
+                        }
+                    }
+
+                    // TV only: the items the phone/desktop top-bar More menu holds.
+                    if root.page == 15: TitleActions {
+                        width: 100%;
+                        focused_idx: root.focused_idx;
+                        try_enabled: root.try_another_stream_available;
+                        reveal(y, h) => { root.reveal_row(y, h); }
+                        choose_streams => { root.choose_streams_requested(); }
+                        try_another => { root.try_another_stream(); root.closed(); }
+                        episodes => { root.episodes_requested(); }
+                        info => { root.info_requested(); }
                     }
 
                     if root.page == 11: VerticalLayout {
@@ -1242,6 +1390,47 @@ component SettingsMenu inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+}
+
+// Phone/desktop top-bar More menu: a small card under the button, dismissed
+// by tapping outside it. The rows are the shared title actions.
+component TitleMenu inherits Rectangle {
+    in property <length> anchor_right;
+    in property <length> anchor_top;
+    in property <length> safe_left;
+    in property <int> focused_idx: -1;
+    in property <bool> try_enabled: false;
+    callback choose_streams();
+    callback try_another();
+    callback episodes();
+    callback info();
+    callback closed();
+    width: 100%;
+    height: 100%;
+    TouchArea { width: 100%; height: 100%; clicked => { root.closed(); } }
+    card := Rectangle {
+        width: Math.max(0px, Math.min(340px, root.width - root.safe_left - 32px));
+        height: card_rows.preferred-height + 16px;
+        x: Math.max(root.safe_left + 16px, root.anchor_right - self.width);
+        y: root.anchor_top;
+        background: Theme.current.player_menu;
+        border-radius: 16px;
+        border-width: 1px;
+        border-color: Theme.current.player_menu_border;
+        drop-shadow-blur: Effects.reduced ? 0px : 24px;
+        drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
+        // Swallow taps on the card so they don't reach the backdrop.
+        TouchArea { width: 100%; height: 100%; }
+        card_rows := TitleActions {
+            x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+            focused_idx: root.focused_idx;
+            try_enabled: root.try_enabled;
+            choose_streams => { root.choose_streams(); }
+            try_another => { root.try_another(); }
+            episodes => { root.episodes(); }
+            info => { root.info(); }
         }
     }
 }
@@ -2117,13 +2306,16 @@ export component PlayerOverlay {
         if index == 16 { return root.footer_next_enabled; }
         if index == 15 { return CastBridge.available; }
         if index == 17 { return root.footer_picture_visible; }
+        // Speed joins the TV strip in Compact (between the subtitles and the gear).
+        if index == 13 { return root.bar_speed_shown && !PartyBridge.busy; }
         if index == 1 { return root.timeline_control_allowed; }
         if index == 3 || index == 4 { return root.tv_can_seek(); }
         // TV has one Audio and subtitles button (5); audio (6) is folded into its sheet.
         if index == 5 { return !root.narrow; }
         if index == 6 { return false; }
         if index == 7 { return true; }
-        if index == 9 { return root.playback_started && !root.screenshot_busy; }
+        // Compact moves Screenshot into the gear's More group.
+        if index == 9 { return root.control_bar_full && root.playback_started && !root.screenshot_busy; }
         if index == 10 { return (root.next_episode_shown || root.skip_segment_shown) && root.timeline_control_allowed; }
         // The Up Next card's middle action (Choose streams).
         if index == 19 { return root.next_episode_shown && root.timeline_control_allowed; }
@@ -2135,6 +2327,10 @@ export component PlayerOverlay {
         if root.next_episode_shown && ((index == 10 && direction > 0) || (index == 11 && direction < 0)) { return 19; }
         if index == 17 { return direction > 0 ? 5 : root.next_episode_button_available ? 16 : 4; }
         if index == 5 && direction < 0 { return 17; }
+        // Compact TV strip: ... CC (5) → Speed (13) → gear (7).
+        if index == 13 { return direction > 0 ? 7 : 5; }
+        if index == 5 && direction > 0 && !root.control_bar_full { return 13; }
+        if index == 7 && direction < 0 && !root.control_bar_full { return 13; }
         if root.next_episode_button_available {
             if index == 4 && direction > 0 { return 16; }
             if index == 16 { return direction > 0 ? 17 : 4; }
@@ -2180,11 +2376,17 @@ export component PlayerOverlay {
         if (root.open_popup == 1) {
             return root.audio_tracks.length;
         }
+        if root.open_popup == 6 { return root.title_menu_n(); }
         if (root.open_popup == 4) {
             if (root.settings_page == 0) {
-                // Subtitles, audio, [decoder on Android/Windows/Linux], playback speed.
-                return (root.decoder_available ? 11 : 10) + (root.player_chapters.length > 0 ? 1 : 0);
+                // Audio & subtitles, Speed, Picture, Skipping, More (+ TV: Streams and episodes).
+                return InterfaceStyle.tv ? 6 : 5;
             }
+            // Audio, Subtitles, Night listening, Appearance, Second subtitles, [Add subtitle file].
+            if root.settings_page == 13 { return PlayerOsdBridge.is_android ? 5 : 6; }
+            // [Chapters], Bookmarks, Sleep timer, Screenshot, [Hardware decoding], Stats, Copy diagnostics.
+            if root.settings_page == 14 { return 5 + (root.player_chapters.length > 0 ? 1 : 0) + (root.decoder_available ? 1 : 0); }
+            if root.settings_page == 15 { return root.title_menu_n(); }
             if (root.settings_page == 1) {
                 return 3;
             }
@@ -2208,6 +2410,30 @@ export component PlayerOverlay {
             }
         }
         return 0;
+    }
+
+    // Rows of the title actions (Choose streams, Try another, [Episodes], Show info).
+    function title_menu_n() -> int { return PlayerOsdBridge.title_episodes_available ? 4 : 3; }
+    // Which page a leaf returns to, and the row to land on there.
+    function settings_parent(page: int) -> int {
+        return (page == 1 || page == 7 || page == 9 || page == 10) ? 14
+            : (page == 2 || page == 3 || page == 5 || page == 8 || page == 11) ? 13 : 0;
+    }
+    function more_row(page: int) -> int {
+        let chapters = root.player_chapters.length > 0 ? 1 : 0;
+        return page == 7 ? 0 : page == 9 ? chapters : page == 10 ? chapters + 1
+            : page == 1 ? chapters + 3 : 0;
+    }
+    function settings_parent_row(page: int) -> int {
+        if page == 13 { return 0; }
+        if page == 4 { return 1; }
+        if page == 12 { return 2; }
+        if page == 6 { return 3; }
+        if page == 14 { return 4; }
+        if page == 15 { return 5; }
+        if root.settings_parent(page) == 14 { return root.more_row(page); }
+        // Audio & subtitles group.
+        return page == 3 ? 0 : page == 2 ? 1 : page == 11 ? 2 : page == 5 ? 3 : 4;
     }
 
     // Back out of the settings panel: one page at a time, then close.
@@ -2234,15 +2460,11 @@ export component PlayerOverlay {
             }
             root.kb_menu = focused;
         } else if (root.settings_page != 0) {
-            let return_to_timer = root.settings_page == 10;
-            let return_to_listening = root.settings_page == 11;
-            let return_to_picture = root.settings_page == 12;
+            let leaving = root.settings_page;
             root.subtitle_tools_origin = 0;
-            root.settings_page = 0;
+            root.settings_page = root.settings_parent(leaving);
             // Return to the invoking row, including its scroll position.
-            root.kb_menu = return_to_picture ? (root.decoder_available ? 9 : 8) + (root.player_chapters.length > 0 ? 1 : 0)
-                : return_to_listening ? (root.decoder_available ? 8 : 7) + (root.player_chapters.length > 0 ? 1 : 0)
-                : return_to_timer ? (root.decoder_available ? 7 : 6) + (root.player_chapters.length > 0 ? 1 : 0) : 0;
+            root.kb_menu = root.settings_parent_row(leaving);
         } else {
             root.open_popup = 0;
         }
@@ -2362,6 +2584,15 @@ export component PlayerOverlay {
         return raw;
     }
 
+    // Tab order. Screenshot (9) is absent from the bar when Compact or out of
+    // room, so a step that lands on it moves on once more.
+    function kb_tab(backwards: bool) {
+        root.kb_idx = backwards ? root.kb_prev() : root.kb_next();
+        if !InterfaceStyle.tv && root.kb_idx == 9 && !root.footer_screenshot_visible {
+            root.kb_idx = backwards ? root.kb_prev() : root.kb_next();
+        }
+    }
+
     private property <bool> timeline_control_allowed: !PartyBridge.busy && (!PartyBridge.active || PartyBridge.can_control);
     changed timeline_control_allowed => {
         if !root.timeline_control_allowed { root.tv_cancel_seek(); root.pointer_scrubbing = false; }
@@ -2400,7 +2631,7 @@ export component PlayerOverlay {
         if root.kb_idx == 16 { root.choose_footer_next(); return; }
         if root.kb_idx == 17 { root.open_picture_popup(); return; }
         if root.kb_idx == 15 { CastBridge.show(); return; }
-        if root.kb_idx == 18 { root.toggle_playback_menu(); return; }
+        if root.kb_idx == 18 { root.toggle_title_menu(); return; }
         if root.kb_idx == 14 { root.open_chapters(); return; }
         if (root.kb_idx == 10 && root.skip_segment_shown) {
             root.skip_segment();
@@ -2478,6 +2709,7 @@ export component PlayerOverlay {
             }
             return;
         }
+        if root.open_popup == 6 { root.title_menu_pick(root.kb_menu); return; }
         if (root.open_popup == 2) {
             if root.kb_menu < 2 {
                 root.open_subtitle_tool(root.kb_menu == 0 ? 5 : 8, 2);
@@ -2492,39 +2724,35 @@ export component PlayerOverlay {
             }
         } else if (root.open_popup == 4) {
             if (root.settings_page == 0) {
-                // Open the focused submenu. The rate row is last on both
-                // layouts (Android, Windows and Linux have a decoder row before it).
-                if (root.kb_menu == 0) {
-                    root.settings_page = 2;
-                    root.kb_menu = 0;
-                } else if (root.kb_menu == 1) {
-                    root.settings_page = 3;
-                    root.kb_menu = 0;
-                } else if (root.decoder_available && root.kb_menu == 2) {
+                // Open the focused group. Speed is the only one a watch party can lock.
+                if root.kb_menu == 0 { root.settings_page = 13; root.kb_menu = 0; }
+                else if root.kb_menu == 1 { if !PartyBridge.busy { root.settings_page = 4; root.kb_menu = 0; } }
+                else if root.kb_menu == 2 { root.settings_page = 12; root.kb_menu = 0; }
+                else if root.kb_menu == 3 { root.settings_page = 6; root.kb_menu = 0; }
+                else if root.kb_menu == 4 { root.settings_page = 14; root.kb_menu = 0; }
+                else if InterfaceStyle.tv { root.settings_page = 15; root.kb_menu = 0; }
+            } else if root.settings_page == 13 {
+                if root.kb_menu == 0 { root.settings_page = 3; root.kb_menu = 0; }
+                else if root.kb_menu == 1 { root.settings_page = 2; root.kb_menu = 0; }
+                else if root.kb_menu == 2 { root.settings_page = 11; root.kb_menu = 0; }
+                else if root.kb_menu == 3 { root.settings_page = 5; root.kb_menu = 0; }
+                else if root.kb_menu == 4 { root.settings_page = 8; root.kb_menu = 0; }
+                else if !PlayerOsdBridge.is_android { root.open_popup = 0; root.pick_subtitle_file(); }
+            } else if root.settings_page == 14 {
+                let chapters = root.player_chapters.length > 0 ? 1 : 0;
+                let item = root.kb_menu;
+                if chapters == 1 && item == 0 { root.settings_page = 7; root.kb_menu = 0; }
+                else if item == chapters { root.settings_page = 9; root.kb_menu = 0; }
+                else if item == chapters + 1 { if PlayerOsdBridge.sleep_timer_available { root.settings_page = 10; root.kb_menu = 0; } }
+                else if item == chapters + 2 { root.take_screenshot_from_menu(); }
+                else if root.decoder_available && item == chapters + 3 {
                     root.settings_page = 1;
                     root.kb_menu = root.hw_plus_available ? 0 : 1;
-                } else if root.kb_menu == (root.decoder_available ? 5 : 4) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    root.settings_page = 9; root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 6 : 5) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    if root.try_another_stream_available { root.open_popup = 0; root.try_another_stream(); }
-                } else if root.player_chapters.length > 0 && root.kb_menu == (root.decoder_available ? 5 : 4) {
-                    root.settings_page = 7;
-                    root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 4 : 3) {
-                    root.settings_page = 6;
-                    root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 7 : 6) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    root.settings_page = 10; root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 8 : 7) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    root.settings_page = 11; root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 9 : 8) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    root.settings_page = 12; root.kb_menu = 0;
-                } else if root.kb_menu == (root.decoder_available ? 10 : 9) + (root.player_chapters.length > 0 ? 1 : 0) {
-                    root.open_stats();
-                } else if !PartyBridge.busy {
-                    root.settings_page = 4;
-                    root.kb_menu = 0;
                 }
+                else if item == chapters + (root.decoder_available ? 4 : 3) { root.open_stats(); }
+                else { root.copy_diagnostics(); }
+            } else if root.settings_page == 15 {
+                root.title_menu_pick(root.kb_menu);
             } else if root.settings_page == 12 {
                 root.picture_pick(root.kb_menu, 1);
             } else if root.settings_page == 11 {
@@ -2621,8 +2849,56 @@ export component PlayerOverlay {
         root.tracks_popup_opened(1);
         root.tracks_popup_opened(2);
     }
-    // The gear and the top bar's More (phone/desktop, index.html) open the
-    // same Playback panel; a second press on either closes it.
+    // Title actions (top-bar More on phone/desktop, a gear group on TV). Each
+    // leaves playback for the title's page or stream chooser, except Try
+    // another stream, which stays in the player.
+    function title_menu_pick(idx: int) {
+        let episodes = PlayerOsdBridge.title_episodes_available;
+        let usable = PlayerOsdBridge.title_actions_available && !PartyBridge.active && !PartyBridge.busy;
+        if idx == 1 {
+            if root.try_another_stream_available { root.open_popup = 0; root.try_another_stream(); }
+        } else if !usable {
+            return;
+        } else if idx == 0 {
+            root.open_popup = 0; PlayerOsdBridge.choose_title_streams();
+        } else if episodes && idx == 2 {
+            root.open_popup = 0; PlayerOsdBridge.show_title_episodes();
+        } else {
+            root.open_popup = 0; PlayerOsdBridge.show_title_info();
+        }
+    }
+    // More group: capture a frame from the menu and close it.
+    function take_screenshot_from_menu() {
+        if root.playback_started && !root.screenshot_busy {
+            root.open_popup = 0;
+            root.take_screenshot();
+        }
+    }
+    // More group: Copy diagnostics lives in the Stats panel, so open it and
+    // copy as soon as its report has been built.
+    private property <bool> copy_diagnostics_pending: false;
+    function copy_diagnostics() {
+        root.copy_diagnostics_pending = true;
+        root.open_stats();
+        // A report that is already built needs no wait.
+        if root.stats_rows.length > 0 { root.run_pending_diagnostics_copy(); }
+    }
+    function run_pending_diagnostics_copy() {
+        if root.copy_diagnostics_pending && root.stats_visible && root.stats_rows.length > 0 {
+            root.copy_diagnostics_pending = false;
+            root.stats_copy();
+        }
+    }
+    changed stats_rows => { root.run_pending_diagnostics_copy(); }
+    // The top bar's More (phone/desktop) has its own menu; a second press closes it.
+    function toggle_title_menu() {
+        if root.open_popup == 6 { root.open_popup = 0; }
+        else {
+            root.open_popup = 6;
+        }
+        root.osd_mouse_moved();
+    }
+    // The gear opens the Playback panel; a second press closes it.
     function toggle_playback_menu() {
         if (root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2) {
             root.open_popup = 0;
@@ -2710,6 +2986,7 @@ export component PlayerOverlay {
         if root.kb_idx == 16 && !root.footer_next_enabled { root.kb_idx = 7; }
         if root.kb_idx == 13 && !root.footer_speed_visible { root.kb_idx = 7; }
         if root.kb_idx == 17 && !root.footer_picture_visible { root.kb_idx = 7; }
+        if root.kb_idx == 9 && !root.footer_screenshot_visible { root.kb_idx = 7; }
         if root.kb_idx > root.kb_control_max() && root.kb_idx != 17 && !(root.kb_idx == 18 && root.top_more_shown) { root.kb_idx = 1; }
         if root.is_android && root.kb_idx == 8 { root.kb_idx = 7; }
         if (root.narrow && (root.kb_idx == 5 || root.kb_idx == 6
@@ -2726,6 +3003,8 @@ export component PlayerOverlay {
     changed next_episode_shown => { root.kb_clamp_focus(); }
     changed footer_next_enabled => { root.kb_clamp_focus(); }
     changed footer_speed_visible => { root.kb_clamp_focus(); }
+    changed footer_screenshot_visible => { root.kb_clamp_focus(); }
+    changed bar_speed_shown => { root.kb_clamp_focus(); }
     changed footer_picture_visible => { root.kb_clamp_focus(); if !root.footer_picture_visible && root.picture_direct { root.open_popup = 0; } }
     changed playback_started => {
         if !root.playback_started { root.tv_cancel_seek(); root.pointer_scrubbing = false; root.open_popup = 0; root.kb_idx = 0; root.flash_show = false; }
@@ -2834,10 +3113,49 @@ export component PlayerOverlay {
     // menu rather than squeezing seven touch targets past the safe viewport.
     private property <bool> footer_speed_visible: !InterfaceStyle.tv && !(root.narrow && !root.is_android
         && root.next_episode_button_available && root.width - root.content_left - root.content_right < 292px);
+    // Settings → Player → Control bar. Full keeps every control on the bar;
+    // Compact moves Picture and Screenshot into the gear (and, on TV, adds Speed).
+    private property <bool> control_bar_full: SettingsBridge.control_bar_index == 0;
+    // TV only gains a Speed button in Compact (idx 13); phone/desktop always have it.
+    private property <bool> bar_speed_shown: InterfaceStyle.tv ? !root.control_bar_full : root.footer_speed_visible;
+    // Next episode: a labelled compact pill in Full on wide phone/desktop
+    // windows; icon-only in Compact, on narrow windows, on TV and on Android phones.
+    private property <bool> next_labelled: root.control_bar_full && root.times_in_row && !root.is_android;
+    // Hidden measures for the fit budget below (never painted).
+    time_measure := Text {
+        visible: false; width: 0px; height: 0px;
+        text: root.format_time(root.displayed_position) + " / " + root.format_time(root.duration);
+        font-size: 14px; font-weight: 600;
+    }
+    next_measure := Text {
+        visible: false; width: 0px; height: 0px;
+        text: @tr("Next episode");
+        font-size: 13px; font-weight: 600;
+    }
+    // Phone/desktop row budget: the room right of the times (and the volume
+    // button) against what the buttons need. When it runs short the lowest
+    // priority buttons drop out of the bar (they stay in the gear): Screenshot
+    // first, then Picture, so the row never passes the right inset.
+    private property <length> bar_gap: root.narrow ? 2px : 8px;
+    private property <length> bar_room: root.width - root.content_left - root.content_right
+        - (root.times_in_row ? time_measure.preferred-width + (root.chapter_shortcut_available ? 192px : 0px) + 8px : 0px)
+        - (root.is_android ? 0px : root.ctl + root.bar_gap) - root.bar_gap;
+    private property <length> bar_next_width: !root.next_episode_button_available ? 0px
+        : root.next_labelled ? next_measure.preferred-width + 56px : root.ctl;
+    function bar_need(picture: bool, screenshot: bool) -> length {
+        let buttons = 1 + (root.is_android ? 0 : 1) + (root.narrow ? 0 : 2) + (root.footer_speed_visible ? 1 : 0)
+            + (picture ? 1 : 0) + (screenshot ? 1 : 0);
+        let items = buttons + (root.next_episode_button_available ? 1 : 0);
+        return buttons * root.ctl + root.bar_next_width + items * root.bar_gap;
+    }
     // Picture needs one more 40px slot (2px narrow spacing): below that width
     // it stays in the Playback menu, leaving the existing row unchanged.
-    private property <bool> footer_picture_visible: !(root.narrow && !root.is_android
+    private property <bool> bar_picture_wanted: root.control_bar_full && !(root.narrow && !root.is_android
         && root.width - root.content_left - root.content_right < (root.next_episode_button_available ? 334px : 292px));
+    private property <bool> footer_screenshot_visible: !InterfaceStyle.tv && root.control_bar_full
+        && root.bar_need(root.bar_picture_wanted, true) <= root.bar_room;
+    private property <bool> footer_picture_visible: root.bar_picture_wanted
+        && (InterfaceStyle.tv || root.footer_screenshot_visible || root.bar_need(true, false) <= root.bar_room);
     // Shared deterministic geometry keeps offer avoidance aligned with the
     // conditional centre transport without reaching through its Slint scope.
     // Phone: 56/72/56 with 40px gaps; desktop: a larger 84px play button.
@@ -3128,7 +3446,7 @@ export component PlayerOverlay {
                             }
                             accept
                         } else if (e.text == Key.RightArrow) {
-                            if (root.settings_page == 0) {
+                            if (root.settings_page == 0 || root.settings_page == 13 || root.settings_page == 14 || root.settings_page == 15) {
                                 root.kb_menu_pick();
                             } else if root.settings_page == 2 && root.kb_menu < 2 {
                                 root.kb_menu = 1;
@@ -3228,7 +3546,7 @@ export component PlayerOverlay {
                     root.shortcut_seek(1);
                     accept
                 } else if (e.text == Key.Tab) {
-                    root.kb_idx = e.modifiers.shift ? root.kb_prev() : root.kb_next();
+                    root.kb_tab(e.modifiers.shift);
                     accept
                 } else if (e.text == Key.Return) {
                     if !e.repeat { root.kb_activate(); }
@@ -4164,12 +4482,14 @@ export component PlayerOverlay {
                         vertical-alignment: center;
                     }
                     Rectangle { horizontal-stretch: 1; height: 40px; }
-                    // Wide phone/desktop: a labelled "Next episode" button;
-                    // narrow and TV keep the icon.
+                    // Full on wide phone/desktop windows: a labelled "Next episode"
+                    // pill, as tall and as large in type as the other controls.
+                    // Compact, narrow, TV and Android phones keep the icon.
                     if root.next_episode_button_available: next_episode_button := IconBtn {
-                        property <bool> labelled: root.times_in_row;
-                        width: self.labelled ? next_label.preferred-width + 26px + 8px + 28px : root.ctl;
+                        property <bool> labelled: root.next_labelled;
+                        width: self.labelled ? next_label.preferred-width + 56px : root.ctl;
                         height: root.ctl;
+                        border-radius: self.height / 2;
                         enabled: root.footer_next_enabled;
                         accessible-role: button;
                         accessible-label: @tr("Next episode");
@@ -4186,15 +4506,15 @@ export component PlayerOverlay {
                         }
                         Image {
                             x: next_episode_button.labelled ? 14px : (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                            width: next_episode_button.labelled ? 22px : 26px; height: self.width;
+                            width: next_episode_button.labelled ? 20px : 26px; height: self.width;
                             source: @image-url("../../assets/icons/player/skip-forward.svg");
                             colorize: Theme.current.text_bright;
                         }
                         next_label := Text {
                             visible: next_episode_button.labelled;
-                            x: 14px + 22px + 8px; height: 100%;
+                            x: 14px + 20px + 8px; height: 100%;
                             text: @tr("Next episode");
-                            font-size: 14px; font-weight: 600; color: Theme.current.text_bright;
+                            font-size: 13px; font-weight: 600; color: Theme.current.text_bright;
                             vertical-alignment: center;
                         }
                     }
@@ -4347,7 +4667,7 @@ export component PlayerOverlay {
                         }
                     }
 
-                    if root.footer_speed_visible: speed_button := IconBtn {
+                    if root.bar_speed_shown: speed_button := IconBtn {
                         width: root.ctl; height: root.ctl;
                         enabled: !PartyBridge.busy;
                         base: Theme.current.player_control;
@@ -4367,9 +4687,9 @@ export component PlayerOverlay {
                             root.kb_active = false; root.kb_idx = 13;
                             root.open_speed_popup();
                         }
-                        Text { text: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : Math.mod(Math.round(root.playback_speed * 100), 100) == 0 ? Math.round(root.playback_speed) + "×" : PlaybackSpeed.label(root.playback_speed); font-size: 13px; font-weight: 700; color: Theme.current.text_bright; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : Math.mod(Math.round(root.playback_speed * 100), 100) == 0 ? Math.round(root.playback_speed) + "×" : PlaybackSpeed.label(root.playback_speed); font-size: InterfaceStyle.tv ? 20px : 13px; font-weight: 700; color: Theme.current.text_bright; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    if !InterfaceStyle.tv: screenshot_button := Rectangle {
+                    if root.footer_screenshot_visible: screenshot_button := Rectangle {
                         width: root.ctl; height: root.ctl; border-radius: 10px;
                         property <bool> can_capture: root.playback_started && !root.screenshot_busy;
                         accessible-role: button; accessible-label: @tr("Take screenshot");
@@ -4425,8 +4745,9 @@ export component PlayerOverlay {
                         }
                     }
 
-                    // TV keeps screenshot capture in its remote-control strip.
-                    if InterfaceStyle.tv: IconBtn {
+                    // TV keeps screenshot capture in its remote-control strip (Full);
+                    // Compact leaves it to the gear's More group.
+                    if InterfaceStyle.tv && root.control_bar_full: IconBtn {
                         enabled: root.playback_started && !root.screenshot_busy;
                         focused: root.kb_active && root.kb_idx == 9 && root.open_popup == 0;
                         accessible-role: button; accessible-label: @tr("Take screenshot");
@@ -4632,6 +4953,12 @@ export component PlayerOverlay {
             page <=> root.settings_page;
             back_requested => { root.settings_back(); }
             stats_requested => { root.open_stats(); }
+            screenshot_available: root.playback_started && !root.screenshot_busy;
+            screenshot_requested => { root.take_screenshot_from_menu(); }
+            copy_diagnostics_requested => { root.copy_diagnostics(); }
+            choose_streams_requested => { root.title_menu_pick(0); }
+            episodes_requested => { root.title_menu_pick(2); }
+            info_requested => { root.title_menu_pick(root.title_menu_n() - 1); }
             subtitle_tool_requested(page) => { root.kb_active = false; root.open_subtitle_tool(page, 4); }
             focused_idx: root.kb_active ? root.kb_menu : -1;
             selected_index: root.decoder_selected;
@@ -4693,9 +5020,21 @@ export component PlayerOverlay {
             closed => { root.open_popup = 0; }
         }
     }
+    if root.playback_started && root.open_popup == 6 && !InterfaceStyle.tv: TitleMenu {
+        anchor_right: root.width - root.side_inset - 16px;
+        anchor_top: root.top_bar_y + (root.top_bar_height + (root.narrow ? 40px : 48px)) / 2 + 8px;
+        safe_left: root.safe-left;
+        focused_idx: root.kb_active ? root.kb_menu : -1;
+        try_enabled: root.try_another_stream_available;
+        choose_streams => { root.title_menu_pick(0); }
+        try_another => { root.title_menu_pick(1); }
+        episodes => { root.title_menu_pick(2); }
+        info => { root.title_menu_pick(root.title_menu_n() - 1); }
+        closed => { root.open_popup = 0; }
+    }
     if root.playback_started && root.controls_active && CastBridge.available: CastButton { focused: root.kb_active && root.kb_idx == 15 && root.open_popup == 0; x: Math.max(root.side_inset, root.width - root.side_inset - self.width - 16px - root.top_more_slot); y: root.top_bar_y + (root.top_bar_height - self.height) / 2; }
-    // Top bar More (index.html, phone/desktop): the Playback panel the gear
-    // opens; the gear stays in the bottom row as the preview shows. Keyboard
+    // Top bar More (phone/desktop): its own menu of title actions (choose
+    // streams, try another stream, episodes, show info). Keyboard
     // index 18 sits between Cast and the chapter shortcut; the strip's other
     // indices are unchanged. TV has no top-bar controls (tv.html).
     if root.top_more_shown && root.controls_active: top_more := IconBtn {
@@ -4704,14 +5043,14 @@ export component PlayerOverlay {
         x: root.width - root.side_inset - self.width - 16px;
         y: root.top_bar_y + (root.top_bar_height - self.height) / 2;
         base: Theme.current.player_control;
-        active: root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2;
+        active: root.open_popup == 6;
         focused: root.kb_active && root.kb_idx == 18 && root.open_popup == 0;
         accessible-role: button; accessible-label: @tr("More");
         clicked => {
             if (!root.guard_osd_control()) { return; }
             root.kb_active = false;
             root.kb_idx = 18;
-            root.toggle_playback_menu();
+            root.toggle_title_menu();
         }
         IcMoreHoriz {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;

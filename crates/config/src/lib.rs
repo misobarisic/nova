@@ -364,6 +364,32 @@ impl EpisodeTitlePlacement {
     }
 }
 
+/// Player control bar (Settings → Player → Control bar): Full keeps every
+/// control on the bar; Compact moves Picture and Screenshot into the gear.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlBar {
+    #[default]
+    Full,
+    Compact,
+}
+
+impl ControlBar {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Compact,
+            _ => Self::Full,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Full => 0,
+            Self::Compact => 1,
+        }
+    }
+}
+
 /// Default torrent cache cap in MB (20 GiB).
 fn default_torrent_max_mb() -> u64 {
     20480
@@ -1116,6 +1142,10 @@ cache_settings_type! {
     /// Default aspect-ratio override index (0 = from the video).
     #[serde(default)]
     pub picture_aspect: u8,
+    /// Player control bar: Full (every control) or Compact (Picture and
+    /// Screenshot live in the gear). Synced unless overridden.
+    #[serde(default)]
+    pub control_bar: ControlBar,
     /// Master switch for UI animations (Settings → Look and feel). When off,
     /// every transition and hover effect becomes instant.
     #[serde(default = "default_true")]
@@ -1319,6 +1349,7 @@ impl Default for CacheSettings {
             intro_skip_confidence: IntroSkipConfidence::default(),
             picture_scale: 0,
             picture_aspect: 0,
+            control_bar: ControlBar::default(),
             prefetch_next_episode_streams: true,
             show_chapters: true,
             keep_controls_visible_while_paused: default_keep_controls_visible_while_paused(),
