@@ -1251,12 +1251,6 @@ msgstr "Watch party recommended"
 msgid "Smart downloads"
 msgstr "Smart downloads"
 
-msgid "Keep offline"
-msgstr "Keep offline"
-
-msgid "Offline rule enabled"
-msgstr "Offline rule enabled"
-
 msgid "Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet."
 msgstr "Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet."
 
@@ -1274,9 +1268,6 @@ msgstr "Charging required"
 
 msgid "Charging optional"
 msgstr "Charging optional"
-
-msgid "Open a show and choose Keep offline to add a rule."
-msgstr "Open a show and choose Keep offline to add a rule."
 
 msgid "Pause rule"
 msgstr "Pause rule"
@@ -2429,3 +2420,61 @@ msgstr "Loading…"
 
 msgid "The log is empty."
 msgstr "The log is empty."
+
+msgid "Auto-download"
+msgstr "Auto-download"
+
+msgid "Auto-download · {}"
+msgstr "Auto-download · {}"
+
+msgid "Keeps the next {n} unwatched episode"
+msgid_plural "Keeps the next {n} unwatched episodes"
+msgstr[0] "Keeps the next {n} unwatched episode"
+msgstr[1] "Keeps the next {n} unwatched episodes"
+
+msgid "Keep one more episode"
+msgstr "Keep one more episode"
+
+msgid "Keep one fewer episode"
+msgstr "Keep one fewer episode"
+
+msgid "Turn off"
+msgstr "Turn off"
+
+msgid "Keeps the next {n} unwatched episode downloaded on this device."
+msgid_plural "Keeps the next {n} unwatched episodes downloaded on this device."
+msgstr[0] "Keeps the next {n} unwatched episode downloaded on this device."
+msgstr[1] "Keeps the next {n} unwatched episodes downloaded on this device."
+
+msgid "Turn on smart downloads on this device and choose a source."
+msgstr "Turn on smart downloads on this device and choose a source."
+
+msgid "Turn on smart downloads on this device."
+msgstr "Turn on smart downloads on this device."
+
+msgid "Choose a source for this show in Smart downloads."
+msgstr "Choose a source for this show in Smart downloads."
+
+msgid "Open Smart downloads"
+msgstr "Open Smart downloads"
+
+msgid "Auto-download options"
+msgstr "Auto-download options"
+
+msgid "Turn on Auto-download"
+msgstr "Turn on Auto-download"
+
+msgid "Open a show and turn on Auto-download in its episode list."
+msgstr "Open a show and turn on Auto-download in its episode list."
+
+msgid "Episode titles"
+msgstr "Episode titles"
+
+msgid "Show episode numbers and titles on the episode image, or in the text below it."
+msgstr "Show episode numbers and titles on the episode image, or in the text below it."
+
+msgid "On the image"
+msgstr "On the image"
+
+msgid "Below the image"
+msgstr "Below the image"

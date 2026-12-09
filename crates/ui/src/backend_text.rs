@@ -525,8 +525,7 @@ pub fn tr(english: &str) -> &str {
         "Addon package checksum failed" => "Kontrolni zbroj paketa dodatka nije valjan",
         "Addon package identity mismatch" => "Identitet paketa dodatka se ne podudara",
         "Smart downloads" => "Pametna preuzimanja",
-        "Keep offline" => "Čuvaj izvanmrežno",
-        "Offline rule enabled" => "Izvanmrežno pravilo uključeno",
+        "Auto-download" => "Automatsko preuzimanje",
         "Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet." => {
             "Pravila se sinkroniziraju između profila. Preuzimanja se izvode samo za profile uključene na ovom uređaju, putem Wi-Fi ili Ethernet veze bez ograničenja prometa."
         }
@@ -535,8 +534,8 @@ pub fn tr(english: &str) -> &str {
         "Automatic allowance: {} GiB" => "Ograničenje automatskih preuzimanja: {} GiB",
         "Charging required" => "Potrebno je punjenje",
         "Charging optional" => "Punjenje nije obvezno",
-        "Open a show and choose Keep offline to add a rule." => {
-            "Otvorite seriju i odaberite Čuvaj izvanmrežno da dodate pravilo."
+        "Open a show and turn on Auto-download in its episode list." => {
+            "Otvorite seriju i uključite Automatsko preuzimanje na popisu epizoda."
         }
         "Pause rule" => "Pauziraj pravilo",
         "Resume rule" => "Nastavi pravilo",
@@ -1803,6 +1802,8 @@ pub fn tr(english: &str) -> &str {
         "Subtle" => "Suptilno",
         "Soft" => "Meko",
         "Rounded" => "Zaobljeno",
+        "On the image" => "Na slici",
+        "Below the image" => "Ispod slike",
         "Pill" => "Kapsula",
         "Extra rounded" => "Jako zaobljeno",
         "None" => "Bez",
@@ -2895,6 +2896,10 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
             Some("soft") => tr("Soft").into(),
             Some("square") => tr("Square").into(),
             _ => value.to_string(),
+        },
+        "episode_title_placement" => match value.as_str() {
+            Some("below_image") => tr("Below the image").into(),
+            _ => tr("On the image").into(),
         },
         "button_style" => match value.as_str() {
             Some("pill") => tr("Pill").into(),

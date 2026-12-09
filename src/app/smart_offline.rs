@@ -778,11 +778,7 @@ impl Bridge {
         let b = self.clone();
         global.on_open_requested(move || {
             if b.request_offline_management() {
-                if let Some(app) = b.app() {
-                    app.global::<nova_ui_shared::OfflineBridge>()
-                        .set_opened(true);
-                }
-                b.refresh_smart_offline();
+                b.open_smart_offline_page();
             }
         });
         let b = self.clone();
@@ -840,6 +836,21 @@ impl Bridge {
             if let Err(error) = save_device(&device) {
                 self.offline_save_failed(&error);
             }
+        }
+        self.refresh_smart_offline();
+    }
+    /// Shows Downloads → Smart downloads. The panel lives on the Downloads
+    /// page, so a request from Detail (the Auto-download explanation) closes
+    /// the title and routes there first, like Detail's cast/crew search does.
+    pub(super) fn open_smart_offline_page(&self) {
+        if let Some(app) = self.app() {
+            if app.get_modal_visible() {
+                self.modal_closed();
+                app.set_modal_visible(false);
+                app.invoke_navigate_section(5);
+            }
+            app.global::<nova_ui_shared::OfflineBridge>()
+                .set_opened(true);
         }
         self.refresh_smart_offline();
     }
@@ -1116,10 +1127,20 @@ impl Bridge {
             .modal_item
             .as_ref()
             .map(|m| policy_key(&m.type_, &m.id));
-        global.set_detail_enabled(
-            detail
-                .as_ref()
-                .is_some_and(|key| policies.get(key).is_some_and(|p| p.enabled)),
+        // The episodes header's Auto-download chip reads the open title's
+        // rule: its count, its key for the stepper and whether a source is
+        // chosen (the first-tap explanation). No rule reads as 0/false/"".
+        let detail_policy = detail
+            .as_ref()
+            .and_then(|key| policies.get(key).map(|p| (key, p)));
+        global.set_detail_enabled(detail_policy.is_some_and(|(_, p)| p.enabled));
+        global.set_detail_keep_count(detail_policy.map_or(0, |(_, p)| i32::from(p.keep_count)));
+        global.set_detail_source_ready(detail_policy.is_some_and(|(_, p)| p.preference.is_some()));
+        global.set_detail_policy(
+            detail_policy
+                .map(|(key, _)| key.as_str())
+                .unwrap_or_default()
+                .into(),
         );
         let rows = policies
             .into_iter()

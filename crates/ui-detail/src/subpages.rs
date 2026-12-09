@@ -25,6 +25,8 @@ pub fn prepare_subpages(shared: &std::rc::Rc<NovaUiSharedSharedGlobals>) {
     content.set_entry_history_confirm(false);
     content.set_entry_unlink_confirm(false);
     content.set_episode_search_open(false);
+    content.set_auto_download_sheet(0);
+    content.set_auto_download_focused(false);
     content.set_filter_focused(false);
     content.set_kb_edit(false);
     content.set_synopsis_expanded(false);

@@ -31,8 +31,10 @@ build still differs from the preview, deliberately:
   the series poster cropped to 16:9 unless episode artwork is on.
 - **Player OSD**: no seek thumbnails (decided out: the timeline shows time
   only).
-- **Episode cards**: the still sits above the text everywhere (the user's
-  choice; the phone/desktop preview shows the still beside the text).
+- **Episode cards**: the still sits above the text everywhere (the
+  phone/desktop preview shows the still beside the text). The number and title
+  sit on the still by default, over an eased black fade; Settings → Appearance
+  → Episode titles → Below the image puts them back in the text block.
 - **Settings**: values exist only where a bridge already publishes one.
   Look and feel stays its own row beside Appearance (the preview has no
   motion page to fold it into). Sync's inspector buttons are Tab/pointer only
@@ -679,3 +681,14 @@ instruction the SoC lacks. `Fatal signal 11 (SIGSEGV)` with frames in
 driver. An `am_kill` or `lowmemorykiller` line without a tombstone is a
 low-memory kill. `dlopen failed: cannot locate symbol` at launch is an API
 level mismatch.
+
+## Test builds on small machines
+
+`cargo test -p nova --lib` compiles the generated Slint of `nova-ui` in the
+test profile. At `-j1` that rustc process grew past 6 GB resident and had not
+finished after more than 90 minutes with a 7 GB cgroup high limit (the dev
+`cargo check` of the same crate takes about 15 minutes). On a shared 14 GB
+machine, plan the library tests for a quiet window with at least 8 GB for the
+build, or leave them to a larger machine. The Auto-download chip, episode
+title overlay and player scrim round was checked with `cargo check` and
+`cargo clippy` only; its library tests were not run.

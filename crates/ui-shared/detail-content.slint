@@ -1,4 +1,5 @@
 import { TrackingLinkRow } from "../ui/types.slint";
+import { OfflineBridge } from "globals.slint";
 
 // Detail shell ownership shared by compiled bodies on the existing window adapter.
 // Backend values and models stay in DetailBridge; factories have stable identity.
@@ -66,4 +67,30 @@ export global DetailContent {
     callback restore_scroll_y(length);
     callback request_stream_action(string);
     callback recover_entry_focus();
+
+    // The episodes header's Auto-download chip (the smart-downloads rule for
+    // this show). The episodes leaf and the shell's TV keys both activate it;
+    // the shell draws its sheets over the page, like
+    // DetailBridge.season_download_menu: 0 closed, 1 options (count stepper,
+    // Turn off), 2 the first-tap explanation.
+    in-out property <int> auto_download_sheet;
+    // TV: D-pad focus sits on the chip after the season chips (kb_ci 0).
+    in-out property <bool> auto_download_focused;
+    public function auto_download_activate() {
+        if OfflineBridge.detail_enabled {
+            self.auto_download_sheet = 1;
+            return;
+        }
+        OfflineBridge.detail_toggle();
+        // The toggle refreshes the bridge synchronously. A PIN gate leaves
+        // the rule off and shows nothing here; a rule that cannot download
+        // yet explains what is missing.
+        if OfflineBridge.detail_enabled && (!OfflineBridge.device_enabled || !OfflineBridge.detail_source_ready) {
+            self.auto_download_sheet = 2;
+        }
+    }
+    public function auto_download_options() {
+        if OfflineBridge.detail_enabled { self.auto_download_sheet = 1; }
+        else { self.auto_download_activate(); }
+    }
 }

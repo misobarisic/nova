@@ -1,7 +1,16 @@
 # Smart downloads
 
-Detail → Keep offline creates a personal show rule. Downloads → Smart downloads
-edits that profile's rules and this device's execution settings. Rules sync;
+The **Auto-download** chip in a show's episodes header (right-aligned beside
+the episode count on phones and desktop; on TV the chip after the season chips,
+reached with Right from the last season) creates a personal show rule. The
+first tap turns the rule on; when this device's smart downloads are off for
+the profile or the show has no chosen source yet, a short explanation says
+what is missing and offers **Open Smart downloads** (which closes Detail and
+opens Downloads → Smart downloads). Once on, the chip reads "Auto-download ·
+N"; a tap, a long-press (touch), a right-click (desktop) or Hold OK (TV) opens
+its options: keep one more / one fewer episode (1–10) and Turn off. Downloads
+→ Smart downloads edits that profile's rules and this device's execution
+settings. Rules sync;
 execution is disabled by default on each device. The device profile list can
 explicitly enable additional profiles without selecting their UI sessions.
 Import restores intent and atomically disables execution for affected profiles.

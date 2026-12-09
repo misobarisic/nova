@@ -15,6 +15,7 @@ import { Effects } from "@NovaUiShared";
 
 
 import { MenuSheet } from "menusheet.slint";
+import { ChoiceDialog } from "@NovaUiBase/choice-dialog.slint";
 import { TitleMenu, CardMenu } from "title-menu.slint";
 import { TrackingButton } from "tracking-controls.slint";
 import { IcPlay, IcBookmark, IcAdd, IcMoreHoriz, IcSync, IcCheck, IcChevronLeft, IcChevronRight, IcSchedule, IcSearch, IcClose } from "icons.slint";
@@ -402,8 +403,8 @@ export component DetailPage {
     in-out property <int> kb_ep: 0;
     in-out property <int> kb_s: 0;
     property <bool> kb_edit <=> DetailContent.kb_edit;
-    // TV extras zone (kb_zone 4): the section (-1 the offline rule chip,
-    // then DetailExtrasPanel's 0 trailers, 1 cast, 2 directors, 3 writers,
+    // TV extras zone (kb_zone 4): the section (-1 the movie's watch-queue
+    // chip, then DetailExtrasPanel's 0 trailers, 1 cast, 2 directors, 3 writers,
     // 4 similar titles) and the item in it. Local: a new visit resets
     // kb_zone, and entering the zone sets both.
     private property <int> kb_xs: -1;
@@ -417,6 +418,11 @@ export component DetailPage {
             if (root.kb_ci == 2 && root.kb_ep >= 0 && root.kb_ep < root.episode_rows.length) {
                 let entry = root.episode_rows[root.kb_ep];
                 root.open_ep_menu(root.episode_page_start + root.kb_ep, entry.watched, entry.progress); return true;
+            }
+            // Hold OK on the Auto-download chip opens its options.
+            if (root.kb_ci == 0 && DetailContent.auto_download_focused) {
+                DetailContent.menu_anchored = false;
+                DetailContent.auto_download_options(); return true;
             }
             // The focused season is the selected one (Left/Right switches);
             // kb_s is the stream selector's index.
@@ -468,8 +474,9 @@ export component DetailPage {
     changed grouping_scope_active => { if !root.grouping_scope_active && root.kb_ci < 0 { root.kb_ci = 0; } }
     function x_count(sec: int) -> int {
         if (!root.x_zone) { return 0; }
-        // -1: the offline rule (series) or watch queue (movie) chip.
-        if (sec == -1) { return root.detail_tab == 3 || root.is_movie ? 1 : 0; }
+        // -1: the movie's watch-queue chip. Series have none here: their
+        // smart-downloads rule is the Auto-download chip by the seasons.
+        if (sec == -1) { return root.is_movie ? 1 : 0; }
         if (sec == 0) { return root.selected_details.trailers.length; }
         if (sec == 1) { return root.selected_details.cast.length; }
         if (sec == 2) { return root.selected_details.directors.length; }
@@ -580,9 +587,7 @@ export component DetailPage {
     function x_activate() {
         let i = root.kb_xi;
         if (i < 0 || i >= root.x_count(root.kb_xs)) { return; }
-        if (root.kb_xs == -1) {
-            if (root.detail_tab == 0 && root.is_movie) { QueueBridge.add_detail(); } else { OfflineBridge.detail_toggle(); }
-        }
+        if (root.kb_xs == -1) { QueueBridge.add_detail(); }
         else if (root.kb_xs == 0) { root.detail_extra_picked(1, root.selected_details.trailers[i].target); }
         else if (root.kb_xs == 1) { root.detail_extra_picked(0, root.selected_details.cast[i]); }
         else if (root.kb_xs == 2) { root.detail_extra_picked(0, root.selected_details.directors[i]); }
@@ -675,7 +680,9 @@ export component DetailPage {
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, -1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
-            root.kb_cycle_season(-1);
+            // Left from the Auto-download chip returns to the last season.
+            if (DetailContent.auto_download_focused) { DetailContent.auto_download_focused = false; }
+            else { root.kb_cycle_season(-1); }
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 1) {
             // Filter / pager row: Left steps one page back.
             if (root.episode_page > 0) {
@@ -703,7 +710,10 @@ export component DetailPage {
         } else if (root.kb_zone == 1) {
             root.kb_tab = DetailTabOrder.step(root.extra_tabs, !root.is_movie, root.in_library, root.kb_tab, 1);
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 0) {
-            root.kb_cycle_season(1);
+            // TV: Right from the last season lands on the Auto-download chip
+            // that ends the season row.
+            if (root.tv_auto_download_next()) { DetailContent.auto_download_focused = true; }
+            else if (!DetailContent.auto_download_focused) { root.kb_cycle_season(1); }
         } else if (root.kb_zone == 3 && root.det_content() == 2 && root.kb_ci == 1) {
             // Right steps one page forward.
             if (root.episode_page + 1 < root.episode_page_count) {
@@ -717,6 +727,14 @@ export component DetailPage {
             if (root.kb_xi + 1 < root.x_count(root.kb_xs)) { root.kb_xi += 1; }
         }
     }
+
+    function tv_auto_download_next() -> bool {
+        return InterfaceStyle.tv && !root.is_movie && !DetailContent.auto_download_focused
+            && root.season_cards.length > 0 && root.season_combo_idx >= root.season_cards.length - 1;
+    }
+    // The chip's focus belongs to the season row (kb_ci 0) only.
+    changed kb_ci => { if (root.kb_ci != 0) { DetailContent.auto_download_focused = false; } }
+    changed kb_zone => { if (root.kb_zone != 3) { DetailContent.auto_download_focused = false; } }
 
     function kb_cycle_season(d: int) {
         let n = root.season_names.length;
@@ -753,7 +771,10 @@ export component DetailPage {
         } else {
             if (root.det_content() == 2) {
                 if root.kb_ci == -1 && CatalogGroupingBridge.detail_scope_active { CatalogGroupingBridge.detail_all_seasons(); }
-                else if (root.kb_ci == 0) {
+                else if (root.kb_ci == 0 && DetailContent.auto_download_focused) {
+                    DetailContent.menu_anchored = false;
+                    DetailContent.auto_download_activate();
+                } else if (root.kb_ci == 0) {
                     root.kb_cycle_season(1);
                 } else if (root.kb_ci == 1) {
                     root.kb_edit = true;
@@ -785,6 +806,8 @@ export component DetailPage {
         // Dismiss the nearest interactive layer before leaving the title.
         if (DetailBridge.season_download_menu >= 0) {
             DetailBridge.season_download_menu = -1;
+        } else if (DetailContent.auto_download_sheet > 0) {
+            root.close_auto_download();
         } else if (root.stream_action_open) {
             root.stream_action_open = false;
         } else if (root.stream_selector_open) {
@@ -1078,6 +1101,11 @@ export component DetailPage {
     function request_stream_action(id: string) {
         // The backend fills the shared model and opens the action menu.
         root.stream_action_requested(id);
+    }
+
+    function close_auto_download() {
+        DetailContent.auto_download_sheet = 0;
+        nav_scope.focus();
     }
 
     function close_menu() {
@@ -1586,10 +1614,6 @@ export component DetailPage {
                             if root.detail_tab == 0: VerticalLayout {
                                 spacing: 10px;
                                 alignment: start;
-                                if !root.is_movie: HorizontalLayout {
-                                    TrackingButton {text:OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");selected:OfflineBridge.detail_enabled;clicked=>{OfflineBridge.detail_toggle();}}
-                                    Rectangle {horizontal-stretch:1;}
-                                }
                                 if root.is_movie && !InterfaceStyle.tv: HorizontalLayout {
                                     TrackingButton {
                                         text: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
@@ -1752,25 +1776,15 @@ export component DetailPage {
                                 }
                             }
 
-                            // TV single page: the Overview's offline rule and
-                            // extras (facts, trailers, cast, More like this)
-                            // follow the episodes instead of sitting on a tab.
+                            // TV single page: the Overview's extras (facts,
+                            // trailers, cast, More like this) follow the
+                            // episodes instead of sitting on a tab. The show's
+                            // smart-downloads rule is the episodes header's
+                            // Auto-download chip, after the season chips.
                             if InterfaceStyle.tv && root.detail_tab == 3: VerticalLayout {
                                 spacing: 24px;
                                 alignment: start;
                                 padding-top: 32px;
-                                // A chip like the season row, so the D-pad
-                                // (extras section -1) can ring it.
-                                HorizontalLayout {
-                                    alignment: start;
-                                    NvChip {
-                                        label: OfflineBridge.detail_enabled ? @tr("Offline rule enabled") : @tr("Keep offline");
-                                        selected: OfflineBridge.detail_enabled;
-                                        focused: root.kb_active && root.kb_zone == 4 && root.kb_xs == -1;
-                                        changed focused => { if self.focused { root.kb_reveal(self.absolute-position.y, self.height); } }
-                                        clicked => { OfflineBridge.detail_toggle(); }
-                                    }
-                                }
                                 tv_extras := DetailExtrasPanel {
                                     section: 0;
                                     info: root.selected_details;
@@ -1877,6 +1891,49 @@ export component DetailPage {
             items: [ { label: @tr("All episodes"), enabled: true }, { label: @tr("Unwatched episodes"), enabled: true } ];
             picked(a) => { let idx = DetailBridge.season_download_menu; DetailBridge.season_download_menu = -1; DetailBridge.season_download_start(idx, a == 1); }
             closed => { DetailBridge.season_download_menu = -1; }
+        }
+
+        // The episodes header's Auto-download chip (see
+        // DetailContent.auto_download_sheet): the rule's options, then the
+        // first-tap explanation when the rule cannot download yet. The
+        // stepper rows keep the sheet open so the count can be walked.
+        auto_download_options_sheet := MenuSheet {
+            open: DetailContent.auto_download_sheet == 1 && !root.is_movie;
+            keyboard_navigation: true;
+            anchored: DetailContent.menu_anchored; anchor_x: DetailContent.menu_anchor_x; anchor_y: DetailContent.menu_anchor_y;
+            width: 100%; height: 100%;
+            safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+            max_h: root.height * 0.85;
+            sheet_title: @tr("Auto-download");
+            sheet_subtitle: @tr("Keeps the next {n} unwatched episode" | "Keeps the next {n} unwatched episodes" % OfflineBridge.detail_keep_count);
+            items: [
+                { label: @tr("Keep one more episode"), enabled: OfflineBridge.detail_keep_count < 10 },
+                { label: @tr("Keep one fewer episode"), enabled: OfflineBridge.detail_keep_count > 1 },
+                { label: @tr("Turn off"), enabled: true },
+            ];
+            item_icons: ["M12 5v14M5 12h14", "M5 12h14", "M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10"];
+            item_tones: [0, 0, 1];
+            picked(a) => {
+                if (a == 0) { OfflineBridge.action(OfflineBridge.detail_policy, 1); }
+                else if (a == 1) { OfflineBridge.action(OfflineBridge.detail_policy, 2); }
+                else { root.close_auto_download(); OfflineBridge.detail_toggle(); }
+            }
+            closed => { root.close_auto_download(); }
+        }
+        ChoiceDialog {
+            open: DetailContent.auto_download_sheet == 2 && !root.is_movie;
+            width: 100%; height: 100%;
+            safe-top: root.safe-top; safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+            danger-count: 0;
+            prompt: @tr("Keeps the next {n} unwatched episode downloaded on this device." | "Keeps the next {n} unwatched episodes downloaded on this device." % OfflineBridge.detail_keep_count)
+                + "\n\n" + (!OfflineBridge.device_enabled && !OfflineBridge.detail_source_ready ? @tr("Turn on smart downloads on this device and choose a source.")
+                    : !OfflineBridge.device_enabled ? @tr("Turn on smart downloads on this device.")
+                    : @tr("Choose a source for this show in Smart downloads."));
+            labels: [@tr("Open Smart downloads")];
+            choice(i) => {
+                root.close_auto_download();
+                if (i == 0) { OfflineBridge.open_requested(); }
+            }
         }
 
         if root.menu_kind == 1 && !InterfaceStyle.tv: CardMenu {
@@ -2010,12 +2067,16 @@ export component DetailPage {
     }
 
     // TV: the remote legend for the focused thing (tv.html), bottom right.
-    if InterfaceStyle.tv && root.kb_active && root.menu_kind < 0 && !root.stream_selector_open && !root.tracking_open: TvLegend {
+    if InterfaceStyle.tv && root.kb_active && root.menu_kind < 0 && DetailContent.auto_download_sheet == 0 && !root.stream_selector_open && !root.tracking_open: TvLegend {
         x: root.width - self.width - root.safe-right - 48px;
         y: root.height - self.height - root.safe-bottom - 24px;
         keys: root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 2 ? [
             { key: @tr("OK"), label: @tr("Play episode") },
             { key: @tr("Hold OK"), label: @tr("Episode options") },
+            { key: @tr("Back"), label: @tr("Back") },
+        ] : root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 0 && DetailContent.auto_download_focused ? [
+            { key: @tr("OK"), label: OfflineBridge.detail_enabled ? @tr("Auto-download options") : @tr("Turn on Auto-download") },
+            { key: @tr("Hold OK"), label: @tr("Auto-download options") },
             { key: @tr("Back"), label: @tr("Back") },
         ] : root.kb_zone == 3 && root.detail_tab == 3 && root.modal_episodes && root.kb_ci == 0 ? [
             { key: @tr("OK"), label: @tr("Open season") },

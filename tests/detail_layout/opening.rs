@@ -122,6 +122,8 @@ fn rotation_keeps_the_visible_episode_in_view() {
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova::AppWindow::new().unwrap();
+    // These checks find cards by the text-block title (Episode titles: Below the image).
+    app.set_episode_title_placement_index(1);
     app.set_animations(false);
     app.set_anim_transitions(false);
     app.set_is_android(true);
@@ -267,6 +269,8 @@ fn opening_and_backend_focus_changes_do_not_scroll_but_keyboard_and_playback_do(
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova::AppWindow::new().unwrap();
+    // These checks find cards by the text-block title (Episode titles: Below the image).
+    app.set_episode_title_placement_index(1);
     app.set_animations(false);
     app.global::<nova::Anim>().set_enabled(false);
     app.set_show_home(false);

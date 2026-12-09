@@ -4851,12 +4851,6 @@ msgstr "Preporuka grupe za gledanje"
 msgid "Smart downloads"
 msgstr "Pametna preuzimanja"
 
-msgid "Keep offline"
-msgstr "Čuvaj izvanmrežno"
-
-msgid "Offline rule enabled"
-msgstr "Izvanmrežno pravilo uključeno"
-
 msgid "Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet."
 msgstr "Pravila se sinkroniziraju između profila. Preuzimanja se izvode samo za profile uključene na ovom uređaju, putem Wi-Fi ili Ethernet veze bez ograničenja prometa."
 
@@ -4874,9 +4868,6 @@ msgstr "Potrebno je punjenje"
 
 msgid "Charging optional"
 msgstr "Punjenje nije obvezno"
-
-msgid "Open a show and choose Keep offline to add a rule."
-msgstr "Otvorite seriju i odaberite Čuvaj izvanmrežno da dodate pravilo."
 
 msgid "Pause rule"
 msgstr "Pauziraj pravilo"
@@ -6255,3 +6246,63 @@ msgstr "Učitavanje…"
 
 msgid "The log is empty."
 msgstr "Zapisnik je prazan."
+
+msgid "Auto-download"
+msgstr "Automatsko preuzimanje"
+
+msgid "Auto-download · {}"
+msgstr "Automatsko preuzimanje · {}"
+
+msgid "Keeps the next {n} unwatched episode"
+msgid_plural "Keeps the next {n} unwatched episodes"
+msgstr[0] "Čuva sljedeću {n} neodgledanu epizodu"
+msgstr[1] "Čuva sljedeće {n} neodgledane epizode"
+msgstr[2] "Čuva sljedećih {n} neodgledanih epizoda"
+
+msgid "Keep one more episode"
+msgstr "Čuvaj jednu epizodu više"
+
+msgid "Keep one fewer episode"
+msgstr "Čuvaj jednu epizodu manje"
+
+msgid "Turn off"
+msgstr "Isključi"
+
+msgid "Keeps the next {n} unwatched episode downloaded on this device."
+msgid_plural "Keeps the next {n} unwatched episodes downloaded on this device."
+msgstr[0] "Na ovom uređaju čuva preuzetu sljedeću {n} neodgledanu epizodu."
+msgstr[1] "Na ovom uređaju čuva preuzete sljedeće {n} neodgledane epizode."
+msgstr[2] "Na ovom uređaju čuva preuzetih sljedećih {n} neodgledanih epizoda."
+
+msgid "Turn on smart downloads on this device and choose a source."
+msgstr "Uključite pametna preuzimanja na ovom uređaju i odaberite izvor."
+
+msgid "Turn on smart downloads on this device."
+msgstr "Uključite pametna preuzimanja na ovom uređaju."
+
+msgid "Choose a source for this show in Smart downloads."
+msgstr "Odaberite izvor za ovu seriju u Pametnim preuzimanjima."
+
+msgid "Open Smart downloads"
+msgstr "Otvori Pametna preuzimanja"
+
+msgid "Auto-download options"
+msgstr "Mogućnosti automatskog preuzimanja"
+
+msgid "Turn on Auto-download"
+msgstr "Uključi automatsko preuzimanje"
+
+msgid "Open a show and turn on Auto-download in its episode list."
+msgstr "Otvorite seriju i uključite Automatsko preuzimanje na popisu epizoda."
+
+msgid "Episode titles"
+msgstr "Naslovi epizoda"
+
+msgid "Show episode numbers and titles on the episode image, or in the text below it."
+msgstr "Prikažite brojeve i naslove epizoda na slici epizode ili u tekstu ispod nje."
+
+msgid "On the image"
+msgstr "Na slici"
+
+msgid "Below the image"
+msgstr "Ispod slike"

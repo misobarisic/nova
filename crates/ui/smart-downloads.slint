@@ -132,7 +132,7 @@ export component SmartDownloads inherits Rectangle {
                 profile_heading := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Profiles enabled on this device");color:Theme.current.text_primary;}
                 for profile[index] in OfflineBridge.profiles: OfflineButton {enabled:root.opened;reveal(y,h)=>{root.reveal(y,h);}label:profile.name + " · " + (profile.enabled ? @tr("Enabled on this device") : @tr("Disabled on this device"));selected:profile.enabled;highlighted:InterfaceStyle.tv && root.selected_row<0 && root.selected_action==5 + index;picked=>{OfflineBridge.profile_toggle(profile.id);}}
                 if OfflineBridge.notice!="": Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:OfflineBridge.notice;wrap:word-wrap;color:Theme.current.text_primary;}
-                if OfflineBridge.rows.length==0: empty_notice := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Open a show and choose Keep offline to add a rule.");wrap:word-wrap;color:Theme.current.text_muted;}
+                if OfflineBridge.rows.length==0: empty_notice := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Open a show and turn on Auto-download in its episode list.");wrap:word-wrap;color:Theme.current.text_muted;}
                 for row[index] in OfflineBridge.rows: rule_card := Rectangle {
                     border-radius:10px;background:Theme.current.control;
                     private property <bool> active_row:InterfaceStyle.tv && root.selected_row==index;

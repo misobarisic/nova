@@ -768,13 +768,7 @@ impl Bridge {
             Action::Rename(id, name) => self.rename_profile(&id, &name),
             Action::Delete(id) => self.delete_profile(&id),
             Action::Edit(id) => self.edit_profile_policy(&id),
-            Action::OpenOffline => {
-                if let Some(app) = self.app() {
-                    app.global::<nova_ui_shared::OfflineBridge>()
-                        .set_opened(true);
-                }
-                self.refresh_smart_offline();
-            }
+            Action::OpenOffline => self.open_smart_offline_page(),
             Action::ToggleOffline => self.toggle_detail_offline(),
             Action::OpenBackup => {
                 if let Some(app) = self.app() {
