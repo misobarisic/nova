@@ -4483,13 +4483,12 @@ export component PlayerOverlay {
                     }
                     Rectangle { horizontal-stretch: 1; height: 40px; }
                     // Full on wide phone/desktop windows: a labelled "Next episode"
-                    // pill, as tall and as large in type as the other controls.
+                    // button, as tall, as rounded and as large in type as the other controls.
                     // Compact, narrow, TV and Android phones keep the icon.
                     if root.next_episode_button_available: next_episode_button := IconBtn {
                         property <bool> labelled: root.next_labelled;
                         width: self.labelled ? next_label.preferred-width + 56px : root.ctl;
                         height: root.ctl;
-                        border-radius: self.height / 2;
                         enabled: root.footer_next_enabled;
                         accessible-role: button;
                         accessible-label: @tr("Next episode");
@@ -5037,11 +5036,14 @@ export component PlayerOverlay {
     // streams, try another stream, episodes, show info). Keyboard
     // index 18 sits between Cast and the chapter shortcut; the strip's other
     // indices are unchanged. TV has no top-bar controls (tv.html).
-    if root.top_more_shown && root.controls_active: top_more := IconBtn {
+    // Fades and lifts with Back rather than appearing with the controls.
+    if root.top_more_shown: top_more := IconBtn {
         width: root.narrow ? 40px : 48px; height: self.width;
         border-radius: self.width / 2;
         x: root.width - root.side_inset - self.width - 16px;
-        y: root.top_bar_y + (root.top_bar_height - self.height) / 2;
+        y: root.top_bar_y + (root.top_bar_height - self.height) / 2 - 12px * root.osd_lift;
+        opacity: root.controls_active ? 1.0 : 0.0;
+        animate opacity { duration: Anim.player_fade; }
         base: Theme.current.player_control;
         active: root.open_popup == 6;
         focused: root.kb_active && root.kb_idx == 18 && root.open_popup == 0;
