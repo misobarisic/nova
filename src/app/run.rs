@@ -326,6 +326,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     bridge.wire_party();
     #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]
     let mut media_controls = media_controls::Service::new(&bridge);
+    #[cfg(feature = "desktop")]
+    let mut window_chrome = window_chrome::Service::new();
     bridge.wire_completion_prompts();
     backup::install(&app);
     logs::install(&app);
@@ -1758,6 +1760,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let _section = perf::Timer::new("ui.publish_media_controls");
                 media_controls.publish(&tick_bridge);
+            }
+            #[cfg(feature = "desktop")]
+            {
+                let _section = perf::Timer::new("ui.publish_window_chrome");
+                window_chrome.publish(&tick_bridge);
             }
             {
                 let _section = perf::Timer::new("ui.refresh_intro_skip");

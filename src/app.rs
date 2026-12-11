@@ -786,6 +786,8 @@ pub(crate) mod lifecycle;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]
 mod media_controls;
 mod media_identity;
+#[cfg(feature = "desktop")]
+mod window_chrome;
 mod next_episode;
 mod onboarding;
 mod page_artwork;

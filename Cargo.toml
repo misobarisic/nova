@@ -184,7 +184,7 @@ tikv-jemallocator = "0.6"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Query smart-download network cost/power directly, without a shell process.
-windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_System_Power", "Win32_System_WinRT", "Win32_Storage_FileSystem"] }
+windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Power", "Win32_System_WinRT", "Win32_Storage_FileSystem"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
