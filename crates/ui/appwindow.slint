@@ -2024,6 +2024,12 @@ export component AppWindow inherits Window {
     // The index stays beside Calendar/Downloads only on narrow layouts, so
     // those keep the full-width push.
     private property <bool> more_index_beside: root.more_two_pane && root.more_parent && !root.show_calendar && !root.show_downloads;
+    // Backup and Logs are Settings subpages mounted above the page stack.
+    // They take the same pane as the Settings section that opened them
+    // (right of the rail, beside the wide More index) instead of covering
+    // the whole window, so every Settings destination shares one geometry.
+    private property <length> settings_overlay_x: more_content_host.visible
+        ? root.more_rail_width + (root.more_index_beside ? root.more_index_width : 0px) : 0px;
     // Destination ID highlighted in the index ("" = blank right pane).
     in-out property <string> more_selected: "";
     // Settings mounted as one section from the index rather than its overview.
@@ -3351,29 +3357,43 @@ export component AppWindow inherits Window {
     }
     if root.backup_open || root.backup_visual_retained: backup_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
+        // Input still covers the whole window (the rail and index must not
+        // act on the page below mid-flow); a click outside the pane leaves
+        // the flow, like Back.
+        TouchArea {
+            width: 100%; height: 100%;
+            scroll-event => { accept }
+            clicked => {
+                if self.mouse-x < root.settings_overlay_x && root.backup_open && !BackupBridge.busy && !BackupBridge.recovery_confirmation { BackupBridge.closed(); }
+            }
+        }
         // The page fades in over Settings (which eases back and fades), so
         // its viewport canvas fades with it rather than covering at once.
-        Rectangle { width: 100%; height: 100%; background: Theme.current.artwork_canvas; opacity: root.backup_alpha; }
-        // Cover the exposed edge throughout both directions of the push/pop.
-        TouchArea { width: 100%; height: 100%; scroll-event => { accept } }
+        Rectangle { x: root.settings_overlay_x; width: parent.width - self.x; height: 100%; background: Theme.current.artwork_canvas; opacity: root.backup_alpha; }
         backup_page := BackupPanel {
-            x: (1.0 - root.backup_slide) * 48px;
+            x: root.settings_overlay_x + (1.0 - root.backup_slide) * 48px;
             opacity: root.backup_alpha;
             active: root.backup_open;
             focus-request: root.backup_focus_request;
-            width: 100%; height: 100%;
+            width: parent.width - root.settings_overlay_x; height: 100%;
             safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+            safe-left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left; safe-right: root.ui-inset-right;
         }
     }
     if LogsBridge.open: logs_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
+        TouchArea {
+            width: 100%; height: 100%;
+            scroll-event => { accept }
+            clicked => { if self.mouse-x < root.settings_overlay_x { LogsBridge.closed(); } }
+        }
         logs_page := LogsPanel {
+            x: root.settings_overlay_x;
             active: LogsBridge.open;
             focus-request: root.logs_focus_request;
-            width: 100%; height: 100%;
+            width: parent.width - root.settings_overlay_x; height: 100%;
             safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+            safe-left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left; safe-right: root.ui-inset-right;
         }
     }
     if MoreBridge.policy_browse: Rectangle {
