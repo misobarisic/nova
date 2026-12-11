@@ -65,6 +65,14 @@ export global PlayerOsdBridge {
     // An edit saves this title's choice; reset returns to the default.
     callback picture_changed(int, int, float, int);
     callback picture_reset();
+    // This title's (or series') stereo downmix: -1 follows Settings → Player,
+    // 0 keeps the source channels, 1 downmixes to stereo.
+    in-out property <int> stereo_downmix_override: -1;
+    callback stereo_downmix_override_changed(int);
+    // Default → On → Off → Default, from the listening menu row.
+    public function stereo_downmix_cycle() {
+        self.stereo_downmix_override_changed(self.stereo_downmix_override == -1 ? 1 : self.stereo_downmix_override == 1 ? 0 : -1);
+    }
     // kind: 0 reset, 1 scaling = value, 2 aspect = value, 3 zoom ± one 10% step,
     // 4 rotate ± one quarter turn.
     public function picture_set(kind: int, value: int) {

@@ -760,6 +760,7 @@ export component AppWindow inherits Window {
         dialogue_boost <=> root.dialogue_boost;
         loudness_normalization <=> root.loudness_normalization;
         night_mode <=> root.night_mode;
+        stereo_downmix <=> root.stereo_downmix;
         audio_processing_status <=> root.audio_processing_status;
         screenshot_format_index <=> root.screenshot_format_index;
         screenshot_jpeg_quality <=> root.screenshot_jpeg_quality;
@@ -1736,6 +1737,7 @@ export component AppWindow inherits Window {
     in-out property <bool> dialogue_boost: false;
     in-out property <bool> loudness_normalization: false;
     in-out property <bool> night_mode: false;
+    in-out property <bool> stereo_downmix: false;
     in-out property <string> audio_processing_status;
     in-out property <int> screenshot_format_index: 0;
     in-out property <float> screenshot_jpeg_quality: 85;

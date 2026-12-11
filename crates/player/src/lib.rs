@@ -158,6 +158,16 @@ fn mpv_http_header_fields(headers: &[(String, String)]) -> Vec<String> {
     fields
 }
 
+/// `auto-safe` is mpv's own default: pass through layouts the output
+/// device reports it can play. `stereo` lets libswresample fold the centre
+/// and surrounds into left/right.
+fn apply_stereo_downmix(mpv: &Mpv, enabled: bool) {
+    let channels = if enabled { "stereo" } else { "auto-safe" };
+    if let Err(error) = mpv.set_property("audio-channels", channels) {
+        eprintln!("nova-player: could not set audio-channels={channels}: {error}");
+    }
+}
+
 fn set_http_header_fields(mpv: &Mpv, headers: &[(String, String)]) -> libmpv2::Result<()> {
     set_string_list(mpv, c"http-header-fields", mpv_http_header_fields(headers))
 }
@@ -1255,6 +1265,9 @@ struct State {
     subtitle_position: Mutex<subtitle_position::SubtitlePosition>,
     /// Picture-menu geometry, re-applied before every load.
     picture: Mutex<picture::Picture>,
+    /// Effective stereo downmix (title override, else Settings), re-applied
+    /// before every load like `picture`.
+    stereo_downmix: std::sync::atomic::AtomicBool,
     native_subtitle_defaults: NativeSubtitleDefaults,
     preferences: Mutex<PreferenceSession>,
     secondary_subtitles: Mutex<TrackChoice>,
@@ -1635,6 +1648,7 @@ impl Player {
             native_subtitle_defaults,
             subtitle_position: Mutex::new(subtitle_position::SubtitlePosition::default()),
             picture: Mutex::new(picture::Picture::default()),
+            stereo_downmix: std::sync::atomic::AtomicBool::new(false),
             preference_source: Mutex::new(String::new()),
             preferences: Mutex::new(PreferenceSession {
                 preferences: SessionPreferences::from_settings(
@@ -1977,6 +1991,7 @@ impl Player {
                                     }
                                     notifier_state.audio_processing.lock().unwrap().reset();
                                     notifier_state.picture.lock().unwrap().apply(mpv);
+                                    apply_stereo_downmix(mpv, notifier_state.stereo_downmix.load(std::sync::atomic::Ordering::Relaxed));
                                     apply_torrent_packet_cache(mpv,
                                         notifier_state.ram_torrent_source.lock().unwrap().as_deref() == Some(url.as_str()),
                                         &mut notifier_state.packet_cache_defaults.lock().unwrap())?;
@@ -3871,6 +3886,23 @@ impl Player {
         }
         if let Some(app) = self.state.app.upgrade() {
             app.window().request_redraw();
+        }
+    }
+
+    /// Downmix surround audio to two channels. mpv reconfigures the audio
+    /// output in place when this changes mid-playback.
+    pub fn set_stereo_downmix(&self, enabled: bool) {
+        let previous = self
+            .state
+            .stereo_downmix
+            .swap(enabled, std::sync::atomic::Ordering::Relaxed);
+        if previous == enabled {
+            return;
+        }
+        if let Ok(mpv) = self.state.mpv.lock()
+            && let Some(mpv) = mpv.as_ref()
+        {
+            apply_stereo_downmix(mpv, enabled);
         }
     }
 

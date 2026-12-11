@@ -1126,6 +1126,7 @@ const UNSYNCED_SETTINGS_FIELDS: &[&str] = &[
     "dialogue_boost",
     "loudness_normalization",
     "night_mode",
+    "stereo_downmix",
     "player_external",
     "remote_control_enabled",
     "desktop_external_app",

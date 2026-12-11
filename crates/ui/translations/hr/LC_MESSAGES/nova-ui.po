@@ -6342,3 +6342,21 @@ msgstr "Informacije o naslovu"
 
 msgid "Open the title page"
 msgstr "Otvorite stranicu naslova"
+
+msgid "Stereo downmix"
+msgstr "Stereo miksanje"
+
+msgid "Mix 5.1 and 7.1 audio down to two channels for headphones and built-in speakers. Titles can override this from the player."
+msgstr "Miksajte 5.1 i 7.1 zvuk u dva kanala za slušalice i ugrađene zvučnike. Naslovi to mogu promijeniti iz playera."
+
+msgid "Stereo for this title"
+msgstr "Stereo za ovaj naslov"
+
+msgid "Default (On)"
+msgstr "Zadano (uključeno)"
+
+msgid "Default (Off)"
+msgstr "Zadano (isključeno)"
+
+msgid "Kept for this series or movie. Default follows the Stereo downmix setting above."
+msgstr "Sprema se za ovu seriju ili film. Zadano prati postavku Stereo miksanje iznad."

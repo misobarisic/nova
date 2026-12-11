@@ -2031,7 +2031,7 @@ export component SettingsPage {
             SettingsBridge.auto_retry_streams = d > 0;
             root.schedule_setting("auto_retry_streams");
         }
-        else if root.player_backend_index == 0 && root.kb_pr >= SettingsContent.kb_player_listening_row() && root.kb_pr < SettingsContent.kb_player_listening_row() + 3 {
+        else if root.player_backend_index == 0 && root.kb_pr >= SettingsContent.kb_player_listening_row() && root.kb_pr < SettingsContent.kb_player_listening_row() + 4 {
             SettingsBridge.listening_set(root.kb_pr - SettingsContent.kb_player_listening_row(), d > 0);
         } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_picture_row() {
             SettingsBridge.picture_scale_index = Math.clamp(SettingsBridge.picture_scale_index + d, 0, 3);
@@ -2451,7 +2451,7 @@ export component SettingsPage {
                 SettingsBridge.auto_retry_streams = !SettingsBridge.auto_retry_streams;
                 root.schedule_setting("auto_retry_streams");
             }
-            else if root.player_backend_index == 0 && root.kb_pr >= SettingsContent.kb_player_listening_row() && root.kb_pr < SettingsContent.kb_player_listening_row() + 3 {
+            else if root.player_backend_index == 0 && root.kb_pr >= SettingsContent.kb_player_listening_row() && root.kb_pr < SettingsContent.kb_player_listening_row() + 4 {
                 let effect = root.kb_pr - SettingsContent.kb_player_listening_row();
                 SettingsBridge.listening_set(effect, !SettingsBridge.listening_enabled(effect));
             } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_picture_row() {

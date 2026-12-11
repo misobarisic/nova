@@ -179,25 +179,30 @@ export global SettingsBridge {
     in-out property <bool> dialogue_boost: false;
     in-out property <bool> loudness_normalization: false;
     in-out property <bool> night_mode: false;
+    // Effect 3: downmix surround to two channels (headphones, laptop and TV
+    // speakers). Not a filter, so it never shows in audio_processing_status.
+    in-out property <bool> stereo_downmix: false;
     in-out property <string> audio_processing_status;
     public pure function listening_key(index: int) -> string {
-        return index == 0 ? "dialogue_boost" : index == 1 ? "loudness_normalization" : "night_mode";
+        return index == 0 ? "dialogue_boost" : index == 1 ? "loudness_normalization" : index == 2 ? "night_mode" : "stereo_downmix";
     }
     public pure function listening_label(index: int) -> string {
-        return index == 0 ? @tr("Dialogue boost") : index == 1 ? @tr("Loudness normalization") : @tr("Night mode");
+        return index == 0 ? @tr("Dialogue boost") : index == 1 ? @tr("Loudness normalization") : index == 2 ? @tr("Night mode") : @tr("Stereo downmix");
     }
     public pure function listening_description(index: int) -> string {
         return index == 0 ? @tr("Boost speech frequencies in the full mix. This does not isolate voices.")
             : index == 1 ? @tr("Keep volume more consistent during playback.")
-            : @tr("Compress loud effects and narrow the gap between quiet and loud sounds.");
+            : index == 2 ? @tr("Compress loud effects and narrow the gap between quiet and loud sounds.")
+            : @tr("Mix 5.1 and 7.1 audio down to two channels for headphones and built-in speakers. Titles can override this from the player.");
     }
     public pure function listening_enabled(index: int) -> bool {
-        return index == 0 ? self.dialogue_boost : index == 1 ? self.loudness_normalization : self.night_mode;
+        return index == 0 ? self.dialogue_boost : index == 1 ? self.loudness_normalization : index == 2 ? self.night_mode : self.stereo_downmix;
     }
     public function listening_set(index: int, enabled: bool) {
         if index == 0 { self.dialogue_boost = enabled; }
         else if index == 1 { self.loudness_normalization = enabled; }
-        else { self.night_mode = enabled; }
+        else if index == 2 { self.night_mode = enabled; }
+        else { self.stereo_downmix = enabled; }
         self.settings_edited(self.listening_key(index));
     }
     in-out property <int> screenshot_format_index: 0;

@@ -11,6 +11,14 @@ type Preferences = HashMap<String, PreferenceValue>;
 /// `playback_preferences:v1` so builds that predate Picture still decode
 /// their own preferences.
 const PICTURE_PREFERENCES_KEY: &str = "picture_preferences:v1";
+/// Per-title stereo downmix overrides (`true` downmix, `false` keep the
+/// source channels), keyed like Picture. Device-local and kept out of
+/// `playback_preferences:v1` for the same compatibility reason.
+const STEREO_PREFERENCES_KEY: &str = "stereo_downmix_preferences:v1";
+
+fn stereo_preferences() -> HashMap<String, bool> {
+    read_json(STEREO_PREFERENCES_KEY).unwrap_or_default()
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 struct TitlePicture {
@@ -138,6 +146,37 @@ impl Bridge {
         self.publish_picture(picture, key.is_some());
     }
 
+    /// Apply the effective stereo downmix: this title's override, otherwise
+    /// Settings → Player → Stereo downmix. Mirrors the override to the OSD.
+    pub(super) fn refresh_stereo_downmix(&self, include_pending: bool) {
+        let saved = self
+            .picture_key(include_pending)
+            .and_then(|key| stereo_preferences().remove(&key));
+        let global = self.shared.lock().unwrap().cache_settings.stereo_downmix;
+        self.player.set_stereo_downmix(saved.unwrap_or(global));
+        if let Some(app) = self.app() {
+            app.global::<crate::PlayerOsdBridge>()
+                .set_stereo_downmix_override(saved.map_or(-1, i32::from));
+        }
+    }
+
+    /// OSD listening menu: -1 follows Settings, 0 off, 1 on for this title.
+    pub(super) fn change_stereo_downmix_override(&self, value: i32) {
+        if let Some(key) = self.picture_key(false)
+            && writable_key(STEREO_PREFERENCES_KEY)
+        {
+            let mut values = stereo_preferences();
+            let changed = match value {
+                0 | 1 => values.insert(key, value == 1) != Some(value == 1),
+                _ => values.remove(&key).is_some(),
+            };
+            if changed {
+                write_json(STEREO_PREFERENCES_KEY, &values);
+            }
+        }
+        self.refresh_stereo_downmix(false);
+    }
+
     /// Drop this title's Picture choice and return to the Settings default.
     pub(super) fn reset_picture(&self) {
         if let Some(key) = self.picture_key(false)
@@ -160,6 +199,7 @@ impl Bridge {
             .unwrap_or_default();
         self.preference_status_to_ui(&title);
         self.refresh_picture(true);
+        self.refresh_stereo_downmix(true);
         SessionPreferences::from_settings(&self.shared.lock().unwrap().cache_settings, title)
     }
 

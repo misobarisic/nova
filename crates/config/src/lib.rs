@@ -1070,6 +1070,12 @@ cache_settings_type! {
     pub loudness_normalization: bool,
     #[serde(default)]
     pub night_mode: bool,
+    /// Built-in player: downmix surround audio to two channels (mpv
+    /// `audio-channels=stereo`). Device-local like the effects above, since
+    /// it describes this device's speakers or headphones; titles may
+    /// override it from the player's listening menu.
+    #[serde(default)]
+    pub stereo_downmix: bool,
     /// Synced global playback defaults: comma-separated languages in priority order.
     /// Existing single-language values remain valid. Empty means Automatic;
     /// subtitle language "off" disables subtitles. OSD edits override per title.
@@ -1333,6 +1339,7 @@ impl Default for CacheSettings {
             dialogue_boost: false,
             loudness_normalization: false,
             night_mode: false,
+            stereo_downmix: false,
             screenshot_format: ScreenshotFormat::Png,
             screenshot_jpeg_quality: default_screenshot_quality(),
             screenshot_webp_quality: default_screenshot_quality(),

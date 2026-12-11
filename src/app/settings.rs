@@ -513,6 +513,7 @@ impl Bridge {
             app.set_dialogue_boost(settings.dialogue_boost);
             app.set_loudness_normalization(settings.loudness_normalization);
             app.set_night_mode(settings.night_mode);
+            app.set_stereo_downmix(settings.stereo_downmix);
             app.set_screenshot_format_index(settings.screenshot_format.index());
             app.set_screenshot_jpeg_quality(settings.screenshot_jpeg_quality.clamp(1, 100) as f32);
             app.set_screenshot_webp_quality(settings.screenshot_webp_quality.clamp(1, 100) as f32);
@@ -582,6 +583,7 @@ impl Bridge {
             );
         }
         self.player.update_audio_processing(&settings);
+        self.refresh_stereo_downmix(false);
         self.download_settings_to_ui();
         self.apply_theme(&settings);
         self.apply_animations(&settings);
@@ -841,6 +843,7 @@ impl Bridge {
                 dialogue_boost: app.get_dialogue_boost(),
                 loudness_normalization: app.get_loudness_normalization(),
                 night_mode: app.get_night_mode(),
+                stereo_downmix: app.get_stereo_downmix(),
                 screenshot_format: nova_config::ScreenshotFormat::from_index(
                     app.get_screenshot_format_index(),
                 ),
@@ -979,6 +982,7 @@ impl Bridge {
         self.tracking_completion_preferences(settings.completion_rating_prompts_enabled);
         set_active_cache_settings(settings.clone());
         self.player.update_audio_processing(&settings);
+        self.refresh_stereo_downmix(false);
         if self.refresh_stream_preferences_policy() {
             self.refresh_stream_filter_settings();
         }

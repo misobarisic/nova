@@ -1571,6 +1571,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.global::<crate::PlayerOsdBridge>()
         .on_picture_reset(move || b.reset_picture());
+    let b = bridge.clone();
+    app.global::<crate::PlayerOsdBridge>()
+        .on_stereo_downmix_override_changed(move |value| b.change_stereo_downmix_override(value));
     // TV Up Next card "Play now".
     let b = bridge.clone();
     app.global::<crate::PlayerOsdBridge>()
