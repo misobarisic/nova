@@ -20,8 +20,11 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long an ending host keeps answering so guests hear "ended" on their
 /// next heartbeat instead of waiting out their reconnect timeout.
 const END_NOTICE: Duration = Duration::from_millis(1_200);
-/// Attempts further apart than this (the app was suspended) restart the
-/// consecutive-failure window used to declare the host gone.
+/// An idle gap this long between one attempt ending and the next starting
+/// (the app was suspended) restarts the consecutive-failure window used to
+/// declare the host gone. Measured from the end of the previous attempt: a
+/// reconnect against a dead host can itself take the whole JOIN_TIMEOUT, so
+/// start-to-start spacing would always look like a suspension.
 const ATTEMPT_GAP_RESET_MS: u64 = 10_000;
 
 #[derive(Debug)]
@@ -85,7 +88,8 @@ struct Guest {
     next_control_sequence: u64,
     /// Start of the current run of consecutive failed exchanges, if any.
     failing_since: Option<u64>,
-    last_attempt: Option<u64>,
+    /// When the previous exchange attempt ended (success or failure).
+    last_finished: Option<u64>,
     best_rtt: f64,
     best_sample_at: u64,
     offset: f64,
@@ -99,7 +103,7 @@ impl Guest {
             next_sequence: 1,
             next_control_sequence: 1,
             failing_since: None,
-            last_attempt: None,
+            last_finished: None,
             best_rtt: f64::INFINITY,
             best_sample_at: 0,
             offset: 0.0,
@@ -110,12 +114,18 @@ impl Guest {
     /// counts; a resume after suspension always gets a fresh attempt first.
     fn note_attempt(&mut self, started: u64) {
         if self
-            .last_attempt
+            .last_finished
             .is_some_and(|at| started.saturating_sub(at) > ATTEMPT_GAP_RESET_MS)
         {
             self.failing_since = None;
+            // Monotonic time may not advance while suspended; the remembered
+            // clock offset cannot be trusted across it either.
+            self.best_rtt = f64::INFINITY;
         }
-        self.last_attempt = Some(started);
+    }
+
+    fn note_finished(&mut self, finished: u64) {
+        self.last_finished = Some(finished);
     }
 
     fn host_unreachable(&self, now: u64) -> bool {
@@ -736,7 +746,11 @@ async fn exchange(
         if let Some(connection) = guest.connection.take() {
             connection.close(0u32.into(), b"party request failed");
         }
+        // A fresh connection gets a fresh clock sample instead of keeping a
+        // best-RTT offset measured before the outage.
+        guest.best_rtt = f64::INFINITY;
     }
+    guest.note_finished(local_now_ms());
     result
 }
 
@@ -981,14 +995,20 @@ mod tests {
         // after resume starts a fresh window instead of ending the party.
         guest.note_attempt(1_000);
         guest.failing_since.get_or_insert(1_000);
+        guest.note_finished(1_100);
         let resumed = 1_000 + 3 * HOST_TIMEOUT_MS;
         guest.note_attempt(resumed);
         assert!(guest.failing_since.is_none());
         assert!(!guest.host_unreachable(resumed));
         guest.failing_since.get_or_insert(resumed);
-        // Steady retries keep the window; it closes after HOST_TIMEOUT_MS.
+        // Retries against a dead host each run the full join budget and start
+        // right after the previous one ends: the window must keep running.
+        let join = JOIN_TIMEOUT.as_millis() as u64;
+        guest.note_finished(resumed + join);
         for step in 1..=10u64 {
-            guest.note_attempt(resumed + step * 2_500);
+            let start = resumed + step * (join + 250);
+            guest.note_attempt(start);
+            guest.note_finished(start + join);
         }
         assert_eq!(guest.failing_since, Some(resumed));
         assert!(!guest.host_unreachable(resumed + HOST_TIMEOUT_MS - 1));

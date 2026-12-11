@@ -786,8 +786,6 @@ pub(crate) mod lifecycle;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]
 mod media_controls;
 mod media_identity;
-#[cfg(feature = "desktop")]
-mod window_chrome;
 mod next_episode;
 mod onboarding;
 mod page_artwork;
@@ -847,6 +845,8 @@ mod tv_hero;
 mod unified_search;
 #[cfg(feature = "update-check")]
 mod updates;
+#[cfg(feature = "desktop")]
+mod window_chrome;
 #[cfg(all(feature = "update-check", windows))]
 pub(crate) use updates::product as update_product;
 mod viewing_journal;

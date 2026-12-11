@@ -15,6 +15,11 @@ const DISCONNECT_GRACE_MS: u64 = 10_000;
 /// restarted app leaves such ghosts behind; they revive on their next report.
 pub(crate) const DORMANT_MS: u64 = 5 * 60 * 1_000;
 const STALL_DEBOUNCE_MS: u64 = 800;
+/// A guest whose player has not loaded the selection for this long (idle in
+/// the source picker, a source that never starts) stops holding the room.
+/// Loaded-but-buffering guests keep holding: that is what waiting is for.
+/// Readiness re-admits them, like a late joiner.
+const UNLOADED_HOLD_MS: u64 = 30_000;
 const RECOVER_MS: u64 = 500;
 /// A room ends once its host has been silent this long (sliding), or at the
 /// absolute cap below. The host's heartbeat keeps a marathon alive.
@@ -890,6 +895,14 @@ impl HostRoom {
                 }
             }
             if !member.participant.is_host && age > DISCONNECT_GRACE_MS {
+                member.admitted = false;
+            }
+            if !member.participant.is_host
+                && !member.report.loaded
+                && member
+                    .bad_since
+                    .is_some_and(|since| now.saturating_sub(since) >= UNLOADED_HOLD_MS)
+            {
                 member.admitted = false;
             }
             if self.snapshot.media.is_some()

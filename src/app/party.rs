@@ -142,6 +142,11 @@ pub(super) struct State {
     /// This profile may not open the room's title: report the source as
     /// unavailable so the host sees why instead of waiting on this guest.
     title_blocked: bool,
+    /// Room generation in which this guest closed their player (Back) while
+    /// staying in the party. Reported as a source error so the room stops
+    /// waiting on them; reopening the player clears it. The instant keeps a
+    /// report racing the player's own close from clearing it at once.
+    stepped_away: Option<(u64, Instant)>,
     /// When the host's invite was last issued; hosts re-issue it periodically.
     invite_issued: Option<Instant>,
 }
@@ -854,9 +859,28 @@ impl Bridge {
             };
         }
         let local = self.party_media();
-        let (manual, blocked) = {
-            let state = self.shared.lock().unwrap();
-            (state.party.choosing_source, state.party.title_blocked)
+        let player_open = app.get_player_open();
+        let (manual, blocked, stepped_away) = {
+            let mut state = self.shared.lock().unwrap();
+            if player_open
+                && state
+                    .party
+                    .stepped_away
+                    .is_some_and(|(_, at)| at.elapsed() >= std::time::Duration::from_secs(2))
+            {
+                state.party.stepped_away = None;
+            }
+            let stepped_away = !player_open
+                && room.is_some_and(|room| {
+                    room.media.is_some()
+                        && state.party.stepped_away.map(|(generation, _)| generation)
+                            == Some(room.generation)
+                });
+            (
+                state.party.choosing_source,
+                state.party.title_blocked,
+                stepped_away,
+            )
         };
         let matches = room.is_none_or(|room| {
             local.as_ref().is_some_and(|local| {
@@ -870,7 +894,7 @@ impl Bridge {
         // A profile that cannot open the title claims the room's identity with
         // a source error: the host sees "Local stream unavailable" and the
         // room does not wait on a guest that can never become ready.
-        let media = (matches || blocked)
+        let media = (matches || blocked || stepped_away)
             .then(|| {
                 room.and_then(|r| r.selected_media().map(|media| media.identity.clone()))
                     .or_else(|| local.as_ref().map(|m| m.identity.clone()))
@@ -890,6 +914,8 @@ impl Bridge {
             ready: loaded && matches && !blocked && readiness.seekable && !readiness.buffering,
             error: if blocked {
                 Some("profile cannot open this title".into())
+            } else if stepped_away {
+                Some("stepped away from the player".into())
             } else {
                 (!matches).then(|| "choose a local stream".into())
             },
@@ -1043,6 +1069,18 @@ impl Bridge {
     }
 
     pub(super) fn party_leave(&self) {
+        self.party_leave_with(None);
+    }
+
+    /// App exit: the process ends right after `run` returns, so a detached
+    /// leave thread would usually die before guests hear Leave or a host's
+    /// "party ended" notice (which needs END_NOTICE of answering). Wait for it,
+    /// bounded so a dead network cannot hold up quitting.
+    pub(super) fn party_leave_on_exit(&self) {
+        self.party_leave_with(Some(std::time::Duration::from_millis(3_000)));
+    }
+
+    fn party_leave_with(&self, wait: Option<std::time::Duration>) {
         let (service, restore) = {
             let mut state = self.shared.lock().unwrap();
             let generation = state.party.generation.wrapping_add(1);
@@ -1078,11 +1116,17 @@ impl Bridge {
                 app.recover_back_focus();
             }
         }
-        // Runtime shutdown and the guest's best-effort leave never block Slint.
+        // Runtime shutdown and the guest's best-effort leave never block Slint,
+        // except at exit, where they get a bounded wait.
         if let Some(service) = service {
+            let (done, finished) = std::sync::mpsc::channel::<()>();
             thread::spawn(move || {
                 let _ = service.leave();
+                let _ = done.send(());
             });
+            if let Some(wait) = wait {
+                let _ = finished.recv_timeout(wait);
+            }
         }
     }
 
@@ -1939,6 +1983,12 @@ impl Bridge {
                     .is_some_and(|r| r.role == PartyRole::Host);
                 if host {
                     self.party_prepare_media_change(false);
+                } else {
+                    // A guest leaving the player stays in the party but must
+                    // not hold everyone on "Waiting for participants".
+                    let mut state = self.shared.lock().unwrap();
+                    let generation = state.party.snapshot.as_ref().map(|r| r.generation);
+                    state.party.stepped_away = generation.map(|g| (g, Instant::now()));
                 }
                 if let Some(app) = self.app() {
                     app.set_party_page_open(true);

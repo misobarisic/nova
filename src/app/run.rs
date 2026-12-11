@@ -1875,7 +1875,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "desktop")]
     desktop_window.flush(&app, &player);
     bridge.persist_outgoing_playback();
-    bridge.party_leave();
+    bridge.party_leave_on_exit();
     bridge.shutdown_tracking();
     bridge.shutdown_stremio();
     bridge.shutdown_list_services();
