@@ -3706,28 +3706,31 @@ impl Bridge {
         // Apply the complete user order after remembered-family promotion,
         // across every addon. Only true comparator ties retain that promotion.
         stream_filters::rank_stream_rules(&mut displayed, &rules);
+        // A watch party pick outranks the remembered source and the user's
+        // ordering rules: everyone should play the same file, so it leads
+        // the remote rows instead of sitting wherever the rules put it.
+        let party_index = self.party_recommended_index(&displayed).map(|index| {
+            let first_remote = displayed
+                .iter()
+                .position(|row| row.download.is_none())
+                .unwrap_or(index)
+                .min(index);
+            let row = displayed.remove(index);
+            displayed.insert(first_remote, row);
+            first_remote
+        });
+        // Each badge marks one row at most: the first match in list order,
+        // even if several rows share a choice identity.
         let last_used_index = last_used.as_deref().and_then(|id| {
             displayed.iter().position(|row| {
                 stream_recommendation_usable(row) && row.choice_id.as_deref() == Some(id)
             })
         });
-        let (party_room, party_media) = {
-            let state = self.shared.lock().unwrap();
-            (
-                state.party.snapshot_for_sources(),
-                state.modal_item.as_ref().map(|m| {
-                    party_source::canonical_media(
-                        nova_playback_api::MediaIdentity {
-                            media_type: m.type_.clone(),
-                            title_id: m.id.clone(),
-                            episode_id: m.request_id.clone(),
-                            ..Default::default()
-                        },
-                        &m.videos,
-                    )
-                }),
-            )
-        };
+        let recommended_index = recommended_id.as_deref().and_then(|id| {
+            displayed
+                .iter()
+                .position(|row| row.download.is_none() && row.choice_id.as_deref() == Some(id))
+        });
         let stream_rows: Vec<StreamRow> = displayed
             .iter()
             .enumerate()
@@ -3744,12 +3747,11 @@ impl Bridge {
                     + if details.is_empty() { 0 } else { 1 };
                 let facts = super::streams::stream_row_facts(&row.card);
                 let last_used = last_used_index == Some(index);
-                let party_recommended = party_media.as_ref().is_some_and(|media| {
-                    party_source::recommended(party_room.as_ref(), media, &row.source)
-                });
-                let recommended = recommended_id
-                    .as_deref()
-                    .is_some_and(|id| row.choice_id.as_deref() == Some(id));
+                let party_recommended = party_index == Some(index);
+                // One badge per row, most specific first: a party pick or the
+                // exact last-used row is not also labelled Recommended.
+                let recommended =
+                    recommended_index == Some(index) && !party_recommended && !last_used;
                 // The same facts that set the row's badge, most specific first.
                 let reason = if party_recommended {
                     text::tr("Your watch party picked this source")

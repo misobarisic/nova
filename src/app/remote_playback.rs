@@ -1971,14 +1971,18 @@ impl Bridge {
                 ));
             }
         }
+        // Like the local list, each hint marks the first matching offer only.
+        let (mut last_used_tagged, mut recommended_tagged) = (false, false);
         for (stream, generation) in rows
             .into_iter()
             .take(REMOTE_OFFER_LIMIT.saturating_sub(offers.len()))
         {
             let choice = stream.choice_id.as_deref();
-            let hint = if choice.is_some() && choice == last_used.as_deref() {
+            let hint = if !last_used_tagged && choice.is_some() && choice == last_used.as_deref() {
+                last_used_tagged = true;
                 OfferHint::LastUsed
-            } else if choice.is_some() && choice == recommended.as_deref() {
+            } else if !recommended_tagged && choice.is_some() && choice == recommended.as_deref() {
+                recommended_tagged = true;
                 OfferHint::Recommended
             } else {
                 OfferHint::None

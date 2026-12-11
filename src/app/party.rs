@@ -667,10 +667,13 @@ impl Bridge {
         Some(choice.fingerprint)
     }
 
-    pub(super) fn refresh_party_stream_recommendations(&self) {
-        let Some(app) = self.app() else { return };
+    /// The one source row the watch party recommends: the first row (in
+    /// list order) whose file another connected member is playing, subject to
+    /// the profile's title and addon policy. The same infohash can arrive
+    /// from several addons, so only the first match is badged and promoted.
+    pub(super) fn party_recommended_index(&self, rows: &[StreamUi]) -> Option<usize> {
         let owner = profiles::ProfileStore::capture();
-        let (room, media, rows, title_allowed) = {
+        let (room, media, title_allowed) = {
             let state = self.shared.lock().unwrap();
             let media = state.modal_item.as_ref().map(|m| {
                 party_source::canonical_media(
@@ -687,31 +690,43 @@ impl Bridge {
                 .modal_item
                 .as_ref()
                 .is_some_and(|m| profile_policy::allows_title(&owner, &m.type_, &m.id));
-            (
-                state.party.snapshot.clone(),
-                media,
-                state.streams.clone(),
-                title_allowed,
-            )
+            (state.party.snapshot_for_sources(), media, title_allowed)
         };
-        let model = app.get_streams();
-        for (index, source) in rows.iter().enumerate() {
-            let Some(mut row) = model.row_data(index).filter(|row| row.id == source.id) else {
-                continue;
-            };
+        let media = media.filter(|_| title_allowed)?;
+        room.as_ref()?;
+        rows.iter().position(|source| {
             let source_allowed = source.download.as_ref().map_or_else(
                 || profile_policy::allows_addon(&owner, &source.owner_url),
                 |job| smart_offline::allows_download(&owner, job),
             );
-            let value = title_allowed
-                && source_allowed
-                && media.as_ref().is_some_and(|media| {
-                    party_source::recommended(room.as_ref(), media, &source.source)
-                });
-            if row.party_recommended != value {
-                row.party_recommended = value;
-                model.set_row_data(index, row);
+            source_allowed && party_source::recommended(room.as_ref(), &media, &source.source)
+        })
+    }
+
+    /// Room updates can change which row is the party's pick. Rebuild the
+    /// list only when that row changes, so it moves to the top with the
+    /// badge instead of being badged in place further down.
+    pub(super) fn refresh_party_stream_recommendations(&self) {
+        let Some(app) = self.app() else { return };
+        let rows = self.shared.lock().unwrap().streams.clone();
+        let wanted = self.party_recommended_index(&rows);
+        let model = app.get_streams();
+        let flagged: Vec<usize> = (0..model.row_count())
+            .filter(|&i| model.row_data(i).is_some_and(|row| row.party_recommended))
+            .collect();
+        let current_ok = match wanted {
+            Some(index) => {
+                flagged == [index]
+                    && rows
+                        .iter()
+                        .position(|row| row.download.is_none())
+                        .unwrap_or(index)
+                        >= index
             }
+            None => flagged.is_empty(),
+        };
+        if !current_ok {
+            self.apply_stream_filter();
         }
     }
 
