@@ -13,6 +13,9 @@ export component TrackingButton inherits Rectangle {
     in property <bool> destructive: false;
     in property <bool> selected: false;
     in property <bool> compact: false;
+    // Service rail chip: pill shape, no resting border. The rail draws the
+    // selected fill as one sliding pill, so a selected chip stays clear.
+    in property <bool> chip: false;
     in property <int> icon: 0; // 1 close, 2 reload, 3 forward, 4 MAL, 5 AniList.
     callback clicked();
     callback nav-focused();
@@ -43,11 +46,12 @@ export component TrackingButton inherits Rectangle {
     max-height: self.min-height;
     min-width: 0px;
     vertical-stretch: 0;
-    border-radius: root.icon == 1 ? 22px : 12px;
-    background: root.destructive ? Theme.current.destructive_control : root.primary ? Theme.current.primary_button : (root.selected ? Theme.current.selection_wash : root.quiet ? transparent : (touch.feedback-active ? Theme.current.tracking_control_hover : Theme.current.tracking_control));
+    border-radius: root.chip ? self.height / 2 : root.icon == 1 ? 22px : 12px;
+    background: root.chip ? (root.selected ? transparent : touch.feedback-active ? Theme.current.tracking_control_hover : Theme.current.tracking_control) : root.destructive ? Theme.current.destructive_control : root.primary ? Theme.current.primary_button : (root.selected ? Theme.current.selection_wash : root.quiet ? transparent : (touch.feedback-active ? Theme.current.tracking_control_hover : Theme.current.tracking_control));
     opacity: root.enabled ? 1 : 0.45;
-    border-width: focus.has-focus ? 2px : (root.quiet ? 0px : 1px);
-    border-color: focus.has-focus || root.selected ? Theme.current.accent_vivid : Theme.current.border_overlay;
+    border-width: focus.has-focus ? 2px : (root.quiet || root.chip ? 0px : 1px);
+    border-color: focus.has-focus || (root.selected && !root.chip) ? Theme.current.accent_vivid : Theme.current.border_overlay;
+    animate background { duration: Anim.control_state; }
     accessible-role: button;
     accessible-label: root.text;
     accessible-enabled: root.enabled;
@@ -70,7 +74,8 @@ export component TrackingButton inherits Rectangle {
         label := Text {
             visible: root.icon != 1;
             max-width: root.icon == 1 ? 0px : 100000px;
-            text: root.icon == 1 ? "" : root.text; color: root.destructive ? Theme.current.text_destructive : root.primary ? Theme.current.on_accent : Theme.current.text_bright;
+            text: root.icon == 1 ? "" : root.text; color: root.destructive ? Theme.current.text_destructive : root.primary || (root.chip && root.selected) ? Theme.current.on_accent : Theme.current.text_bright;
+            animate color { duration: Anim.control_state; }
             font-size: InterfaceStyle.tv ? 20px : root.icon >= 6 ? 13px : root.primary ? 16px : 14px; font-weight: root.primary ? 600 : 500;
             vertical-alignment: center; wrap: word-wrap; overflow: elide; min-width: 0px;
         }
@@ -286,4 +291,41 @@ export component TrackingPillButton inherits PillButton {
         }
     }
 
+}
+
+// Card surface for the Tracking page. It fades and settles in once when it
+// first appears (service switch, new results, a fresh review), never on
+// data updates of an existing card.
+export component TrackingCard inherits Rectangle {
+    background: Theme.current.episode_toolbar;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.current.border_medium;
+    min-width: 0px;
+    vertical-stretch: 0;
+    private property <bool> shown: !(Anim.enabled && Anim.transitions);
+    opacity: root.shown ? 1.0 : 0.0;
+    transform-scale: root.shown ? 1.0 : 0.97;
+    animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+    animate transform-scale { duration: Anim.transition_slide; easing: cubic-bezier(0.2, 0, 0, 1); }
+    Timer { interval: 16ms; running: !root.shown; triggered => { root.shown = true; } }
+    @children
+}
+
+// Small rounded label for list status and progress on a linked tracker.
+export component TrackingTag inherits Rectangle {
+    in property <string> text;
+    in property <bool> accent: false;
+    height: InterfaceStyle.tv ? 32px : 26px;
+    width: tag_label.preferred-width + (InterfaceStyle.tv ? 24px : 20px);
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    background: root.accent ? Theme.current.selection_wash : Theme.current.tracking_control;
+    tag_label := Text {
+        text: root.text;
+        color: root.accent ? Theme.current.accent_vivid : Theme.current.text_secondary;
+        font-size: InterfaceStyle.tv ? 16px : 12px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
 }

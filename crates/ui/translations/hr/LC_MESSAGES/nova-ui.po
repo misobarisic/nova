@@ -6624,3 +6624,6 @@ msgstr "Ukloni {}"
 
 msgid "Confirm"
 msgstr "Potvrdi"
+
+msgid "Episode {}"
+msgstr "Epizoda {}"

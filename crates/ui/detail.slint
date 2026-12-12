@@ -1003,7 +1003,33 @@ export component DetailPage {
             nav_scope.focus();
         }
     }
+    // Tracking stays mounted through its exit so it can slide away.
+    // `tracking_entered` drives the slide and fade; `tracking_settled` hides
+    // the detail page only once the opaque sheet fully covers it, so the
+    // entrance fade reveals the page underneath instead of a blank canvas.
+    property <bool> tracking_mounted: false;
+    property <bool> tracking_entered: false;
+    property <bool> tracking_settled: false;
+    property <length> tracking_shift: InterfaceStyle.tv ? 56px : Math.min(40px, root.width * 0.1);
+    tracking_enter_t := Timer {
+        interval: 16ms;
+        running: root.tracking_open && root.tracking_mounted && !root.tracking_entered;
+        triggered => { root.tracking_entered = true; }
+    }
+    tracking_settle_t := Timer {
+        interval: Anim.transition_slide + 16ms;
+        running: root.tracking_open && root.tracking_entered && !root.tracking_settled;
+        triggered => { root.tracking_settled = true; }
+    }
+    tracking_exit_t := Timer {
+        interval: Anim.transition_fade + 16ms;
+        running: root.tracking_mounted && !root.tracking_open;
+        triggered => { root.tracking_mounted = false; }
+    }
     changed tracking_open => {
+        root.tracking_settled = false;
+        root.tracking_entered = false;
+        if root.tracking_open { root.tracking_mounted = true; }
         if (!root.tracking_open && !root.stream_selector_open) {
             if root.detail_tab == 3 && root.episode_search_open { DetailContent.restore_episode_focus(); }
             else { nav_scope.focus(); }
@@ -1183,7 +1209,7 @@ export component DetailPage {
         width: 100%;
         height: 100%;
         background: Theme.current.artwork_canvas;
-        visible: !root.tracking_open && !root.stream_selector_open;
+        visible: !(root.tracking_open && root.tracking_settled) && !root.stream_selector_open;
 
         // Fade both artwork and its black backing to the page canvas. Leaving
         // the backing opaque creates a black band above the coloured scrim.
@@ -2316,9 +2342,24 @@ export component DetailPage {
 
     // A stationary canvas keeps the entrance fade opaque to the previous
     // screen; clipping contains the selector's short slide at every size.
-    if root.tracking_open && !root.stream_selector_open: Rectangle {
-        width: 100%; height: 100%; background: Theme.current.artwork_canvas;
+    // Tracking slides in from the trailing edge over the still-visible page
+    // and slides back out while fading, then unmounts.
+    if root.tracking_mounted && !root.stream_selector_open: Rectangle {
+        width: 100%; height: 100%;
+        x: root.tracking_entered ? 0px : root.tracking_shift;
+        opacity: root.tracking_entered ? 1.0 : 0.0;
+        animate x {
+            duration: root.tracking_entered ? Anim.transition_slide : Anim.transition_fade;
+            easing: root.tracking_entered ? cubic-bezier(0.2, 0, 0, 1) : cubic-bezier(0.4, 0, 1, 1);
+        }
+        animate opacity {
+            duration: Anim.transition_fade;
+            easing: root.tracking_entered ? ease-out : ease-in;
+        }
+        background: Theme.current.artwork_canvas;
         ComponentContainer { width: 100%; height: 100%; component-factory: DetailContent.tracking_factory; }
+        // Swallow taps while it leaves so they cannot reach stale controls.
+        if !root.tracking_open: TouchArea { width: 100%; height: 100%; }
     }
     if root.stream_selector_open: Rectangle {
         width: 100%; height: 100%; background: Theme.current.artwork_canvas; clip: true;

@@ -48,7 +48,7 @@ export component DetailTrackingModule inherits Window {
             VerticalLayout {
                 alignment: center; spacing: 4px;
                 Text { text: @tr("Tracking"); color: Theme.current.text_tracking_primary; font-size: 20px; font-weight: 700; }
-                Text { text: DetailBridge.selected_title; color: Theme.current.text_detail_metadata; wrap: word-wrap; min-width: 0px; }
+                Text { text: DetailBridge.selected_title; color: Theme.current.text_detail_metadata; font-size: InterfaceStyle.tv ? 18px : 13px; overflow: elide; min-width: 0px; }
             }
         }
         tracking_scroll := Flickable {
