@@ -870,16 +870,22 @@ export component LibraryPage {
                                 // A grid already filtered by this status says it once in
                                 // the selected chip; repeating it on every poster is noise.
                                 // Bucket names and `status_key` share the stored English value.
-                                if card.status != "" && card.status_key != root.library_filter_category
-                                    && (root.list_view || root.item-width > 100px): library_status := NvStatusPill {
+                                if card.status != "" && card.status_key != root.library_filter_category: library_status := NvStatusPill {
                                     // Category colors must not depend on translated captions.
+                                    // Anything outside the built-in buckets is a user status.
                                     status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
                                         : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
-                                        : card.status_key == "Dropped" ? 4 : 2;
+                                        : card.status_key == "Dropped" ? 4 : card.status_key == "New episodes" ? 2 : 5;
                                     label: card.status;
+                                    // Narrow posters swap the longest captions for short
+                                    // forms instead of eliding them to "Pla…".
+                                    short-label: card.status_key == "Plan to Watch" ? @tr("Planned")
+                                        : card.status_key == "New episodes" ? @tr("New")
+                                        : card.status_key == "Completed" ? @tr("Done") : "";
                                     x: root.list_view ? 104px : 8px;
                                     y: root.list_view ? 10px : 8px;
-                                    max-width-cap: root.list_view ? parent.width - 152px : parent.width - 54px;
+                                    // Nothing shares the poster's top edge: the pill may span it.
+                                    max-width-cap: root.list_view ? parent.width - 152px : parent.width - 16px;
                                 }
 
                                 if card.watched_count > 0 && card.episode_count > 0: library_progress := HorizontalLayout {

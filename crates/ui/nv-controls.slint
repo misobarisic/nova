@@ -207,32 +207,52 @@ export component NvChip inherits Rectangle {
 // `max-width-cap` elides long labels.
 export component NvStatusPill inherits Rectangle {
     in property <string> label;
+    // Shorter caption used only when `label` does not fit `max-width-cap`
+    // ("Planned" for "Plan to Watch"); empty elides `label` instead.
+    in property <string> short-label;
+    // 0 Watching, 1 Completed, 2 Plan to Watch, 3 On Hold, 4 Dropped,
+    // 5 a user-defined status.
     in property <int> status;
     in property <length> max-width-cap: 1000px;
-    property <int> index: Math.max(0, Math.min(4, root.status));
-    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped][root.index];
+    property <int> index: Math.max(0, Math.min(5, root.status));
+    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped, Theme.current.accent][root.index];
     property <bool> quiet: !InterfaceStyle.tv;
-    property <length> lead: root.quiet ? 20px : (InterfaceStyle.tv ? 10px : 7px);
+    // Narrow posters (three phone columns) tighten the dot and padding.
+    property <bool> compact: root.quiet && root.max-width-cap < 110px;
+    property <length> lead: root.quiet ? (root.compact ? 16px : 20px) : (InterfaceStyle.tv ? 10px : 7px);
+    property <length> trail: root.compact ? 6px : (InterfaceStyle.tv ? 10px : 8px);
+    property <bool> use-short: root.short-label != ""
+        && full.preferred-width + root.lead + root.trail > root.max-width-cap;
+    // No room for even a few letters: keep the colour dot alone.
+    property <bool> dot-only: root.quiet && root.max-width-cap < 44px;
     height: InterfaceStyle.tv ? 32px : 22px;
-    width: Math.min(root.max-width-cap, lbl.preferred-width + root.lead + (InterfaceStyle.tv ? 10px : 8px));
+    width: root.dot-only ? 22px : Math.min(root.max-width-cap, lbl.preferred-width + root.lead + root.trail);
     border-radius: NovaTheme.r-xs;
     background: root.quiet ? #000000a8 : root.hue;
     accessible-role: text;
     accessible-label: root.label;
+    // Measures the full caption so the short one is chosen only when needed.
+    full := Text {
+        visible: false;
+        text: root.label;
+        font-size: NovaTheme.fs-caption;
+        font-weight: root.quiet ? 600 : 700;
+    }
     if root.quiet: Rectangle {
-        x: 8px; y: (parent.height - self.height) / 2;
+        x: root.dot-only ? 8px : (root.compact ? 6px : 8px); y: (parent.height - self.height) / 2;
         width: 6px; height: 6px; border-radius: 3px;
         background: root.hue.brighter(0.35);
     }
     lbl := Text {
+        visible: !root.dot-only;
         x: root.lead;
-        width: Math.max(1px, parent.width - root.lead - (InterfaceStyle.tv ? 10px : 8px));
-        text: root.label;
+        width: Math.max(1px, parent.width - root.lead - root.trail);
+        text: root.use-short ? root.short-label : root.label;
         font-size: NovaTheme.fs-caption;
         font-weight: root.quiet ? 600 : 700;
         vertical-alignment: center;
         overflow: elide;
-        color: root.quiet ? #ffffff : [NovaTheme.st-watching-ink, NovaTheme.st-completed-ink, NovaTheme.st-plan-ink, NovaTheme.st-hold-ink, NovaTheme.st-dropped-ink][root.index];
+        color: root.quiet ? #ffffff : [NovaTheme.st-watching-ink, NovaTheme.st-completed-ink, NovaTheme.st-plan-ink, NovaTheme.st-hold-ink, NovaTheme.st-dropped-ink, Theme.current.on_accent][root.index];
     }
 }
 

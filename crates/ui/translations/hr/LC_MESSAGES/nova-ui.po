@@ -6360,3 +6360,8 @@ msgstr "Zadano (isključeno)"
 
 msgid "Kept for this series or movie. Default follows the Stereo downmix setting above."
 msgstr "Sprema se za ovu seriju ili film. Zadano prati postavku Stereo miksanje iznad."
+
+msgid "Planned"
+msgstr "Planirano"
+
+
