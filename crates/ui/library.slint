@@ -1034,10 +1034,18 @@ export component LibraryPage {
                                         property <string> raw: root.list_view ? card.badge_long : card.badge;
                                         property <bool> resume: self.raw.starts-with("▶ ");
                                         min-width: 0px;
-                                        // A fact arriving or changing eases in instead of popping.
-                                        opacity: 0;
-                                        init => { self.opacity = 1; }
-                                        animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+                                        // A fact that changes on a live card eases in. A card that
+                                        // is created (first load, return from Detail, scrolling)
+                                        // shows its fact at once instead of fading every caption.
+                                        property <bool> settled: true;
+                                        opacity: self.settled ? 1.0 : 0.0;
+                                        animate opacity { duration: self.settled ? Anim.transition_fade : 0ms; easing: ease-out; }
+                                        changed raw => { self.settled = false; fact_settle_t.running = true; }
+                                        fact_settle_t := Timer {
+                                            interval: 16ms;
+                                            running: false;
+                                            triggered => { self.running = false; library_resume.settled = true; }
+                                        }
                                         HorizontalLayout {
                                             spacing: InterfaceStyle.tv ? 8px : 5px;
                                             alignment: start;
