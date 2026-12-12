@@ -2520,3 +2520,81 @@ msgstr "Show next episode under posters"
 
 msgid "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."
 msgstr "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."
+
+msgid "Download for this profile"
+msgstr "Download for this profile"
+
+msgid "Pause to stop automatic downloads here without changing any show's rule."
+msgstr "Pause to stop automatic downloads here without changing any show's rule."
+
+msgid "Automatic allowance"
+msgstr "Automatic allowance"
+
+msgid "{} GiB"
+msgstr "{} GiB"
+
+msgid "Only while charging"
+msgstr "Only while charging"
+
+msgid "Profiles on this device"
+msgstr "Profiles on this device"
+
+msgid "Shows"
+msgstr "Shows"
+
+msgid "Auto-download {}"
+msgstr "Auto-download {}"
+
+msgid "Keep next"
+msgstr "Keep next"
+
+msgid "Unwatched episodes kept ready offline."
+msgstr "Unwatched episodes kept ready offline."
+
+msgid "Include specials"
+msgstr "Include specials"
+
+msgid "Delete watched automatic files"
+msgstr "Delete watched automatic files"
+
+msgid "Source"
+msgstr "Source"
+
+msgid "Not chosen yet"
+msgstr "Not chosen yet"
+
+msgid "Change"
+msgstr "Change"
+
+msgid "Choose"
+msgstr "Choose"
+
+msgid "Retry downloads"
+msgstr "Retry downloads"
+
+msgid "Try failed episodes again and restore missing files."
+msgstr "Try failed episodes again and restore missing files."
+
+msgid "Remove rule"
+msgstr "Remove rule"
+
+msgid "Remove this rule?"
+msgstr "Remove this rule?"
+
+msgid "Downloaded episodes can stay on this device."
+msgstr "Downloaded episodes can stay on this device."
+
+msgid "Keep files"
+msgstr "Keep files"
+
+msgid "Delete files"
+msgstr "Delete files"
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "Increase"
+msgstr "Increase"
+
+msgid "Decrease"
+msgstr "Decrease"
