@@ -1489,24 +1489,29 @@ export component DetailPage {
                                             max-lines: 3;
                                         }
                                         // Year and genres on one quiet line instead of pills.
-                                        if root.compact_hero: hero_meta := HorizontalLayout {
+                                        // Genres keep their full names; those that no
+                                        // longer fit are left out rather than elided.
+                                        if root.compact_hero: hero_meta := Rectangle {
                                             min-width: 0px;
-                                            spacing: 0px;
-                                            if root.selected_year != "": Text {
-                                                text: root.selected_year;
-                                                color: Theme.current.text_hero_metadata;
-                                                font-size: 13px;
-                                                horizontal-stretch: 0;
+                                            height: meta_row.preferred-height;
+                                            clip: true;
+                                            meta_row := HorizontalLayout {
+                                                x: 0px;
+                                                width: self.preferred-width;
+                                                height: parent.height;
+                                                spacing: 0px;
+                                                if root.selected_year != "": Text {
+                                                    text: root.selected_year;
+                                                    color: Theme.current.text_hero_metadata;
+                                                    font-size: 13px;
+                                                }
+                                                for g[i] in root.selected_genre_list: Text {
+                                                    text: (i > 0 || root.selected_year != "" ? " · " : "") + g;
+                                                    color: Theme.current.text_hero_metadata;
+                                                    font-size: 13px;
+                                                    visible: self.x + self.width <= hero_meta.width + 0.5px;
+                                                }
                                             }
-                                            for g[i] in root.selected_genre_list: Text {
-                                                text: (i > 0 || root.selected_year != "" ? " · " : "") + g;
-                                                color: Theme.current.text_hero_metadata;
-                                                font-size: 13px;
-                                                min-width: 0px;
-                                                horizontal-stretch: 0;
-                                                overflow: elide;
-                                            }
-                                            Rectangle { horizontal-stretch: 1; }
                                         }
                                     }
                                 }
@@ -1674,23 +1679,34 @@ export component DetailPage {
                                         }
                                     }
                                 }
+                                // Centred at natural width: spreading a short row
+                                // left wide gaps between the discs.
                                 if root.compact_hero: hero_actions := HorizontalLayout {
                                     spacing: 4px;
-                                    alignment: space-between;
+                                    alignment: center;
                                     HeroAction {
                                         label: root.in_library ? @tr("In library") : @tr("Add to library");
                                         active: root.in_library;
                                         focused: root.kb_active && root.kb_zone == 2 && root.hero_library_focused;
                                         clicked => { root.kb_active = false; root.add_to_library(); }
-                                        IcAdd {
-                                            width: 22px - library_feedback.mix * 6px; height: self.width;
-                                            fill: Theme.current.text_hero_icon;
-                                            opacity: 1 - library_feedback.mix;
-                                        }
-                                        IcBookmark {
-                                            width: 22px + library_feedback.pulse * 6px - (1 - library_feedback.mix) * 8px; height: self.width;
-                                            fill: Theme.current.accent_vivid;
-                                            opacity: library_feedback.mix;
+                                        // The two icons cross-fade in place; in the
+                                        // disc's layout they would stack.
+                                        Rectangle {
+                                            width: 28px; height: 28px;
+                                            IcAdd {
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                width: 22px - library_feedback.mix * 6px; height: self.width;
+                                                fill: Theme.current.text_hero_icon;
+                                                opacity: 1 - library_feedback.mix;
+                                            }
+                                            IcBookmark {
+                                                x: (parent.width - self.width) / 2;
+                                                y: (parent.height - self.height) / 2;
+                                                width: 22px + library_feedback.pulse * 6px - (1 - library_feedback.mix) * 8px; height: self.width;
+                                                fill: Theme.current.accent_vivid;
+                                                opacity: library_feedback.mix;
+                                            }
                                         }
                                     }
                                     if root.is_movie: HeroAction {
