@@ -52,7 +52,7 @@ export component TvSideSheet inherits Rectangle {
                 // must not pick the first row.
                 if !e.repeat && root.index < root.items.length && root.items[root.index].enabled { root.picked(root.index); }
                 accept
-            } else if e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace {
+            } else if e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { root.closed(); }
                 accept
             } else if e.text == Key.LeftArrow || e.text == Key.RightArrow {

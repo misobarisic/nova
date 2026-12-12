@@ -1492,7 +1492,7 @@ export component StreamSelector inherits Rectangle {
                     accept
                 } else if (e.text == Key.Back && e.repeat) {
                 accept
-            } else if (e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace) {
+            } else if (e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) {
                 root.kb_active = true;
                 root.request_back();
                 accept

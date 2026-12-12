@@ -1287,7 +1287,7 @@ export component DetailPage {
                     root.kb_active = true;
                     if (!e.repeat) { root.tv_context(); }
                     accept
-                } else if (root.tracking_open && (e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace)) {
+                } else if (root.tracking_open && (e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused))) {
                     root.system_back();
                     accept
                 } else if (root.stream_action_open) {

@@ -588,7 +588,7 @@ export component DownloadsPage inherits Rectangle {
     page_scope := FocusScope { enabled: root.active; width: 100%; height: 100%; init => { root.last-back = root.system_back_request; self.focus(); }
         capture-key-pressed(e) => {
             if root.delete-id != "" {
-                if e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace { if !e.repeat { root.finish-delete(false); } accept }
+                if e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) { if !e.repeat { root.finish-delete(false); } accept }
                 else if e.text == Key.Tab || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow {
                     if !e.repeat { root.delete-cancel-selected = !root.delete-cancel-selected; } page_scope.focus(); accept
                 } else if e.text == Key.Return || e.text == " " { if !e.repeat { root.finish-delete(!root.delete-cancel-selected); } accept }

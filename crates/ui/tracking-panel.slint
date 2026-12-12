@@ -254,7 +254,7 @@ export component TrackingPanel inherits Rectangle {
             } else { reject }
         }
         key-pressed(e) => {
-            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { DetailContent.dispatch_back(); }
                 accept
             } else if InterfaceStyle.tv && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {

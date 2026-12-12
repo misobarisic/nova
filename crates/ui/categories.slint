@@ -55,7 +55,7 @@ export component CategoryPickerPopup {
             key-pressed(e) => {
                 if (e.text == Key.UpArrow || e.text == Key.DownArrow
                     || e.text == Key.LeftArrow || e.text == Key.RightArrow
-                    || e.text == Key.Return || e.text == Key.Backspace) {
+                    || e.text == Key.Return || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) {
                     root.kb_active = true;
                 }
                 if (e.text == Key.UpArrow) {

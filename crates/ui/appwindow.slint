@@ -1509,7 +1509,13 @@ export component AppWindow inherits Window {
         if (!root.more_subpage_motion && root.more_return_pending) { root.finish_more_subpage_back(); }
     }
     changed show_about => { if (root.show_about) { root.discover_search_focused = false; root.more_open = false; } }
-    public function navigate_section(index: int) { if (index == 6) { root.settings_embedded = false; } root.route_section(index, false); }
+    public function navigate_section(index: int) {
+        if (index == 6) { root.settings_embedded = false; }
+        // About is a More page: on two-pane desktops it opens beside the More
+        // index wherever it was picked, instead of filling the window.
+        if (index == 7 && root.more_two_pane) { root.pick_more(7); return; }
+        root.route_section(index, false);
+    }
     function route_section(index: int, from_more: bool) {
         if root.profiles_require_selection { return; }
         if (index == 3) { root.open_more(); }
@@ -2777,7 +2783,7 @@ export component AppWindow inherits Window {
             } else if OfflineBridge.opened && (e.text == Key.Back || e.text == Key.Escape) {
                 if !e.repeat {OfflineBridge.closed();root.preserve_back_focus();page_release_timer.start();}accept
             } else if OfflineBridge.visual_retained && (e.text == Key.Back || e.text == Key.Escape) { accept
-            } else if BackupBridge.open && !MoreBridge.pin_open && !MoreBridge.policy_open && (e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace) {
+            } else if BackupBridge.open && !MoreBridge.pin_open && !MoreBridge.policy_open && (e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) {
                 if !e.repeat && !BackupBridge.busy {
                     if BackupBridge.recovery_confirmation { BackupBridge.cancel_delete_recovery(); }
                     else { BackupBridge.closed(); }
@@ -2788,7 +2794,7 @@ export component AppWindow inherits Window {
                 if !e.repeat { LogsBridge.closed(); } accept
             }
             else if CatalogGroupingBridge.chooser_visual_retained && !CatalogGroupingBridge.chooser_open { if e.text == Key.Back { root.system_back_held = true; } accept }
-            else if CatalogGroupingBridge.chooser_open && (e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace) {
+            else if CatalogGroupingBridge.chooser_open && (e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) {
                 if !e.repeat && (e.text != Key.Back || !root.system_back_held) { if e.text == Key.Back { root.system_back_held = true; } CatalogGroupingBridge.back_request += 1; } accept
             } else if root.profiles_require_selection && (e.text == Key.Back || e.text == Key.Escape) {
                 if !e.repeat && (e.text != Key.Back || !root.system_back_held) {
@@ -2815,7 +2821,7 @@ export component AppWindow inherits Window {
                 accept
             } else if resume_prompt.visual-retained && !root.resume_prompt_visible { accept
             } else if InterfaceStyle.tv && root.resume_prompt_visible {
-                if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+                if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                     if !e.repeat { root.resume_cancel(); }
                 } else if e.text == Key.LeftArrow || e.text == Key.UpArrow { root.resume_focus = 0; }
                 else if e.text == Key.RightArrow || e.text == Key.DownArrow { root.resume_focus = root.resume_source_changed && !root.resume_source_can_resume ? 0 : 1; }
@@ -2827,15 +2833,15 @@ export component AppWindow inherits Window {
                 accept
             } else if (e.text == Key.Escape && root.completion_prompt_visible) {
                 if !e.repeat { CompletionBridge.dismiss(CompletionBridge.token); } accept
-            } else if ((e.text == Key.Escape || e.text == Key.Backspace) && root.playback_end_menu_shown) {
+            } else if ((e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) && root.playback_end_menu_shown) {
                 if !e.repeat { root.playback_end_stay(); } accept
-            } else if ((e.text == Key.Escape || e.text == Key.Backspace) && root.party_page_open) {
+            } else if ((e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) && root.party_page_open) {
                 if !e.repeat { if root.more_service_route == 9 { root.more_subpage_back(); } else { root.party_page_open = false; } } accept
-            } else if ((e.text == Key.Escape || e.text == Key.Backspace) && root.remote_replacement_token != "") {
+            } else if ((e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) && root.remote_replacement_token != "") {
                 if !e.repeat { root.remote_replacement_confirmed(root.remote_replacement_token, false); } accept
             } else if ((e.text == Key.Escape || (e.text == Key.Backspace && RemoteBridge.menu_page != "bookmark-editor")) && root.remote_controls_open) {
                 if !e.repeat { RemoteBridge.back_request += 1; } accept
-            } else if ((e.text == Key.Escape || e.text == Key.Backspace) && root.remote_devices_open) {
+            } else if ((e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) && root.remote_devices_open) {
                 if !e.repeat { if root.more_service_route == 8 { root.more_subpage_back(); } else { root.remote_devices_open = false; } } accept
             } else if (e.text == Key.Back && (e.repeat || root.system_back_held)) {
                 // Keep repeat protection ahead of modal dismissal.

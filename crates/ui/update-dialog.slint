@@ -41,7 +41,7 @@ export component UpdateDialog inherits Rectangle {
             else { reject }
         }
         key-pressed(e) => {
-            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 // Back means "Later" (or Cancel/Close in the other phases).
                 if !e.repeat { root.action(root.phase == 0 ? 1 : root.phase == 1 ? 0 : 1); } accept
             } else if e.text == Key.Return || e.text == " " {

@@ -56,7 +56,7 @@ export component PlayerStats inherits Rectangle {
         width: 100%; height: 100%;
         key-pressed(e) => {
             root.keyboard_mode = true;
-            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { root.closed(); } accept
             } else if e.text == Key.Tab {
                 root.focus_index = Math.mod(root.focus_index + (e.modifiers.shift ? 2 : 1), 3); accept

@@ -85,7 +85,7 @@ export component ViewingJournalPage inherits Rectangle {
         width: 100%; height: 100%;
         init => { if root.active { self.focus(); } }
         key-pressed(e) => {
-            if e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape {
+            if e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape {
                 if !e.repeat { root.back(); } accept
             } else if e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.PageUp || e.text == Key.PageDown {
                 SettingsStyle.keyboard-mode = true;

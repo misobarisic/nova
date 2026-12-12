@@ -76,7 +76,7 @@ export component ProfilePinGate inherits Rectangle {
         key-pressed(e) => {
             SettingsStyle.keyboard-mode = true;
             if e.text == Key.Escape || e.text == Key.Back { root.pick(13); accept }
-            else if e.text == Key.Backspace { root.pick(11); accept }
+            else if (e.text == Key.Backspace && !TextInputInterface.text-input-focused) { root.pick(11); accept }
             else if e.text == Key.Return || e.text == " " { if !e.repeat { root.pick(root.choice); } accept }
             else if e.text == Key.UpArrow { root.select(Math.max(0, root.choice - 3), -1); accept }
             else if e.text == Key.DownArrow { root.select(Math.min(13, root.choice + 3), 1); accept }

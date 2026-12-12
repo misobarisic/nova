@@ -88,7 +88,7 @@ export component LibrarySortMenu inherits Rectangle {
     key := FocusScope {
         key-pressed(e) => {
             if !root.shown { return reject; }
-            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace { root.dismiss(); return accept; }
+            if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) { root.dismiss(); return accept; }
             if e.text == Key.DownArrow || e.text == Key.UpArrow || e.text == Key.Tab || e.text == Key.Backtab {
                 SettingsStyle.keyboard-mode = true;
                 root.focus-index = Math.mod(root.focus-index + (e.text == Key.UpArrow || e.text == Key.Backtab ? 5 : 1), 6);

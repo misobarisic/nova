@@ -149,7 +149,7 @@ export component AboutPage inherits Rectangle {
         width: 100%; height: 100%;
         init => { root.last_system_back_request = root.system_back_request; self.focus(); restore_scroll_t.start(); }
         key-pressed(e) => {
-            if (e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape) {
+            if (e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape) {
                 if (!e.repeat) { root.back(); }
                 accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
@@ -217,9 +217,11 @@ export component AboutPage inherits Rectangle {
         }
     }
 
+    // A readable column on wide windows rather than edge-to-edge cards.
+    private property <length> column_slack: Math.max(0px, (root.width - root.rail_w - root.safe-left - root.safe-right - 36px - 880px) / 2);
     VerticalLayout {
-        padding-left: 18px + root.safe-left + root.rail_w;
-        padding-right: 18px + root.safe-right;
+        padding-left: 18px + root.safe-left + root.rail_w + root.column_slack;
+        padding-right: 18px + root.safe-right + root.column_slack;
         padding-top: 18px + root.safe-top;
         padding-bottom: 18px + root.safe-bottom;
         spacing: 12px;

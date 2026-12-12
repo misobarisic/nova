@@ -79,7 +79,7 @@ export component PlaybackEnded inherits Rectangle {
         enabled: root.open;
         capture-key-pressed(e) => {
             if !root.open { reject }
-            else if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            else if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { root.stay(); } accept
             } else if e.text == Key.UpArrow || e.text == Key.LeftArrow || (e.text == Key.Tab && e.modifiers.shift) {
                 root.selected = Math.mod(root.selected + (root.has_next && !root.preview ? 2 : 1), root.has_next && !root.preview ? 3 : 2); accept

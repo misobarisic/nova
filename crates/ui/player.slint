@@ -3400,7 +3400,7 @@ export component PlayerOverlay {
             }
             key-pressed(e) => {
                 if !root.playback_started {
-                    if (e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace) && !e.repeat { root.close_player(); }
+                    if (e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) && !e.repeat { root.close_player(); }
                     else if e.text == Key.Tab || e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.LeftArrow || e.text == Key.RightArrow {
                         root.kb_active = true;
                         root.kb_idx = root.initial_recovery_available && (e.text == Key.DownArrow || (e.text == Key.Tab && root.kb_idx == 0)) ? 1 : 0;

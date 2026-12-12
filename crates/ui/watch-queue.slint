@@ -78,7 +78,7 @@ export component WatchQueuePage inherits Rectangle {
     page_focus := FocusScope {
         width: 100%; height: 100%; enabled: root.active;
         key-pressed(e) => {
-            if e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape { if !e.repeat { root.back(); } accept }
+            if e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape { if !e.repeat { root.back(); } accept }
             else if e.text == Key.UpArrow || e.text == Key.DownArrow {
                 SettingsStyle.keyboard-mode = true;
                 root.selected = Math.max(-1, Math.min(QueueBridge.rows.length - 1, root.selected + (e.text == Key.UpArrow ? -1 : 1)));

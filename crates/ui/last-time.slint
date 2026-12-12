@@ -120,7 +120,7 @@ export component LastTimeSheet inherits Rectangle {
         enabled: LastTimeBridge.open || root.retained;
         key-pressed(e) => {
             if !LastTimeBridge.open { accept }
-            else if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            else if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { LastTimeBridge.closed(); } accept
             } else if e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Tab {
                 root.action-index = LastTimeBridge.can-replay || LastTimeBridge.confirmation ? (e.text == Key.UpArrow || e.text == Key.LeftArrow || (e.text == Key.Tab && e.modifiers.shift) ? 0 : 1) : 1;

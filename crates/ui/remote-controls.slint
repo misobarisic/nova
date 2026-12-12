@@ -351,7 +351,7 @@ component RemoteStreamOffer inherits Rectangle {
         key-pressed(e) => {
             if e.text == Key.Return || e.text == " " {
                 if !e.repeat { root.picked(); } accept
-            } else if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            } else if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { root.back_requested(); } accept
             } else if e.text == Key.DownArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.LeftArrow {
                 SettingsStyle.keyboard-mode = true;
@@ -514,7 +514,7 @@ export component RemoteControlsPage inherits Rectangle {
         enabled: root.active && RemoteBridge.menu_page == "" && RemoteBridge.replacement_token == "" && RemoteBridge.track_picker == 0; width: 100%; height: 100%; init => { self.focus(); }
         key-pressed(e) => {
             if !InterfaceStyle.tv && !self.has-focus { reject }
-            else if e.text == Key.Escape || e.text == Key.Backspace || e.text == Key.Back { if !e.repeat { root.go_back(); } accept }
+            else if e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Back { if !e.repeat { root.go_back(); } accept }
             else if InterfaceStyle.tv && root.tv-index >= 17 && root.tv-index < 17 + RemoteBridge.offers.length && (e.text == Key.Return || e.text == " ") {
                 if !e.repeat && root.tv-index - 17 < RemoteBridge.offers.length { RemoteBridge.stream_picked(root.tv-index - 17); } accept
             }
@@ -757,7 +757,7 @@ export component RemoteControlsPage inherits Rectangle {
             enabled: root.active;
             width: 100%; height: 100%; init => { self.focus(); }
             key-pressed(e) => {
-                if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+                if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                     if !e.repeat { RemoteBridge.track_picker = 0; } accept
                 } else if InterfaceStyle.tv && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
                     root.tv-track = Math.clamp(root.tv-track + (e.text == Key.UpArrow ? -1 : 1), 0, (RemoteBridge.track_picker == 1 ? RemoteBridge.audio_tracks.length + 1 : RemoteBridge.sub_tracks.length + 2));
@@ -845,7 +845,7 @@ export component RemoteDevicesPage inherits Rectangle {
                     else if RemoteBridge.devices[root.tv-index].has_session && RemoteBridge.devices[root.tv-index].ready { RemoteBridge.device_open(RemoteBridge.devices[root.tv-index].id); }
                 }
                 accept
-            } else if e.text == Key.Escape || e.text == Key.Backspace || e.text == Key.Back { if !e.repeat { root.back(); } accept } else { reject } }
+            } else if e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Back { if !e.repeat { root.back(); } accept } else { reject } }
     }
     devices_scroll := ScrollView {
         x: root.safe-left + 18px; y: root.safe-top + 18px;
@@ -1092,7 +1092,7 @@ export component RemoteReplacementDialog inherits Rectangle {
             else { reject }
         }
         key-pressed(e) => {
-            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+            if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                 if !e.repeat { RemoteBridge.replacement_confirmed(RemoteBridge.replacement_token, false); } accept
             } else if e.text == Key.Return || e.text == " " {
                 if !e.repeat { RemoteBridge.replacement_confirmed(RemoteBridge.replacement_token, !root.cancel_selected); } accept
