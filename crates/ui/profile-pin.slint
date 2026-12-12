@@ -1,6 +1,50 @@
 import { MoreBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
 import { PillButton, SettingsInput, ToggleSwitch, SettingsHeader, SectionHeader, SettingsCard, SettingsRow } from "settings-controls.slint";
 import { ScrollView } from "scrollview.slint";
+import { IcCheck } from "icons.slint";
+import { Anim } from "@NovaUiShared";
+
+// One allow-list entry: an SVG check in a filled circle when allowed, an
+// empty ring when not, instead of text check and circle prefixes.
+component PolicyCheckRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> focused;
+    callback clicked();
+    height: Math.max(InterfaceStyle.tv ? 56px : 48px, row_text.preferred-height + 20px);
+    border-radius: Math.min(Theme.button_corner_radius, 24px);
+    border-width: root.focused ? (InterfaceStyle.tv ? 3px : 2px) : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_medium;
+    background: touch.has-hover ? Theme.current.control_hover : Theme.current.hero_control;
+    animate background { duration: Anim.hover_fast; }
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    mark := Rectangle {
+        x: 16px; y: (parent.height - self.height) / 2;
+        width: 22px; height: 22px; border-radius: 11px;
+        border-width: root.checked ? 0px : 2px;
+        border-color: Theme.current.border_strong;
+        background: root.checked ? Theme.current.accent : transparent;
+        animate background { duration: Anim.control_state; }
+        IcCheck {
+            x: 3px; y: 3px; width: 16px; height: 16px;
+            fill: Theme.current.on_accent;
+            opacity: root.checked ? 1 : 0;
+            transform-scale: root.checked ? 1.0 : 0.6;
+            animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
+        }
+    }
+    row_text := Text {
+        x: 50px; width: parent.width - 66px; height: parent.height;
+        text: root.label; wrap: word-wrap; vertical-alignment: center;
+        color: Theme.current.text_primary;
+        font-size: InterfaceStyle.tv ? 20px : 15px;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
 
 export component ProfilePinGate inherits Rectangle {
     in property <length> safe-top;
@@ -131,9 +175,9 @@ export component ProfilePolicyEditor inherits Rectangle {
                 SectionHeader { label: @tr("Allowed library titles"); }
                 Text { text: @tr("Empty lists allow no content. Removed library titles stay unavailable until added again."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; }
                 PillButton { label: @tr("Add title"); focused: root.choice == 3; changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } clicked => { MoreBridge.policy_search_titles(); } }
-                for title[index] in MoreBridge.policy_titles: PillButton { width: parent.width; wrap_label: true; label: (MoreBridge.policy_title_checks[index] ? "✓ " : "○ ") + title; focused: root.choice == index + 4; clicked => { root.choice = index + 4; MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
+                for title[index] in MoreBridge.policy_titles: PolicyCheckRow { width: parent.width; label: title; checked: MoreBridge.policy_title_checks[index]; focused: root.choice == index + 4; clicked => { root.choice = index + 4; MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
                 SectionHeader { label: @tr("Allowed source addons"); }
-                for addon[index] in MoreBridge.policy_addons: PillButton { width: parent.width; wrap_label: true; label: (MoreBridge.policy_addon_checks[index] ? "✓ " : "○ ") + addon; focused: root.choice == index + 4 + MoreBridge.policy_titles.length; clicked => { root.choice = index + 4 + MoreBridge.policy_titles.length; MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
+                for addon[index] in MoreBridge.policy_addons: PolicyCheckRow { width: parent.width; label: addon; checked: MoreBridge.policy_addon_checks[index]; focused: root.choice == index + 4 + MoreBridge.policy_titles.length; clicked => { root.choice = index + 4 + MoreBridge.policy_titles.length; MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
                 Text { text: MoreBridge.pin_error; font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_destructive; wrap: word-wrap; }
                 PillButton { label: @tr("Save"); focused: root.choice == root.count - 2; clicked => { MoreBridge.policy_save(); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
                 PillButton { label: @tr("Cancel"); focused: root.choice == root.count - 1; clicked => { MoreBridge.management_closed(); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
