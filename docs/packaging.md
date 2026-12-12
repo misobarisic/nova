@@ -25,6 +25,19 @@ static checksum. Dated URLs select a particular release; checksum verification
 still rejects any replacement of that asset. `test_package_linux.py` exercises
 the real download verifier with valid and invalid bytes and locks both pins.
 
+## Linux AppImage library search paths
+
+linuxdeploy writes `DT_RUNPATH`, which the loader reads only after
+`LD_LIBRARY_PATH`. Launchers that export their own libraries (Steam puts its
+trimmed FFmpeg there) then mix a host `libavformat` with the bundled
+`libavdevice`. FFmpeg's private `avpriv_*` symbols only match within one build,
+so playback fails with `undefined symbol: avpriv_mpegts_parse_open`.
+`package-linux.sh` therefore deploys first, rewrites every bundled ELF object's
+search path as `DT_RPATH` (searched before `LD_LIBRARY_PATH`), and then builds
+the AppImage with the plugin. The build fails if any object keeps a RUNPATH, or
+if a decoy copy of the bundled libraries on `LD_LIBRARY_PATH` resolves ahead of
+the AppDir's own.
+
 ## Android compilation versus assembly
 
 The three ABI builds use `nix develop .#android`, including Rust targets, the

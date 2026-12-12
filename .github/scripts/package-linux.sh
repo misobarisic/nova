@@ -155,10 +155,51 @@ linuxdeploy_args=(
   --icon-file "$app_icon"
 )
 
+# Bundle the libraries first; the AppImage is made after the search paths
+# are pinned below.
+"$tools_dir/linuxdeploy-${arch}.AppImage" "${linuxdeploy_args[@]}"
+
+# linuxdeploy writes DT_RUNPATH, which the loader consults only after
+# LD_LIBRARY_PATH. Launchers that export their own libraries (Steam's client
+# puts its trimmed FFmpeg on LD_LIBRARY_PATH) then mix a host libavformat with
+# our libavdevice, and FFmpeg's private avpriv_* symbols only match within one
+# build: "libavdevice.so.58: undefined symbol: avpriv_mpegts_parse_open".
+# DT_RPATH is searched before LD_LIBRARY_PATH, so every bundled ELF object
+# gets its search path as DT_RPATH, pointing at usr/lib.
+bundled_lib="$appdir/usr/lib"
+while IFS= read -r -d '' object; do
+  head -c 4 "$object" | grep -q $'^\x7fELF' || continue
+  relative="$(realpath --relative-to="$(dirname "$object")" "$bundled_lib")"
+  if [[ "$relative" == "." ]]; then
+    search='$ORIGIN'
+  else
+    search="\$ORIGIN/$relative"
+  fi
+  patchelf --force-rpath --set-rpath "$search" "$object"
+done < <(find "$appdir/usr/bin" "$bundled_lib" -type f -print0)
+
+# Fail closed: no bundled object may keep a RUNPATH, and a decoy copy of every
+# bundled library on LD_LIBRARY_PATH must not win over the AppDir's own.
+while IFS= read -r -d '' object; do
+  head -c 4 "$object" | grep -q $'^\x7fELF' || continue
+  if readelf -d "$object" | grep -q '(RUNPATH)'; then
+    echo "Bundled object still has DT_RUNPATH: $object" >&2
+    exit 1
+  fi
+done < <(find "$appdir/usr/bin" "$bundled_lib" -type f -print0)
+decoy="$work/ld-library-path-decoy"
+mkdir -p "$decoy"
+cp -a "$bundled_lib"/. "$decoy"/
+resolved="$(LD_LIBRARY_PATH="$decoy" ldd "$appdir/usr/bin/nova")"
+if grep -F "$decoy" <<<"$resolved"; then
+  echo "LD_LIBRARY_PATH overrides bundled libraries (lines above)" >&2
+  exit 1
+fi
+rm -rf "$decoy"
+
 LINUXDEPLOY_OUTPUT_VERSION="$debian_version" \
 LDAI_OUTPUT="$appimage" \
-  "$tools_dir/linuxdeploy-${arch}.AppImage" \
-    "${linuxdeploy_args[@]}" --output appimage
+  "$tools_dir/linuxdeploy-plugin-appimage-${arch}.AppImage" --appdir "$appdir"
 
 test -s "$appimage"
 chmod 755 "$appimage"
