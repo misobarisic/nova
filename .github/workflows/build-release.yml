@@ -371,7 +371,7 @@ jobs:
 
   android-package:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-    name: Assemble Android APKs (three ABIs and compressed universal)
+    name: Assemble compressed Android APKs (three ABIs and universal)
     needs: [android-build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30

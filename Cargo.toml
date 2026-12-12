@@ -255,9 +255,9 @@ java_sources = "android/java"
 # builds set this false.
 [package.metadata.android.application]
 has_code = true
-# Direct mmap for the build intermediate and per-ABI releases; cargo-apk2 stores
-# native libraries on 16 KiB boundaries. The release packager alone converts
-# the final universal APK to compressed libraries with extraction enabled.
+# Direct mmap for the build intermediate; cargo-apk2 stores native libraries on
+# 16 KiB boundaries. The release packager converts every final APK to
+# compressed libraries with extraction enabled, for a smaller download.
 extract_native_libs = false
 # Launcher / task-switcher name. cargo-apk2 falls back to the artifact name
 # (`nova`) when this is empty; the label is what the user reads, so it carries
@@ -473,8 +473,7 @@ strip = "symbols"
 # Tagged distribution builds favor final runtime optimization over build time.
 [profile.cd-release]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
+lto = "thin"
 incremental = false
 
 # Profiling preserves parent optimization settings while retaining source symbols.

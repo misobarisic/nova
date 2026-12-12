@@ -50,7 +50,7 @@ The job also removes the runner's unused preinstalled Android SDK before Nix.
 v0.0.53's assembly failed before the packager started: installing the compilation
 shell exhausted disk space while unpacking the NDK. The lightweight shell avoids
 that redundant closure while keeping the same pinned SDK tools, payload checks,
-16 KiB alignment, signing identity and universal/per-ABI compression policies.
+16 KiB alignment, signing identity and native-library compression policy.
 
 PR/main Android checks run `.github/scripts/check-android-packaging-tools.sh` in
 the lightweight shell. It rejects an SDK containing an NDK/emulator and uses the

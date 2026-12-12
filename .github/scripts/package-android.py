@@ -27,7 +27,7 @@ NO_INDEX = 0xFFFFFFFF
 def set_extract_native_libs(manifest, enabled):
     """Change only the compiled application boolean, without rebuilding resources.
 
-    The release source deliberately supports direct loading. Its universal
+    The release source deliberately supports direct loading. Every release
     derivative instead extracts compressed libraries. Matching the binary XML
     element, namespace and resource ID avoids patching an unrelated integer or
     string, and preserves every other manifest attribute byte-for-byte.
@@ -413,7 +413,7 @@ def main():
             source = work / "merged.apk"
             merge_apks(sources, source)
         for suffix, abis in VARIANTS.items():
-            extract_native_libs = suffix == "-universal"
+            extract_native_libs = True
             unsigned, aligned = work / "unsigned.apk", work / "aligned.apk"
             output = dist / f"Nova-Android{suffix}-{tag}.apk"
             filter_apk(source, unsigned, abis, extract_native_libs=extract_native_libs)
