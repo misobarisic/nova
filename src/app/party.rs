@@ -1109,6 +1109,8 @@ impl Bridge {
             app.set_party_invite("".into());
             app.set_party_invite_qr(Image::default());
             app.set_party_participants(Default::default());
+            app.set_party_ready_count(0);
+            app.set_party_waiting_for("".into());
             app.set_party_status("".into());
             app.set_party_error("".into());
             app.set_party_warning("".into());
@@ -2677,6 +2679,20 @@ impl Bridge {
         };
         app.set_party_status(text::tr(status).into());
         app.set_party_warning(if media.is_some() { text::tr("Choose the same episode and edition. Different cuts cannot be aligned automatically.").into() } else { "".into() });
+        app.set_party_ready_count(
+            room.participants
+                .iter()
+                .filter(|p| p.connected && p.ready)
+                .count() as i32,
+        );
+        // Name who the room holds for, in participant order.
+        let waiting_for: Vec<&str> = room
+            .participants
+            .iter()
+            .filter(|p| room.waiting.contains(&p.id) || (media.is_some() && !(p.connected && p.ready)))
+            .map(|p| p.name.as_str())
+            .collect();
+        app.set_party_waiting_for(if room.connected { text::name_list(&waiting_for) } else { String::new() }.into());
         app.set_party_participants(
             Rc::new(VecModel::from(
                 room.participants

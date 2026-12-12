@@ -4,6 +4,8 @@ import { PartyMemberRow } from "../ui/types.slint";
 // Room invites contain a join capability and are displayed only in the explicit room view.
 export global PartyBridge {
     in-out property <bool> page_open;
+    // The player's party sheet (members, Wait for everyone, Invite).
+    in-out property <bool> sheet_open;
     in-out property <bool> active;
     in-out property <bool> is_host;
     in-out property <bool> allow_everyone;
@@ -33,6 +35,10 @@ export global PartyBridge {
     in-out property <float> target_speed: 1.0;
     in-out property <bool> wait_for_guests: true;
     in-out property <[PartyMemberRow]> participants;
+    // Connected, ready participants, and the names everyone is waiting for
+    // ("" when nobody or only a reconnect holds the room).
+    in-out property <int> ready_count;
+    in-out property <string> waiting_for;
     callback create();
     callback join(string);
     callback leave();

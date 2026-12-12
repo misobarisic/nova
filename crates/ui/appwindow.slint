@@ -15,7 +15,7 @@ export { LogsBridge }
 import { CompletionRatingPrompt } from "completion-rating.slint";
 import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
-import { PartyPage, PartyPlayerBadge } from "party.slint";
+import { PartyPage, PartyPlayerBadge, PartyPlayerSheet } from "party.slint";
 import { RemoteControlsPage, RemoteDevicesPage, RemoteReplacementDialog } from "remote-controls.slint";
 import { LibraryBindings, MoreBindings, AboutBindings, DownloadsBindings } from "collection-bindings.slint";
 import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
@@ -91,7 +91,15 @@ export component AppWindow inherits Window {
     in-out property <bool> completion_rating_prompts_enabled <=> SettingsBridge.completion_rating_prompts_enabled;
 
     in-out property <bool> party_page_open <=> PartyBridge.page_open;
+    private property <bool> party_sheet_open: PartyBridge.sheet_open;
+    changed party_sheet_open => {
+        if !root.party_sheet_open && root.player_open && !root.party_page_open {
+            root.preserve_back_focus();
+            page_release_timer.start();
+        }
+    }
     changed party_page_open => {
+        if root.party_page_open { PartyBridge.sheet_open = false; }
         if root.party_page_open && (root.more_open || (root.more_index_beside && root.more_service_route != 9)) { root.more_choice = 5; root.route_page(9, true); }
         if !root.party_page_open && root.more_service_route == 9 && !root.more_return_pending {
             root.cancel_more_subpage_back(); root.more_service_route = 0; root.more_parent = false; root.more_open = true;
@@ -127,6 +135,8 @@ export component AppWindow inherits Window {
     in-out property <float> party_target_speed <=> PartyBridge.target_speed;
     in-out property <bool> party_wait_for_guests <=> PartyBridge.wait_for_guests;
     in-out property <[PartyMemberRow]> party_participants <=> PartyBridge.participants;
+    in-out property <int> party_ready_count <=> PartyBridge.ready_count;
+    in-out property <string> party_waiting_for <=> PartyBridge.waiting_for;
     callback party_create();
     public function party_bridge_create() { root.party_create(); }
     callback party_join(string);
@@ -1777,6 +1787,7 @@ export component AppWindow inherits Window {
     in-out property <int> system_back_request: 0;
     private property <int> page_back_request: 0;
     changed system_back_request => {
+        if PartyBridge.sheet_open && root.player_open && !root.party_page_open { PartyBridge.sheet_open = false; return; }
         if LastTimeBridge.open { LastTimeBridge.closed(); return; }
         if LastTimeBridge.visual-retained { return; }
         if root.resume_prompt_visible { root.resume_cancel(); return; }
@@ -3312,6 +3323,11 @@ export component AppWindow inherits Window {
         // The footer captions leave this top lane for watch-party controls.
         y: Math.max(root.ui-inset-top + 16px, PlayerOsdBridge.header_bottom + 12px);
         width: Math.min(300px, root.width - root.ui-inset-left - root.ui-inset-right - 36px);
+    }
+    if PartyBridge.sheet_open && root.player_open && !root.party_page_open: PartyPlayerSheet {
+        width: 100%; height: 100%;
+        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-right: root.ui-inset-right;
+        closed => { PartyBridge.sheet_open = false; }
     }
     if root.party_page_open && root.more_service_route != 9: PartyPage {
         width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;

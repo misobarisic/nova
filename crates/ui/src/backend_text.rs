@@ -3864,6 +3864,24 @@ pub fn stremio_preview(titles: usize) -> String {
     }
 }
 
+/// "Ana", "Ana and Luka", "Ana, Luka and 2 more".
+pub fn name_list(names: &[&str]) -> String {
+    let and = if croatian() { "i" } else { "and" };
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [a, b] => format!("{a} {and} {b}"),
+        [a, b, rest @ ..] => {
+            let more = if croatian() { "još" } else { "" };
+            if croatian() {
+                format!("{a}, {b} {and} {more} {}", rest.len())
+            } else {
+                format!("{a}, {b} {and} {} more", rest.len())
+            }
+        }
+    }
+}
+
 pub fn list_services_pending(titles: usize) -> String {
     if croatian() {
         format!("Neki naslovi čekaju potvrđene identitete ili podatke o epizodama ({titles}).")
