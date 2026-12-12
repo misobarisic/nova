@@ -323,6 +323,8 @@ export global SettingsBridge {
     callback playback_speed_stepped(int);
     callback category_added(string);
     callback category_removed(int);
+    // Switch a category between a tag and a status of its own.
+    callback category_status_toggled(int);
     callback home_catalog_candidate_picked(int);
     callback home_catalog_added(int, int);
     callback home_catalog_removed(int);

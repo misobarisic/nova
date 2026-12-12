@@ -290,6 +290,9 @@ export component DetailPage {
     in property <int> library_activity_action: 0;
     private property <bool> hero_library_focused: false;
     in-out property <[CategoryRow]> category_rows: [];
+    in-out property <[SheetItem]> status_items;
+    in-out property <[string]> status_icons;
+    in-out property <[int]> status_codes;
     in-out property <int> selected_category_count: 0;
     in-out property <[StreamRow]> streams: [];
     in-out property <int> stream_page: 0;
@@ -2023,9 +2026,11 @@ export component DetailPage {
             anchored: DetailContent.menu_anchored; anchor_x: DetailContent.menu_anchor_x; anchor_y: DetailContent.menu_anchor_y;
             safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
             max_h: root.height * 0.85;
+            custom_items: root.status_items; custom_icons: root.status_icons; custom_codes: root.status_codes;
             status-picked(code) => {
                 root.close_menu();
-                root.library_action(code == 0 ? 3 : code == 1 ? 1 : code == 2 ? 2 : code == 5 ? 7 : code == 6 ? 8 : code == 7 ? 9 : 10);
+                // User statuses (100+) pass through as their own action codes.
+                root.library_action(code >= 100 ? code : code == 0 ? 3 : code == 1 ? 1 : code == 2 ? 2 : code == 5 ? 7 : code == 6 ? 8 : code == 7 ? 9 : 10);
             }
             closed => { root.close_menu(); }
         }

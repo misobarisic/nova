@@ -1,6 +1,6 @@
 import { TvFocus, TvLegend } from "tv-focus.slint";
 import { StatusMenu } from "status-menu.slint";
-import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, NavMetrics, NavState, Anim, Theme, NovaTheme } from "@NovaUiShared";
+import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme } from "@NovaUiShared";
 import { LibraryScroll } from "library-scroll.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { SmartCollectionsRail } from "smart-collections.slint";
@@ -52,6 +52,9 @@ export component LibraryPage {
         if root.view_loading { lib_scroll.stop(); glide_timer.running = false; root.close_menu(); }
     }
     in-out property <[CategoryRow]> category_rows: [];
+    in-out property <[SheetItem]> status_items;
+    in-out property <[string]> status_icons;
+    in-out property <[int]> status_codes;
     in-out property <string> library_filter_category: "";
     in-out property <int> library_total: 0;
     in-out property <string> library_notice;
@@ -1405,6 +1408,7 @@ export component LibraryPage {
             safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
             max_h: root.height * 0.85;
             current_status: root.menu_summary;
+            custom_items: root.status_items; custom_icons: root.status_icons; custom_codes: root.status_codes;
             status-picked(code) => { if root.menu_valid { root.library_status_action(root.menu_idx,code); } root.close_menu(); }
             closed => { root.close_menu(); }
         }

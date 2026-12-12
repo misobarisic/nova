@@ -484,8 +484,8 @@ impl Bridge {
                     poster: previous.map(|card| card.poster.clone()).unwrap_or_default(),
                     is_loaded: previous.is_some(),
                     badge: snapshot.badge.into(),
-                    status: text::tr(snapshot.status).into(),
-                    status_key: snapshot.status.into(),
+                    status: text::tr(&snapshot.status).into(),
+                    status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
                     media_type: text::tr(if snapshot.is_movie { "Movie" } else { "TV" }).into(),
                     watched_count: snapshot.watched_count,
@@ -652,7 +652,7 @@ impl Bridge {
     /// can mark the current choice. -1 when the row no longer matches.
     pub(super) fn library_status_code(&self, index: usize) -> i32 {
         self.current_library_entry(index)
-            .map_or(-1, |entry| entry.watch_status.action_code())
+            .map_or(-1, |entry| entry_status_code(&entry))
     }
 
     pub(super) fn library_status_action(&self, index: usize, status: i32) {
@@ -702,8 +702,18 @@ impl Bridge {
             self.refresh_library_progress_ui();
             return;
         }
-        let Some(watch_status) = WatchStatus::from_action(status) else {
-            return;
+        let statuses = nova_config::active_status_set();
+        // Codes from CUSTOM_STATUS_CODE name a user status by its position.
+        let custom = status
+            .checked_sub(CUSTOM_STATUS_CODE)
+            .and_then(|index| statuses.names().get(usize::try_from(index).ok()?))
+            .cloned();
+        let watch_status = match &custom {
+            Some(_) => WatchStatus::Auto,
+            None => match WatchStatus::from_action(status) {
+                Some(watch_status) => watch_status,
+                None => return,
+            },
         };
         let Some(_reservation) = persistence::reserve(1) else {
             return;
@@ -715,14 +725,26 @@ impl Bridge {
                 .iter_mut()
                 .find(|e| e.id == entry_id && e.type_ == type_)
             {
-                Some(e)
-                    if e.watch_status != watch_status || e.imported_tracking_status.is_some() =>
-                {
+                Some(e) => {
+                    // Statuses are exclusive: a built-in pin or another user
+                    // status replaces the current one.
+                    let before = e.categories.clone();
+                    e.categories.retain(|category| {
+                        !statuses.contains(category) || Some(category) == custom.as_ref()
+                    });
+                    if let Some(name) = &custom
+                        && !e.categories.contains(name)
+                    {
+                        e.categories.push(name.clone());
+                    }
+                    let changed = before != e.categories
+                        || e.watch_status != watch_status
+                        || e.imported_tracking_status.is_some();
                     e.watch_status = watch_status;
                     e.imported_tracking_status = None;
-                    true
+                    changed
                 }
-                _ => false,
+                None => false,
             }
         };
         if changed {
@@ -751,7 +773,7 @@ impl Bridge {
                     .iter()
                     .find(|e| e.id == item.id && e.type_ == item.type_)
             })
-            .map_or(-1, |entry| entry.watch_status.action_code())
+            .map_or(-1, entry_status_code)
     }
 
     pub(super) fn detail_library_action(&self, action: i32) {
@@ -788,6 +810,10 @@ impl Bridge {
             8 => self.library_entry_status_action(&entry.type_, &entry.id, 6),
             9 => self.library_entry_status_action(&entry.type_, &entry.id, 7),
             10 => self.library_entry_status_action(&entry.type_, &entry.id, 8),
+            // User statuses pass their menu code through unchanged.
+            code if code >= CUSTOM_STATUS_CODE => {
+                self.library_entry_status_action(&entry.type_, &entry.id, code)
+            }
             _ => {}
         }
     }
@@ -1421,6 +1447,10 @@ impl Bridge {
         {
             let mut state = self.shared.lock().unwrap();
             state.cache_settings.categories.retain(|c| *c != name);
+            state
+                .cache_settings
+                .status_categories
+                .retain(|option| option.name != name);
             for e in state.entries.iter_mut() {
                 e.categories.retain(|c| c != &name);
             }
@@ -1513,15 +1543,12 @@ impl Bridge {
             return;
         };
         let filter = app.get_library_filter_category().to_string();
-        let cats = self
-            .shared
-            .lock()
-            .unwrap()
-            .cache_settings
-            .categories
-            .clone();
+        let cats = rail_categories(
+            &self.shared.lock().unwrap().cache_settings.categories,
+            &nova_config::active_status_set(),
+        );
         // Pill order: built-ins first (see apply_category_rows),
-        // then user categories. -1 = All.
+        // then user statuses and tags. -1 = All.
         let idx = if filter.is_empty() {
             -1
         } else if let Some(i) = BUILTIN_FILTERS.iter().position(|b| *b == filter) {
@@ -1540,18 +1567,25 @@ impl Bridge {
     }
 
     /// Sync the category list from settings to the UI. Built-in automatic
-    /// filters lead the rail, user categories follow.
+    /// filters lead the rail, user statuses follow them, then tags.
     pub(super) fn apply_category_rows(&self) {
-        let cats = {
+        let (cats, options) = {
             let state = self.shared.lock().unwrap();
-            state.cache_settings.categories.clone()
+            (
+                state.cache_settings.categories.clone(),
+                state.cache_settings.status_categories.clone(),
+            )
         };
+        nova_config::custom_statuses::publish(&cats, &options);
+        let statuses = nova_config::active_status_set();
         let rows: Vec<CategoryRow> = cats
             .iter()
             .map(|c| CategoryRow {
                 name: SharedString::from(c),
+                status: statuses.contains(c),
             })
             .collect();
+        let rail = rail_categories(&cats, &statuses);
         // `category_names` holds the values the filter is keyed on (the
         // stable identifiers also used by `BUILTIN_FILTERS`; the new release
         // filter is namespaced so existing category names remain selectable);
@@ -1561,20 +1595,152 @@ impl Bridge {
         let names: Vec<SharedString> = BUILTIN_FILTERS
             .iter()
             .map(|s| SharedString::from(*s))
-            .chain(cats.iter().map(SharedString::from))
+            .chain(rail.iter().map(SharedString::from))
             .collect();
         let labels: Vec<SharedString> = BUILTIN_FILTERS
             .iter()
             .map(|s| SharedString::from(text::tr(builtin_filter_label(s))))
-            .chain(cats.iter().map(SharedString::from))
+            .chain(rail.iter().map(SharedString::from))
             .collect();
         if let Some(app) = self.app() {
             app.set_category_rows(Rc::new(VecModel::from(rows)).into());
             app.set_library_category_names(Rc::new(VecModel::from(names)).into());
             app.set_library_category_labels(Rc::new(VecModel::from(labels)).into());
+            publish_status_menu(&app, &statuses);
         }
         self.sync_library_category_index();
     }
+
+    /// Playback moved past the resume threshold: drop a user status whose
+    /// "leave when I start watching" option is on, back to automatic.
+    pub(super) fn leave_status_after_play(&self, title_id: &str) {
+        let statuses = nova_config::active_status_set();
+        if statuses.is_empty() {
+            return;
+        }
+        let Some(_reservation) = persistence::reserve(1) else {
+            return;
+        };
+        let changed = {
+            let mut state = self.shared.lock().unwrap();
+            let mut changed = false;
+            for entry in state.entries.iter_mut().filter(|e| e.id == title_id) {
+                let Some(status) = statuses.status_of(&entry.categories).map(str::to_string) else {
+                    continue;
+                };
+                if statuses.leaves_on_play(&status) {
+                    entry.categories.retain(|category| *category != status);
+                    changed = true;
+                }
+            }
+            changed
+        };
+        if changed {
+            self.persist_library();
+            self.apply_library_to_ui();
+        }
+    }
+
+    /// Settings → Categories: switch one category between a tag and a status
+    /// of its own. Titles keep the category either way; only grouping changes.
+    pub(super) fn toggle_category_status(&self, index: usize) {
+        {
+            let mut state = self.shared.lock().unwrap();
+            let Some(name) = state.cache_settings.categories.get(index).cloned() else {
+                return;
+            };
+            let settings = &mut state.cache_settings;
+            if let Some(position) = settings
+                .status_categories
+                .iter()
+                .position(|option| option.name == name)
+            {
+                settings.status_categories.remove(position);
+            } else {
+                settings
+                    .status_categories
+                    .push(nova_config::StatusCategory {
+                        name,
+                        ..Default::default()
+                    });
+            }
+            let categories = settings.categories.clone();
+            nova_config::custom_statuses::normalize(&categories, &mut settings.status_categories);
+            write_settings(&state.cache_settings);
+        }
+        self.apply_category_rows();
+        self.apply_library_to_ui();
+        self.refresh_library_progress_ui();
+    }
+}
+
+/// Filter rail order after the built-ins: user statuses, then tags, each in
+/// the category list's order.
+fn rail_categories(categories: &[String], statuses: &nova_config::StatusSet) -> Vec<String> {
+    statuses
+        .names()
+        .iter()
+        .cloned()
+        .chain(categories.iter().filter(|c| !statuses.contains(c)).cloned())
+        .collect()
+}
+
+/// Built-in status rows (captions come translated from Slint), then one row
+/// per user status. Empty without user statuses: StatusMenu keeps its own.
+fn publish_status_menu(app: &AppWindow, statuses: &nova_config::StatusSet) {
+    const BUILTIN_ICONS: [&str; 7] = [
+        "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+        "M6 3h12v18l-6-4-6 4z",
+        "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6",
+        "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+        "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 9v6M14 9v6",
+        "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 9l6 6M15 9l-6 6",
+        "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+    ];
+    // A tag outline for user statuses.
+    const STATUS_ICON: &str =
+        "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM8 7.5a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z";
+    const BUILTIN_CODES: [i32; 7] = [6, 5, 7, 8, 1, 2, 0];
+    let empty = || {
+        (
+            Vec::<SheetItem>::new(),
+            Vec::<SharedString>::new(),
+            Vec::<i32>::new(),
+        )
+    };
+    let (items, icons, codes) = if statuses.is_empty() {
+        empty()
+    } else {
+        let labels = app.get_builtin_status_labels();
+        let mut items: Vec<SheetItem> = (0..BUILTIN_CODES.len())
+            .map(|i| SheetItem {
+                label: labels.row_data(i).unwrap_or_default(),
+                enabled: true,
+            })
+            .collect();
+        let mut icons: Vec<SharedString> =
+            BUILTIN_ICONS.iter().map(|icon| (*icon).into()).collect();
+        let mut codes = BUILTIN_CODES.to_vec();
+        // User statuses sit before "Back to automatic", which stays last.
+        let back = items.pop();
+        let back_icon = icons.pop();
+        let back_code = codes.pop();
+        for (index, name) in statuses.names().iter().enumerate() {
+            items.push(SheetItem {
+                label: name.into(),
+                enabled: true,
+            });
+            icons.push(STATUS_ICON.into());
+            codes.push(CUSTOM_STATUS_CODE + index as i32);
+        }
+        items.extend(back);
+        icons.extend(back_icon);
+        codes.extend(back_code);
+        (items, icons, codes)
+    };
+    app.set_status_menu_items(Rc::new(VecModel::from(items)).into());
+    app.set_status_menu_icons(Rc::new(VecModel::from(icons)).into());
+    app.set_status_menu_codes(Rc::new(VecModel::from(codes)).into());
 }
 
 /// Feedback follows accepted local additions, including duplicate moves.
@@ -1650,6 +1816,14 @@ fn toggle_display_group_category(
         if selected {
             categories.retain(|value| value != category);
         } else {
+            // Adding a user status replaces any other status and pin: a
+            // title sits in exactly one status list.
+            let statuses = nova_config::active_status_set();
+            if statuses.contains(category) {
+                categories.retain(|value| !statuses.contains(value));
+                entry.watch_status = WatchStatus::Auto;
+                entry.imported_tracking_status = None;
+            }
             categories.push(category.into());
         }
         set_entry_categories(std::slice::from_mut(entry), &id, categories);
@@ -1782,7 +1956,8 @@ pub(super) struct LibraryCardSnapshot {
     year: String,
     poster_url: String,
     badge: String,
-    status: &'static str,
+    /// Built-in bucket (stored English value) or a user status name.
+    status: String,
     activity_action: i32,
     is_movie: bool,
     watched_count: i32,
@@ -2246,8 +2421,8 @@ impl Bridge {
                     poster: poster.unwrap_or_default(),
                     is_loaded,
                     badge: snapshot.badge.into(),
-                    status: text::tr(snapshot.status).into(),
-                    status_key: snapshot.status.into(),
+                    status: text::tr(&snapshot.status).into(),
+                    status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
                     media_type: text::tr(if snapshot.is_movie { "Movie" } else { "TV" }).into(),
                     watched_count: snapshot.watched_count,
@@ -2393,9 +2568,17 @@ fn project_library_candidate(
     options: &LibraryViewOptions<'_>,
 ) -> Option<LibraryCandidate> {
     let today = today_days();
+    // A user status takes the title out of every automatic bucket; it is
+    // listed only under its own filter.
+    let custom_status = nova_config::active_status_set()
+        .status_of(&entry.categories)
+        .is_some();
     let matches_filter = if options.filter.is_empty() {
         true
     } else if BUILTIN_FILTERS.contains(&options.filter) {
+        if custom_status {
+            return None;
+        }
         let bucket = entry.watch_status.badge_label().unwrap_or_else(|| {
             library_activity_bucket(
                 entry,
@@ -2427,14 +2610,23 @@ fn project_library_card(
         return None;
     }
     let today = today_days();
-    let status = candidate.watch_status.badge_label().unwrap_or_else(|| {
-        library_activity_bucket(
-            current,
-            videos,
-            progress,
-            activity.get(&candidate.id),
-            today,
-        )
+    let custom_status = nova_config::active_status_set()
+        .status_of(&current.categories)
+        .map(str::to_string);
+    let status = custom_status.unwrap_or_else(|| {
+        candidate
+            .watch_status
+            .badge_label()
+            .unwrap_or_else(|| {
+                library_activity_bucket(
+                    current,
+                    videos,
+                    progress,
+                    activity.get(&candidate.id),
+                    today,
+                )
+            })
+            .to_string()
     });
     let (watched_count, episode_count) = if candidate.type_ == "movie" {
         (0, 0)
@@ -2463,12 +2655,12 @@ fn project_library_card(
 }
 
 fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnapshot) -> bool {
-    let status = text::tr(snapshot.status);
+    let status = text::tr(&snapshot.status);
     let media_type = text::tr(if snapshot.is_movie { "Movie" } else { "TV" });
     if card.badge.as_str() == snapshot.badge
         && card.watched == snapshot.watched
         && card.status.as_str() == status
-        && card.status_key.as_str() == snapshot.status
+        && card.status_key.as_str() == snapshot.status.as_str()
         && card.activity_action == snapshot.activity_action
         && card.media_type.as_str() == media_type
         && card.watched_count == snapshot.watched_count
@@ -2478,13 +2670,28 @@ fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnap
     }
     card.badge = snapshot.badge.clone().into();
     card.status = status.into();
-    card.status_key = snapshot.status.into();
+    card.status_key = snapshot.status.as_str().into();
     card.activity_action = snapshot.activity_action;
     card.media_type = media_type.into();
     card.watched = snapshot.watched;
     card.watched_count = snapshot.watched_count;
     card.episode_count = snapshot.episode_count;
     true
+}
+
+/// Status menu codes at and above this pick a user status by its index in
+/// the active `StatusSet` (below it: `WatchStatus` action codes).
+pub(super) const CUSTOM_STATUS_CODE: i32 = 100;
+
+/// The status menu code of a title: its user status, else its pin.
+pub(super) fn entry_status_code(entry: &LibraryEntry) -> i32 {
+    let statuses = nova_config::active_status_set();
+    statuses
+        .status_of(&entry.categories)
+        .and_then(|status| statuses.index_of(status))
+        .map_or(entry.watch_status.action_code(), |index| {
+            CUSTOM_STATUS_CODE + index as i32
+        })
 }
 
 fn builtin_filter_label(value: &str) -> &str {

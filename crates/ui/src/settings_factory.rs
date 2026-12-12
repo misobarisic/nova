@@ -36,6 +36,7 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         on_subtitle_style_changed => invoke_settings_bridge_subtitle_style_changed(arg0, arg1),
         on_category_added => invoke_settings_bridge_category_added(arg0),
         on_category_removed => invoke_settings_bridge_category_removed(arg0),
+        on_category_status_toggled => invoke_settings_bridge_category_status_toggled(arg0),
         on_home_catalog_candidate_picked => invoke_settings_bridge_home_catalog_candidate_picked(arg0),
         on_home_catalog_added => invoke_settings_bridge_home_catalog_added(arg0, arg1),
         on_home_catalog_removed => invoke_settings_bridge_home_catalog_removed(arg0),

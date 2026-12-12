@@ -6364,4 +6364,8 @@ msgstr "Sprema se za ovu seriju ili film. Zadano prati postavku Stereo miksanje 
 msgid "Planned"
 msgstr "Planirano"
 
+msgid "Status: titles leave Plan to Watch and the other automatic lists, stay off Home, and return to automatic once you start watching."
+msgstr "Status: naslovi izlaze iz popisa Za pogledati i ostalih automatskih popisa, ne prikazuju se na početnoj i vraćaju se na automatski čim ih počnete gledati."
 
+msgid "Tag: titles keep their status and also show under this filter."
+msgstr "Oznaka: naslovi zadržavaju svoj status i prikazuju se i pod ovim filtrom."

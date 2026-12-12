@@ -1010,6 +1010,24 @@ impl WatchStatus {
     }
 }
 
+impl LibraryEntry {
+    /// Active viewing (Home rows, Continue Watching): the pin allows it and
+    /// no hidden user status ("Waiting for dub") parks the title.
+    pub(crate) fn allows_active_viewing(&self) -> bool {
+        self.watch_status.allows_active_viewing()
+            && !nova_config::active_status_set().hides(&self.categories)
+    }
+
+    /// Episode refreshes follow the same rule; an explicit reminder still
+    /// refreshes a parked title, as it does for Plan to Watch.
+    pub(crate) fn allows_episode_refresh(&self, has_reminder: bool) -> bool {
+        if nova_config::active_status_set().hides(&self.categories) {
+            return has_reminder;
+        }
+        self.watch_status.allows_episode_refresh(has_reminder)
+    }
+}
+
 /// Built-in (automatic) library filters, listed before user categories in
 /// the filter rail. "All" (empty filter) still shows everything.
 const BUILTIN_FILTERS: &[&str] = &[

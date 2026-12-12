@@ -802,6 +802,7 @@ impl Bridge {
                 lru_cache_mb: (app.get_cache_lru_mb().round() as i32).clamp(32, 512) as u32,
                 prefetch_metadata: app.get_cache_prefetch_metadata(),
                 categories: state.cache_settings.categories.clone(),
+                status_categories: state.cache_settings.status_categories.clone(),
                 home_catalog_sources: state.cache_settings.home_catalog_sources.clone(),
                 home_row_sources: state.cache_settings.home_row_sources.clone(),
                 home_rows: state.cache_settings.home_rows.clone(),
@@ -1697,6 +1698,8 @@ pub(crate) fn read_settings() -> CacheSettings {
     }
 }
 pub(crate) fn write_settings(settings: &CacheSettings) {
+    // Library grouping, Home and refreshes read user statuses from here.
+    nova_config::custom_statuses::publish(&settings.categories, &settings.status_categories);
     if !applying()
         && let Some(captured) = capture_local_settings(settings)
     {

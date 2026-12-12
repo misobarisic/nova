@@ -1063,6 +1063,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let b = bridge.clone();
     app.on_category_removed(move |i| b.remove_category_from_ui(i as usize));
+    let b = bridge.clone();
+    app.on_category_status_toggled(move |i| b.toggle_category_status(i as usize));
 
     let b = bridge.clone();
     app.on_home_catalog_add_requested(move || b.home_catalog_add_requested());

@@ -618,7 +618,7 @@ export component SettingsPage {
     property <int> kb_ac <=> SettingsContent.kb_ac; // 0 toggle, 1 configure, 2 copy link, 3 refresh, 4 remove, 5 up, 6 down
     property <int> kb_cctl <=> SettingsContent.kb_cctl;
     property <int> kb_cr <=> SettingsContent.kb_cr;
-    property <int> kb_ccol <=> SettingsContent.kb_ccol; // one Remove action
+    property <int> kb_ccol <=> SettingsContent.kb_ccol; // Status switch, Remove
     property <int> kb_hr <=> SettingsContent.kb_hr; // cache rows 0..7 (only 0 when disk cache or re-encode is off)
     property <int> kb_dr <=> SettingsContent.kb_dr;
     property <int> kb_tr <=> SettingsContent.kb_tr; // torrent rows 0..6 (only 0 when streaming is off)
@@ -2287,7 +2287,8 @@ export component SettingsPage {
                 root.kb_cctl += 1;
             }
         } else if (root.kb_zone == 4) {
-            if (root.kb_ccol < 0) {
+            // Category rows: Status switch, then Remove.
+            if (root.kb_ccol < 1 && root.kb_cr < root.category_rows.length) {
                 root.kb_ccol += 1;
             }
         } else if (root.kb_zone == 5) {
@@ -2400,7 +2401,9 @@ export component SettingsPage {
                 root.category_input = "";
             }
         } else if (root.kb_zone == 4) {
-            if root.kb_cr < root.category_rows.length { root.category_removed(root.kb_cr); }
+            if root.kb_cr < root.category_rows.length {
+                if root.kb_ccol == 0 { SettingsBridge.category_status_toggled(root.kb_cr); } else { root.category_removed(root.kb_cr); }
+            }
             else if root.kb_cr == root.category_rows.length { SmartCollectionsBridge.edit(""); }
             else { SmartCollectionsBridge.edit(SmartCollectionsBridge.rows[root.kb_cr - root.category_rows.length - 1].id); }
         } else if (root.kb_zone == 5) {

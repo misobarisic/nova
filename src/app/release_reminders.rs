@@ -163,11 +163,9 @@ pub(super) fn refresh_owner_metadata(
     let eligible: Vec<(&String, &Subscription)> = subs
         .iter()
         .filter(|(_, s)| {
-            entries.iter().any(|e| {
-                e.id == s.title_id
-                    && e.type_ == s.type_
-                    && e.watch_status.allows_episode_refresh(true)
-            })
+            entries
+                .iter()
+                .any(|e| e.id == s.title_id && e.type_ == s.type_ && e.allows_episode_refresh(true))
         })
         .collect();
     // Four titles per pass, continuing after the last one refreshed, so every

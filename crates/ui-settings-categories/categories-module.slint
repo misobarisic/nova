@@ -4,7 +4,7 @@ import { SearchField } from "../ui/searchfield.slint";
 
 import { KbMark } from "../ui/kbnav.slint";
 
-import { PillButton, SectionHeader, SettingsRow, SettingsCard } from "../ui/settings-controls.slint";
+import { PillButton, SectionHeader, SettingsRow, SettingsCard, ToggleSwitch } from "../ui/settings-controls.slint";
 
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
@@ -232,21 +232,38 @@ export component SettingsCategoriesModule inherits Window {
                     }
 
                     for row[i] in SettingsBridge.category_rows: SettingsRow {
-                        focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsContent.kb_ccol == 0 && SettingsBridge.kb_active;
+                        focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsBridge.kb_active;
                         tinted: Math.mod(i, 2) == 1;
                         row-title: row.name;
+                        // A status is its own list; a tag only labels titles.
+                        row-desc: row.status
+                            ? @tr("Status: titles leave Plan to Watch and the other automatic lists, stay off Home, and return to automatic once you start watching.")
+                            : @tr("Tag: titles keep their status and also show under this filter.");
 
                         HorizontalLayout {
                             spacing: 12px;
+                            alignment: end;
 
                             KbMark { on: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i; active: SettingsBridge.kb_active; }
+                            Text {
+                                text: @tr("Status");
+                                color: Theme.current.text_settings;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                            ToggleSwitch {
+                                name: @tr("Status");
+                                checked: row.status;
+                                focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsContent.kb_ccol == 0 && SettingsBridge.kb_active;
+                                toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 4; SettingsContent.kb_cr = i; SettingsContent.kb_ccol = 0; SettingsBridge.category_status_toggled(i); }
+                            }
                             PillButton {
                                 label: @tr("Remove");
                                 destructive: true;
                                 btn_min_width: 92px;
                                 roomy: true;
-                                focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsContent.kb_ccol == 0 && SettingsBridge.kb_active;
-                                clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 4; SettingsContent.kb_cr = i; SettingsContent.kb_ccol = 0; SettingsBridge.category_removed(i); }
+                                focused: SettingsBridge.kb_zone == 4 && SettingsContent.kb_cr == i && SettingsContent.kb_ccol == 1 && SettingsBridge.kb_active;
+                                clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 4; SettingsContent.kb_cr = i; SettingsContent.kb_ccol = 1; SettingsBridge.category_removed(i); }
                             }
                         }
                     }

@@ -4,9 +4,11 @@
 //! platform paths without depending on the whole app.
 
 pub mod catalog_grouping;
+pub mod custom_statuses;
 pub use catalog_grouping::{
     CatalogGroupingKey, CatalogGroupingMode, CatalogGroupingOverride, CatalogSurface,
 };
+pub use custom_statuses::{StatusCategory, StatusSet, active_status_set};
 pub mod playback_preferences;
 pub mod progress;
 pub mod smart_collections;
@@ -956,6 +958,10 @@ cache_settings_type! {
     /// User-defined library category names (managed in Settings).
     #[serde(default)]
     pub categories: Vec<String>,
+    /// Categories that act as statuses (Settings → Library categories). A
+    /// separate list so older builds keep reading `categories` as tags.
+    #[serde(default)]
+    pub status_categories: Vec<StatusCategory>,
     /// Minimum grid columns for Discover (Settings → Display). Higher
     /// values show smaller cards — e.g. 3 across on a phone.
     #[serde(default = "default_min_cols")]
@@ -1310,6 +1316,7 @@ impl Default for CacheSettings {
             lru_cache_mb: images.lru_cache_mb,
             prefetch_metadata: false,
             categories: Vec::new(),
+            status_categories: Vec::new(),
             discover_min_cols: 2,
             discover_catalog_addon_names: true,
             home_catalog_sources: Vec::new(),
@@ -1648,6 +1655,7 @@ pub fn set_cache_settings(mut settings: CacheSettings) {
     settings.normalize_image_cache_policy();
     let mut current = CURRENT_CACHE_SETTINGS.lock().unwrap();
     nova_cache::config::set_cache_settings(screen_capped(settings.image_cache_settings()));
+    custom_statuses::publish(&settings.categories, &settings.status_categories);
     *current = settings;
 }
 

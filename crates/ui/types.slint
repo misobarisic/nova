@@ -168,6 +168,8 @@ export struct AddonBrowserRow {
 /// One user-defined library category shown in the Settings → Categories list.
 export struct CategoryRow {
     name: string,
+    /// The category is a status of its own (Settings → Categories).
+    status: bool,
 }
 
 /// One built-in or addon catalog choice in Settings → Home.

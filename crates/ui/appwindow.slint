@@ -457,6 +457,9 @@ export component AppWindow inherits Window {
         library <=> root.library;
         view_loading <=> root.library_view_loading;
         category_rows <=> root.category_rows;
+        status_items <=> root.status_menu_items;
+        status_icons <=> root.status_menu_icons;
+        status_codes <=> root.status_menu_codes;
         category_names <=> root.library_category_names;
         category_labels <=> root.library_category_labels;
         category_index <=> root.library_category_index;
@@ -614,6 +617,9 @@ export component AppWindow inherits Window {
         in_library <=> root.in_library;
         library_save_request <=> root.detail_library_save_request;
         category_rows <=> root.category_rows;
+        status_items <=> root.status_menu_items;
+        status_icons <=> root.status_menu_icons;
+        status_codes <=> root.status_menu_codes;
         selected_category_count <=> root.selected_category_count;
         streams <=> root.streams;
         stream_page <=> root.stream_page;
@@ -1238,6 +1244,13 @@ export component AppWindow inherits Window {
     in-out property <int> discover_min_cols: 2;
     in-out property <bool> discover_catalog_addon_names: true;
     in-out property <int> library_min_cols: 2;
+    // Status menu (library cards and detail): built-ins, then user statuses.
+    // Empty until Rust publishes it; StatusMenu then shows the built-ins.
+    in-out property <[SheetItem]> status_menu_items;
+    in-out property <[string]> status_menu_icons;
+    in-out property <[int]> status_menu_codes;
+    // The built-in rows' captions, translated here so Rust can prepend them.
+    out property <[string]> builtin_status_labels: [@tr("Mark as watching"), @tr("Mark as Plan to Watch"), @tr("Mark as completed"), @tr("Mark as new episodes"), @tr("Mark on hold"), @tr("Mark dropped"), @tr("Back to automatic")];
     in-out property <string> empty_hint: @tr("No addons installed yet — add one in Settings → Addons.");
     in-out property <string> streams_hint: "";
     // Addon filter pills above the stream list (0 = All, else 1-based).
@@ -2386,6 +2399,7 @@ export component AppWindow inherits Window {
     callback sync_respond_pair(string, bool);
     callback category_added(string);
     callback category_removed(int);
+    callback category_status_toggled(int);
     callback home_catalog_add_requested();
     callback home_row_catalog_add_requested();
     callback home_catalog_candidate_picked(int);
@@ -2648,6 +2662,7 @@ export component AppWindow inherits Window {
     public function settings_bridge_playback_speed_stepped(d: int) { root.default_playback_speed_stepped(d); }
     public function settings_bridge_category_added(n: string) { root.category_added(n); }
     public function settings_bridge_category_removed(i: int) { root.category_removed(i); }
+    public function settings_bridge_category_status_toggled(i: int) { root.category_status_toggled(i); }
     public function settings_bridge_home_catalog_candidate_picked(i: int) { root.home_catalog_candidate_picked(i); }
     public function settings_bridge_home_catalog_added(c: int, g: int) { root.home_catalog_added(c, g); }
     public function settings_bridge_home_catalog_removed(i: int) { root.home_catalog_removed(i); }

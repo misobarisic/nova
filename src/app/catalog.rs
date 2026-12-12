@@ -236,7 +236,7 @@ fn reserve_saved_episode_refresh(
             }
             let owner = profiles::ProfileStore::capture();
             let has_reminder = release_reminders::subscribed(&owner, &entry.type_, &entry.id);
-            if !entry.watch_status.allows_episode_refresh(has_reminder) {
+            if !entry.allows_episode_refresh(has_reminder) {
                 return None;
             }
             let scheduled =
@@ -1862,13 +1862,11 @@ impl Bridge {
         let eligible = self.shared.lock().unwrap().entries.iter().any(|entry| {
             entry.id == job.id
                 && entry.type_ == job.type_
-                && entry
-                    .watch_status
-                    .allows_episode_refresh(release_reminders::subscribed(
-                        &profiles::ProfileStore::capture(),
-                        &entry.type_,
-                        &entry.id,
-                    ))
+                && entry.allows_episode_refresh(release_reminders::subscribed(
+                    &profiles::ProfileStore::capture(),
+                    &entry.type_,
+                    &entry.id,
+                ))
         });
         let Some(url) = job.sources.pop_front().filter(|_| eligible) else {
             self.finish_saved_episode_refresh(&job, false);
@@ -1896,13 +1894,11 @@ impl Bridge {
                         && state.entries.iter().any(|entry| {
                             entry.id == job.id
                                 && entry.type_ == job.type_
-                                && entry.watch_status.allows_episode_refresh(
-                                    release_reminders::subscribed(
-                                        &profiles::ProfileStore::capture(),
-                                        &entry.type_,
-                                        &entry.id,
-                                    ),
-                                )
+                                && entry.allows_episode_refresh(release_reminders::subscribed(
+                                    &profiles::ProfileStore::capture(),
+                                    &entry.type_,
+                                    &entry.id,
+                                ))
                         })
                 };
                 if !current {

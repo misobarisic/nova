@@ -205,9 +205,7 @@ fn prune_watched_new_episode_rows(state: &mut Shared) {
     } = state;
     new_episodes_list.retain(|row| {
         entries.iter().any(|entry| {
-            entry.id == row.series_id
-                && entry.type_ == row.type_
-                && entry.watch_status.allows_active_viewing()
+            entry.id == row.series_id && entry.type_ == row.type_ && entry.allows_active_viewing()
         }) && !progress
             .get(&progress_map_key(&row.series_id, &row.episode_id))
             .is_some_and(|record| record.watched)
@@ -2168,7 +2166,7 @@ impl Bridge {
                     policy
                         .as_ref()
                         .is_ok_and(|policy| policy.allows(&e.type_, &e.id))
-                        && e.watch_status.allows_active_viewing()
+                        && e.allows_active_viewing()
                         && latest_refs.contains_key(e.id.as_str())
                         && groups.is_representative(&e.type_, &e.id)
                 })
@@ -2210,7 +2208,7 @@ impl Bridge {
             let Some(entry) = state.entries.get(identity.index).filter(|entry| {
                 entry.id == identity.id
                     && entry.type_ == identity.type_
-                    && entry.watch_status.allows_active_viewing()
+                    && entry.allows_active_viewing()
             }) else {
                 continue;
             };
@@ -2721,7 +2719,7 @@ impl Bridge {
                 .enumerate()
                 .filter(|(_, e)| {
                     e.type_ != "movie"
-                        && e.watch_status.allows_active_viewing()
+                        && e.allows_active_viewing()
                         && groups.is_representative(&e.type_, &e.id)
                 })
                 .map(|(index, e)| HomeLibraryIdentity {
@@ -2746,7 +2744,7 @@ impl Bridge {
             let Some(e) = state.entries.get(identity.index).filter(|entry| {
                 entry.id == identity.id
                     && entry.type_ == identity.type_
-                    && entry.watch_status.allows_active_viewing()
+                    && entry.allows_active_viewing()
                     && entry.type_ != "movie"
             }) else {
                 continue;
@@ -6474,7 +6472,7 @@ pub(super) fn prepare_progress_home_with_policy(
         policy
             .as_ref()
             .is_ok_and(|policy| policy.allows(&e.type_, &e.id))
-            && e.watch_status.allows_active_viewing()
+            && e.allows_active_viewing()
             && groups.is_representative(&e.type_, &e.id)
     }) {
         let cached = metadata.episode_data(&e.type_, &e.id);

@@ -2023,6 +2023,11 @@ impl Bridge {
         let outgoing = self.shared.lock().unwrap().playback.clone();
         if let Some(target) = outgoing.filter(|_| stopped) {
             self.list_services_playback(&target, target.last_pos, target.last_dur, false, true);
+            // Real watching (past the resume threshold) ends a parked status
+            // such as "Waiting for dub" when that status says so.
+            if target.last_pos >= RESUME_MIN_SECS {
+                self.leave_status_after_play(&target.series_id);
+            }
         }
         let _reservation = persistence::reserve(1);
         let map = _reservation

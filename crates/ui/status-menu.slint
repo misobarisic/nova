@@ -1,12 +1,19 @@
 import { MenuSheet } from "menusheet.slint";
+import { SheetItem } from "@NovaUiShared";
 // The manual statuses, then back to automatic, each with an icon in the
 // Reader title-menu style. `current_status` shows under the title.
 export component StatusMenu inherits MenuSheet {
     in property <string> current_status;
+    // The full list from Rust once user statuses exist (built-ins first);
+    // empty keeps the built-in rows below.
+    in property <[SheetItem]> custom_items;
+    in property <[string]> custom_icons;
+    in property <[int]> custom_codes;
+    private property <bool> use-custom: root.custom_items.length > 0 && root.custom_codes.length == root.custom_items.length;
     keyboard_navigation: true;
     sheet_title: @tr("Change status");
     sheet_subtitle: root.current_status;
-    items: [
+    items: root.use-custom ? root.custom_items : [
         { label: @tr("Mark as watching"), enabled: true },
         { label: @tr("Mark as Plan to Watch"), enabled: true },
         { label: @tr("Mark as completed"), enabled: true },
@@ -15,7 +22,7 @@ export component StatusMenu inherits MenuSheet {
         { label: @tr("Mark dropped"), enabled: true },
         { label: @tr("Back to automatic"), enabled: true },
     ];
-    item_icons: [
+    item_icons: root.use-custom ? root.custom_icons : [
         "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
         "M6 3h12v18l-6-4-6 4z",
         "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6",
@@ -26,5 +33,5 @@ export component StatusMenu inherits MenuSheet {
     ];
     private property <[int]> codes: [6, 5, 7, 8, 1, 2, 0];
     callback status-picked(int);
-    picked(index) => { root.status-picked(root.codes[index]); }
+    picked(index) => { root.status-picked(root.use-custom ? root.custom_codes[index] : root.codes[index]); }
 }
