@@ -1904,6 +1904,86 @@ pub fn specials(count: usize) -> String {
     }
 }
 
+/// Library card fact, resume: `"▶ S2 E6"` on posters; list rows say
+/// `"▶ Resume S2 E6 · 18 min left"`. Movies have no episode label and lead
+/// with the time left instead.
+pub fn card_resume(label: &str, minutes: Option<u64>, long: bool) -> String {
+    let left = minutes.filter(|m| *m > 0).map(minutes_left);
+    match (long, label.is_empty(), left) {
+        (false, false, _) => format!("▶ {label}"),
+        (false, true, Some(left)) => format!("▶ {left}"),
+        (false, true, None) => tr("▶ Resume").to_string(),
+        (true, false, Some(left)) => format!("{} {label} · {left}", tr("▶ Resume")),
+        (true, false, None) => format!("{} {label}", tr("▶ Resume")),
+        (true, true, Some(left)) => format!("{} · {left}", tr("▶ Resume")),
+        (true, true, None) => tr("▶ Resume").to_string(),
+    }
+}
+
+/// Library card fact, unwatched new episodes: `"2 new"` / `"2 new episodes"`.
+pub fn card_new(count: usize, long: bool) -> String {
+    let n = count as u64;
+    if croatian() {
+        let adjective = plural(n, "nova", "nove", "novih");
+        if long {
+            format!(
+                "{count} {adjective} {}",
+                plural(n, "epizoda", "epizode", "epizoda")
+            )
+        } else {
+            format!("{count} {adjective}")
+        }
+    } else if long {
+        format!(
+            "{count} new {}",
+            if count == 1 { "episode" } else { "episodes" }
+        )
+    } else {
+        format!("{count} new")
+    }
+}
+
+/// Library card fact, next airing `diff` days from today: `"Airs Fri"`,
+/// `"Airs 19 Dec"`, `"Airs Mar 2027"` on posters; list rows say
+/// `"Next episode Fri"`. `weekday` counts from Monday = 0.
+pub fn card_airs(
+    diff: i64,
+    weekday: u32,
+    day: u32,
+    month: u32,
+    year: i64,
+    this_year: i64,
+    long: bool,
+) -> String {
+    const EN_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const HR_DAYS: [&str; 7] = [
+        "u pon", "u uto", "u sri", "u čet", "u pet", "u sub", "u ned",
+    ];
+    let when = if croatian() {
+        match diff {
+            ..=0 => "danas".to_string(),
+            1 => "sutra".to_string(),
+            2..=6 => HR_DAYS[weekday.min(6) as usize].to_string(),
+            _ if year == this_year || diff <= 180 => format!("{day}. {month}."),
+            _ => format!("{} {year}.", month_abbreviation(month)),
+        }
+    } else {
+        match diff {
+            ..=0 => "today".to_string(),
+            1 => "tomorrow".to_string(),
+            2..=6 => EN_DAYS[weekday.min(6) as usize].to_string(),
+            _ if year == this_year || diff <= 180 => format!("{day} {}", month_abbreviation(month)),
+            _ => format!("{} {year}", month_abbreviation(month)),
+        }
+    };
+    match (croatian(), long) {
+        (true, false) => format!("Izlazi {when}"),
+        (true, true) => format!("Sljedeća epizoda {when}"),
+        (false, false) => format!("Airs {when}"),
+        (false, true) => format!("Next episode {when}"),
+    }
+}
+
 /// Compact remaining playback time on Home cards.
 pub fn minutes_left(minutes: u64) -> String {
     if croatian() {

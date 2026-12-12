@@ -114,6 +114,8 @@ export component LibraryPage {
     property <length> max-card: InterfaceStyle.tv ? 300px : 230px;
     // Floor from Settings → Display (phones fit N across at 160px cards).
     in property <int> min_cols: 2;
+    // Settings → Display: one fact under each poster instead of year · type.
+    in-out property <bool> card_facts: true;
     // Left inset reserved by the wide-layout navigation rail (0 on narrow).
     // Window width is supplied separately so responsive padding does not
     // feed back into the page’s own intrinsic layout width.
@@ -477,7 +479,8 @@ export component LibraryPage {
         }
     }
 
-    property <length> card-height: root.list_view ? (InterfaceStyle.tv ? 180px : 140px) : root.item-width * 3 / 2 + (InterfaceStyle.tv ? 108px : 76px);
+    // Grid captions are two lines: the title, then one fact or year · type.
+    property <length> card-height: root.list_view ? (InterfaceStyle.tv ? 180px : 140px) : root.item-width * 3 / 2 + (InterfaceStyle.tv ? 84px : 56px);
     property <length> row_stride: root.card-height + root.item-gap;
     property <bool> restoring_viewport: true;
     property <bool> keyboard_scroll_pending: false;
@@ -906,7 +909,7 @@ export component LibraryPage {
                                     // Anything outside the built-in buckets is a user status.
                                     status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
                                         : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
-                                        : card.status_key == "Dropped" ? 4 : card.status_key == "New episodes" ? 2 : 5;
+                                        : card.status_key == "Dropped" ? 4 : 5;
                                     label: card.status;
                                     // Narrow posters swap the longest captions for short
                                     // forms instead of eliding them to "Pla…".
@@ -962,9 +965,12 @@ export component LibraryPage {
                                     x: root.list_view ? 104px : 9px;
                                     y: root.list_view ? 42px : root.item-width * 3 / 2 + 6px;
                                     width: parent.width - self.x - 9px;
-                                    height: InterfaceStyle.tv ? 96px : (root.list_view ? 62px : 60px);
+                                    height: InterfaceStyle.tv ? (root.list_view ? 96px : 72px) : (root.list_view ? 62px : 42px);
                                     spacing: 4px;
                                     alignment: start;
+                                    // Posters carry one fact in place of year · type (the
+                                    // setting turns it off); list rows keep both lines.
+                                    property <bool> fact: root.card_facts && (root.list_view ? card.badge_long != "" : card.badge != "");
                                     library_title := Text {
                                         text: card.title;
                                         color: Theme.current.text_home_title;
@@ -973,20 +979,24 @@ export component LibraryPage {
                                         overflow: elide;
                                         min-width: 0px;
                                     }
-                                    library_metadata := Text {
+                                    if root.list_view || !library_caption.fact: library_metadata := Text {
                                         text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + card.media_type;
                                         color: Theme.current.text_home_metadata;
                                         font-size: InterfaceStyle.tv ? 20px : 13px;
                                         overflow: elide;
                                         min-width: 0px;
                                     }
-                                    if card.badge != "": library_resume := Text {
-                                        text: card.badge;
+                                    if library_caption.fact: library_resume := Text {
+                                        text: root.list_view ? card.badge_long : card.badge;
                                         color: Theme.current.text_download;
-                                        font-size: InterfaceStyle.tv ? 20px : 12px;
+                                        font-size: InterfaceStyle.tv ? 20px : 13px;
                                         font-weight: 600;
                                         overflow: elide;
                                         min-width: 0px;
+                                        // A fact arriving or changing eases in instead of popping.
+                                        opacity: 0;
+                                        init => { self.opacity = 1; }
+                                        animate opacity { duration: Anim.transition_fade; easing: ease-out; }
                                     }
                                 }
                             }

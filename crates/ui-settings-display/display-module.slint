@@ -214,6 +214,19 @@ export component SettingsDisplayModule inherits Window {
                         picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 4; SettingsBridge.library_min_cols = i + 2; SettingsContent.schedule_setting("library_min_cols"); }
                     }
                 }
+                SettingsRow {
+                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -5 && SettingsBridge.kb_active;
+                    tinted: true;
+                    setting-key: "library_card_facts";
+                    row-title: @tr("Show next episode under posters");
+                    row-desc: @tr("One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type.");
+                    ToggleSwitch {
+                        name: @tr("Show next episode under posters");
+                        checked <=> SettingsBridge.library_card_facts;
+                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -5 && SettingsBridge.kb_active;
+                        toggled => { root.select_grouping(-5); SettingsContent.schedule_setting("library_card_facts"); }
+                    }
+                }
             }
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;

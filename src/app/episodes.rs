@@ -103,6 +103,8 @@ pub(crate) fn resumable_position(pos: f64, dur: f64, watched: bool) -> bool {
 /// unaired episodes are tallied separately: a dated-complete series reads
 /// "Caught up" (plus " · 2 unaired" when episodes are still to come), while
 /// a fully watched one stays silent — its status and rail carry it.
+/// Retained as a test oracle: Library cards now show [`library_card_fact`].
+#[cfg(test)]
 pub(crate) fn library_badge_for(
     series_id: &str,
     episodes: &[Video],
@@ -137,6 +139,102 @@ pub(crate) fn library_badge_for(
     }
 }
 
+/// One fact under a Library poster, `(short, long)`: the grid shows the
+/// short form in place of the year/type line, list rows the sentence. In
+/// order: a resume point, unwatched new episodes (only while the card's
+/// status says so), then the next air date. Empty when none applies.
+pub(crate) fn library_card_fact(
+    series_id: &str,
+    episodes: &[Video],
+    map: &HashMap<String, EpisodeProgress>,
+    is_movie: bool,
+    new_episodes: bool,
+) -> (String, String) {
+    let policy = nova_config::progress::active_progress_policy(series_id);
+    let spoilers = active_cache_settings().spoiler_protection;
+    let mut resume: Option<(&EpisodeProgress, Option<&Video>)> = None;
+    for p in map.values().filter(|p| p.series_id == series_id) {
+        if !resumable_position(p.position_secs, p.duration_secs, p.watched) {
+            continue;
+        }
+        let video = episodes.iter().find(|v| v.id == p.episode_id);
+        if !episodes.is_empty() && video.is_none() {
+            continue;
+        }
+        if !policy.includes(&p.episode_id, video.and_then(|v| v.season)) {
+            continue;
+        }
+        if resume.is_none_or(|(best, _)| p.updated_at_secs > best.updated_at_secs) {
+            resume = Some((p, video));
+        }
+    }
+    if let Some((p, video)) = resume {
+        let minutes = (p.duration_secs > 0.0)
+            .then(|| ((p.duration_secs - p.position_secs).max(0.0) / 60.0).ceil() as u64);
+        let (short, long) = match video {
+            _ if is_movie => (String::new(), String::new()),
+            Some(v) => (
+                episode_se_label(v),
+                if spoilers {
+                    episode_se_label(v)
+                } else {
+                    episode_context_label(v)
+                },
+            ),
+            None => {
+                let label = episode_context_label_for(&p.episode_id, episodes).unwrap_or_default();
+                (label.clone(), label)
+            }
+        };
+        let short = if short.is_empty() {
+            text::card_resume("", minutes, false)
+        } else {
+            text::card_resume(&short, None, false)
+        };
+        return (short, text::card_resume(&long, minutes, true));
+    }
+    if is_movie || episodes.is_empty() {
+        return Default::default();
+    }
+    let today = today_days();
+    let mut unwatched = 0usize;
+    let mut next_air: Option<i64> = None;
+    for v in episodes {
+        if !policy.includes(&v.id, v.season) {
+            continue;
+        }
+        let Some(day) = v.released.as_deref().and_then(iso_days) else {
+            continue;
+        };
+        if day > today {
+            next_air = Some(next_air.map_or(day, |best| best.min(day)));
+        } else if !map
+            .get(&progress_map_key(series_id, &v.id))
+            .is_some_and(|p| p.watched)
+        {
+            unwatched += 1;
+        }
+    }
+    if new_episodes && unwatched > 0 {
+        return (
+            text::card_new(unwatched, false),
+            text::card_new(unwatched, true),
+        );
+    }
+    if let Some(day) = next_air {
+        let (year, month, date) = super::home::civil_from_days(day);
+        let (this_year, _, _) = super::home::civil_from_days(today);
+        let weekday = super::home::weekday_monday0(day);
+        let diff = day - today;
+        return (
+            text::card_airs(diff, weekday, date, month, year, this_year, false),
+            text::card_airs(diff, weekday, date, month, year, this_year, true),
+        );
+    }
+    Default::default()
+}
+
+#[cfg(test)]
 fn library_badge_in_scope(
     series_id: &str,
     episodes: &[Video],

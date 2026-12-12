@@ -497,6 +497,7 @@ impl Bridge {
                     poster: previous.map(|card| card.poster.clone()).unwrap_or_default(),
                     is_loaded: previous.is_some(),
                     badge: snapshot.badge.into(),
+                    badge_long: snapshot.badge_long.into(),
                     status: text::tr(&snapshot.status).into(),
                     status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
@@ -1970,6 +1971,7 @@ pub(super) struct LibraryCardSnapshot {
     year: String,
     poster_url: String,
     badge: String,
+    badge_long: String,
     /// Built-in bucket (stored English value) or a user status name.
     status: String,
     activity_action: i32,
@@ -2562,6 +2564,7 @@ impl Bridge {
                     poster: poster.unwrap_or_default(),
                     is_loaded,
                     badge: snapshot.badge.into(),
+                    badge_long: snapshot.badge_long.into(),
                     status: text::tr(&snapshot.status).into(),
                     status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
@@ -2774,13 +2777,21 @@ fn project_library_card(
     } else {
         library_episode_counts(&candidate.id, videos, progress)
     };
+    let (badge, badge_long) = library_card_fact(
+        &candidate.id,
+        videos,
+        progress,
+        candidate.type_ == "movie",
+        status == "New episodes",
+    );
     Some(LibraryCardSnapshot {
         id: candidate.id.clone(),
         type_: candidate.type_.clone(),
         title: candidate.name.clone(),
         year: candidate.year.clone(),
         poster_url: candidate.poster_url.clone(),
-        badge: library_badge_for(&candidate.id, videos, progress),
+        badge,
+        badge_long,
         status,
         activity_action: viewing_menu_action(
             current,
@@ -2799,6 +2810,7 @@ fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnap
     let status = text::tr(&snapshot.status);
     let media_type = text::tr(if snapshot.is_movie { "Movie" } else { "TV" });
     if card.badge.as_str() == snapshot.badge
+        && card.badge_long.as_str() == snapshot.badge_long
         && card.watched == snapshot.watched
         && card.status.as_str() == status
         && card.status_key.as_str() == snapshot.status.as_str()
@@ -2810,6 +2822,7 @@ fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnap
         return false;
     }
     card.badge = snapshot.badge.clone().into();
+    card.badge_long = snapshot.badge_long.clone().into();
     card.status = status.into();
     card.status_key = snapshot.status.as_str().into();
     card.activity_action = snapshot.activity_action;
@@ -3611,15 +3624,32 @@ mod tests {
         assert_eq!(cards.len(), 3);
         assert_eq!(
             cards[0].badge,
-            library_badge_for("same", &episodes[&("series", "same")], &progress)
+            library_card_fact(
+                "same",
+                &episodes[&("series", "same")],
+                &progress,
+                false,
+                cards[0].status == "New episodes"
+            )
+            .0
         );
         assert_eq!((cards[0].watched_count, cards[0].episode_count), (1, 2));
         assert_eq!(
             cards[1].badge,
-            library_badge_for("same", &episodes[&("movie", "same")], &progress)
+            library_card_fact(
+                "same",
+                &episodes[&("movie", "same")],
+                &progress,
+                true,
+                false
+            )
+            .0
         );
         assert_eq!((cards[1].watched_count, cards[1].episode_count), (0, 0));
-        assert_eq!(cards[2].badge, library_badge_for("unknown", &[], &progress));
+        assert_eq!(
+            cards[2].badge,
+            library_card_fact("unknown", &[], &progress, false, false).0
+        );
 
         let mut loaded_card = MediaCard {
             id: "same".into(),
@@ -3629,6 +3659,7 @@ mod tests {
             poster: Image::default(),
             is_loaded: true,
             badge: String::new().into(),
+            badge_long: String::new().into(),
             watched: false,
             status: String::new().into(),
             status_key: String::new().into(),

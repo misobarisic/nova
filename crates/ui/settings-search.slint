@@ -135,6 +135,8 @@ export global SettingsSearch {
                 if self.matches(addon_names) { return addon_names; }
                 let library = self.candidate("library_min_cols", @tr("Library grid columns"), "Library grid columns", 6, 4);
                 if self.matches(library) { return library; }
+                let facts = self.candidate("library_card_facts", @tr("Show next episode under posters"), "Show next episode under posters resume new episodes air date library cards", 6, -5);
+                if self.matches(facts) { return facts; }
                 let grouping = self.candidate("catalog_grouping_default", @tr("Catalog grouping"), @tr("Original") + " " + @tr("Season") + " " + @tr("Series") + " Catalog grouping Original Season Series", 6, 8);
                 if self.matches(grouping) { return grouping; }
                 let inference = self.candidate("catalog_grouping_infer_series", @tr("Infer series grouping"), "Infer series grouping", 6, 9);

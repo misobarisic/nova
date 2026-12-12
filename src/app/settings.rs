@@ -494,6 +494,8 @@ impl Bridge {
             app.set_remote_control_enabled(settings.remote_control_enabled);
             app.set_completion_rating_prompts_enabled(settings.completion_rating_prompts_enabled);
             app.set_library_min_cols(settings.library_min_cols as i32);
+            app.set_library_card_facts(settings.library_card_facts);
+            app.set_library_card_facts(settings.library_card_facts);
             app.set_android_hwdec_index(settings.android_hwdec.index());
             app.set_desktop_hwdec_index(settings.desktop_hwdec.supported().index());
             app.set_player_backend_index(if settings.uses_external_player() {
@@ -827,6 +829,7 @@ impl Bridge {
                 discover_min_cols: app.get_discover_min_cols().clamp(2, 6) as u32,
                 discover_catalog_addon_names: app.get_discover_catalog_addon_names(),
                 library_min_cols: app.get_library_min_cols().clamp(2, 6) as u32,
+                library_card_facts: app.get_library_card_facts(),
                 android_hwdec: AndroidHwdec::from_index(app.get_android_hwdec_index()),
                 desktop_hwdec: nova_config::DesktopHwdec::from_index(app.get_desktop_hwdec_index())
                     .supported(),

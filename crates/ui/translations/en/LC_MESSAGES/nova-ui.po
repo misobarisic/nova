@@ -2514,3 +2514,9 @@ msgstr "Show info"
 
 msgid "Open the title page"
 msgstr "Open the title page"
+
+msgid "Show next episode under posters"
+msgstr "Show next episode under posters"
+
+msgid "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."
+msgstr "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."

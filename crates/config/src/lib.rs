@@ -1051,6 +1051,10 @@ cache_settings_type! {
     /// Minimum grid columns for My Library (same scheme).
     #[serde(default = "default_min_cols")]
     pub library_min_cols: u32,
+    /// One fact under Library posters (resume point, new episodes, next
+    /// air date) in place of the year/type line.
+    #[serde(default = "default_true")]
+    pub library_card_facts: bool,
     /// Android: preferred video decoder. Persisted on every platform (harmless
     /// where unused) so the same settings blob works everywhere.
     #[serde(default)]
@@ -1341,6 +1345,7 @@ impl Default for CacheSettings {
             remote_control_enabled: true,
             completion_rating_prompts_enabled: true,
             library_min_cols: 2,
+            library_card_facts: true,
             android_hwdec: AndroidHwdec::HwPlus,
             desktop_hwdec: DesktopHwdec::default(),
             player_external: false,

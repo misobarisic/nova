@@ -149,6 +149,7 @@ export component SettingsPage {
     // Minimum grid columns (Settings → Display below); autosaved.
     in-out property <int> discover_min_cols: 2;
     in-out property <int> library_min_cols: 2;
+    in-out property <bool> library_card_facts: true;
     // Language of the interface (Settings → Display). Index into the
     // backend's language list (`nova_config::Language::ALL`), pushed in
     // `language_names`; autosaved, and applied to the bundled Slint catalogs
@@ -392,6 +393,8 @@ export component SettingsPage {
             root.settings_edited("include_specials_in_progress");
         } else if root.kb_zone == 6 && root.kb_dr == -1 {
             root.settings_edited("spoiler_protection");
+        } else if root.kb_zone == 6 && root.kb_dr == -5 {
+            root.settings_edited("library_card_facts");
         } else if (root.kb_zone == 5 && root.kb_hr < 9) {
             root.settings_edited(["cache_images", "enabled", "format", "quality", "detail_poster_max_side", "detail_backdrop_max_side", "episode_thumbnail_max_side", "player_episode_backdrop_max_side", "lru_cache_mb"][root.kb_hr]);
         } else if (root.kb_zone == 6 && root.kb_dr < 8) {
@@ -1157,7 +1160,8 @@ export component SettingsPage {
             if r == -2 { return -1; }
             if r == 3 { return -2; }
             if r == 4 || r == 6 { return 3; }
-            if r >= 8 { return 4; }
+            if r == -5 { return 4; }
+            if r >= 8 { return -5; }
             return 5;
         }
         if (r == 5) { return 5; }
@@ -1174,7 +1178,8 @@ export component SettingsPage {
         if (r == 3) { return -2; }
         if (r == 6) { return 3; }
         if (r == 4) { return 6; }
-        if (r == 8) { return 4; }
+        if (r == -5) { return 4; }
+        if (r == 8) { return -5; }
         if (r >= 9) { return root.grouping_next(r,-1); }
         return 5;
     }
@@ -1188,6 +1193,7 @@ export component SettingsPage {
             if r == -1 { return -2; }
             if r == -2 { return 3; }
             if r == 3 || r == 6 { return 4; }
+            if r == 4 || r == -5 { return -5; }
             return 4;
         }
         if (r == 5) { return 7; }
@@ -1201,7 +1207,8 @@ export component SettingsPage {
         if (r == -2) { return 3; }
         if (r == 3) { return 6; }
         if (r == 6) { return 4; }
-        if (r == 4) { return 8; }
+        if (r == 4) { return -5; }
+        if (r == -5) { return 8; }
         if (r >= 8) { return root.grouping_next(r,1); }
         return 5;
     }
@@ -2217,6 +2224,7 @@ export component SettingsPage {
             else if root.kb_dr == -3 { root.screen_margins_index = Math.max(0, root.screen_margins_index - 1); root.schedule_save(); }
             else if root.kb_dr == -2 { root.include_specials_in_progress = !root.include_specials_in_progress; root.schedule_save(); }
             else if root.kb_dr == -1 { root.spoiler_protection = !root.spoiler_protection; root.schedule_save(); }
+            else if root.kb_dr == -5 { root.library_card_facts = !root.library_card_facts; root.schedule_save(); }
             else if (root.kb_dr >= 8) { root.grouping_step(-1,false); }
             else if (root.kb_dr == 0) {
                 root.cache_date_relative = !root.cache_date_relative;
@@ -2298,6 +2306,7 @@ export component SettingsPage {
             else if root.kb_dr == -3 { root.screen_margins_index = Math.min(2, root.screen_margins_index + 1); root.schedule_save(); }
             else if root.kb_dr == -2 { root.include_specials_in_progress = !root.include_specials_in_progress; root.schedule_save(); }
             else if root.kb_dr == -1 { root.spoiler_protection = !root.spoiler_protection; root.schedule_save(); }
+            else if root.kb_dr == -5 { root.library_card_facts = !root.library_card_facts; root.schedule_save(); }
             else if (root.kb_dr >= 8) { root.grouping_step(1,false); }
             else if (root.kb_dr == 0) {
                 root.cache_date_relative = !root.cache_date_relative;
@@ -2418,6 +2427,7 @@ export component SettingsPage {
         } else if (root.kb_zone == 6) {
             if root.kb_dr == -2 { root.include_specials_in_progress = !root.include_specials_in_progress; root.schedule_save(); }
             else if root.kb_dr == -1 { root.spoiler_protection = !root.spoiler_protection; root.schedule_save(); }
+            else if root.kb_dr == -5 { root.library_card_facts = !root.library_card_facts; root.schedule_save(); }
             else if (root.kb_dr >= 8) { root.grouping_step(1,true); }
             else if (root.kb_dr == 0) {
                 root.cache_date_relative = !root.cache_date_relative;

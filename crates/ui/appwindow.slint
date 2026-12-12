@@ -742,6 +742,7 @@ export component AppWindow inherits Window {
         image_resolution_names <=> root.image_resolution_names;
         discover_min_cols <=> root.discover_min_cols;
         library_min_cols <=> root.library_min_cols;
+        library_card_facts <=> root.library_card_facts;
         cache_format_names <=> root.cache_format_names;
         android_hwdec_index <=> root.android_hwdec_index;
         desktop_hwdec_index <=> root.desktop_hwdec_index;
@@ -1247,6 +1248,7 @@ export component AppWindow inherits Window {
     in-out property <int> discover_min_cols: 2;
     in-out property <bool> discover_catalog_addon_names: true;
     in-out property <int> library_min_cols: 2;
+    in-out property <bool> library_card_facts: true;
     // Status menu (library cards and detail): built-ins, then user statuses.
     // Empty until Rust publishes it; StatusMenu then shows the built-ins.
     in-out property <[SheetItem]> status_menu_items;
@@ -3029,6 +3031,7 @@ export component AppWindow inherits Window {
         viewport_width: self.width; viewport_height: self.height;
         nav-viewport-width: root.width;
         min_cols: root.library_min_cols;
+        card_facts: root.library_card_facts;
         system_back_request: root.page_back_request;
         more_open: root.more_open;
         narrow: root.narrow_ui;

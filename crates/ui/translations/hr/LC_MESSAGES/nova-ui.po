@@ -6369,3 +6369,9 @@ msgstr "Status: naslovi izlaze iz popisa Za pogledati i ostalih automatskih popi
 
 msgid "Tag: titles keep their status and also show under this filter."
 msgstr "Oznaka: naslovi zadržavaju svoj status i prikazuju se i pod ovim filtrom."
+
+msgid "Show next episode under posters"
+msgstr "Prikaži sljedeću epizodu ispod postera"
+
+msgid "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."
+msgstr "Jedan redak ispod svakog postera: gdje nastaviti, nove epizode ili datum sljedeće epizode. Kad je isključeno, prikazuju se godina i vrsta."
