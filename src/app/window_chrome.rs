@@ -119,8 +119,11 @@ fn apply(chrome: &Chrome) {
             )
         }
     };
-    // Windows 10 20H1+: light/dark system caption. Fails harmlessly earlier.
-    let _ = set(DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(chrome.dark));
+    // Windows 10 20H1+: light/dark system caption. Builds 1809-1909 only
+    // know the undocumented attribute 19 for the same switch.
+    if set(DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(chrome.dark)).is_err() {
+        let _ = set(DWMWINDOWATTRIBUTE(19), u32::from(chrome.dark));
+    }
     // Windows 11 22000+: exact colours. Older builds reject these, leaving
     // the dark-mode caption above in place.
     if set(DWMWA_CAPTION_COLOR, chrome.caption).is_ok() {
