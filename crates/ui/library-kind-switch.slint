@@ -1,0 +1,95 @@
+import { Theme, Anim, InterfaceStyle, NovaTheme } from "@NovaUiShared";
+import { FeedbackProgress } from "feedback-motion.slint";
+
+// Library type switch: All · Series · Movies, each with its count. One
+// track holds a single highlight that slides between the segments, so the
+// choice reads as one control rather than three more chips. Rust owns the
+// counts (within the current filter) and remembers the choice per device.
+export component LibraryKindSwitch inherits Rectangle {
+    // 0 all, 1 series, 2 movies.
+    in property <int> kind: 0;
+    // [all, series, movies]; empty until the first count arrives.
+    in property <[int]> counts: [];
+    // Keyboard zone highlight (the page owns arrow routing).
+    in property <bool> focused: false;
+    in property <bool> touch_feedback: false;
+    callback picked(int);
+
+    private property <[string]> labels: [@tr("All"), @tr("Series"), @tr("Movies")];
+    private property <length> pad: 3px;
+    private property <length> seg: (root.width - 2 * root.pad) / 3;
+    // Animate the index, not x: resizing the window never replays the slide.
+    private property <float> pos: Math.clamp(root.kind, 0, 2);
+    animate pos { duration: Anim.transition_slide; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+    height: InterfaceStyle.tv ? 56px : 44px;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: Theme.current.hero_control;
+    border-width: root.focused ? (InterfaceStyle.tv ? 3px : 2px) : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_medium;
+    animate border-color { duration: NovaTheme.anim-focus; }
+    accessible-role: tab-list;
+
+    highlight := Rectangle {
+        x: root.pad + root.seg * root.pos;
+        y: root.pad;
+        width: root.seg;
+        height: root.height - 2 * root.pad;
+        border-radius: Math.max(0px, root.border-radius - root.pad);
+        background: Theme.current.primary_button;
+    }
+
+    for label[i] in root.labels: segment := Rectangle {
+        x: root.pad + root.seg * i;
+        y: root.pad;
+        width: root.seg;
+        height: root.height - 2 * root.pad;
+        border-radius: highlight.border-radius;
+        private property <bool> on: root.kind == i;
+        private property <string> count: i < root.counts.length ? root.counts[i] : "";
+        sel := FeedbackProgress { active: segment.on; }
+        hover := FeedbackProgress {
+            active: !segment.on && (root.touch_feedback ? touch.pressed : touch.has-hover);
+            motion: Anim.enabled && Anim.hover;
+            duration: Anim.hover_fast;
+        }
+        accessible-role: tab;
+        accessible-label: self.count != "" ? @tr("{0}, {1} titles", label, self.count) : label;
+        accessible-checkable: true;
+        accessible-checked: self.on;
+        accessible-action-default => { root.picked(i); }
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: Theme.current.hover_subtle;
+            opacity: hover.value;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            padding-left: 8px;
+            padding-right: 8px;
+            Text {
+                text: label;
+                min-width: 0px;
+                overflow: elide;
+                vertical-alignment: center;
+                font-size: InterfaceStyle.tv ? NovaTheme.fs-meta : 14px;
+                font-weight: 600;
+                color: Theme.current.on_accent.mix(Theme.current.text_secondary, sel.value);
+                accessible-role: none;
+            }
+            if segment.count != "": Text {
+                text: segment.count;
+                vertical-alignment: center;
+                font-size: InterfaceStyle.tv ? 16px : 12px;
+                font-weight: 600;
+                color: Theme.current.on_accent.with-alpha(0.72).mix(Theme.current.text_hint, sel.value);
+                accessible-role: none;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.picked(i); }
+        }
+    }
+}

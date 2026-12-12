@@ -1135,6 +1135,7 @@ const UNSYNCED_SETTINGS_FIELDS: &[&str] = &[
     "android_auto_rotate",
     "sync_overrides",
     "categories",
+    "library_kind",
 ];
 
 /// Image-cache controls are interdependent (re-encoding only applies to the

@@ -326,7 +326,7 @@ impl Bridge {
     fn current_library_candidates(&self) -> Vec<LibraryCandidate> {
         let context = profiles::capture();
         let version = progress_projection::revision();
-        let (filter, query, sort, reversed) = self
+        let (filter, query, sort, reversed, kind) = self
             .app()
             .map(|a| {
                 (
@@ -334,6 +334,7 @@ impl Bridge {
                     a.get_library_query().to_string(),
                     a.get_library_sort(),
                     a.get_library_sort_reversed(),
+                    a.get_library_kind(),
                 )
             })
             .unwrap_or_default();
@@ -434,18 +435,30 @@ impl Bridge {
         } else {
             HashMap::new()
         };
-        order_library_candidates(
+        let mut ordered = order_library_candidates(
             groups.project_candidates(candidates, &all_candidates),
             options.sort,
             reversed,
             &last_watched,
-        )
+        );
+        ordered.retain(|candidate| kind_matches(kind, candidate.type_ == "movie"));
+        ordered
     }
 
     pub(super) fn library_view_changed(&self) {
         if let Some(app) = self.app() {
             app.set_library_scroll_y(0.0);
             app.set_library_kb_idx(0);
+            let kind = app.get_library_kind().clamp(0, 2) as u8;
+            let changed = {
+                let mut state = self.shared.lock().unwrap();
+                let changed = state.cache_settings.library_kind != kind;
+                state.cache_settings.library_kind = kind;
+                changed
+            };
+            if changed {
+                self.persist_settings();
+            }
         }
         self.request_library_view();
     }
@@ -500,6 +513,7 @@ impl Bridge {
             self.publish_library_total(&app);
         }
         self.dispatch_library_posters();
+        self.refresh_library_view_quietly();
     }
 
     /// Project display fields from current entries and borrowed progress.
@@ -2031,19 +2045,7 @@ impl CachedView {
         let candidates = index
             .all
             .iter()
-            .filter(|entry| {
-                let key = (entry.type_.clone(), entry.id.clone());
-                index.eligible.contains(&key)
-                    && matches.contains(&index.groups.representative(&entry.type_, &entry.id))
-                    && (view.filter.is_empty()
-                        || if BUILTIN_FILTERS.contains(&view.filter.as_str()) {
-                            index.cards.get(&key).is_some_and(|card| {
-                                card.status == builtin_filter_label(&view.filter)
-                            })
-                        } else {
-                            entry.categories.contains(&view.filter)
-                        })
-            })
+            .filter(|entry| self.visible(entry, &matches) && self.in_filter(entry, &view.filter))
             .cloned()
             .collect();
         order_library_candidates(
@@ -2054,7 +2056,134 @@ impl CachedView {
         )
         .into_iter()
         .filter_map(|entry| index.cards.get(&(entry.type_, entry.id)).cloned())
+        .filter(|card| kind_matches(view.kind, card.is_movie))
         .collect()
+    }
+
+    /// Displayed-card counts for the type switch (within the current filter)
+    /// and for each filter chip (within the current type).
+    pub(super) fn counts(&self, view: &super::progress_projection::View) -> LibraryCounts {
+        let index = &self.index;
+        let matches = index
+            .groups
+            .matching_query(&index.all, &view.query.trim().to_lowercase());
+        let mut kinds: [HashSet<TitleKey>; 3] = Default::default();
+        let mut all = HashSet::new();
+        let mut statuses: HashMap<String, HashSet<TitleKey>> = HashMap::new();
+        let mut categories: HashMap<String, HashSet<TitleKey>> = HashMap::new();
+        for entry in index
+            .all
+            .iter()
+            .filter(|entry| self.visible(entry, &matches))
+        {
+            let rep = index.groups.representative(&entry.type_, &entry.id);
+            let Some(shown) = index.cards.get(&rep) else {
+                continue;
+            };
+            if self.in_filter(entry, &view.filter) {
+                kinds[0].insert(rep.clone());
+                kinds[if shown.is_movie { 2 } else { 1 }].insert(rep.clone());
+            }
+            if !kind_matches(view.kind, shown.is_movie) {
+                continue;
+            }
+            all.insert(rep.clone());
+            if let Some(card) = index.cards.get(&(entry.type_.clone(), entry.id.clone())) {
+                statuses
+                    .entry(card.status.clone())
+                    .or_default()
+                    .insert(rep.clone());
+            }
+            for category in &entry.categories {
+                categories
+                    .entry(category.clone())
+                    .or_default()
+                    .insert(rep.clone());
+            }
+        }
+        let sizes = |sets: HashMap<String, HashSet<TitleKey>>| {
+            sets.into_iter()
+                .map(|(name, set)| (name, set.len() as i32))
+                .collect()
+        };
+        LibraryCounts {
+            kinds: kinds.map(|set| set.len() as i32),
+            all: all.len() as i32,
+            statuses: sizes(statuses),
+            categories: sizes(categories),
+        }
+    }
+
+    fn visible(&self, entry: &LibraryCandidate, matches: &HashSet<TitleKey>) -> bool {
+        let index = &self.index;
+        index
+            .eligible
+            .contains(&(entry.type_.clone(), entry.id.clone()))
+            && matches.contains(&index.groups.representative(&entry.type_, &entry.id))
+    }
+
+    fn in_filter(&self, entry: &LibraryCandidate, filter: &str) -> bool {
+        if filter.is_empty() {
+            true
+        } else if BUILTIN_FILTERS.contains(&filter) {
+            self.index
+                .cards
+                .get(&(entry.type_.clone(), entry.id.clone()))
+                .is_some_and(|card| card.status == builtin_filter_label(filter))
+        } else {
+            entry.categories.iter().any(|category| category == filter)
+        }
+    }
+}
+
+/// Chip counts follow `category_names` (index 0 = All, then each name);
+/// the type switch gets [all, series, movies].
+fn publish_library_counts(app: &AppWindow, counts: &LibraryCounts) {
+    let names = app.get_library_category_names();
+    let filters: Vec<i32> = std::iter::once(counts.filter(""))
+        .chain(names.iter().map(|name| counts.filter(name.as_str())))
+        .collect();
+    let same = |model: slint::ModelRc<i32>, values: &[i32]| {
+        model.row_count() == values.len() && model.iter().zip(values).all(|(a, b)| a == *b)
+    };
+    if !same(app.get_library_filter_counts(), &filters) {
+        app.set_library_filter_counts(Rc::new(VecModel::from(filters)).into());
+    }
+    if !same(app.get_library_kind_counts(), &counts.kinds) {
+        app.set_library_kind_counts(Rc::new(VecModel::from(counts.kinds.to_vec())).into());
+    }
+}
+
+/// Library type switch: 0 all, 1 series only, 2 movies only.
+pub(super) fn kind_matches(kind: i32, is_movie: bool) -> bool {
+    match kind {
+        1 => !is_movie,
+        2 => is_movie,
+        _ => true,
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct LibraryCounts {
+    kinds: [i32; 3],
+    all: i32,
+    statuses: HashMap<String, i32>,
+    categories: HashMap<String, i32>,
+}
+
+impl LibraryCounts {
+    /// Count for a filter value as `category_names` holds it ("" = All).
+    fn filter(&self, value: &str) -> i32 {
+        if value.is_empty() {
+            self.all
+        } else if BUILTIN_FILTERS.contains(&value) {
+            self.statuses
+                .get(builtin_filter_label(value))
+                .copied()
+                .unwrap_or(0)
+        } else {
+            self.categories.get(value).copied().unwrap_or(0)
+        }
     }
 }
 
@@ -2150,12 +2279,22 @@ impl Bridge {
     /// Filter/search/sort callbacks only capture input. A warm view needs no
     /// metadata I/O, and a cold view never blocks the event loop on decoding.
     pub(super) fn request_library_view(&self) {
+        self.spawn_library_view(true);
+    }
+
+    /// Recount the type switch and filter chips after the synchronous model
+    /// refresh, warming the filter cache without showing a loading state.
+    fn refresh_library_view_quietly(&self) {
+        self.spawn_library_view(false);
+    }
+
+    fn spawn_library_view(&self, loading: bool) {
         let Some(view) = super::progress_projection::View::capture(self) else {
             return;
         };
         // Retain the model's artwork, but immediately stop presenting its old
         // rows as results for the newly selected filter/search/sort.
-        if let Some(app) = self.app() {
+        if loading && let Some(app) = self.app() {
             app.set_library_view_loading(true);
         }
         let owner = self.shared.lock().unwrap().library_view.clone();
@@ -2238,6 +2377,7 @@ impl Bridge {
                     }
                 }
                 let cards = cached.select(&view);
+                let counts = cached.counts(&view);
                 let callback_owner = owner.clone();
                 let queued = profiles::invoke_from_event_loop(move || {
                     let matches = {
@@ -2263,6 +2403,7 @@ impl Bridge {
                     bridge.publish_progress_cards(cards);
                     if let Some(app) = bridge.app() {
                         app.set_library_view_loading(false);
+                        publish_library_counts(&app, &counts);
                     }
                 });
                 if queued.is_err() {

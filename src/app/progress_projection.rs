@@ -69,6 +69,8 @@ pub(super) struct View {
     pub sort: i32,
     pub reversed: bool,
     pub smart: Option<nova_config::SmartCollection>,
+    /// Library type switch: 0 all, 1 series, 2 movies.
+    pub kind: i32,
 }
 
 impl View {
@@ -80,6 +82,7 @@ impl View {
             sort: app.get_library_sort(),
             reversed: app.get_library_sort_reversed(),
             smart: bridge.selected_smart_collection(),
+            kind: app.get_library_kind(),
         })
     }
 }

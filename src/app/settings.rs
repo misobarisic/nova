@@ -514,6 +514,7 @@ impl Bridge {
             app.set_loudness_normalization(settings.loudness_normalization);
             app.set_night_mode(settings.night_mode);
             app.set_stereo_downmix(settings.stereo_downmix);
+            app.set_library_kind(i32::from(settings.library_kind.min(2)));
             app.set_screenshot_format_index(settings.screenshot_format.index());
             app.set_screenshot_jpeg_quality(settings.screenshot_jpeg_quality.clamp(1, 100) as f32);
             app.set_screenshot_webp_quality(settings.screenshot_webp_quality.clamp(1, 100) as f32);
@@ -803,6 +804,7 @@ impl Bridge {
                 prefetch_metadata: app.get_cache_prefetch_metadata(),
                 categories: state.cache_settings.categories.clone(),
                 status_categories: state.cache_settings.status_categories.clone(),
+                library_kind: state.cache_settings.library_kind,
                 home_catalog_sources: state.cache_settings.home_catalog_sources.clone(),
                 home_row_sources: state.cache_settings.home_row_sources.clone(),
                 home_rows: state.cache_settings.home_rows.clone(),

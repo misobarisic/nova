@@ -464,6 +464,9 @@ export component AppWindow inherits Window {
         category_labels <=> root.library_category_labels;
         category_index <=> root.library_category_index;
         library_filter_category <=> root.library_filter_category;
+        library_kind <=> root.library_kind;
+        kind_counts <=> root.library_kind_counts;
+        filter_counts <=> root.library_filter_counts;
         query <=> root.library_query;
         sort_index <=> root.library_sort;
         sort_reversed <=> root.library_sort_reversed;
@@ -1896,6 +1899,12 @@ export component AppWindow inherits Window {
     in-out property <string> home_catalog_add_error: "";
     // Library filter: empty string = show all, otherwise filter by category.
     in-out property <string> library_filter_category: "";
+    // Library type switch: 0 all, 1 series, 2 movies (remembered per device).
+    in-out property <int> library_kind: 0;
+    // [all, series, movies] within the current filter.
+    in-out property <[int]> library_kind_counts: [];
+    // Chip counts: index 0 = All, then one per library_category_names entry.
+    in-out property <[int]> library_filter_counts: [];
     in-out property <bool> library_view_loading: false;
     in-out property <string> library_query: "";
     in-out property <int> library_sort: 0;

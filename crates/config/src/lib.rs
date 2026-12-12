@@ -962,6 +962,10 @@ cache_settings_type! {
     /// separate list so older builds keep reading `categories` as tags.
     #[serde(default)]
     pub status_categories: Vec<StatusCategory>,
+    /// Library type switch: 0 everything, 1 series only, 2 movies only.
+    /// Remembered per device; never synced.
+    #[serde(default)]
+    pub library_kind: u8,
     /// Minimum grid columns for Discover (Settings → Display). Higher
     /// values show smaller cards — e.g. 3 across on a phone.
     #[serde(default = "default_min_cols")]
@@ -1317,6 +1321,7 @@ impl Default for CacheSettings {
             prefetch_metadata: false,
             categories: Vec::new(),
             status_categories: Vec::new(),
+            library_kind: 0,
             discover_min_cols: 2,
             discover_catalog_addon_names: true,
             home_catalog_sources: Vec::new(),
