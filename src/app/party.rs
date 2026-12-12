@@ -2689,10 +2689,19 @@ impl Bridge {
         let waiting_for: Vec<&str> = room
             .participants
             .iter()
-            .filter(|p| room.waiting.contains(&p.id) || (media.is_some() && !(p.connected && p.ready)))
+            .filter(|p| {
+                room.waiting.contains(&p.id) || (media.is_some() && !(p.connected && p.ready))
+            })
             .map(|p| p.name.as_str())
             .collect();
-        app.set_party_waiting_for(if room.connected { text::name_list(&waiting_for) } else { String::new() }.into());
+        app.set_party_waiting_for(
+            if room.connected {
+                text::name_list(&waiting_for)
+            } else {
+                String::new()
+            }
+            .into(),
+        );
         app.set_party_participants(
             Rc::new(VecModel::from(
                 room.participants
