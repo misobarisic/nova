@@ -18,7 +18,7 @@ import { MenuSheet } from "menusheet.slint";
 import { ChoiceDialog } from "@NovaUiBase/choice-dialog.slint";
 import { TitleMenu, CardMenu } from "title-menu.slint";
 import { TrackingButton } from "tracking-controls.slint";
-import { IcPlay, IcBookmark, IcAdd, IcMoreHoriz, IcSync, IcCheck, IcChevronLeft, IcChevronRight, IcSchedule, IcSearch, IcClose } from "icons.slint";
+import { IcPlay, IcBookmark, IcAdd, IcMoreHoriz, IcSync, IcCheck, IcChevronLeft, IcChevronRight, IcSchedule, IcSearch, IcClose, IcTag, IcHistory } from "icons.slint";
 
 
 // Only Detail needs a body entrance. Keep this out of the shared driver so
@@ -41,6 +41,57 @@ component ContentEntrance inherits Rectangle {
     // Mount the new body at its actual size before fading it in. No outgoing
     // tree is retained and navigation/focus remain immediate.
     reveal := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.ready = true; } }
+}
+
+// Phone hero action: an icon disc over a short label (Detail C). The caller
+// drops the icon in as a child. Presses dip the disc; the active state tints
+// it and the label with the accent.
+component HeroAction inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> focused: false;
+    callback clicked();
+    // Items share the row: five fit a 360px phone, fewer stay compact.
+    min-width: 58px;
+    preferred-width: 76px;
+    max-width: 88px;
+    horizontal-stretch: 1;
+    height: 82px;
+    accessible-role: button;
+    accessible-label: root.label;
+    disc := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 44px; height: 44px;
+        border-radius: self.width / 2;
+        background: root.active ? Theme.current.accent_vivid.with-alpha(0.22) : touch.has-hover ? Theme.current.hero_control_hover : Theme.current.hero_control;
+        border-width: root.focused ? 2px : 1px;
+        border-color: root.focused ? Theme.current.focus_ring : root.active ? Theme.current.accent_vivid.with-alpha(0.5) : Theme.current.border_strong;
+        animate background, border-color { duration: Anim.transition_fade; easing: ease-out; }
+        transform-scale: touch.pressed ? 0.9 : 1.0;
+        animate transform-scale { duration: 140ms; easing: ease-out; }
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout { alignment: center; @children }
+        }
+    }
+    Text {
+        y: 50px;
+        width: parent.width;
+        height: parent.height - self.y;
+        text: root.label;
+        color: root.active ? Theme.current.accent_soft : Theme.current.text_primary;
+        animate color { duration: Anim.transition_fade; easing: ease-out; }
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: top;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 // Circular, text-free icon button for the detail top bar (back, library,
@@ -115,7 +166,9 @@ global DetailTabOrder {
         if (extra) {
             return episodes ? (tracking ? [3, 0, 5, 6, 4] : [3, 0, 5, 6]) : (tracking ? [0, 5, 6, 4] : [0, 5, 6]);
         }
-        return episodes ? (tracking ? [0, 3, 4] : [0, 3]) : (tracking ? [0, 4] : [0]);
+        // Phones: Episodes, Details (synopsis, facts, people), More like
+        // this. Tracking opens from the top bar and the action row.
+        return episodes ? [3, 0, 6] : [0, 6];
     }
     public pure function slot(extra: bool, episodes: bool, tracking: bool, tab: int) -> int {
         let list = DetailTabOrder.tabs(extra, episodes, tracking);
@@ -126,8 +179,8 @@ global DetailTabOrder {
         let list = DetailTabOrder.tabs(extra, episodes, tracking);
         return list[Math.mod(DetailTabOrder.slot(extra, episodes, tracking, tab) + direction + list.length, list.length)];
     }
-    public pure function label(tab: int) -> string {
-        return tab == 0 ? @tr("Overview") : tab == 3 ? @tr("Episodes") : tab == 5 ? @tr("Cast & crew") : tab == 6 ? @tr("More like this") : @tr("Tracking");
+    public pure function label(tab: int, extra: bool) -> string {
+        return tab == 0 ? (extra ? @tr("Overview") : @tr("Details")) : tab == 3 ? @tr("Episodes") : tab == 5 ? @tr("Cast & crew") : tab == 6 ? @tr("More like this") : @tr("Tracking");
     }
 }
 
@@ -171,10 +224,10 @@ component DetailTabs inherits Rectangle {
             transform-scale: self.tv_focused ? TvFocus.control-scale : 1.0;
             animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
             accessible-role: button;
-            accessible-label: DetailTabOrder.label(tab);
+            accessible-label: DetailTabOrder.label(tab, root.extra_tabs);
             forward-focus: tab_focus;
             Text {
-                text: DetailTabOrder.label(tab);
+                text: DetailTabOrder.label(tab, root.extra_tabs);
                 color: root.selected == tab || parent.tv_focused ? Theme.current.text_bright : Theme.current.text_detail_tab;
                 font-weight: root.selected == tab ? 700 : 500;
                 font-size: InterfaceStyle.tv ? 24px : (root.narrow ? 14px : 17px);
@@ -271,6 +324,9 @@ export component DetailPage {
     in-out property <int> detail_tab: 0;
     // Wide phone/desktop layouts give Cast & crew and More like this own tabs.
     property <bool> extra_tabs: !root.narrow && !InterfaceStyle.tv;
+    // Phones (Detail C): poster beside the title, one metadata line, a
+    // two-line synopsis and labelled actions under the primary button.
+    property <bool> compact_hero: root.narrow && !InterfaceStyle.tv;
     // Wide layouts lead with Episodes: a series opened on Overview (the
     // default the app sets) starts on the first tab of that order instead.
     property <string> opened: root.selected_title + (root.is_movie ? "|m" : "|s");
@@ -278,7 +334,7 @@ export component DetailPage {
     // seasons and episodes, then the Overview extras below them.
     function lead_with_episodes() {
         root.hero_trailer_focused = false;
-        if ((root.extra_tabs || InterfaceStyle.tv) && !root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+        if (!root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
     }
     changed opened => { root.lead_with_episodes(); }
     init => { root.lead_with_episodes(); }
@@ -1395,7 +1451,9 @@ export component DetailPage {
                     VerticalLayout {
                         width: 100%;
                         spacing: root.narrow ? 14px : 18px;
-                        padding-top: root.hero_top_spacing;
+                        // The phone poster adds height; the artwork keeps the
+                        // same share of the screen.
+                        padding-top: root.compact_hero ? Math.max(48px, root.hero_top_spacing - 96px) : root.hero_top_spacing;
                         padding-bottom: 16px;
                         alignment: start;
 
@@ -1404,15 +1462,55 @@ export component DetailPage {
                                 width: root.hero_text_width;
                                 spacing: root.narrow ? 14px : 18px;
                                 alignment: start;
-                                detail_title := TitleArtwork {
-                                    title: root.selected_title; logo: root.selected_logo;
-                                    reserve-logo-space: true;
-                                    title-alignment: root.narrow ? Theme.hero_title_alignment : 0;
-                                    width: 100%; logo-height: root.narrow ? 88px : 136px;
-                                    font-size: root.narrow ? 34px : InterfaceStyle.tv ? 64px : (root.width >= 1200px ? 64px : 44px);
-                                    max-lines: 3;
+                                HorizontalLayout {
+                                    spacing: root.compact_hero ? 14px : 0px;
+                                    if root.compact_hero: hero_poster := Rectangle {
+                                        width: 84px; height: 126px;
+                                        border-radius: 8px;
+                                        clip: true;
+                                        background: Theme.current.season_card;
+                                        border-width: 1px;
+                                        border-color: Theme.current.border_overlay;
+                                        Image {
+                                            width: 100%; height: 100%;
+                                            source: root.selected_poster;
+                                            image-fit: cover;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: root.compact_hero ? end : start;
+                                        spacing: 6px;
+                                        detail_title := TitleArtwork {
+                                            title: root.selected_title; logo: root.selected_logo;
+                                            reserve-logo-space: !root.compact_hero;
+                                            title-alignment: root.compact_hero ? 0 : root.narrow ? Theme.hero_title_alignment : 0;
+                                            width: 100%; logo-height: root.compact_hero ? 60px : root.narrow ? 88px : 136px;
+                                            font-size: root.compact_hero ? 26px : root.narrow ? 34px : InterfaceStyle.tv ? 64px : (root.width >= 1200px ? 64px : 44px);
+                                            max-lines: 3;
+                                        }
+                                        // Year and genres on one quiet line instead of pills.
+                                        if root.compact_hero: hero_meta := HorizontalLayout {
+                                            min-width: 0px;
+                                            spacing: 0px;
+                                            if root.selected_year != "": Text {
+                                                text: root.selected_year;
+                                                color: Theme.current.text_hero_metadata;
+                                                font-size: 13px;
+                                                horizontal-stretch: 0;
+                                            }
+                                            for g[i] in root.selected_genre_list: Text {
+                                                text: (i > 0 || root.selected_year != "" ? " · " : "") + g;
+                                                color: Theme.current.text_hero_metadata;
+                                                font-size: 13px;
+                                                min-width: 0px;
+                                                horizontal-stretch: 0;
+                                                overflow: elide;
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                        }
+                                    }
                                 }
-                                if root.selected_year != "": Text {
+                                if !root.compact_hero && root.selected_year != "": Text {
                                     text: root.selected_year;
                                     color: Theme.current.text_hero_metadata;
                                     font-size: InterfaceStyle.tv ? 26px : (root.narrow ? 16px : 21px);
@@ -1421,7 +1519,7 @@ export component DetailPage {
                                 }
                                 // Chips hug their labels and shrink (eliding) only
                                 // when the row runs out of room.
-                                HorizontalLayout {
+                                if !root.compact_hero: HorizontalLayout {
                                     min-width: 0px;
                                     spacing: 8px;
                                     alignment: start;
@@ -1450,7 +1548,7 @@ export component DetailPage {
                                 if root.selected_description != "": hero_description := Rectangle {
                                     // Match the Synopsis card's full-text measurement
                                     // and animated viewport, using the hero's own width.
-                                    height: root.hero_description_expanded ? hero_description_measure.preferred-height + 1px : Math.min(hero_description_measure.preferred-height + 1px, root.narrow ? 66px : 84px);
+                                    height: root.hero_description_expanded ? hero_description_measure.preferred-height + 1px : Math.min(hero_description_measure.preferred-height + 1px, root.compact_hero ? 42px : root.narrow ? 66px : 84px);
                                     animate height {
                                         duration: DetailContent.restoring_navigation ? 0ms : Anim.transition_slide;
                                         easing: ease-in-out;
@@ -1476,7 +1574,7 @@ export component DetailPage {
                                         vertical-alignment: top;
                                     }
                                     hero_description_touch := TouchArea {
-                                        enabled: hero_description_measure.preferred-height > (root.narrow ? 66px : 84px);
+                                        enabled: hero_description_measure.preferred-height > (root.compact_hero ? 42px : root.narrow ? 66px : 84px);
                                         mouse-cursor: pointer;
                                         accessible-role: button;
                                         accessible-label: root.hero_description_expanded ? @tr("Show less") : @tr("Read more");
@@ -1497,7 +1595,7 @@ export component DetailPage {
                                     }
                                 }
                                 HorizontalLayout {
-                                    spacing: InterfaceStyle.tv ? 24px : 12px;
+                                    spacing: InterfaceStyle.tv ? 24px : root.compact_hero ? 0px : 12px;
                                     // One solid primary; on wide screens it keeps its natural width.
                                     // TV: the white focus ring and scale; the library button beside it is outlined.
                                     alignment: InterfaceStyle.tv ? start : root.narrow ? stretch : start;
@@ -1506,7 +1604,8 @@ export component DetailPage {
                                     // primary on TV. Focus ring and TV scale come with it.
                                     watch_action_button := NvButton {
                                         kind: 0;
-                                        label: root.watch_label;
+                                        // Phones say how much is left on the button itself.
+                                        label: root.compact_hero && root.resume_line != "" ? @tr("Resume {}", root.resume_line) : root.watch_label;
                                         focused: root.kb_active && root.kb_zone == 2 && !root.hero_library_focused && !(root.hero_trailer_focused && root.tv_trailer);
                                         stretch: root.narrow;
                                         horizontal-stretch: InterfaceStyle.tv ? 0 : root.narrow ? 1 : 0;
@@ -1531,7 +1630,9 @@ export component DetailPage {
                                     }
                                     library_state_button := Rectangle {
                                         property <bool> tv_focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.hero_library_focused;
-                                        width: InterfaceStyle.tv ? 72px : 52px;
+                                        // Phones move it into the labelled action row.
+                                        visible: !root.compact_hero;
+                                        width: root.compact_hero ? 0px : InterfaceStyle.tv ? 72px : 52px;
                                         height: self.width;
                                         border-radius: self.width / 2;
                                         background: library_hero.has-hover ? NovaTheme.hover-wash : Theme.current.hero_control;
@@ -1570,6 +1671,60 @@ export component DetailPage {
                                         library_hero := TouchArea {
                                             mouse-cursor: pointer;
                                             clicked => { root.kb_active = false; root.add_to_library(); }
+                                        }
+                                    }
+                                }
+                                if root.compact_hero: hero_actions := HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: space-between;
+                                    HeroAction {
+                                        label: root.in_library ? @tr("In library") : @tr("Add to library");
+                                        active: root.in_library;
+                                        focused: root.kb_active && root.kb_zone == 2 && root.hero_library_focused;
+                                        clicked => { root.kb_active = false; root.add_to_library(); }
+                                        IcAdd {
+                                            width: 22px - library_feedback.mix * 6px; height: self.width;
+                                            fill: Theme.current.text_hero_icon;
+                                            opacity: 1 - library_feedback.mix;
+                                        }
+                                        IcBookmark {
+                                            width: 22px + library_feedback.pulse * 6px - (1 - library_feedback.mix) * 8px; height: self.width;
+                                            fill: Theme.current.accent_vivid;
+                                            opacity: library_feedback.mix;
+                                        }
+                                    }
+                                    if root.is_movie: HeroAction {
+                                        label: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
+                                        active: QueueBridge.detail_queued;
+                                        clicked => { root.kb_active = false; QueueBridge.add_detail(); }
+                                        IcHistory {
+                                            width: 22px; height: 22px;
+                                            fill: QueueBridge.detail_queued ? Theme.current.accent_vivid : Theme.current.text_hero_icon;
+                                        }
+                                    }
+                                    if root.selected_details.trailers.length > 0: HeroAction {
+                                        label: @tr("Trailer");
+                                        clicked => { root.kb_active = false; root.detail_extra_picked(1, root.selected_details.trailers[0].target); }
+                                        IcPlay {
+                                            width: 20px; height: 20px;
+                                            fill: Theme.current.text_hero_icon;
+                                        }
+                                    }
+                                    if root.in_library: HeroAction {
+                                        label: @tr("Categories");
+                                        active: root.selected_category_count > 0;
+                                        clicked => { root.kb_active = false; root.open_categories(); }
+                                        IcTag {
+                                            width: 20px; height: 20px;
+                                            fill: root.selected_category_count > 0 ? Theme.current.accent_vivid : Theme.current.text_hero_icon;
+                                        }
+                                    }
+                                    if root.in_library: HeroAction {
+                                        label: @tr("Tracking");
+                                        clicked => { root.kb_active = false; root.tracking_show(); }
+                                        IcSync {
+                                            width: 20px; height: 20px;
+                                            fill: Theme.current.text_hero_icon;
                                         }
                                     }
                                 }
@@ -1617,7 +1772,7 @@ export component DetailPage {
                             if root.detail_tab == 0: VerticalLayout {
                                 spacing: 10px;
                                 alignment: start;
-                                if root.is_movie && !InterfaceStyle.tv: HorizontalLayout {
+                                if root.is_movie && !InterfaceStyle.tv && !root.compact_hero: HorizontalLayout {
                                     TrackingButton {
                                         text: QueueBridge.detail_queued ? @tr("In watch queue") : @tr("Add to watch queue");
                                         selected: QueueBridge.detail_queued;
@@ -1646,7 +1801,9 @@ export component DetailPage {
                                         row: 0;
                                         col: 0;
                                         width: root.narrow ? root.width - 40px - root.safe-left - root.safe-right : (root.width - 128px - root.safe-left - root.safe-right - 24px) * 0.44;
-                                        height: root.narrow ? 120px : 190px;
+                                        // Phones already show the backdrop and poster above.
+                                        visible: !root.compact_hero;
+                                        height: root.compact_hero ? 0px : root.narrow ? 120px : 190px;
                                         border-radius: Theme.card_corner_radius;
                                         clip: true;
                                         background: Theme.current.season_card;
@@ -1741,7 +1898,7 @@ export component DetailPage {
                             }
 
                             if root.detail_tab == 0 || root.detail_tab == 5 || root.detail_tab == 6: extras_content := DetailExtrasPanel {
-                                section: !root.extra_tabs ? 0 : root.detail_tab == 5 ? 2 : root.detail_tab == 6 ? 3 : 1;
+                                section: InterfaceStyle.tv ? 0 : root.detail_tab == 5 ? 2 : root.detail_tab == 6 ? 3 : root.extra_tabs ? 1 : 4;
                                 info: root.selected_details;
                                 narrow: root.narrow;
                                 is_movie: root.is_movie;

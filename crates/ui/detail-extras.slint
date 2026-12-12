@@ -176,7 +176,8 @@ export component DetailExtrasPanel inherits Rectangle {
     in property <bool> is_movie;
     in property <length> available-width;
     // 0 everything; with Detail's extra tabs: 1 facts and trailers (Overview),
-    // 2 cast and crew, 3 similar titles.
+    // 2 cast and crew, 3 similar titles; 4 facts, trailers and people (the
+    // phone Details tab).
     in property <int> section: 0;
     // TV D-pad zone (Detail's kb_zone 4): the focused section (0 trailers,
     // 1 cast, 2 directors, 3 writers, 4 similar titles; -1 none) and the
@@ -185,8 +186,8 @@ export component DetailExtrasPanel inherits Rectangle {
     in property <int> tv_section: -1;
     in property <int> tv_index: -1;
     callback reveal(length, length);
-    property <bool> show-overview: root.section == 0 || root.section == 1;
-    property <bool> show-people: root.section == 0 || root.section == 2;
+    property <bool> show-overview: root.section == 0 || root.section == 1 || root.section == 4;
+    property <bool> show-people: root.section == 0 || root.section == 2 || root.section == 4;
     property <bool> show-related: root.section == 0 || root.section == 3;
     property <int> related_columns: root.narrow ? 2 : (InterfaceStyle.tv ? 4 : 5);
     private property <int> related_reveal_request: DetailContent.similar_reveal_request;

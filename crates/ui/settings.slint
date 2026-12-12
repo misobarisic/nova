@@ -224,6 +224,7 @@ export component SettingsPage {
     in-out property <int> episode_title_placement_index: 0;
     in-out property <int> button_style_index: 0;
     in-out property <bool> compact_cards: false;
+    in-out property <int> episode_list_style_index: 0;
     in-out property <float> card_corner_radius: 12;
     in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
@@ -454,6 +455,7 @@ export component SettingsPage {
         root.episode_title_placement_index = 0;
         root.button_style_index = 0;
         root.compact_cards = false;
+        root.episode_list_style_index = 0;
         root.card_corner_radius = 12;
         root.button_corner_radius = 100;
         root.card_spacing = 8;
@@ -467,6 +469,7 @@ export component SettingsPage {
         root.schedule_setting("episode_title_placement");
         root.schedule_setting("button_style");
         root.schedule_setting("compact_cards");
+        root.schedule_setting("episode_list_style");
         root.schedule_setting("status_bar_gradient");
         root.schedule_setting("transparent_navbar");
         root.schedule_setting("home_backdrop_size");

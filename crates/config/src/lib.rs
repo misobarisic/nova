@@ -366,6 +366,37 @@ impl EpisodeTitlePlacement {
     }
 }
 
+/// Detail episode list look (Settings → Appearance → Episode list).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EpisodeListStyle {
+    /// The still on top of a filled card that holds the text.
+    #[default]
+    Card,
+    /// A 16:9 still with the text under it, no card chrome.
+    Cinema,
+    /// A small still beside the text on phones; Card on wider windows.
+    Compact,
+}
+
+impl EpisodeListStyle {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Cinema,
+            2 => Self::Compact,
+            _ => Self::Card,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Card => 0,
+            Self::Cinema => 1,
+            Self::Compact => 2,
+        }
+    }
+}
+
 /// Player control bar (Settings → Player → Control bar): Full keeps every
 /// control on the bar; Compact moves Picture and Screenshot into the gear.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1212,6 +1243,10 @@ cache_settings_type! {
     /// Tighter spacing between media/detail cards. Synced unless overridden.
     #[serde(default)]
     pub compact_cards: bool,
+    /// Episode list look (Settings → Appearance → Episode list): boxed
+    /// cards, cinema stills or compact phone rows. Synced unless overridden.
+    #[serde(default)]
+    pub episode_list_style: EpisodeListStyle,
     /// Old free shape settings, read only to migrate them; never written.
     #[serde(default = "default_button_corner_radius", skip_serializing)]
     pub button_corner_radius: u32,
@@ -1393,6 +1428,7 @@ impl Default for CacheSettings {
             episode_title_placement: EpisodeTitlePlacement::default(),
             button_style: Some(ButtonStyle::default()),
             compact_cards: false,
+            episode_list_style: EpisodeListStyle::default(),
             button_corner_radius: default_button_corner_radius(),
             card_corner_radius: default_card_corner_radius(),
             card_spacing: default_card_spacing(),

@@ -2642,3 +2642,18 @@ msgstr[1] "{n} people"
 
 msgid "{}/{} ready"
 msgstr "{}/{} ready"
+
+msgid "Resume {}"
+msgstr "Resume {}"
+
+msgid "Episode list"
+msgstr "Episode list"
+
+msgid "Cinema"
+msgstr "Cinema"
+
+msgid "Card"
+msgstr "Card"
+
+msgid "Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones."
+msgstr "Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones."

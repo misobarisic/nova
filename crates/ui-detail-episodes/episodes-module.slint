@@ -1,9 +1,9 @@
-import { InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent, NovaTheme, OfflineBridge, SettingsBridge } from "@NovaUiShared";
+import { EpisodeRow, InterfaceStyle, Theme, Anim, CatalogGroupingBridge, DetailBridge, DetailContent, NovaTheme, OfflineBridge, SettingsBridge } from "@NovaUiShared";
 import { NvFocusRing } from "../ui/nv-controls.slint";
 import { PillButton } from "../ui/settings-controls.slint";
 import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
-import { IcCheck, IcSearch, IcClose, IcDownload } from "../ui/icons.slint";
+import { IcCheck, IcSearch, IcClose, IcDownload, IcSchedule } from "../ui/icons.slint";
 import { TvFocus } from "../ui/tv-focus.slint";
 
 // TV season picker (tv.html `.chip`): one row of fixed-width chips instead
@@ -151,6 +151,185 @@ component AutoDownloadChip inherits Rectangle {
     NvFocusRing { visible-focus: root.tv && root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
+
+// Settings → Appearance → Episode list → Card (the default): everything in
+// the card. Full-bleed artwork in a filled card; a glassy number pill and the
+// watched disc at the top, and the title, one date · runtime · progress line
+// and a two-line synopsis over a dark bottom scrim. A thin resume bar runs
+// along the bottom edge. The caller sizes the card and owns its presses.
+component ClassicEpisodeCard inherits Rectangle {
+    in property <EpisodeRow> episode;
+    in property <bool> focused;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    property <length> inset: InterfaceStyle.tv ? 20px : 14px;
+    property <bool> resuming: !root.episode.watched && root.episode.progress > 0;
+    property <length> title-size: InterfaceStyle.tv ? 26px : Math.max(17px, Math.min(22px, root.width * 0.045));
+    transform-scale: root.pressed && !InterfaceStyle.tv ? 0.985 : 1.0;
+    animate transform-scale { duration: 140ms; easing: ease-out; }
+
+    // Hard containment: on some renderer paths overflowing text is painted
+    // past its element instead of being elided, so the card clips. The clip
+    // sits inside the scaled root so the rounded corners hold while pressed.
+    Rectangle {
+    clip: true;
+    background: Theme.current.episode_card;
+    border-radius: Theme.card_corner_radius;
+
+    if root.episode.has_thumb: Image {
+        width: 100%; height: 100%;
+        source: root.episode.thumb;
+        image-fit: cover;
+    }
+    Image {
+        width: 100%; height: 100%;
+        source: @image-url("../../assets/episode-card-scrim.svg");
+        colorize: Theme.current.scrim_episode_card;
+        image-fit: fill;
+    }
+    if root.hovered: Rectangle {
+        width: 100%; height: 100%;
+        background: NovaTheme.hover-wash;
+    }
+
+    if root.episode.ep_no != "": Rectangle {
+        x: root.inset; y: root.inset;
+        width: number.preferred-width + 20px;
+        height: InterfaceStyle.tv ? 34px : 26px;
+        border-radius: self.height / 2;
+        background: #0000008c;
+        border-width: 1px;
+        border-color: #ffffff2e;
+        number := Text {
+            x: 10px;
+            height: 100%;
+            text: root.episode.ep_no;
+            color: #ffffff;
+            font-size: InterfaceStyle.tv ? 18px : 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+    if root.episode.watched: Rectangle {
+        x: parent.width - self.width - root.inset;
+        y: root.inset;
+        width: InterfaceStyle.tv ? 34px : 26px; height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.current.watched_badge;
+        IcCheck {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: InterfaceStyle.tv ? 20px : 16px; height: self.width;
+            fill: Theme.current.on_watched_badge;
+        }
+    }
+
+    title-measure := Text {
+        width: content.width;
+        text: root.episode.text;
+        font-size: root.title-size;
+        font-weight: 700;
+        wrap: word-wrap;
+        visible: false;
+    }
+    title-two-lines := Text {
+        text: "Ag\nAg";
+        font-size: root.title-size;
+        font-weight: 700;
+        visible: false;
+    }
+    content := VerticalLayout {
+        x: root.inset;
+        y: root.height - self.height - root.inset - (root.resuming ? 4px : 0px);
+        width: root.width - 2 * root.inset;
+        height: self.preferred-height;
+        spacing: 5px;
+        alignment: start;
+        // The title over a 1px dark copy, legible on bright stills.
+        Rectangle {
+            height: Math.min(title-measure.preferred-height, title-two-lines.preferred-height) + 1px;
+            Text {
+                y: 1px;
+                width: 100%; height: parent.height;
+                text: root.episode.text;
+                color: #00000080;
+                font-size: root.title-size;
+                font-weight: 700;
+                vertical-alignment: top;
+                wrap: word-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Text {
+                width: 100%; height: parent.height;
+                text: root.episode.text;
+                color: #ffffff;
+                font-size: root.title-size;
+                font-weight: 700;
+                vertical-alignment: top;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+        if root.episode.date != "" || root.episode.runtime != "" || root.resuming: HorizontalLayout {
+            spacing: 0px;
+            if root.episode.date != "": Text {
+                text: root.episode.date;
+                color: #ffffffc7;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
+                overflow: elide;
+                min-width: 0px;
+                horizontal-stretch: 0;
+            }
+            if root.episode.runtime != "": Text {
+                text: (root.episode.date != "" ? " · " : "") + root.episode.runtime;
+                color: #ffffffc7;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
+                overflow: elide;
+                min-width: 0px;
+                horizontal-stretch: 0;
+            }
+            if root.resuming: Text {
+                text: (root.episode.date != "" || root.episode.runtime != "" ? " · " : "") + @tr("{}%", Math.round(Math.max(0, Math.min(1, root.episode.progress)) * 100));
+                color: #ffffff;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
+                font-weight: 600;
+                horizontal-stretch: 0;
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.episode.details != "": Text {
+            text: root.episode.details;
+            color: #ffffffa8;
+            font-size: InterfaceStyle.tv ? 19px : 13px;
+            height: 2 * self.font-size * 1.35;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+    }
+    // Unfinished playback: a thin bar along the bottom edge.
+    if root.resuming: Rectangle {
+        y: parent.height - self.height;
+        width: 100%; height: 4px;
+        background: Theme.current.progress_track_overlay;
+        Rectangle {
+            x: 0px;
+            width: parent.width * Math.max(0, Math.min(1, root.episode.progress));
+            height: 100%;
+            background: Theme.current.progress_fill;
+        }
+    }
+    }
+    // The border above the artwork, so stills never cover it.
+    Rectangle {
+        border-radius: Theme.card_corner_radius;
+        border-width: root.focused ? 2px : 1px;
+        border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_card;
+        animate border-color { duration: Anim.transition_fade; easing: ease-out; }
+    }
+}
+
 export component DetailEpisodesModule inherits Window {
     background: transparent; default-font-family: "Roboto";
     width: DetailContent.episodes_slot_width; height: DetailContent.episodes_slot_height;
@@ -168,7 +347,14 @@ export component DetailEpisodesModule inherits Window {
     }
     // Settings → Appearance → Episode titles: the number and title sit on the
     // lower part of the still (default) or in the text block under it.
-    property <bool> title_on_image: SettingsBridge.episode_title_placement_index == 0;
+    // Settings → Appearance → Episode list → Compact: phones list episodes as
+    // compact rows (Detail C), a small still with the title and meta line
+    // beside it, about three times denser than a full-width still.
+    property <bool> compact_rows: SettingsBridge.episode_list_style_index == 2 && DetailBridge.narrow && !InterfaceStyle.tv;
+    // Card (default; also Compact on wider windows): the still on top of a
+    // filled card that holds the text.
+    property <bool> boxed: !root.compact_rows && SettingsBridge.episode_list_style_index != 1;
+    property <bool> title_on_image: SettingsBridge.episode_title_placement_index == 0 && !root.compact_rows;
     private property <bool> compact_search: DetailBridge.viewport_width > DetailBridge.viewport_height && DetailBridge.viewport_height < 500px;
     property <int> ep_cols: DetailBridge.narrow ? 1 : Math.min(4, Math.max(2, Math.floor((root.episode_content_w + root.card-gap) / ((InterfaceStyle.tv ? 460px : 320px) + root.card-gap))));
     // Equal-width episode cards: grid columns start at each cell's
@@ -717,14 +903,18 @@ export component DetailEpisodesModule inherits Window {
                     // text block has a fixed height, so missing artwork,
                     // dates or synopses never change the card's height and
                     // every row of the grid stays aligned.
-                    property <length> still_h: self.width * 9 / 16;
+                    property <length> still_w: root.compact_rows ? Math.min(150px, self.width * 0.4) : self.width;
+                    property <length> still_h: self.still_w * 9 / 16;
+                    property <length> text_x: root.compact_rows ? self.still_w + 12px : 0px;
+                    property <length> text_w: self.width - self.text_x;
                     // The number leaves the meta line when the still shows it.
                     property <bool> meta_number: e.ep_no != "" && !root.title_on_image;
                     property <length> still_inset: InterfaceStyle.tv ? 18px : 12px;
                     property <length> text_gap: InterfaceStyle.tv ? 14px : 10px;
                     property <bool> kb_focused: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i;
                     // A short tail below the text separates grid rows.
-                    height: self.still_h + self.text_gap + episode_content.height + (InterfaceStyle.tv ? 16px : 12px);
+                    height: root.boxed ? Math.max(InterfaceStyle.tv ? 280px : 240px, self.width * 0.43)
+                        : root.compact_rows ? Math.max(self.still_h, episode_content.height) : self.still_h + self.text_gap + episode_content.height + (InterfaceStyle.tv ? 16px : 12px);
 
                     // Card menu: desktop right-click opens the
                     // native popup at the cursor; touch hold
@@ -802,9 +992,17 @@ export component DetailEpisodesModule inherits Window {
                     // watched disc and the resume bar on its bottom edge.
                     // Only this inner rectangle clips; the focus ring sits
                     // outside it.
+                    if root.boxed: ClassicEpisodeCard {
+                        width: parent.width; height: parent.height;
+                        episode: e;
+                        focused: ep_card.kb_focused;
+                        hovered: touch_ep.has-hover;
+                        pressed: touch_ep.pressed;
+                    }
                     episode_still := Rectangle {
+                        visible: !root.boxed;
                         x: 0px; y: 0px;
-                        width: parent.width; height: ep_card.still_h;
+                        width: ep_card.still_w; height: ep_card.still_h;
                         // TV: the focused still grows like Home's cards
                         // (TvFocus.card-scale is 1.0 under Reduce effects).
                         transform-scale: InterfaceStyle.tv && ep_card.kb_focused ? TvFocus.card-scale : 1.0;
@@ -924,7 +1122,7 @@ export component DetailEpisodesModule inherits Window {
                     // Measure with the same font as the visible title:
                     // a guessed line height can elide its second line.
                     episode_title_measure := Text {
-                        width: ep_card.width;
+                        width: ep_card.text_w;
                         text: e.text;
                         font-size: InterfaceStyle.tv ? 24px : 15px;
                         font-weight: 700;
@@ -964,7 +1162,7 @@ export component DetailEpisodesModule inherits Window {
                     }
 
                     // Meta-row measures (outside the layout, see meta_row).
-                    property <length> meta_rest: Math.max(0px, self.width - (self.meta_number ? number_measure.preferred-width : 0px) - percent_measure.preferred-width);
+                    property <length> meta_rest: Math.max(0px, self.text_w - (self.meta_number ? number_measure.preferred-width : 0px) - percent_measure.preferred-width);
                     number_measure := Text {
                         visible: false;
                         text: e.ep_no;
@@ -983,12 +1181,18 @@ export component DetailEpisodesModule inherits Window {
                     // has an explicit height and elides, so nothing reaches the
                     // next row's stills.
                     episode_content := VerticalLayout {
-                        x: 0px;
-                        y: ep_card.still_h + ep_card.text_gap;
-                        width: ep_card.width;
+                        visible: !root.boxed;
+                        x: ep_card.text_x;
+                        // Compact rows centre the text beside the still.
+                        y: root.compact_rows ? Math.max(0px, (ep_card.still_h - self.height) / 2) : ep_card.still_h + ep_card.text_gap;
+                        width: ep_card.text_w;
                         // On the image the title (and its spacing) leaves the
-                        // block, so the card shrinks by that much.
-                        height: (root.title_on_image ? 0px : episode_title_two_lines.preferred-height + self.spacing) + episode_meta_line.preferred-height + episode_synopsis_two_lines.preferred-height + self.spacing + 2px;
+                        // block, so the card shrinks by that much. Compact
+                        // rows size to the actual title and leave the synopsis
+                        // to the episode's own page.
+                        height: root.compact_rows
+                            ? Math.min(episode_title_measure.preferred-height, episode_title_two_lines.preferred-height) + 1px + self.spacing + episode_meta_line.preferred-height
+                            : (root.title_on_image ? 0px : episode_title_two_lines.preferred-height + self.spacing) + episode_meta_line.preferred-height + episode_synopsis_two_lines.preferred-height + self.spacing + 2px;
                         spacing: 4px;
                         alignment: start;
 
@@ -1045,7 +1249,7 @@ export component DetailEpisodesModule inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                         }
 
-                        if e.details != "": episode_synopsis := Text {
+                        if e.details != "" && !root.compact_rows: episode_synopsis := Text {
                             text: e.details;
                             color: Theme.current.text_secondary;
                             font-size: NovaTheme.fs-meta;

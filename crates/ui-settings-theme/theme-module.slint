@@ -147,6 +147,21 @@ export component SettingsThemeModule inherits Window {
                     }
                 }
             } }
+            // Episode list look: boxed cards (default), cinema stills, or
+            // compact rows on phones.
+            SettingsCard { SettingsRow {
+                setting-key: "episode_list_style";
+                row-title: @tr("Episode list");
+                row-desc: @tr("Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones.");
+                Segmented {
+                    labels: [@tr("Card"), @tr("Cinema"), @tr("Compact")];
+                    current_index: SettingsBridge.episode_list_style_index;
+                    picked(i) => {
+                        SettingsBridge.episode_list_style_index = i;
+                        SettingsContent.schedule_setting("episode_list_style");
+                    }
+                }
+            } }
             SettingsCard { SettingsRow {
                 focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
                 setting-key: "button_style";
