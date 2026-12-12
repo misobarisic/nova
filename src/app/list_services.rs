@@ -1580,7 +1580,7 @@ impl Worker {
         generation: u64,
         connection: &Connection,
         remote: &[RemoteTitle],
-        removed: &mut Vec<RemovedTitle>,
+        removed: &mut [RemovedTitle],
     ) -> Result<usize, ApiError> {
         let mut pending = 0;
         for title in removed.iter_mut().filter(|t| !t.done[i]) {
