@@ -332,6 +332,7 @@ fn backup_full_viewport_blocks_underlying_settings_clicks_and_wheel() {
     settings.set_category_rows(
         Rc::new(VecModel::from(vec![nova_ui_shared::CategoryRow {
             name: "Retain this category".into(),
+            status: false,
         }]))
         .into(),
     );

@@ -46,6 +46,7 @@ fn category_picker_header_keeps_done_above_the_selected_title() {
     app.set_categories_modal(true);
     app.set_category_rows(model(vec![nova::CategoryRow {
         name: "Anime".into(),
+        status: false,
     }]));
     app.set_modal_category_flags(model(vec![false]));
     app.window().show().unwrap();

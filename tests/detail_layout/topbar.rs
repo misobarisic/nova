@@ -64,6 +64,7 @@ fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
     app.set_category_rows(
         Rc::new(VecModel::from(vec![nova::CategoryRow {
             name: "Anime".into(),
+            status: false,
         }]))
         .into(),
     );

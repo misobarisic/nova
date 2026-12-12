@@ -102,6 +102,7 @@ fn category_assignment_checkmark_fades_with_immediate_flag_and_no_layout_shift()
     app.set_category_rows(
         Rc::new(VecModel::from(vec![nova::CategoryRow {
             name: "Anime".into(),
+            status: false,
         }]))
         .into(),
     );

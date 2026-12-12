@@ -320,6 +320,7 @@ fn sync_comparison_back_stays_inside_the_collection_editor() {
     settings.set_category_rows(
         Rc::new(slint::VecModel::from(vec![nova_ui_shared::CategoryRow {
             name: "Keep me".into(),
+            status: false,
         }]))
         .into(),
     );
