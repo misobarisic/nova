@@ -137,7 +137,7 @@ export component SyncSettingsPage inherits Rectangle {
 
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;
-                SectionHeader { label: @tr("SYNC INSPECTOR"); }
+                SectionHeader { label: @tr("Sync inspector"); }
                 inspector_intro := Rectangle {
                     vertical-stretch: 0;
                     height: intro_body.preferred-height;
@@ -272,7 +272,7 @@ export component SyncSettingsPage inherits Rectangle {
 
                 SectionHeader {
                     icon-kind: 7;
-                    label: @tr("THIS DEVICE");
+                    label: @tr("This device");
                 }
 
                 if root.remote-control-available: SettingsRow {
@@ -401,12 +401,14 @@ export component SyncSettingsPage inherits Rectangle {
                         if SettingsContent.advanced_visible: VerticalLayout {
                             vertical-stretch: 0; spacing: 0px;
                             SettingsRow {
+                                stretch-controls: SettingsContent.narrow;
                                 setting-key: "sync_interval";
                                 focused: root.kf(7);
                                 row-title: @tr("Auto-sync while the app is running");
                                 row-desc: @tr("How often to check for changes while the app is open or a download is active.");
 
                                 Segmented {
+                                    stretch: SettingsContent.narrow;
                                     labels: [@tr("30s"), @tr("1m"), @tr("5m"), @tr("15m")];
                                     current_index: SettingsBridge.sync_interval_index;
                                     focused: root.kf(7);
@@ -447,7 +449,7 @@ export component SyncSettingsPage inherits Rectangle {
 
                 SectionHeader {
                     icon-kind: 7;
-                    label: @tr("PAIRING");
+                    label: @tr("Pairing");
                 }
 
                 Rectangle {
@@ -633,7 +635,7 @@ export component SyncSettingsPage inherits Rectangle {
 
                 SectionHeader {
                     icon-kind: 7;
-                    label: @tr("PEERS");
+                    label: @tr("Peers");
                 }
 
                 Rectangle {

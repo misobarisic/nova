@@ -39,8 +39,8 @@ export component SettingsImageCacheModule inherits Window {
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 0;
                         toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 0; SettingsContent.schedule_save(); } }
                 }
-            }
-            SettingsCard {
+
+
                 SettingsRow {
                     focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 11;
                     setting-key: "image_disk_cache_limit_mb";
@@ -50,9 +50,8 @@ export component SettingsImageCacheModule inherits Window {
                         disk-enabled: SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
                         selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 11; SettingsContent.schedule_setting("image_disk_cache_limit_mb"); } }
                 }
-            }
-            if !SettingsContent.advanced_visible: SettingsCard {
-                SettingsRow {
+
+            if !SettingsContent.advanced_visible: SettingsRow {
                     full-width-text: true;
                     row-title: @tr("Image storage");
                     row-desc: !SettingsBridge.cache_images ? @tr("Disk caching is off.")
@@ -156,6 +155,7 @@ export component SettingsImageCacheModule inherits Window {
                 if SettingsContent.advanced_visible || SettingsBridge.cache_rewriting: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow { row-title: @tr("Convert existing images"); row-desc: @tr("Rebuild cached images with the current compression and resolution settings. This downloads the source images again.");
+                        divider: true;
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 9;
                         PillButton { label: SettingsBridge.cache_rewriting ? @tr("Stop") : @tr("Re-encode now"); primary: !SettingsBridge.cache_rewriting;
                             enabled: SettingsBridge.cache_rewriting || (!SettingsBridge.cache_busy && SettingsBridge.cache_images);

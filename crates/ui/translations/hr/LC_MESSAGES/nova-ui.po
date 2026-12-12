@@ -94,8 +94,8 @@ msgstr "Prikažite minijature epizoda u redcima „Nastavak gledanja” i „Usk
 msgid "Episode artwork"
 msgstr "Slike epizoda"
 
-msgid "FEATURED SHOWCASE"
-msgstr "ISTAKNUTI NASLOVI"
+msgid "Featured showcase"
+msgstr "Istaknuti naslovi"
 
 msgid "Choose addon catalogs and optional genres for the rotating banner. Each selection contributes up to five titles."
 msgstr "Odaberite kataloge dodataka i neobavezne žanrove za rotirajući baner. Svaki odabir daje do pet naslova."
@@ -766,9 +766,6 @@ msgstr "Omogućite sinkronizaciju između uređaja"
 msgid "Keep your library, watch history, addons and settings in step across your devices. Direct, end-to-end encrypted connections — no account or server."
 msgstr "Držite biblioteku, povijest gledanja, dodatke i postavke usklađenima na svim svojim uređajima. Izravne veze šifrirane od kraja do kraja — bez računa i poslužitelja."
 
-msgid "THIS DEVICE"
-msgstr "OVAJ UREĐAJ"
-
 msgid "Device name"
 msgstr "Naziv uređaja"
 
@@ -817,8 +814,8 @@ msgstr "Otkrivanje lokalne mreže"
 msgid "Probe the local network for direct connections (UPnP, LAN discovery). Turn off on faulty Wi-Fi that chokes on multicast traffic."
 msgstr "Ispituje lokalnu mrežu radi izravnih veza (UPnP, otkrivanje LAN-a). Isključite na neispravnom Wi-Fi-ju koji se guši na multicast prometu."
 
-msgid "PAIRING"
-msgstr "UPARIVANJE"
+msgid "Pairing"
+msgstr "Uparivanje"
 
 msgid "Ask before accepting devices"
 msgstr "Pitajte prije prihvaćanja uređaja"
@@ -850,8 +847,8 @@ msgstr "Pridružite se"
 msgid "Scan QR code"
 msgstr "Skenirajte QR kod"
 
-msgid "PEERS"
-msgstr "UPARENI UREĐAJI"
+msgid "Peers"
+msgstr "Upareni uređaji"
 
 msgid "Add a device by its endpoint ID"
 msgstr "Dodajte uređaj prema ID-u krajnje točke"
@@ -987,14 +984,14 @@ msgstr "LICENCE OTVORENOG KODA"
 msgid "Nova is licensed under GPL-3.0-or-later. This page lists the Rust crates used by this build, Nova's workspace crates, bundled native media components, and their license texts."
 msgstr "Nova je licencirana pod GPL-3.0-or-later. Ova stranica navodi Rust pakete korištene u ovoj verziji, pakete radnog prostora Nova, uključene nativne medijske komponente i tekstove njihovih licenci."
 
-msgid "SOURCE CODE"
-msgstr "IZVORNI KOD"
+msgid "Source code"
+msgstr "Izvorni kod"
 
 msgid "Open source"
 msgstr "Otvori izvorni kod"
 
-msgid "LICENSE TEXTS"
-msgstr "TEKSTOVI LICENCI"
+msgid "License texts"
+msgstr "Tekstovi licenci"
 
 # Anime tracking
 msgid "Add tracking or align another release"
@@ -1845,8 +1842,8 @@ msgstr[0] "Upozorenje: {n} zapis napretka nije moguće povezati. Neće se prikaz
 msgstr[1] "Upozorenje: {n} zapisa napretka nije moguće povezati. Neće se prikazivati na novom unosu. Stara povijest ostaje sačuvana, ali uklanjanje spremljenog unosa može učiniti neke podatke nedostupnima."
 msgstr[2] "Upozorenje: {n} zapisa napretka nije moguće povezati. Neće se prikazivati na novom unosu. Stara povijest ostaje sačuvana, ali uklanjanje spremljenog unosa može učiniti neke podatke nedostupnima."
 
-msgid "HOME CATALOGS"
-msgstr "KATALOZI POČETNE STRANICE"
+msgid "Home catalogs"
+msgstr "Katalozi početne stranice"
 
 msgid "Built-in and addon catalogs appear in this order on Home. Hide, move or remove any catalog."
 msgstr "Ugrađeni katalozi i katalozi dodataka prikazuju se ovim redoslijedom na Početnoj stranici. Sakrijte, premjestite ili uklonite bilo koji katalog."
@@ -3871,8 +3868,8 @@ msgstr "Oznaka scene"
 msgid "Delete bookmark"
 msgstr "Izbrišite oznaku"
 
-msgid "SYNC INSPECTOR"
-msgstr "PREGLED SINKRONIZACIJE"
+msgid "Sync inspector"
+msgstr "Pregled sinkronizacije"
 
 msgid "Understand this device's sync state"
 msgstr "Pregledajte stanje sinkronizacije ovog uređaja"
@@ -6513,3 +6510,27 @@ msgstr "Izreži crne trake"
 
 msgid "Finds bars built into the picture and fills the screen without them"
 msgstr "Pronalazi trake ugrađene u sliku i ispunjava zaslon bez njih"
+
+msgid "Not set"
+msgstr "Nije postavljeno"
+
+msgid "Colours"
+msgstr "Boje"
+
+msgid "Shapes"
+msgstr "Oblici"
+
+msgid "Buttons, selections and highlights"
+msgstr "Gumbi, odabiri i isticanja"
+
+msgid "The default palette, a subtle accent tint, or pure black"
+msgstr "Zadana paleta, blaga nijansa naglaska ili čista crna"
+
+msgid "Corners of posters and cards"
+msgstr "Kutovi plakata i kartica"
+
+msgid "Buttons, chips and filters"
+msgstr "Gumbi, oznake i filteri"
+
+msgid "On the episode image, or in the text below it"
+msgstr "Na slici epizode ili u tekstu ispod nje"

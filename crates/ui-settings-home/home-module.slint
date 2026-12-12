@@ -74,7 +74,7 @@ export component SettingsHomeModule inherits Window {
             vertical-stretch: 0;
             spacing: 18px;
 
-            SectionHeader { icon-kind: 4; label: @tr("HOME CATALOGS"); }
+            SectionHeader { icon-kind: 4; label: @tr("Home catalogs"); }
             Text {
                 width: 100%; wrap: word-wrap;
                 text: @tr("Built-in and addon catalogs appear in this order on Home. Hide, move or remove any catalog.");
@@ -178,8 +178,8 @@ export component SettingsHomeModule inherits Window {
                         SettingsContent.schedule_setting("home_episode_artwork");
                     }
                 }
-            } }
-            SettingsCard { SettingsRow {
+            }
+             SettingsRow {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
                 setting-key: "home_landscape_cards";
                 row-title: @tr("Card shape");
@@ -197,8 +197,8 @@ export component SettingsHomeModule inherits Window {
                         SettingsContent.schedule_setting("home_landscape_cards");
                     }
                 }
-            } }
-            SettingsCard { SettingsRow {
+            }
+             SettingsRow {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
                 setting-key: "home_devices_enabled";
                 row-title: @tr("Playing on your devices");
@@ -217,18 +217,20 @@ export component SettingsHomeModule inherits Window {
 
             SectionHeader {
                 icon-kind: 4;
-                label: @tr("FEATURED SHOWCASE");
+                label: @tr("Featured showcase");
             }
 
             // What leads Home: the featured banner (default) or the title in
             // progress. Either falls back to the other when it has nothing to
             // show, so the top of Home is never empty.
             SettingsCard { SettingsRow {
+                stretch-controls: SettingsContent.narrow;
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
                 setting-key: "home_resume_hero";
                 row-title: @tr("Top of Home");
                 row-desc: @tr("Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place.");
                 Segmented {
+                    stretch: SettingsContent.narrow;
                     labels: [@tr("Featured catalogs"), @tr("Title in progress")];
                     current_index: SettingsBridge.home_resume_hero ? 1 : 0;
                     focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;

@@ -9,13 +9,151 @@ import { IcExtension, IcTag, IcImage, IcDisplay, IcPlay, IcChevronLeft, IcChevro
 import { KbMark } from "kbnav.slint";
 // Generic component implementations are owned by nova-kit.
 import { PillButton, MiniSlider, ValueBox } from "@NovaUiBase/settings-controls.slint";
-export { PillButton, AddonIconButton, AddonRowCard, MiniSlider, Segmented, SectionHeader, ValueBox, SettingsLink, SettingsCard, SettingsBackButton, SettingsHeader, SettingsInput } from "@NovaUiBase/settings-controls.slint";
+export { PillButton, AddonIconButton, AddonRowCard, MiniSlider, ValueBox, SettingsLink, SettingsCard, SettingsBackButton, SettingsHeader, SettingsInput } from "@NovaUiBase/settings-controls.slint";
 
 // The Settings-search highlight is owned by nova-kit; the row is Nova's
 // copy (below) so TV can draw tv.html's option cards.
 import { SettingsSearchHighlight } from "@NovaUiBase/settings-row.slint";
 export { SettingsSearchHighlight } from "@NovaUiBase/settings-row.slint";
 export { NumericSetting } from "@NovaUiBase/cache-settings-controls.slint";
+
+// Nova's Segmented: one control on a dark track, the selection a filled pill
+// that slides between options. Same API as the kit's (labels, current_index,
+// disabled_index, focused, picked) plus `stretch`, which spreads equal
+// segments across the row's width (phones). Kept here rather than in the
+// kit, which nova-reader shares.
+export component Segmented inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> disabled_index: -1;
+    // The owning page updates the selection in picked().
+    in property <int> current_index: 0;
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <bool> stretch: false;
+    callback picked(int);
+
+    private property <length> track-height: InterfaceStyle.tv ? 56px : 40px;
+    private property <length> inset: 3px;
+    min-width: root.stretch ? 0px : seg_row.preferred-width;
+    preferred-width: seg_row.preferred-width;
+    horizontal-stretch: root.stretch ? 1 : 0;
+    height: root.track-height;
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    background: Theme.current.settings_control;
+    border-width: Theme.true_black ? 1px : 0px;
+    border-color: Theme.current.control_border;
+
+    // Geometry of the selected segment, reported by the segment itself.
+    private property <length> pill-x: 0px;
+    private property <length> pill-w: 0px;
+    // The first placement lands without motion; later picks slide.
+    private property <bool> placed: false;
+    settle_t := Timer {
+        interval: 250ms;
+        running: true;
+        triggered => { self.running = false; root.placed = true; }
+    }
+
+    pill := Rectangle {
+        x: root.pill-x;
+        y: root.inset;
+        width: root.pill-w;
+        height: root.height - 2 * root.inset;
+        visible: root.current_index >= 0 && root.current_index < root.labels.length && root.pill-w > 0px;
+        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+        background: Theme.current.accent;
+        animate x, width {
+            duration: root.placed && Anim.enabled && !Effects.reduced ? Anim.control_state : 0ms;
+            easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+    }
+
+    seg_row := HorizontalLayout {
+        padding: root.inset;
+        spacing: 2px;
+        for opt[i] in root.labels: seg := Rectangle {
+            property <bool> selected: root.current_index == i;
+            property <bool> usable: root.enabled && i != root.disabled_index;
+            accessible-role: button;
+            accessible-label: opt;
+            accessible-enabled: self.usable;
+            accessible-checkable: true;
+            accessible-checked: self.selected;
+            accessible-action-default => { if self.usable { root.picked(i); } }
+            min-width: root.stretch ? 0px : seg_lbl.preferred-width + 24px;
+            preferred-width: seg_lbl.preferred-width + 24px;
+            horizontal-stretch: root.stretch ? 1 : 0;
+            border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+            background: !self.selected && seg_touch.has-hover && self.usable ? Theme.current.settings_control_hover : transparent;
+            animate background { duration: Anim.hover_fast; }
+            border-width: self.focus_visible ? 2px : 0px;
+            border-color: Theme.current.focus_ring;
+            opacity: self.usable ? 1 : 0.45;
+
+            function report() {
+                if (self.selected) {
+                    root.pill-x = self.x;
+                    root.pill-w = self.width;
+                }
+            }
+            init => { self.report(); }
+            changed selected => { self.report(); }
+            changed x => { self.report(); }
+            changed width => { self.report(); }
+
+            seg_lbl := Text {
+                text: opt;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
+                font-weight: seg.selected ? 600 : 500;
+                color: seg.selected ? Theme.current.on_accent : Theme.current.text_settings;
+                animate color { duration: Anim.enabled ? Anim.control_state : 0ms; easing: ease-out; }
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            property <bool> focus_visible: self.usable && SettingsStyle.keyboard-mode && ((root.focused && self.selected) || segment_focus.has-focus);
+            changed focus_visible => {
+                if (self.focus_visible) {
+                    SettingsStyle.reveal_control(self.absolute-position.y, self.height, false);
+                }
+            }
+            forward-focus: segment_focus;
+            segment_focus := FocusScope {
+                enabled: seg.usable;
+                key-pressed(e) => {
+                    SettingsStyle.keyboard-mode = true;
+                    if e.text == Key.Return || e.text == " " { root.picked(i); accept } else { reject }
+                }
+            }
+            seg_touch := TouchArea {
+                enabled: seg.usable;
+                mouse-cursor: pointer;
+                clicked => {
+                    SettingsStyle.keyboard-mode = false;
+                    root.picked(i);
+                }
+            }
+        }
+    }
+}
+
+// Nova's group label: small grey sentence case, lined up with the text
+// inside the card below it. Same API as the kit's (`label`, `icon-kind`);
+// the icon is no longer drawn.
+export component SectionHeader inherits HorizontalLayout {
+    in property <int> icon-kind: 0;
+    in property <string> label;
+    padding-left: 16px;
+    padding-top: InterfaceStyle.tv ? 14px : 10px;
+    Text {
+        text: root.label;
+        font-size: InterfaceStyle.tv ? 20px : 13px;
+        font-weight: 600;
+        color: Theme.current.text_settings.with-alpha(0.72);
+        vertical-alignment: center;
+    }
+}
 
 // Nova's ToggleSwitch: the kit's switch (same API, element ids, motion and
 // key handling) with tv.html's 10-foot track on TV: 76x42, a 30px knob, a
@@ -135,6 +273,10 @@ export component SettingsRow inherits Rectangle {
     accessible-id: root.setting-key == "" ? "" : "setting:" + root.setting-key;
     // Section-like rows have no trailing control to reserve a text column for.
     in property <bool> full-width-text: false;
+    in property <bool> stretch-controls: false;
+    // Hairline above the row: every row but a card's first. Rows that open
+    // a nested layout mid-card set it themselves.
+    in property <bool> divider: root.y > 0;
     in property <bool> tinted: false;
     in property <length> row-min-height: InterfaceStyle.tv ? 88px : 64px;
     private property <bool> tv-focus: InterfaceStyle.tv && root.focused && SettingsStyle.keyboard-mode;
@@ -173,7 +315,7 @@ export component SettingsRow inherits Rectangle {
     Rectangle {
         width: 0px;
         height: 0px; clip: true;
-        title_natural := Text { width: 0px; height: 0px; text: root.row-title; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 600; }
+        title_natural := Text { width: 0px; height: 0px; text: root.row-title; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600; }
         badge_natural := Text {
             width: 0px; height: 0px;
             text: SettingsSync.rows[SettingsSync.lookup(root.setting-key)].status == 1 ? @tr("Synced")
@@ -196,7 +338,8 @@ export component SettingsRow inherits Rectangle {
     );
 
     // TV cards separate by the inset gap, not by hairlines.
-    if !InterfaceStyle.tv: Rectangle { x: 16px; y: parent.height - 1px; width: Math.max(0px, parent.width - 32px); height: 1px; background: Theme.current.border_subtle; }
+    // Rows in one card are split by a hairline above every row but the first.
+    if !InterfaceStyle.tv && root.divider: Rectangle { x: 16px; y: 0px; width: Math.max(0px, parent.width - 16px); height: 1px; background: Theme.current.border_subtle; }
 
     title_col := VerticalLayout {
         x: 16px;
@@ -213,7 +356,7 @@ export component SettingsRow inherits Rectangle {
                 + (root.setting-key != "" && SettingsSync.enabled && !root.inline-badge ? 29px : 0px);
             title_text := Text {
                 x: 0px;
-                text: root.row-title; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 600;
+                text: root.row-title; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600;
                 color: root.title-ink; wrap: word-wrap; min-width: 0px;
                 width: root.inline-badge ? title_natural.preferred-width : parent.width;
                 height: self.preferred-height;
@@ -229,7 +372,7 @@ export component SettingsRow inherits Rectangle {
 
         if row-desc != "": Text {
             text: row-desc;
-            font-size: InterfaceStyle.tv ? 20px : 14px;
+            font-size: InterfaceStyle.tv ? 20px : 13px;
             color: root.desc-ink;
             min-width: 0px;
             wrap: word-wrap;
@@ -249,7 +392,9 @@ export component SettingsRow inherits Rectangle {
         : (root.height - self.height) / 2;
         width: root.stack-controls ? root.inner-width : root.control-width;
         height: root.control-height;
-        alignment: start;
+        // Rows that ask for it (phone Segmented) let controls span the row
+        // when stacked; others keep their natural size at the start.
+        alignment: root.stretch-controls ? stretch : start;
 
         @children
     }
@@ -271,7 +416,7 @@ export component SettingsRow inherits Rectangle {
 
             if row-desc != "": Text {
                 text: row-desc;
-                font-size: InterfaceStyle.tv ? 20px : 14px;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
                 wrap: word-wrap;
                 min-width: 0px;
             }

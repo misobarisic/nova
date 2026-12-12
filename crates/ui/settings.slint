@@ -3,7 +3,7 @@ import { NvFocusRing } from "nv-controls.slint";
 import { SettingsSectionHost } from "settings-section-host.slint";
 import { SettingsSearch } from "settings-search.slint";
 import { BackupBridge, LogsBridge } from "@NovaUiShared";
-import { InterfaceStyle, SmartCollectionsBridge, CatalogGroupingBridge, StreamFiltersBridge, SubtitleStyle, SettingsBridge, SettingsContent, SettingsSync, Theme, PluginSettingRow, TrackingAccountRow, AddonRow, CategoryRow, HomeCatalogRow, SyncPeer, SyncInvite, DownloadRow, NavMetrics, NavState, Anim, SliderGesture, SettingsStyle, SettingsDestinations } from "@NovaUiShared";
+import { InterfaceStyle, SmartCollectionsBridge, CatalogGroupingBridge, StreamFiltersBridge, SubtitleStyle, SettingsBridge, SettingsContent, SettingsSync, Theme, PluginSettingRow, TrackingAccountRow, AddonRow, CategoryRow, HomeCatalogRow, SyncPeer, SyncInvite, DownloadRow, NavMetrics, NavState, Anim, Effects, SliderGesture, SettingsStyle, SettingsDestinations } from "@NovaUiShared";
 import { SmartCollectionsEditor } from "smart-collections.slint";
 import { SettingSyncModal } from "settings-sync-modal.slint";
 
@@ -425,7 +425,7 @@ export component SettingsPage {
         root.button_corner_radius = [100, 8, 2][root.button_style_index];
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
-        root.kb_theme = 4;
+        root.kb_theme = 3;
         root.schedule_setting("button_style");
     }
 
@@ -435,7 +435,7 @@ export component SettingsPage {
         root.card_spacing = root.compact_cards ? 4 : 8;
         root.kb_active = SettingsStyle.keyboard-mode;
         root.kb_zone = 17;
-        root.kb_theme = 5;
+        root.kb_theme = 4;
         root.schedule_setting("compact_cards");
     }
 
@@ -485,12 +485,12 @@ export component SettingsPage {
         } else if (root.kb_theme == 2) {
             root.pick_card_radius(root.card_style_index + direction);
         } else if (root.kb_theme == 3) {
+            root.pick_button_radius(root.button_style_index + direction);
+        } else if (root.kb_theme == 4) {
+            root.pick_card_spacing(direction > 0 ? 1 : 0);
+        } else if (root.kb_theme == 5) {
             root.episode_title_placement_index = direction > 0 ? 1 : 0;
             root.schedule_setting("episode_title_placement");
-        } else if (root.kb_theme == 4) {
-            root.pick_button_radius(root.button_style_index + direction);
-        } else if (root.kb_theme == 5) {
-            root.pick_card_spacing(direction > 0 ? 1 : 0);
         } else if (root.kb_theme == 6) {
             root.status_bar_gradient = Math.max(0, Math.min(100, root.status_bar_gradient + direction));
             root.schedule_setting("status_bar_gradient");
@@ -631,7 +631,7 @@ export component SettingsPage {
     property <int> kb_pr <=> SettingsContent.kb_pr; // player rows (see kb_player_n)
     property <bool> player_language_input_focused <=> SettingsContent.player_language_input_focused;
     property <int> kb_anr <=> SettingsContent.kb_anr; // look-and-feel rows 0..4
-    property <int> kb_theme <=> SettingsContent.kb_theme; // accent, background style, card style, episode titles, button style, spacing, status fade, Home/Detail size, title alignment, bottom bar, reset
+    property <int> kb_theme <=> SettingsContent.kb_theme; // accent, background style, card style, button style, spacing, episode titles, status fade, Home/Detail size, title alignment, bottom bar, reset
     property <int> kb_dl <=> SettingsContent.kb_dl; // downloads rows 0 delete-after-watched, 1 episodes
     property <int> kb_dlr <=> SettingsContent.kb_dlr; // downloaded-episodes list row
     property <int> kb_edit <=> SettingsContent.kb_edit;
@@ -2550,7 +2550,7 @@ export component SettingsPage {
             root.kb_anim_flip(root.kb_anr);
         } else if (root.kb_zone == 17) {
             if (root.kb_theme == 11) { root.restore_theme_defaults(); }
-            else if (root.kb_theme == 3) {
+            else if (root.kb_theme == 5) {
                 root.episode_title_placement_index = 1 - root.episode_title_placement_index;
                 root.schedule_setting("episode_title_placement");
             }
@@ -3042,11 +3042,14 @@ export component SettingsPage {
                                         : root.sel == 6 ? @tr("Each motion effect on its own")
                                         : root.sel == 7 ? @tr("Sync inspector, auto-sync interval and adding by endpoint ID")
                                         : @tr("Backdrop sizes, fades and title alignment");
-                                    height: 56px;
-                                    border-radius: NovaTheme.r-md;
-                                    background: advanced_touch.has-hover ? NovaTheme.hover-wash : transparent;
+                                    // Reads as one more settings card: same surface,
+                                    // accent label, chevron turning over.
+                                    height: 60px;
+                                    border-radius: Theme.card_corner_radius;
+                                    background: advanced_touch.pressed ? Theme.current.settings_control_hover
+                                        : advanced_touch.has-hover ? Theme.current.settings_control : Theme.current.card;
                                     animate background { duration: Anim.hover_fast; }
-                                    border-width: 1px; border-color: NovaTheme.line-strong;
+                                    border-width: 1px; border-color: Theme.current.border_soft;
                                     accessible-role: button;
                                     accessible-label: @tr("Advanced");
                                     accessible-description: SettingsBridge.advanced ? @tr("Hide advanced settings") : @tr("Show advanced settings");
@@ -3074,16 +3077,16 @@ export component SettingsPage {
                                         padding-left: 16px; padding-right: 16px; spacing: 12px;
                                         VerticalLayout {
                                             alignment: center; spacing: 2px;
-                                            Text { text: @tr("Advanced"); color: Theme.current.text_bright; font-size: NovaTheme.fs-body; font-weight: 600; }
+                                            Text { text: @tr("Advanced"); color: Theme.current.accent; font-size: 15px; font-weight: 600; }
                                             Text { text: SettingsBridge.advanced ? @tr("Hide power-user options") : advanced_toggle.summary; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; overflow: elide; min-width: 0px; }
                                         }
                                         VerticalLayout {
                                             alignment: center; horizontal-stretch: 0;
                                             // One chevron turning over (as Downloads' expanders do).
                                             IcChevronDown {
-                                                width: 20px; height: 20px; fill: NovaTheme.text-meta;
+                                                width: 20px; height: 20px; fill: Theme.current.accent;
                                                 transform-rotation: SettingsBridge.advanced ? 180deg : 0deg;
-                                                animate transform-rotation { duration: Anim.enabled ? Anim.control_state : 0ms; easing: ease-in-out; }
+                                                animate transform-rotation { duration: Anim.enabled && !Effects.reduced ? 260ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
                                             }
                                         }
                                     }

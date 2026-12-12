@@ -32,6 +32,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Language"); }
             SettingsCard {
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 5 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "language";
@@ -39,29 +40,31 @@ export component SettingsDisplayModule inherits Window {
                     row-desc: @tr("Language of the interface.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: SettingsBridge.language_names;
                         current-index: SettingsBridge.language_index;
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 5 && SettingsBridge.kb_active;
                         picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 5; SettingsBridge.language_index = i; SettingsContent.schedule_save(); }
                     }
                 }
-            }
-            SettingsCard {
+
+
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
                     setting-key: "interface_mode";
                     row-title: @tr("Interface mode");
                     row-desc: @tr("Automatic uses the TV interface on Android TV. This choice applies only to this device.");
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Automatic"), @tr("Standard"), @tr("TV")];
                         current-index: SettingsBridge.interface_mode_index;
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
                         picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 7; SettingsBridge.interface_mode_index = i; SettingsContent.schedule_setting("interface_mode"); }
                     }
                 }
-            }
-            if InterfaceStyle.tv: SettingsCard {
-                SettingsRow {
+
+            if InterfaceStyle.tv: SettingsRow {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -3 && SettingsBridge.kb_active;
                     setting-key: "screen_margins";
                     row-title: @tr("Screen margins");
@@ -73,14 +76,16 @@ export component SettingsDisplayModule inherits Window {
                         picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = -3; SettingsBridge.screen_margins_index = i; SettingsContent.schedule_setting("screen_margins"); }
                     }
                 }
-            }
-            SettingsCard {
+
+
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
                     setting-key: "reduce_effects";
                     row-title: @tr("Reduce effects");
                     row-desc: @tr("Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device.");
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
                         current-index: SettingsBridge.reduce_effects_index;
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
@@ -109,6 +114,7 @@ export component SettingsDisplayModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow {
+                        divider: true;
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 1 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "prefetch_metadata";
@@ -137,8 +143,8 @@ export component SettingsDisplayModule inherits Window {
                         toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 2; SettingsContent.schedule_setting("show_unwatched_thumbs"); }
                     }
                 }
-            }
-            SettingsCard {
+
+
                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -1 && SettingsBridge.kb_active;
                     setting-key: "spoiler_protection";
@@ -151,8 +157,8 @@ export component SettingsDisplayModule inherits Window {
                         toggled => { root.select_grouping(-1); SettingsContent.schedule_setting("spoiler_protection"); }
                     }
                 }
-            }
-            SettingsCard {
+
+
                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -2 && SettingsBridge.kb_active;
                     setting-key: "include_specials_in_progress";
@@ -169,6 +175,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Discover layout"); }
             SettingsCard {
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 3 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "discover_min_cols";
@@ -176,6 +183,7 @@ export component SettingsDisplayModule inherits Window {
                     row-desc: @tr("Minimum columns in the Discover grid. More columns show smaller cards — e.g. 3 across on a phone.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: ["2", "3", "4", "5", "6"];
                         current-index: Math.max(0, Math.min(4, SettingsBridge.discover_min_cols - 2));
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 3 && SettingsBridge.kb_active;
@@ -185,6 +193,7 @@ export component SettingsDisplayModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     SettingsRow {
+                        divider: true;
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 6 && SettingsBridge.kb_active;
                         setting-key: "discover_catalog_addon_names";
                         row-title: @tr("Show addon names in catalogs");
@@ -201,6 +210,7 @@ export component SettingsDisplayModule inherits Window {
             SectionHeader { label: @tr("Library layout"); }
             SettingsCard {
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 4 && SettingsBridge.kb_active;
                     tinted: false;
                     setting-key: "library_min_cols";
@@ -208,6 +218,7 @@ export component SettingsDisplayModule inherits Window {
                     row-desc: @tr("Minimum columns in My Library. Applies automatically.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: ["2", "3", "4", "5", "6"];
                         current-index: Math.max(0, Math.min(4, SettingsBridge.library_min_cols - 2));
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 4 && SettingsBridge.kb_active;

@@ -1,4 +1,4 @@
-import { CastBridge, StreamFiltersBridge, SettingsBridge, SettingsContent, SettingsSync, Theme, SettingsStyle, InterfaceStyle } from "@NovaUiShared";
+import { CastBridge, StreamFiltersBridge, SettingsBridge, SettingsContent, SettingsSync, Theme, SettingsStyle, InterfaceStyle, Anim, Effects } from "@NovaUiShared";
 import { SettingSyncBadge } from "../ui/settings-sync.slint";
 
 import { KbMark } from "../ui/kbnav.slint";
@@ -11,6 +11,7 @@ import { ToggleSwitch, Segmented, SectionHeader, SettingsRow, SettingsSearchHigh
 import { Dropdown } from "../ui/dropdown.slint";
 
 import { PlaybackLanguagePicker } from "../ui/playback-language-picker.slint";
+import { IcChevronDown } from "../ui/icons.slint";
 
 // Codec sets share one logical scope; independent limits and policies have
 // their own ordinary Settings comparison and device-override badges.
@@ -154,10 +155,62 @@ component ResolutionRules inherits SettingsCard {
 
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
+// A row's current choice with a chevron that turns when the editor under
+// the row is open (the language lists).
+component ExpandValue inherits Rectangle {
+    in property <string> value;
+    in property <bool> open: false;
+    callback toggled();
+    accessible-role: button;
+    accessible-label: root.value;
+    accessible-action-default => { root.toggled(); }
+    min-width: 0px;
+    preferred-width: value_row.preferred-width;
+    height: InterfaceStyle.tv ? 56px : 40px;
+    border-radius: 8px;
+    background: value_touch.has-hover ? Theme.current.hover_subtle : transparent;
+    animate background { duration: Anim.hover_fast; }
+    value_row := HorizontalLayout {
+        padding-left: 10px; padding-right: 6px;
+        spacing: 6px;
+        alignment: end;
+        Text {
+            text: root.value;
+            font-size: InterfaceStyle.tv ? 20px : 14px;
+            color: Theme.current.text_settings;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: 0px;
+            max-width: 280px;
+        }
+        Rectangle {
+            width: InterfaceStyle.tv ? 24px : 18px;
+            IcChevronDown {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: parent.width; height: self.width;
+                fill: Theme.current.text_settings;
+                transform-rotation: root.open ? 180deg : 0deg;
+                animate transform-rotation { duration: Anim.enabled && !Effects.reduced ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+            }
+        }
+    }
+    value_touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.toggled(); }
+    }
+}
+
 export component SettingsPlayerModule inherits Window {
     default-font-family: "Roboto";
     background: transparent;
     width: SettingsContent.slot_width; height: SettingsContent.slot_height;
+    // Language editors open from their summary rows.
+    in-out property <bool> audio_languages_open: false;
+    in-out property <bool> subtitle_languages_open: false;
+    property <bool> audio_languages_shown: root.audio_languages_open || SettingsContent.kb_edit == 4;
+    property <bool> subtitle_languages_shown: root.subtitle_languages_open || SettingsContent.kb_edit == 5;
+    property <bool> motion: Anim.enabled && !Effects.reduced;
     private property <length> measured_min: body_layout.min-height;
     private property <length> measured_preferred: body_layout.preferred-height;
     changed measured_min => { root.publish_size(); }
@@ -212,16 +265,18 @@ export component SettingsPlayerModule inherits Window {
         VerticalLayout {
 
             vertical-stretch: 0; spacing: 16px; alignment: start;
-            SectionHeader { label: @tr("Player choice"); }
+            SectionHeader { label: @tr("Playback"); }
             SettingsCard {
 
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 0 && SettingsBridge.kb_active;
                     setting-key: "player_external";
                     row-title: @tr("Player");
                     row-desc: SettingsBridge.is_android ? @tr("Built-in plays streams inside the app. External hands them to another video app.") : @tr("External playback is currently unavailable on desktop.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Built-in"), @tr("External")];
                         disabled_index: SettingsBridge.is_android ? -1 : 1;
                         current_index: SettingsBridge.player_backend_index;
@@ -229,11 +284,9 @@ export component SettingsPlayerModule inherits Window {
                         picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 0; SettingsBridge.player_backend_index = SettingsBridge.is_android ? i : 0; SettingsContent.schedule_setting("player_external"); }
                     }
                 }
-            }
-            SectionHeader { label: @tr("Episode playback"); }
-            SettingsCard {
 
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 1 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "episode_start_behavior";
@@ -241,6 +294,7 @@ export component SettingsPlayerModule inherits Window {
                     row-desc: @tr("Choose how episodes with saved playback history start.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Start over"), @tr("Resume"), @tr("Ask")];
                         current_index: SettingsBridge.episode_start_index;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 1 && SettingsBridge.kb_active;
@@ -252,6 +306,7 @@ export component SettingsPlayerModule inherits Window {
             SettingsCard {
 
                 if !SettingsBridge.is_android && SettingsBridge.player_backend_index == 1: SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
                     tinted: true;
                     setting-key: "desktop_external_app";
@@ -259,6 +314,7 @@ export component SettingsPlayerModule inherits Window {
                     row-desc: @tr("Which app opens the stream. System default uses whatever handles video URLs.");
 
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("System default"), "VLC", "mpv"];
                         current_index: SettingsBridge.desktop_external_app_index;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
@@ -269,6 +325,8 @@ export component SettingsPlayerModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
+                        stretch-controls: SettingsContent.narrow;
+                        divider: true;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "android_hwdec";
@@ -276,6 +334,7 @@ export component SettingsPlayerModule inherits Window {
                         row-desc: @tr("HW+ keeps decoded frames on the GPU and is fastest; it falls back to HW, then SW. HW falls back to SW.");
 
                         Segmented {
+                            stretch: SettingsContent.narrow;
                             labels: ["HW+", "HW", "SW"];
                             current_index: SettingsBridge.android_hwdec_index;
                             focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
@@ -285,10 +344,12 @@ export component SettingsPlayerModule inherits Window {
                 }
 
                 if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 3 && SettingsBridge.kb_active;
                     row-title: @tr("When returning to playback");
                     row-desc: @tr("Outside picture in picture, pause in the background. Automatically continue only if the video was playing before you left.");
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Stay paused"), @tr("Auto continue")];
                         current_index: SettingsBridge.android_auto_continue ? 1 : 0;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 3 && SettingsBridge.kb_active;
@@ -333,6 +394,8 @@ export component SettingsPlayerModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     if SettingsBridge.desktop_decoder_available && SettingsBridge.player_backend_index == 0: SettingsRow {
+                        stretch-controls: SettingsContent.narrow;
+                        divider: true;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
                         tinted: true;
                         setting-key: "desktop_hwdec";
@@ -341,6 +404,7 @@ export component SettingsPlayerModule inherits Window {
                             ? @tr("HW+ tries direct GPU decoding, with copy-back and software fallbacks. HW uses copy-back decoding. SW uses software decoding.")
                             : @tr("HW uses copy-back decoding with a software fallback. SW uses software decoding.");
                         Segmented {
+                            stretch: SettingsContent.narrow;
                             labels: ["HW+", "HW", "SW"];
                             current_index: SettingsBridge.desktop_hwdec_index;
                             disabled_index: SettingsBridge.hw_plus_available ? -1 : 0;
@@ -363,39 +427,53 @@ export component SettingsPlayerModule inherits Window {
                     row-desc: @tr("Add languages in preference order. The player uses the first available language.");
 
                     HorizontalLayout {
-                        width: 100%;
-                        height: self.preferred-height;
                         spacing: 8px;
                         KbMark { on: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_audio_language_row(); active: SettingsBridge.kb_active; }
-                        PlaybackLanguagePicker {
-                            multiple: true;
-                            selected-codes: SettingsBridge.audio_language_selected_codes;
-                            selected-names: SettingsBridge.audio_language_selected_names;
-                            horizontal-stretch: 1;
-                            min-width: 0px;
-                            subtitle: false;
-                            edit-requested: SettingsContent.kb_edit == 4;
-                            keyboard-mode: SettingsBridge.kb_active;
-                            current-label: SettingsBridge.audio_language_label;
-                            codes: SettingsBridge.audio_language_codes;
-                            names: SettingsBridge.audio_language_names;
-                            current-index <=> SettingsBridge.audio_language_choice_index;
-                            search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
-                            picked(code, is_subtitle) => {
-                                SettingsBridge.playback_language_picked(code, is_subtitle);
-                                SettingsBridge.default_audio_language = code;
-                                SettingsContent.schedule_setting("default_audio_language");
-                            }
-                            edited(code, action, is_subtitle) => {
-                                SettingsBridge.playback_language_edited(code, action, is_subtitle);
-                                SettingsContent.schedule_setting("default_audio_language");
-                            }
-                            focus_changed(focused) => {
-                                SettingsContent.player_language_input_focused = focused;
-                                if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
-                            }
-                            accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
+                        ExpandValue {
+                            value: SettingsBridge.audio_language_label != "" ? SettingsBridge.audio_language_label : @tr("Not set");
+                            open: root.audio_languages_shown;
+                            toggled => { root.audio_languages_open = !root.audio_languages_open; }
                         }
+                    }
+                }
+                // The editor slides open under its row (or when the keyboard
+                // starts editing), so the row itself only shows the choice.
+                if SettingsBridge.player_backend_index == 0: Rectangle {
+                    height: root.audio_languages_shown ? audio_picker.preferred-height + 14px : 0px;
+                    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+                    clip: true;
+                    visible: self.height > 0px;
+                    audio_picker := PlaybackLanguagePicker {
+                        x: 16px; y: 0px; width: parent.width - 32px;
+                        opacity: root.audio_languages_shown ? 1 : 0;
+                        animate opacity { duration: root.motion ? 200ms : 0ms; }
+                        multiple: true;
+                        selected-codes: SettingsBridge.audio_language_selected_codes;
+                        selected-names: SettingsBridge.audio_language_selected_names;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        subtitle: false;
+                        edit-requested: SettingsContent.kb_edit == 4;
+                        keyboard-mode: SettingsBridge.kb_active;
+                        current-label: SettingsBridge.audio_language_label;
+                        codes: SettingsBridge.audio_language_codes;
+                        names: SettingsBridge.audio_language_names;
+                        current-index <=> SettingsBridge.audio_language_choice_index;
+                        search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
+                        picked(code, is_subtitle) => {
+                            SettingsBridge.playback_language_picked(code, is_subtitle);
+                            SettingsBridge.default_audio_language = code;
+                            SettingsContent.schedule_setting("default_audio_language");
+                        }
+                        edited(code, action, is_subtitle) => {
+                            SettingsBridge.playback_language_edited(code, action, is_subtitle);
+                            SettingsContent.schedule_setting("default_audio_language");
+                        }
+                        focus_changed(focused) => {
+                            SettingsContent.player_language_input_focused = focused;
+                            if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
+                        }
+                        accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
                     }
                 }
 
@@ -407,39 +485,53 @@ export component SettingsPlayerModule inherits Window {
                     row-desc: @tr("Add languages in preference order. Subtitles stay off if none are available.");
 
                     HorizontalLayout {
-                        width: 100%;
-                        height: self.preferred-height;
                         spacing: 8px;
                         KbMark { on: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_subtitle_language_row(); active: SettingsBridge.kb_active; }
-                        PlaybackLanguagePicker {
-                            multiple: true;
-                            selected-codes: SettingsBridge.subtitle_language_selected_codes;
-                            selected-names: SettingsBridge.subtitle_language_selected_names;
-                            horizontal-stretch: 1;
-                            min-width: 0px;
-                            subtitle: true;
-                            edit-requested: SettingsContent.kb_edit == 5;
-                            keyboard-mode: SettingsBridge.kb_active;
-                            current-label: SettingsBridge.subtitle_language_label;
-                            codes: SettingsBridge.subtitle_language_codes;
-                            names: SettingsBridge.subtitle_language_names;
-                            current-index <=> SettingsBridge.subtitle_language_choice_index;
-                            search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
-                            picked(code, is_subtitle) => {
-                                SettingsBridge.playback_language_picked(code, is_subtitle);
-                                SettingsBridge.default_subtitle_language = code;
-                                SettingsContent.schedule_setting("default_subtitle_language");
-                            }
-                            edited(code, action, is_subtitle) => {
-                                SettingsBridge.playback_language_edited(code, action, is_subtitle);
-                                SettingsContent.schedule_setting("default_subtitle_language");
-                            }
-                            focus_changed(focused) => {
-                                SettingsContent.player_language_input_focused = focused;
-                                if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
-                            }
-                            accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
+                        ExpandValue {
+                            value: SettingsBridge.subtitle_language_label != "" ? SettingsBridge.subtitle_language_label : @tr("Not set");
+                            open: root.subtitle_languages_shown;
+                            toggled => { root.subtitle_languages_open = !root.subtitle_languages_open; }
                         }
+                    }
+                }
+                // The editor slides open under its row (or when the keyboard
+                // starts editing), so the row itself only shows the choice.
+                if SettingsBridge.player_backend_index == 0: Rectangle {
+                    height: root.subtitle_languages_shown ? subtitle_picker.preferred-height + 14px : 0px;
+                    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+                    clip: true;
+                    visible: self.height > 0px;
+                    subtitle_picker := PlaybackLanguagePicker {
+                        x: 16px; y: 0px; width: parent.width - 32px;
+                        opacity: root.subtitle_languages_shown ? 1 : 0;
+                        animate opacity { duration: root.motion ? 200ms : 0ms; }
+                        multiple: true;
+                        selected-codes: SettingsBridge.subtitle_language_selected_codes;
+                        selected-names: SettingsBridge.subtitle_language_selected_names;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        subtitle: true;
+                        edit-requested: SettingsContent.kb_edit == 5;
+                        keyboard-mode: SettingsBridge.kb_active;
+                        current-label: SettingsBridge.subtitle_language_label;
+                        codes: SettingsBridge.subtitle_language_codes;
+                        names: SettingsBridge.subtitle_language_names;
+                        current-index <=> SettingsBridge.subtitle_language_choice_index;
+                        search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
+                        picked(code, is_subtitle) => {
+                            SettingsBridge.playback_language_picked(code, is_subtitle);
+                            SettingsBridge.default_subtitle_language = code;
+                            SettingsContent.schedule_setting("default_subtitle_language");
+                        }
+                        edited(code, action, is_subtitle) => {
+                            SettingsBridge.playback_language_edited(code, action, is_subtitle);
+                            SettingsContent.schedule_setting("default_subtitle_language");
+                        }
+                        focus_changed(focused) => {
+                            SettingsContent.player_language_input_focused = focused;
+                            if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
+                        }
+                        accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
                     }
                 }
 
@@ -489,6 +581,8 @@ export component SettingsPlayerModule inherits Window {
                     accessible-role: groupbox;
                     accessible-id: "setting:playback_speed";
                     SettingsSearchHighlight { setting-key: "playback_speed"; }
+                    // Hairline like the SettingsRow above it.
+                    Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Theme.current.border_subtle; }
 
                     VerticalLayout {
                         width: 100%;
@@ -563,11 +657,14 @@ export component SettingsPlayerModule inherits Window {
                 if SettingsContent.advanced_visible: VerticalLayout {
                     vertical-stretch: 0; spacing: 0px;
                     if SettingsBridge.player_backend_index == 0: SettingsRow {
+                        stretch-controls: SettingsContent.narrow;
+                        divider: true;
                         focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 1 && SettingsBridge.kb_active;
                         setting-key: "prefetch_next_episode_streams";
                         row-title: @tr("Prefetch next episode streams");
                         row-desc: @tr("Look up available sources shortly before the next episode buttons appear. Sources stay in memory; playback starts only after you choose.");
                         Segmented {
+                            stretch: SettingsContent.narrow;
                             labels: [@tr("Off"), @tr("On")];
                             current_index: SettingsBridge.prefetch_next_episode_streams ? 1 : 0;
                             focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 1 && SettingsBridge.kb_active;
@@ -608,11 +705,13 @@ export component SettingsPlayerModule inherits Window {
                             }
                         }
                         SettingsRow {
+                            stretch-controls: SettingsContent.narrow;
                             focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 3;
                             setting-key: "screenshot_show_folder";
                             row-title: @tr("Screenshot folder");
                             row-desc: @tr("Save in Pictures/Nova or group captures by show.");
                             Segmented {
+                                stretch: SettingsContent.narrow;
                                 labels: [@tr("Nova"), @tr("Show folders")];
                                 current_index: SettingsBridge.screenshot_show_folder ? 1 : 0;
                                 focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 3;
@@ -721,11 +820,13 @@ export component SettingsPlayerModule inherits Window {
                 vertical-stretch: 0; spacing: 0px;
                 if SettingsBridge.player_backend_index == 0: SettingsCard {
                     SettingsRow {
+                        stretch-controls: SettingsContent.narrow;
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 8;
                         setting-key: "show_chapters";
                         row-title: @tr("Show chapters on timeline");
                         row-desc: @tr("Show chapter cutouts and the current chapter name below the seek bar. Tap the name to choose a chapter.");
                         Segmented {
+                            stretch: SettingsContent.narrow;
                             labels: [@tr("Off"), @tr("On")];
                             current_index: SettingsBridge.show_chapters ? 1 : 0;
                             focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 8;
@@ -742,11 +843,13 @@ export component SettingsPlayerModule inherits Window {
             }
             if SettingsBridge.player_backend_index == 0: SettingsCard {
                 SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 9;
                     setting-key: "auto_next_episode";
                     row-title: @tr("Automatically play next episode");
                     row-desc: @tr("At the end, preview the recommended source with eight seconds to cancel. Incl. remote also continues playback started from another device's remote controls.");
                     Segmented {
+                        stretch: SettingsContent.narrow;
                         labels: [@tr("Off"), @tr("On"), @tr("Incl. remote")];
                         current_index: !SettingsBridge.auto_next_episode ? 0 : SettingsBridge.auto_next_episode_remote ? 2 : 1;
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 9;
@@ -945,11 +1048,13 @@ export component SettingsPlayerModule inherits Window {
                         }
                     }
                     SettingsRow {
+                        stretch-controls: SettingsContent.narrow;
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();
                         setting-key: "control_bar";
                         row-title: @tr("Control bar");
                         row-desc: @tr("Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear.");
                         Segmented {
+                            stretch: SettingsContent.narrow;
                             labels: [@tr("Full"), @tr("Compact")];
                             current_index: SettingsBridge.control_bar_index;
                             focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();

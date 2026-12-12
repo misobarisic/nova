@@ -267,7 +267,7 @@ export component AboutPage inherits Rectangle {
                         font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_settings; wrap: word-wrap;
                     }
                     if index == 1: SectionHeader {
-                        icon-kind: 6; label: @tr("SOURCE CODE");
+                        icon-kind: 6; label: @tr("Source code");
                     }
                     if row.is_source: source_card := Rectangle {
                         width: 100%;
@@ -323,7 +323,7 @@ export component AboutPage inherits Rectangle {
                     }
 
                     if index == root.license_sources.length + 2: SectionHeader {
-                        icon-kind: 6; label: @tr("LICENSE TEXTS");
+                        icon-kind: 6; label: @tr("License texts");
                     }
                     if index >= root.license_sources.length + 3: license_chunk := Text {
                         accessible-id: "license-chunk-" + (index - root.license_sources.length - 3);

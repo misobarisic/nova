@@ -623,8 +623,8 @@ msgstr "Scene bookmark"
 msgid "Delete bookmark"
 msgstr "Delete bookmark"
 
-msgid "SYNC INSPECTOR"
-msgstr "SYNC INSPECTOR"
+msgid "Sync inspector"
+msgstr "Sync inspector"
 
 msgid "Understand this device's sync state"
 msgstr "Understand this device's sync state"

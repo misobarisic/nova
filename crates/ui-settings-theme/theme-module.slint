@@ -1,4 +1,4 @@
-import { SettingsBridge, SettingsContent, SettingsStyle, Theme, InterfaceStyle } from "@NovaUiShared";
+import { SettingsBridge, SettingsContent, SettingsStyle, Theme, InterfaceStyle, Anim } from "@NovaUiShared";
 
 import { PillButton, Segmented, ToggleSwitch, AddonIconButton, SectionHeader, SettingsRow, NumericSetting, SettingsCard } from "../ui/settings-controls.slint";
 
@@ -8,7 +8,8 @@ import { IcCheck } from "../ui/icons.slint";
 component AccentChoices inherits HorizontalLayout {
     in property <int> first-index: 0;
     in property <[string]> labels;
-    spacing: 8px;
+    in property <length> swatch-size: 32px;
+    spacing: 10px;
     alignment: start;
     for label[i] in root.labels: swatch := AddonIconButton {
         private property <int> index: root.first-index + i;
@@ -17,18 +18,33 @@ component AccentChoices inherits HorizontalLayout {
         // while another palette is active. Purple retains the original ink.
         private property <color> ink: self.index == 0 ? #ffffff : #000000;
         name: label;
-        width: 56px; height: 44px;
+        width: InterfaceStyle.tv ? 56px : root.swatch-size;
+        height: self.width;
+        border-radius: self.width / 2;
         background: [#8b5cf6, #ff8b35, #67a9ff, #36d0b4, #fb7185, #22d3ee, #fbbf24, #a3e635][self.index];
         accessible-checkable: true;
         accessible-checked: self.selected;
         focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 0
             && SettingsBridge.kb_active && self.selected;
         border-color: self.ink;
-        if swatch.selected: IcCheck {
+        // The picked swatch wears a ring with a gap, which grows in.
+        Rectangle {
+            x: -4px; y: -4px;
+            width: parent.width + 8px; height: parent.height + 8px;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: Theme.current.text_bright;
+            opacity: swatch.selected ? 1 : 0;
+            transform-scale: swatch.selected ? 1 : 0.8;
+            animate opacity, transform-scale { duration: Anim.enabled ? Anim.control_state : 0ms; easing: ease-out; }
+        }
+        IcCheck {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
-            width: 24px; height: 24px;
+            width: parent.width * 0.55; height: self.width;
             fill: swatch.ink;
+            opacity: swatch.selected ? 1 : 0;
+            animate opacity { duration: Anim.enabled ? Anim.control_state : 0ms; }
         }
         clicked => {
             SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
@@ -69,123 +85,120 @@ export component SettingsThemeModule inherits Window {
         VerticalLayout {
 
             vertical-stretch: 0; spacing: 16px;
-            SectionHeader { label: @tr("Theme"); }
-            SettingsCard { SettingsRow {
-                // Keyboard row 0 of the Theme zone (the swatches ring the picked one).
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 0 && SettingsBridge.kb_active;
-                setting-key: "accent_color";
-                row-title: @tr("Accent color");
-                row-desc: @tr("Choose the main color for buttons, selections and highlights.");
-                if !SettingsContent.narrow: VerticalLayout {
-                    spacing: 8px;
-                    AccentChoices { labels: [@tr("Purple"), @tr("Orange"), @tr("Blue"), @tr("Teal")]; }
-                    AccentChoices { first-index: 4; labels: [@tr("Rose"), @tr("Cyan"), @tr("Amber"), @tr("Lime")]; }
+            SectionHeader { label: @tr("Colours"); }
+            SettingsCard {
+                SettingsRow {
+                    // Keyboard row 0 of the Theme zone (the swatches ring the picked one).
+                    focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 0 && SettingsBridge.kb_active;
+                    setting-key: "accent_color";
+                    row-title: @tr("Accent color");
+                    row-desc: @tr("Buttons, selections and highlights");
+                    // One row of eight; phones put it under the text at full width.
+                    AccentChoices {
+                        swatch-size: 32px;
+                        spacing: SettingsContent.narrow ? 8px : 10px;
+                        labels: [@tr("Purple"), @tr("Orange"), @tr("Blue"), @tr("Teal"), @tr("Rose"), @tr("Cyan"), @tr("Amber"), @tr("Lime")];
+                    }
                 }
-                if SettingsContent.narrow: VerticalLayout {
-                    spacing: 8px;
-                    AccentChoices { labels: [@tr("Purple"), @tr("Orange")]; }
-                    AccentChoices { first-index: 2; labels: [@tr("Blue"), @tr("Teal")]; }
-                    AccentChoices { first-index: 4; labels: [@tr("Rose"), @tr("Cyan")]; }
-                    AccentChoices { first-index: 6; labels: [@tr("Amber"), @tr("Lime")]; }
-                }
-            } }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 1 && SettingsBridge.kb_active;
-                setting-key: "background_style";
-                row-title: @tr("Background style");
-                row-desc: @tr("Use the default palette, a subtle accent tint, or pure black backgrounds.");
-                if !SettingsContent.narrow: Segmented {
-                    labels: [@tr("Default"), @tr("Accent-tinted"), @tr("True black")];
-                    current_index: SettingsBridge.background_style_index;
+                SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 1 && SettingsBridge.kb_active;
-                    picked(index) => { root.pick_background_style(index); }
-                }
-                if SettingsContent.narrow: VerticalLayout {
-                    spacing: 8px;
+                    setting-key: "background_style";
+                    row-title: @tr("Background style");
+                    row-desc: @tr("The default palette, a subtle accent tint, or pure black");
                     Segmented {
-                        labels: [@tr("Default"), @tr("Accent-tinted")];
-                        current_index: SettingsBridge.background_style_index < 2 ? SettingsBridge.background_style_index : -1;
+                        stretch: SettingsContent.narrow;
+                        labels: [@tr("Default"), @tr("Accent-tinted"), @tr("True black")];
+                        current_index: SettingsBridge.background_style_index;
                         focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 1 && SettingsBridge.kb_active;
                         picked(index) => { root.pick_background_style(index); }
                     }
-                    Segmented {
-                        labels: [@tr("True black")];
-                        current_index: SettingsBridge.background_style_index == 2 ? 0 : -1;
-                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 1 && SettingsBridge.kb_active;
-                        picked(index) => { root.pick_background_style(2); }
-                    }
                 }
-            } }
-            // Shape styles: three fixed choices each (no free radii).
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
-                setting-key: "card_style";
-                row-title: @tr("Card style");
-                row-desc: @tr("Choose the corners of posters and cards. Rounded is the default.");
-                Segmented {
-                    labels: [@tr("Rounded"), @tr("Soft"), @tr("Square")];
-                    current_index: SettingsBridge.card_style_index;
+            }
+            SectionHeader { label: @tr("Shapes"); }
+            SettingsCard {
+                // Shape styles: three fixed choices each (no free radii).
+                SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
-                    picked(i) => { SettingsContent.pick_card_radius(i); }
+                    setting-key: "card_style";
+                    row-title: @tr("Card style");
+                    row-desc: @tr("Corners of posters and cards");
+                    Segmented {
+                        stretch: SettingsContent.narrow;
+                        labels: [@tr("Rounded"), @tr("Soft"), @tr("Square")];
+                        current_index: SettingsBridge.card_style_index;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 2 && SettingsBridge.kb_active;
+                        picked(i) => { SettingsContent.pick_card_radius(i); }
+                    }
                 }
-            } }
-            // Episode card titles over the still (default) or under it.
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
-                setting-key: "episode_title_placement";
-                row-title: @tr("Episode titles");
-                row-desc: @tr("Show episode numbers and titles on the episode image, or in the text below it.");
-                Segmented {
-                    labels: [@tr("On the image"), @tr("Below the image")];
-                    current_index: SettingsBridge.episode_title_placement_index;
+                SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
-                    picked(i) => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 3;
-                        SettingsBridge.episode_title_placement_index = i;
-                        SettingsContent.schedule_setting("episode_title_placement");
+                    setting-key: "button_style";
+                    row-title: @tr("Button style");
+                    row-desc: @tr("Buttons, chips and filters");
+                    Segmented {
+                        stretch: SettingsContent.narrow;
+                        labels: [@tr("Pill"), @tr("Rounded"), @tr("Square")];
+                        current_index: SettingsBridge.button_style_index;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 3 && SettingsBridge.kb_active;
+                        picked(i) => { SettingsContent.pick_button_radius(i); }
                     }
                 }
-            } }
-            // Episode list look: boxed cards (default), cinema stills, or
-            // compact rows on phones.
-            SettingsCard { SettingsRow {
-                setting-key: "episode_list_style";
-                row-title: @tr("Episode list");
-                row-desc: @tr("Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones.");
-                Segmented {
-                    labels: [@tr("Card"), @tr("Cinema"), @tr("Compact")];
-                    current_index: SettingsBridge.episode_list_style_index;
-                    picked(i) => {
-                        SettingsBridge.episode_list_style_index = i;
-                        SettingsContent.schedule_setting("episode_list_style");
-                    }
-                }
-            } }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
-                setting-key: "button_style";
-                row-title: @tr("Button style");
-                row-desc: @tr("Choose the shape of buttons, chips and filters. Pill is the default.");
-                Segmented {
-                    labels: [@tr("Pill"), @tr("Rounded"), @tr("Square")];
-                    current_index: SettingsBridge.button_style_index;
+                SettingsRow {
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
-                    picked(i) => { SettingsContent.pick_button_radius(i); }
+                    setting-key: "compact_cards";
+                    row-title: @tr("Compact");
+                    row-desc: @tr("Place cards closer together.");
+                    ToggleSwitch {
+                        name: @tr("Compact");
+                        checked: SettingsBridge.compact_cards;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 4 && SettingsBridge.kb_active;
+                        toggled => { SettingsContent.pick_card_spacing(SettingsBridge.compact_cards ? 0 : 1); }
+                    }
                 }
-            } }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
-                setting-key: "compact_cards";
-                row-title: @tr("Compact");
-                row-desc: @tr("Place cards closer together.");
-                ToggleSwitch {
-                    name: @tr("Compact");
-                    checked: SettingsBridge.compact_cards;
+            }
+            SectionHeader { label: @tr("Episodes"); }
+            SettingsCard {
+                // Episode list look: boxed cards (default), cinema stills, or
+                // compact rows on phones.
+                SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
+                    setting-key: "episode_list_style";
+                    row-title: @tr("Episode list");
+                    row-desc: @tr("Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones.");
+                    Segmented {
+                        stretch: SettingsContent.narrow;
+                        labels: [@tr("Card"), @tr("Cinema"), @tr("Compact")];
+                        current_index: SettingsBridge.episode_list_style_index;
+                        picked(i) => {
+                            SettingsBridge.episode_list_style_index = i;
+                            SettingsContent.schedule_setting("episode_list_style");
+                        }
+                    }
+                }
+                // Episode card titles over the still (default) or under it.
+                SettingsRow {
+                    stretch-controls: SettingsContent.narrow;
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
-                    toggled => { SettingsContent.pick_card_spacing(SettingsBridge.compact_cards ? 0 : 1); }
+                    setting-key: "episode_title_placement";
+                    row-title: @tr("Episode titles");
+                    row-desc: @tr("On the episode image, or in the text below it");
+                    Segmented {
+                        stretch: SettingsContent.narrow;
+                        labels: [@tr("On the image"), @tr("Below the image")];
+                        current_index: SettingsBridge.episode_title_placement_index;
+                        focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 5 && SettingsBridge.kb_active;
+                        picked(i) => {
+                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                            SettingsBridge.kb_zone = 17; SettingsContent.kb_theme = 5;
+                            SettingsBridge.episode_title_placement_index = i;
+                            SettingsContent.schedule_setting("episode_title_placement");
+                        }
+                    }
                 }
-            } }
+            }
             if SettingsContent.advanced_visible: VerticalLayout {
                 vertical-stretch: 0; spacing: 16px;
                 SettingsCard { SettingsRow {
@@ -204,8 +217,8 @@ export component SettingsThemeModule inherits Window {
                             SettingsContent.schedule_setting("status_bar_gradient");
                         }
                     }
-                } }
-                SettingsCard { SettingsRow {
+                }
+                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 7 && SettingsBridge.kb_active;
                     setting-key: "home_backdrop_size";
                     row-title: @tr("Home backdrop size");
@@ -221,8 +234,8 @@ export component SettingsThemeModule inherits Window {
                             SettingsContent.schedule_setting("home_backdrop_size");
                         }
                     }
-                } }
-                SettingsCard { SettingsRow {
+                }
+                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 8 && SettingsBridge.kb_active;
                     setting-key: "detail_backdrop_size";
                     row-title: @tr("Detail backdrop size");
@@ -238,8 +251,8 @@ export component SettingsThemeModule inherits Window {
                             SettingsContent.schedule_setting("detail_backdrop_size");
                         }
                     }
-                } }
-                SettingsCard { SettingsRow {
+                }
+                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 9 && SettingsBridge.kb_active;
                     setting-key: "hero_title_alignment";
                     row-title: @tr("Title alignment");
@@ -255,8 +268,8 @@ export component SettingsThemeModule inherits Window {
                             SettingsContent.schedule_setting("hero_title_alignment");
                         }
                     }
-                } }
-                SettingsCard { SettingsRow {
+                }
+                 SettingsRow {
                     focused: SettingsBridge.kb_zone == 17 && SettingsContent.kb_theme == 10 && SettingsBridge.kb_active;
                     setting-key: "transparent_navbar";
                     row-title: @tr("Transparent bottom navigation bar");
