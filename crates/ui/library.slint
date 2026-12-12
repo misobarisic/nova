@@ -320,6 +320,13 @@ export component LibraryPage {
     // (All first, no wrap). The grid slides in from the swiped side.
     private property <length> swipe_shift: 0px;
     private property <bool> swipe_snap: false;
+    // Axis of the drag the swipe handler caught: 0 undecided, 1 sideways
+    // (category swipe), 2 steep (the page scrolls; see lib_swipe).
+    private property <int> swipe_axis: 0;
+    private property <length> swipe_start_y;
+    private property <length> swipe_last_y;
+    private property <duration> swipe_last_t;
+    private property <float> swipe_velocity;
     animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
     swipe_settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe_snap = false; root.swipe_shift = 0px; } }
     function swipe_filter(d: int) {
@@ -773,11 +780,51 @@ export component LibraryPage {
                     enabled: !InterfaceStyle.tv && root.kb_filter_on() && !root.view_loading;
                     handle-swipe-left: true;
                     handle-swipe-right: true;
+                    // Slint hands this handler every drag up to ~63° from
+                    // horizontal. Only drags within ~30° switch categories;
+                    // a steeper one (a thumb arc) scrolls the page instead,
+                    // 1:1 with the finger, and hands its speed to the list.
+                    moved => {
+                        let dx = self.current-position.x - self.pressed-position.x;
+                        let dy = self.current-position.y - self.pressed-position.y;
+                        if root.swipe_axis == 0 {
+                            root.swipe_axis = Math.abs(dx) > Math.abs(dy) * 1.7 ? 1 : 2;
+                            if root.swipe_axis == 2 {
+                                lib_scroll.stop();
+                                root.swipe_start_y = root.scroll_y - dy;
+                                root.swipe_last_y = self.current-position.y;
+                                root.swipe_last_t = animation-tick();
+                                root.swipe_velocity = 0;
+                            }
+                        }
+                        if root.swipe_axis == 2 {
+                            lib_scroll.pan-to(root.swipe_start_y + dy);
+                            let t = animation-tick();
+                            let dt = (t - root.swipe_last_t) / 1ms;
+                            if dt > 0 {
+                                let v = (self.current-position.y - root.swipe_last_y) / 1px / dt;
+                                root.swipe_velocity = dt > 48 ? v : root.swipe_velocity * 0.35 + v * 0.65;
+                                root.swipe_last_y = self.current-position.y;
+                                root.swipe_last_t = t;
+                            }
+                        }
+                    }
                     swiped => {
                         let dx = self.current-position.x - self.pressed-position.x;
-                        if dx < -56px { root.swipe_filter(1); } else if dx > 56px { root.swipe_filter(-1); }
+                        if root.swipe_axis == 1 {
+                            if dx < -56px { root.swipe_filter(1); } else if dx > 56px { root.swipe_filter(-1); }
+                        } else if root.swipe_axis == 2 {
+                            // A finger that rested before lifting does not fling.
+                            let rest = (animation-tick() - root.swipe_last_t) / 1ms;
+                            lib_scroll.fling(rest > 80 ? 0 : root.swipe_velocity);
+                        }
+                        root.swipe_axis = 0;
                     }
+                    changed swiping => { if !self.swiping { root.swipe_axis = 0; } }
                 lib_scroll := LibraryScroll {
+                    // A category swipe that has started keeps the drag: vertical drift
+                    // can no longer turn it into a scroll.
+                    interactive: !lib_swipe.swiping;
                     width: 100%;
                     height: 100%;
                     content-height: library_content.preferred-height;
@@ -798,7 +845,7 @@ export component LibraryPage {
                         // Follows the finger a little while swiping, then
                         // slides in from the swiped side.
                         x: (root.results_motion ? root.swipe_shift : 0px)
-                            + (lib_swipe.swiping ? Math.clamp((lib_swipe.current-position.x - lib_swipe.pressed-position.x) * 0.3, -40px, 40px) : 0px);
+                            + (lib_swipe.swiping && root.swipe_axis == 1 ? Math.clamp((lib_swipe.current-position.x - lib_swipe.pressed-position.x) * 0.3, -40px, 40px) : 0px);
                         width: 100%;
                         // Keep the first row's pointer hover lift inside the
                         // ScrollView's clip, just like Home's landing rails.
