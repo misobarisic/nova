@@ -1,3 +1,4 @@
+import { TouchRail } from "touch-rail.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
 import { NvButton, NvIconButton, NvChip, NvStatusPill, NvSectionHeader, NvOverline, NvFocusRing } from "nv-controls.slint";
@@ -131,6 +132,11 @@ component ContinueCard inherits Rectangle {
     in property <bool> rail-gesture: false;
     callback pan_hint();
     callback pan_release();
+    // Finger positions (window coordinates) for the TouchRail that holds
+    // the card; rail_move answers whether the rail took the gesture.
+    callback rail_down(length, length);
+    callback rail_move(length, length) -> bool;
+    callback rail_up();
     // A rail can capture the first move before delivering an axis hint.
     // Clear keyboard modality on the press so a later rebuild keeps its pan.
     callback pointer_pressed();
@@ -204,6 +210,7 @@ component ContinueCard inherits Rectangle {
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
                     root.pointer_pressed();
+                    root.rail_down(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
                     touch.hint_x = touch.mouse-x;
                     touch.hint_y = touch.mouse-y;
                     touch.hint_live = true;
@@ -218,6 +225,7 @@ component ContinueCard inherits Rectangle {
                     }
                 } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                     touch.hint_stop();
+                    root.rail_up();
                     cont_hold_t.stop();
                     if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
                     // Card menu, exactly like a Library card: on touch the
@@ -230,6 +238,7 @@ component ContinueCard inherits Rectangle {
                         touch.hint_stop();
                         return;
                     }
+                    if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; cont_hold_t.stop(); }
                     if (!touch.hint_live) {
                         touch.hint_x = touch.mouse-x;
                         touch.hint_y = touch.mouse-y;
@@ -416,6 +425,11 @@ component UpcomingCard inherits Rectangle {
     in property <bool> rail-gesture: false;
     callback pan_hint();
     callback pan_release();
+    // Finger positions (window coordinates) for the TouchRail that holds
+    // the card; rail_move answers whether the rail took the gesture.
+    callback rail_down(length, length);
+    callback rail_move(length, length) -> bool;
+    callback rail_up();
     callback pointer_pressed();
     // See ContinueCard: touch platforms have no hover, and `has-hover` can
     // latch under a finger, so pointer-only flourishes (the lift below) are off
@@ -463,17 +477,20 @@ component UpcomingCard inherits Rectangle {
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
                     root.pointer_pressed();
+                    root.rail_down(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
                     touch.hint_x = touch.mouse-x;
                     touch.hint_y = touch.mouse-y;
                     touch.hint_live = true;
                     touch.dragged = false;
                 } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                     touch.hint_stop();
+                    root.rail_up();
                 } else if (ev.kind == PointerEventKind.move && root.rail-gesture) {
                     if (!(touch.pressed || ev.touch-finger-id != 0)) {
                         touch.hint_stop();
                         return;
                     }
+                    if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; }
                     if (!touch.hint_live) {
                         touch.hint_x = touch.mouse-x;
                         touch.hint_y = touch.mouse-y;
@@ -587,6 +604,11 @@ component HomeCatalogPosterCard inherits Rectangle {
     callback context_requested(length, length);
     callback pan_hint();
     callback pan_release();
+    // Finger positions (window coordinates) for the TouchRail that holds
+    // the card; rail_move answers whether the rail took the gesture.
+    callback rail_down(length, length);
+    callback rail_move(length, length) -> bool;
+    callback rail_up();
 
     width: card-width;
     height: card-width * 3 / 2 + (root.entry.history_date != "" ? (InterfaceStyle.tv ? 116px : 72px) : (InterfaceStyle.tv ? 88px : 54px));
@@ -721,6 +743,7 @@ component HomeCatalogPosterCard inherits Rectangle {
             pointer-event(ev) => {
                 if (ev.kind == PointerEventKind.down) {
                     root.pointer_pressed();
+                    root.rail_down(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
                     touch.hint_x = touch.mouse-x;
                     touch.hint_y = touch.mouse-y;
                     touch.hint_live = true;
@@ -735,6 +758,7 @@ component HomeCatalogPosterCard inherits Rectangle {
                     }
                 } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                     touch.hint_stop();
+                    root.rail_up();
                     history_hold_t.stop();
                     if ((root.entry.history_action != "" || root.entry.recommendation) && ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
                     // Card menu, exactly like a Library card: on touch the
@@ -747,6 +771,7 @@ component HomeCatalogPosterCard inherits Rectangle {
                         touch.hint_stop();
                         return;
                     }
+                    if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; history_hold_t.stop(); }
                     if (!touch.hint_live) {
                         touch.hint_x = touch.mouse-x;
                         touch.hint_y = touch.mouse-y;
@@ -3102,15 +3127,19 @@ export component HomePage {
                                                 width: 100%;
                                                 height: c_row.preferred-height + (InterfaceStyle.tv ? 2 * root.tv_rail_pad : 8px);
 
-                                                rail_continue := Flickable {
+                                                rail_continue := TouchRail {
                                                     // TV: D-pad moves glide (rails are D-pad-only there).
-                                                    animate content-x { duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms; easing: ease-out; }
+                                                    keyboard-duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms;
+                                                    // Phones pan from the cards (see TouchRail); desktop keeps the native pan.
+                                                    touch-driven: root.touch_menus && !InterfaceStyle.tv;
+                                                    axis-locked => { root.kb_active = false; root.rail_panned(); }
+                                                    drag-ended => { root.rail_pan_released(); }
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
                                                     x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
-                                                    interactive: root.view == 0;
+                                                    pan-enabled: root.view == 0;
                                                     mouse-drag-pan-enabled: true;
                                                     content-width: c_row.width;
                                                     content-height: self.height;
@@ -3155,6 +3184,9 @@ export component HomePage {
                                                                 root.rail_panned();
                                                             }
                                                             pan_release => { root.rail_pan_released(); }
+                                                            rail_down(x, y) => { rail_continue.drag-down(x, y); }
+                                                            rail_move(x, y) => { rail_continue.drag-move(x, y) }
+                                                            rail_up => { rail_continue.drag-up(); }
                                                         }
                                                     }
                                                 }
@@ -3187,15 +3219,19 @@ export component HomePage {
                                                 width: 100%;
                                                 height: root.cont_rail_h + (InterfaceStyle.tv ? 2 * root.tv_rail_pad : 8px);
 
-                                                rail_new_episodes := Flickable {
+                                                rail_new_episodes := TouchRail {
                                                     // TV: D-pad moves glide (rails are D-pad-only there).
-                                                    animate content-x { duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms; easing: ease-out; }
+                                                    keyboard-duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms;
+                                                    // Phones pan from the cards (see TouchRail); desktop keeps the native pan.
+                                                    touch-driven: root.touch_menus && !InterfaceStyle.tv;
+                                                    axis-locked => { root.kb_active = false; root.rail_panned(); }
+                                                    drag-ended => { root.rail_pan_released(); }
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
                                                     x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
-                                                    interactive: root.view == 0;
+                                                    pan-enabled: root.view == 0;
                                                     mouse-drag-pan-enabled: true;
                                                     content-width: n_row.width;
                                                     content-height: self.height;
@@ -3242,6 +3278,9 @@ export component HomePage {
                                                                 root.rail_panned();
                                                             }
                                                             pan_release => { root.rail_pan_released(); }
+                                                            rail_down(x, y) => { rail_new_episodes.drag-down(x, y); }
+                                                            rail_move(x, y) => { rail_new_episodes.drag-move(x, y) }
+                                                            rail_up => { rail_new_episodes.drag-up(); }
                                                         }
                                                     }
                                                 }
@@ -3270,15 +3309,19 @@ export component HomePage {
                                                 width: 100%;
                                                 height: root.rail_h_up + (InterfaceStyle.tv ? 2 * root.tv_rail_pad : 8px);
 
-                                                rail_upcoming := Flickable {
+                                                rail_upcoming := TouchRail {
                                                     // TV: D-pad moves glide (rails are D-pad-only there).
-                                                    animate content-x { duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms; easing: ease-out; }
+                                                    keyboard-duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms;
+                                                    // Phones pan from the cards (see TouchRail); desktop keeps the native pan.
+                                                    touch-driven: root.touch_menus && !InterfaceStyle.tv;
+                                                    axis-locked => { root.kb_active = false; root.rail_panned(); }
+                                                    drag-ended => { root.rail_pan_released(); }
                                                     // Bleed the scroll clip to the screen edges while
                                                     // the first card keeps the section's safe inset.
                                                     x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
-                                                    interactive: root.view == 0;
+                                                    pan-enabled: root.view == 0;
                                                     mouse-drag-pan-enabled: true;
                                                     content-width: u_row.width;
                                                     content-height: self.height;
@@ -3316,6 +3359,9 @@ export component HomePage {
                                                                 root.rail_panned();
                                                             }
                                                             pan_release => { root.rail_pan_released(); }
+                                                            rail_down(x, y) => { rail_upcoming.drag-down(x, y); }
+                                                            rail_move(x, y) => { rail_upcoming.drag-move(x, y) }
+                                                            rail_up => { rail_upcoming.drag-up(); }
                                                         }
                                                     }
                                                 }
@@ -3377,9 +3423,13 @@ export component HomePage {
                                             Rectangle {
                                                 width: 100%;
                                                 height: catalog_section.rail_height + (InterfaceStyle.tv ? 2 * root.tv_rail_pad : 8px);
-                                                catalog_rail := Flickable {
+                                                catalog_rail := TouchRail {
                                                     // TV: D-pad moves glide (rails are D-pad-only there).
-                                                    animate content-x { duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms; easing: ease-out; }
+                                                    keyboard-duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms;
+                                                    // Phones pan from the cards (see TouchRail); desktop keeps the native pan.
+                                                    touch-driven: root.touch_menus && !InterfaceStyle.tv;
+                                                    axis-locked => { root.kb_active = false; root.rail_panned(); }
+                                                    drag-ended => { root.rail_pan_released(); }
                                                     property <bool> had_scroll_range: false;
                                                     function update_scroll_range() {
                                                         if (self.content-width <= self.width) {
@@ -3404,7 +3454,7 @@ export component HomePage {
                                                     x: -root.land_pad - (root.narrow ? root.safe-left : 0px);
                                                     width: content_host.width;
                                                     height: 100%;
-                                                    interactive: root.view == 0;
+                                                    pan-enabled: root.view == 0;
                                                     mouse-drag-pan-enabled: true;
                                                     content-width: catalog_items.width;
                                                     content-height: self.height;
@@ -3448,6 +3498,9 @@ export component HomePage {
                                                                 root.rail_panned();
                                                             }
                                                             pan_release => { root.rail_pan_released(); }
+                                                            rail_down(x, y) => { catalog_rail.drag-down(x, y); }
+                                                            rail_move(x, y) => { catalog_rail.drag-move(x, y) }
+                                                            rail_up => { catalog_rail.drag-up(); }
                                                         }
                                                     }
                                                 }
