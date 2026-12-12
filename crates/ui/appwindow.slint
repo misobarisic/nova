@@ -430,6 +430,7 @@ export component AppWindow inherits Window {
         decoder_selected <=> root.decoder_selected;
         sub_label <=> root.sub_track_label;
         sub_off <=> root.sub_off;
+        sub_format <=> root.sub_format;
         audio_label <=> root.audio_track_label;
         volume <=> root.volume;
         muted <=> root.muted;
@@ -2252,6 +2253,9 @@ export component AppWindow inherits Window {
     in-out property <string> sub_track_label: "";
     // Subtitles explicitly off (mpv sid=no); the label is empty then.
     in-out property <bool> sub_off: false;
+    // Current subtitle format for the appearance notice: 0 text (or off),
+    // 1 styled ASS/SSA, 2 image-based (PGS, DVD, DVB).
+    in-out property <int> sub_format: 0;
     in-out property <string> audio_track_label: "";
     in-out property <float> volume: 100.0;
     in-out property <bool> muted: false;

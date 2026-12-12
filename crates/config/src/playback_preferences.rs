@@ -417,6 +417,17 @@ pub fn language_choices(query: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// Plain English language name for a track tag ("eng", "fre", "pt-BR"),
+/// without isolang's qualifiers ("Modern Greek (1453-)" reads "Modern Greek").
+pub fn language_name(raw: &str) -> Option<String> {
+    let tag = normalize_language(raw)?;
+    let base = tag.split('-').next()?;
+    let language =
+        isolang::Language::from_639_1(base).or_else(|| isolang::Language::from_639_3(base))?;
+    let name = language.to_name();
+    Some(name.split(" (").next().unwrap_or(name).trim().to_owned())
+}
+
 pub fn language_label(code: &str) -> String {
     let base = code.split('-').next().unwrap_or(code);
     isolang::Language::from_639_1(base)

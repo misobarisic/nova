@@ -14,6 +14,14 @@ export global PlayerOsdBridge {
     in-out property <bool> title_actions_available;
     // Series only: opens the title page on its Episodes tab.
     in-out property <bool> title_episodes_available;
+    // 0 unknown, 1 movie, 2 series: per-title notes name which one they keep.
+    in-out property <int> title_kind;
+    public pure function saved_for_title() -> string {
+        return self.title_kind == 2 ? @tr("Saved for this series") : self.title_kind == 1 ? @tr("Saved for this movie") : @tr("Saved for this title");
+    }
+    public pure function kept_for_title() -> string {
+        return self.title_kind == 2 ? @tr("Changes are kept for this series.") : self.title_kind == 1 ? @tr("Changes are kept for this movie.") : @tr("Changes are kept for this title.");
+    }
     callback choose_title_streams();
     callback show_title_info();
     callback show_title_episodes();
@@ -144,6 +152,7 @@ export global PlayerOsdBridge {
     in-out property <int> decoder_selected;
     in-out property <string> sub_label;
     in-out property <bool> sub_off;
+    in-out property <int> sub_format;
     in-out property <string> audio_label;
     in-out property <float> volume;
     in-out property <bool> muted;

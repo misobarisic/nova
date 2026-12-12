@@ -39,6 +39,7 @@ mod diagnostics;
 pub use diagnostics::DiagnosticsSnapshot;
 mod media_badges;
 mod media_probe;
+mod track_names;
 pub use media_probe::probe_local_duration;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod media_controls;
@@ -3598,7 +3599,7 @@ impl Player {
     }
 
     /// Current-selection summary for a track list: the selected track's
-    /// `lang — title`. Empty when there are no tracks or none is selected.
+    /// title, else its language. Empty when there are no tracks or none is selected.
     fn track_selection_label(rows: &[TrackRow]) -> slint::SharedString {
         if rows.is_empty() {
             return slint::SharedString::default();
@@ -3607,12 +3608,12 @@ impl Player {
             if t.selected {
                 let lang = t.lang.as_str();
                 let title = t.title.as_str();
-                let label = if lang.is_empty() {
-                    title.to_string()
-                } else if title.is_empty() {
+                // Same wording as the menu row: the track's own name, else
+                // its language.
+                let label = if title.is_empty() {
                     lang.to_string()
                 } else {
-                    format!("{lang} — {title}")
+                    title.to_string()
                 };
                 return slint::SharedString::from(label);
             }
@@ -3671,31 +3672,41 @@ impl Player {
 
         let mut audio_rows: Vec<TrackRow> = Vec::new();
         let mut sub_rows: Vec<TrackRow> = Vec::new();
+        // mpv's own (title, lang) per subtitle, to spot addon subtitles that
+        // are already loaded before the rows get display names.
+        let mut raw_subtitles: Vec<(String, String)> = Vec::new();
+        // The selected subtitle's format for the appearance notice.
+        let mut sub_format = 0;
         if let serde_json::Value::Array(list) = parsed {
             for t in list {
                 let type_ = t.get("type").and_then(|v| v.as_str()).unwrap_or("");
                 let id = t.get("id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
-                let mut lang = t
-                    .get("lang")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let mut title = t
-                    .get("title")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                let codec = t
-                    .get("codec")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
+                let raw_lang = t.get("lang").and_then(|v| v.as_str()).unwrap_or("");
+                let raw_title = t.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let raw_codec = t.get("codec").and_then(|v| v.as_str()).unwrap_or("");
+                if type_ == "sub" {
+                    raw_subtitles.push((raw_title.to_owned(), raw_lang.to_owned()));
+                }
+                let flag = |name: &str| t.get(name).and_then(|v| v.as_bool()) == Some(true);
+                let named = track_names::track_text(&track_names::TrackFacts {
+                    audio: type_ == "audio",
+                    lang: raw_lang,
+                    title: raw_title,
+                    codec: raw_codec,
+                    channels: t.get("demux-channel-count").and_then(|v| v.as_i64()),
+                    hearing_impaired: flag("hearing-impaired"),
+                    forced: flag("forced"),
+                });
+                let mut lang = named.lang;
+                let mut title = named.title;
+                // The menus show `codec` as each row's second line.
+                let mut codec = named.detail;
                 if t.get("nova-source-subtitle").and_then(|v| v.as_bool()) == Some(true) {
                     let included = nova_ui::backend_text::tr("Included with stream");
-                    title = if title.is_empty() {
+                    codec = if codec.is_empty() {
                         included.into()
                     } else {
-                        format!("{title} · {included}")
+                        format!("{codec} · {included}")
                     };
                 }
                 let listed_selected = t.get("selected").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -3704,8 +3715,11 @@ impl Player {
                     "sub" => sid.map_or(listed_selected, |s| s == id),
                     _ => listed_selected,
                 };
-                // The popup renders `lang — title`; avoid a leading dash by
-                // shifting a lone title into the label slot.
+                if type_ == "sub" && selected {
+                    sub_format = track_names::subtitle_format(raw_codec);
+                }
+                // Rows read their title, else their language: keep one of
+                // the two filled.
                 if lang.is_empty() && title.is_empty() {
                     lang = nova_ui::backend_text::track_label(id);
                 } else if lang.is_empty() {
@@ -3735,14 +3749,26 @@ impl Player {
             .take(200)
             .enumerate()
         {
-            if !sub_rows.iter().any(|row| {
-                row.title.as_str() == subtitle.title && row.lang.as_str() == subtitle.language
-            }) {
+            if !raw_subtitles
+                .iter()
+                .any(|(title, lang)| *title == subtitle.title && *lang == subtitle.language)
+            {
+                // Addon subtitles read by language, with the release name
+                // as the second line (the menu groups them under "From addons").
+                let named = track_names::track_text(&track_names::TrackFacts {
+                    lang: &subtitle.language,
+                    ..Default::default()
+                });
+                let lang = if named.lang.is_empty() {
+                    subtitle.title.clone()
+                } else {
+                    named.lang
+                };
                 sub_rows.push(TrackRow {
                     index: -2 - index as i32,
-                    lang: subtitle.language.clone().into(),
-                    title: subtitle.title.clone().into(),
-                    codec: Default::default(),
+                    lang: lang.into(),
+                    title: Default::default(),
+                    codec: subtitle.title.clone().into(),
                     selected: false,
                 });
             }
@@ -3773,6 +3799,7 @@ impl Player {
         app.set_sub_tracks(Rc::new(VecModel::from(sub_rows)).into());
         app.set_sub_track_label(sub_label);
         app.set_sub_off(sub_off);
+        app.set_sub_format(if sub_off { 0 } else { sub_format });
         app.set_audio_track_label(audio_label);
     }
 
@@ -4089,6 +4116,7 @@ impl Player {
             app.set_decoder_selected(-1);
             app.set_sub_track_label(slint::SharedString::default());
             app.set_sub_off(false);
+            app.set_sub_format(0);
             app.set_audio_track_label(slint::SharedString::default());
             // Playback fullscreen belongs to this overlay on every platform.
             // Returning to the catalog also restores Android safe-area insets.

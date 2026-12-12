@@ -1,13 +1,17 @@
-import { InterfaceStyle, Theme, SettingsStyle, Anim } from "@NovaUiShared";
+import { InterfaceStyle, Theme, SettingsStyle, Anim, Effects } from "@NovaUiShared";
 import { IcMusic, IcCaptions, IcPlay, IcSettingsGear, IcCheck, IcChevronRight } from "icons.slint";
 
-// Shared category/track row: measured title, optional secondary text, and a
-// soft selected surface. Only categories get a chevron; tracks are direct picks.
+// Shared category/track row for every player menu: 50px, a 14px name with an
+// optional 12px second line, and an optional value on the right. The current
+// choice reads in accent with a check (no filled row). Only categories get a
+// chevron; tracks are direct picks.
 export component MenuRow inherits Rectangle {
     in property <image> icon;
     in property <int> icon_kind: 0; // 0 none, 1 audio, 2 captions, 3 speed, 4 decoder
     in property <string> label;
     in property <string> value;
+    // Right-aligned current value (the gear's rows: "English", "1.00×").
+    in property <string> trailing;
     in property <bool> selected: false;
     in property <bool> focused: false;
     in property <bool> submenu: false;
@@ -29,58 +33,77 @@ export component MenuRow inherits Rectangle {
     }
 
     opacity: root.enabled ? 1 : 0.45;
-    property <length> label_x: root.icon.width == 0 && root.icon_kind == 0 ? 14px : 50px;
+    property <bool> motion: Anim.enabled && !Effects.reduced;
+    property <length> label_x: root.icon.width == 0 && root.icon_kind == 0 ? 12px : 46px;
     property <length> label_h: Math.min(InterfaceStyle.tv ? 60px : 40px, row_label.preferred-height);
-    property <length> text_h: root.label_h + (root.value != "" ? (InterfaceStyle.tv ? 28px : 20px) : 0px);
-    height: Math.max(60px, root.text_h + 20px);
+    property <length> text_h: root.label_h + (root.value != "" ? (InterfaceStyle.tv ? 26px : 18px) : 0px);
+    // Room on the right for the check / chevron and the trailing value.
+    property <length> end_w: (root.submenu || root.selected || root.trailing == "" ? 36px : 12px)
+        + (root.trailing != "" ? Math.min(trailing_text.preferred-width, root.width * 0.42) + 8px : 0px);
+    height: Math.max(InterfaceStyle.tv ? 64px : 50px, root.text_h + 16px);
     border-radius: 10px;
     border-width: root.focused || (row_focus.has-focus && SettingsStyle.keyboard-mode) ? 2px : 0px;
     border-color: Theme.current.focus_ring;
-    background: root.selected ? Theme.current.selection_fill
-        : row_t.has-hover ? Theme.current.control_hover : transparent;
+    background: row_t.pressed ? Theme.current.control_hover
+        : row_t.has-hover ? Theme.current.control
+        : transparent;
+    animate background { duration: root.motion ? 120ms : 0ms; easing: ease-out; }
 
     icon_host := Rectangle {
-        x: 14px; width: 24px; height: 100%;
+        x: 12px; width: 22px; height: 100%;
         if root.icon.width > 0: Image {
             width: 24px; height: 24px; y: (parent.height - self.height) / 2;
-            source: root.icon; image-fit: contain; colorize: Theme.current.accent_soft;
+            source: root.icon; image-fit: contain; colorize: Theme.current.text_secondary;
         }
         if root.icon.width == 0 && root.icon_kind == 1: IcMusic {
             width: 22px; height: 22px; y: (parent.height - self.height) / 2;
-            fill: Theme.current.accent_soft;
+            fill: Theme.current.text_secondary;
         }
         if root.icon.width == 0 && root.icon_kind == 2: IcCaptions {
             width: 22px; height: 22px; y: (parent.height - self.height) / 2;
-            fill: Theme.current.accent_soft;
+            fill: Theme.current.text_secondary;
         }
         if root.icon.width == 0 && root.icon_kind == 3: IcPlay {
             width: 22px; height: 22px; y: (parent.height - self.height) / 2;
-            fill: Theme.current.accent_soft;
+            fill: Theme.current.text_secondary;
         }
         if root.icon.width == 0 && root.icon_kind == 4: IcSettingsGear {
             width: 22px; height: 22px; y: (parent.height - self.height) / 2;
-            fill: Theme.current.accent_soft;
+            fill: Theme.current.text_secondary;
         }
     }
     row_label := Text {
         x: root.label_x; y: (root.height - root.text_h) / 2;
-        width: Math.max(0px, root.width - root.label_x - 40px);
+        width: Math.max(0px, root.width - root.label_x - root.end_w);
         height: root.label_h;
-        text: root.label; color: Theme.current.text_bright;
-        font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: 600;
+        text: root.label;
+        color: root.selected ? Theme.current.accent_soft : Theme.current.text_bright;
+        animate color { duration: root.motion ? Anim.control_state : 0ms; easing: ease-out; }
+        font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: root.selected ? 600 : 500;
         wrap: word-wrap; overflow: elide;
     }
+    trailing_text := Text {
+        visible: root.trailing != "";
+        width: Math.min(self.preferred-width, root.width * 0.42);
+        x: root.width - (root.submenu || root.selected ? 36px : 12px) - self.width;
+        y: (root.height - self.height) / 2;
+        text: root.trailing; color: Theme.current.text_secondary;
+        font-size: InterfaceStyle.tv ? 18px : 13px; overflow: elide;
+        horizontal-alignment: right;
+    }
     if root.value != "": Text {
-        x: root.label_x; y: row_label.y + root.label_h + 4px;
+        x: root.label_x; y: row_label.y + root.label_h + 2px;
         width: row_label.width; height: InterfaceStyle.tv ? 24px : 16px;
         text: root.value; color: Theme.current.text_secondary;
         font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide;
     }
     // Retain the glyphs so both selection and deselection can fade without
     // moving the label or rebuilding the row's native focus target.
+    // The check fades in with a small pop when this row becomes the choice.
     checkmark := IcCheck {
         x: root.width - 30px; y: (root.height - self.height) / 2;
         width: 18px; height: 18px; fill: Theme.current.accent_soft;
+        transform-scale: 0.6 + 0.4 * self.opacity;
         private property <float> target-opacity: root.selected ? 1 : 0;
         private property <float> state-opacity: self.target-opacity;
         private property <bool> state-motion: Anim.enabled;

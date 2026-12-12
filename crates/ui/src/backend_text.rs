@@ -277,6 +277,12 @@ pub fn tr(english: &str) -> &str {
         }
         "Subtitle" => "Titl",
         "Included with stream" => "Uključeno uz izvor",
+        "Mono" => "Mono",
+        "Stereo" => "Stereo",
+        "styled" => "stilizirani",
+        "image" => "slikovni",
+        "Hearing impaired" => "Za osobe oštećena sluha",
+        "Forced" => "Prisilni",
         "Cast to a device" => "Emitiraj na uređaj",
         "Connecting to receiver" => "Povezivanje s prijamnikom",
         "Connected to {}" => "Povezano s {}",

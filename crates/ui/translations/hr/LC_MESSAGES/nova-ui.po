@@ -6534,3 +6534,84 @@ msgstr "Gumbi, oznake i filteri"
 
 msgid "On the episode image, or in the text below it"
 msgstr "Na slici epizode ili u tekstu ispod nje"
+
+msgid "Saved for this series"
+msgstr "Spremljeno za ovu seriju"
+
+msgid "Saved for this movie"
+msgstr "Spremljeno za ovaj film"
+
+msgid "Changes are kept for this series."
+msgstr "Promjene se spremaju za ovu seriju."
+
+msgid "Changes are kept for this movie."
+msgstr "Promjene se spremaju za ovaj film."
+
+msgid "Changes are kept for this title."
+msgstr "Promjene se spremaju za ovaj naslov."
+
+msgid "Filter subtitles"
+msgstr "Filtriraj titlove"
+
+msgid "From addons"
+msgstr "Iz dodataka"
+
+msgid "Fill"
+msgstr "Ispuni"
+
+msgid "Stretch"
+msgstr "Rastegni"
+
+msgid "Fit"
+msgstr "Prilagodi"
+
+msgid "Default {}"
+msgstr "Zadano {}"
+
+msgid "Prompt"
+msgstr "Upit"
+
+msgid "Chapters, timer…"
+msgstr "Poglavlja, mjerač…"
+
+msgid "Kept for this series. Default follows the Stereo downmix setting above."
+msgstr "Sprema se za ovu seriju. Zadano prati postavku Stereo miksanje iznad."
+
+msgid "Kept for this movie. Default follows the Stereo downmix setting above."
+msgstr "Sprema se za ovaj film. Zadano prati postavku Stereo miksanje iznad."
+
+msgid "Kept for this title. Default follows the Stereo downmix setting above."
+msgstr "Sprema se za ovaj naslov. Zadano prati postavku Stereo miksanje iznad."
+
+msgid "Scaling"
+msgstr "Skaliranje"
+
+msgid "Aspect ratio"
+msgstr "Omjer slike"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Detected once per video"
+msgstr "Otkriva se jednom po videozapisu"
+
+msgid "Reset goes back to Settings → Player."
+msgstr "Poništi vraća postavke iz Postavke → Reproduktor."
+
+msgid "This subtitle has its own styling, so size, colour, outline and background don't change it."
+msgstr "Ovi titlovi imaju vlastiti stil pa ih veličina, boja, obrub i pozadina ne mijenjaju."
+
+msgid "This subtitle is made of images, so only its timing can change."
+msgstr "Ovi su titlovi slike pa se može mijenjati samo njihov tajming."
+
+msgid "Use my style for this series"
+msgstr "Koristi moj stil za ovu seriju"
+
+msgid "Use my style for this movie"
+msgstr "Koristi moj stil za ovaj film"
+
+msgid "Use my style for this title"
+msgstr "Koristi moj stil za ovaj naslov"
+
+msgid "Default goes back to Settings → Player."
+msgstr "Zadano vraća brzinu iz Postavke → Reproduktor."

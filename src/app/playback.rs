@@ -2132,6 +2132,11 @@ impl Bridge {
             let titled = !context.media_id.is_empty() && !context.media_type.is_empty();
             osd.set_title_actions_available(titled);
             osd.set_title_episodes_available(titled && context.media_type != "movie");
+            osd.set_title_kind(match context.media_type.as_str() {
+                "movie" => 1,
+                "" => 0,
+                _ => 2,
+            });
             app.set_screenshot_busy(false);
             app.set_screenshot_notice(SharedString::default());
         }

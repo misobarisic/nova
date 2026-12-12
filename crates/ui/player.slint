@@ -176,10 +176,12 @@ component TrackMenu inherits Rectangle {
         if root.entry_motion { entry_timer.start(); } else { root.entry_progress = 1; }
         if root.open_motion { open_timer.start(); } else { root.open_progress = 1; }
     }
-    // The card grows from the button it sits above and fades in.
-    private property <bool> open_motion: Anim.enabled && Anim.player;
+    // The card fades in, rises 8px (callers read `reveal` for the offset)
+    // and settles from 0.98 at the button's corner.
+    private property <bool> open_motion: Anim.enabled && Anim.player && !Effects.reduced;
     private property <float> open_progress: 0;
-    animate open_progress { duration: root.open_motion ? Anim.player_slide : 0ms; easing: ease-out; }
+    out property <float> reveal: root.open_progress;
+    animate open_progress { duration: root.open_motion ? 220ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     open_timer := Timer {
         interval: 1ms; running: false;
         triggered => { self.stop(); root.open_progress = 1; }
@@ -200,10 +202,11 @@ component TrackMenu inherits Rectangle {
     // True when mpv's sid is `no`: no row carries `selected`, so Off needs its own flag.
     in property <bool> off_selected: false;
     in property <string> secondary_label;
+    in property <string> title;
     in property <length> max_w: 340px;
     in property <length> max_h: InterfaceStyle.tv ? 440px : 320px;
-    // Subtitle navigation starts with two shortcuts, then Off and the tracks.
-    // Audio navigation starts directly at its first track.
+    // Subtitle navigation: Off, the tracks, then Appearance & timing and
+    // Second subtitles. Audio navigation starts directly at its first track.
     in property <int> focused_idx: -1;
     callback pick(int);
     callback subtitle_tool_requested(int);
@@ -213,13 +216,27 @@ component TrackMenu inherits Rectangle {
         else if top + h > menu_scroll.height { menu_scroll.content-y = Math.max(Math.min(0px, menu_scroll.height - menu_scroll.content-height), menu_scroll.content-y - (top + h - menu_scroll.height)); }
     }
 
-    width: Math.min(InterfaceStyle.tv ? 500px : 340px, self.max_w);
-    height: menu_scroll.height;
+    property <length> header_h: InterfaceStyle.tv ? 56px : 44px;
+    // Streams and addons can bring dozens of subtitles: past eight, a
+    // filter field narrows the list by language, name or detail.
+    property <bool> searchable: root.with_off_row && root.tracks.length > 8;
+    property <length> search_h: root.searchable ? (InterfaceStyle.tv ? 64px : 50px) : 0px;
+    property <string> query: root.searchable ? filter_field.full-text.to-lowercase() : "";
+    pure function matches(t: TrackRow) -> bool {
+        return root.query == ""
+            || t.lang.to-lowercase().starts-with(root.query)
+            || t.title.to-lowercase().starts-with(root.query)
+            || t.codec.to-lowercase().starts-with(root.query);
+    }
+    width: Math.min(InterfaceStyle.tv ? 500px : 320px, self.max_w);
+    // Divider + two 50px tool rows + bottom padding.
+    property <length> footer_h: root.with_off_row ? 13px + 2 * (InterfaceStyle.tv ? 64px : 50px) + 6px : 0px;
+    height: root.header_h + root.search_h + menu_scroll.height + root.footer_h;
     background: Theme.current.player_menu;
     border-radius: 16px;
     opacity: root.open_progress;
-    transform-scale: 0.92 + 0.08 * root.open_progress;
-    transform-origin: { x: root.width / 2, y: root.height };
+    transform-scale: 0.98 + 0.02 * root.open_progress;
+    transform-origin: { x: root.width, y: root.height };
     // Incoming return motion stays inside the current card's input bounds.
     clip: true;
     border-width: 1px;
@@ -230,34 +247,73 @@ component TrackMenu inherits Rectangle {
     // Swallow clicks on the card itself so they don't reach the video.
     TouchArea { width: 100%; height: 100%; }
 
+    Text {
+        x: 18px; y: 0px; width: parent.width - 36px; height: root.header_h;
+        text: root.title; vertical-alignment: center; overflow: elide;
+        color: Theme.current.text_bright;
+        font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600;
+    }
+
+    filter_field := SearchField {
+        visible: root.searchable;
+        x: 12px; y: root.header_h; width: parent.width - 24px;
+        height: root.searchable ? root.search_h - 10px : 0px;
+        placeholder-text: @tr("Filter subtitles");
+    }
+
+    // Subtitle tools stay pinned under the list, however long it is.
+    if root.with_off_row: tools_footer := VerticalLayout {
+        x: 0px; y: root.header_h + root.search_h + menu_scroll.height;
+        width: root.width;
+        padding-left: 6px; padding-right: 6px; padding-bottom: 6px;
+        spacing: 0px;
+        Rectangle {
+            height: 13px;
+            Rectangle { x: 12px; y: 6px; width: parent.width - 24px; height: 1px; background: Theme.current.player_menu_border; }
+        }
+        MenuRow {
+            icon: @image-url("../../assets/icons/player/sliders-horizontal.svg");
+            label: @tr("Appearance & timing");
+            submenu: true;
+            focused: root.kb_active && root.focused_idx == root.tracks.length + 1;
+            activate => { root.subtitle_tool_requested(5); }
+        }
+        MenuRow {
+            icon: @image-url("../../assets/icons/player/languages.svg");
+            label: @tr("Second subtitles");
+            trailing: root.secondary_label != "" ? root.secondary_label : @tr("Off");
+            submenu: true;
+            focused: root.kb_active && root.focused_idx == root.tracks.length + 2;
+            activate => { root.subtitle_tool_requested(8); }
+        }
+    }
+
     menu_scroll := ScrollView {
         x: root.entry_motion ? -28px * (1 - root.entry_progress) : 0px;
+        y: root.header_h + root.search_h;
         opacity: root.entry_motion ? root.entry_progress : 1;
         width: 100%;
-        height: Math.min(menu_col.preferred-height, root.max_h);
+        height: Math.min(menu_col.preferred-height, Math.max(0px, root.max_h - root.header_h - root.search_h - root.footer_h));
         // Touch devices scroll by dragging (there is no wheel): the
         // fluent-style ScrollView disables drag-pan by default, so opt
         // in explicitly.
         mouse-drag-pan-enabled: true;
 
         menu_col := VerticalLayout {
-            padding: 8px;
-            spacing: 4px;
+            padding: 6px;
+            padding-top: 0px;
+            spacing: 0px;
 
-            if root.with_off_row: SubtitleShortcuts {
-                secondary_label: root.secondary_label;
-                focused_idx: root.kb_active ? root.focused_idx : -1;
-                opened(page) => { root.subtitle_tool_requested(page); }
-                reveal(y, h) => { root.reveal_row(y, h); }
+            if root.subtitle_addon_status > 0: Rectangle {
+                height: addon_note.preferred-height + 12px;
+                addon_note := SubtitleAddonStatus { x: 12px; width: parent.width - 24px; status: root.subtitle_addon_status; }
             }
-
-            if root.subtitle_addon_status > 0: SubtitleAddonStatus { status: root.subtitle_addon_status; }
 
             if with_off_row: MenuRow {
                 reveal(y, h) => { root.reveal_row(y, h); }
                 label: @tr("Off");
                 selected: root.off_selected;
-                focused: root.kb_active && root.focused_idx == 2;
+                focused: root.kb_active && root.focused_idx == 0;
                 activate => { pick(-1); }
             }
 
@@ -268,20 +324,39 @@ component TrackMenu inherits Rectangle {
                     text: @tr("No tracks available.");
                     color: Theme.current.text_player_muted;
                     font-size: InterfaceStyle.tv ? 20px : 13px;
-                    x: 16px;
+                    x: 12px;
                     vertical-alignment: center;
                 }
             }
 
-            for track[i] in tracks: MenuRow {
-                reveal(y, h) => { root.reveal_row(y, h); }
-                icon_kind: row_icon;
-                label: track.lang + (track.title != "" ? " — " + track.title : "");
-                value: track.codec;
-                selected: track.selected;
-                focused: root.kb_active && root.focused_idx == i + (root.with_off_row ? 3 : 0);
-                activate => { pick(track.index); }
+            for track[i] in tracks: track_slot := Rectangle {
+                // Addon subtitles (negative menu IDs) follow the stream's own.
+                property <bool> group_start: track.index <= -2 && (i == 0 || root.tracks[i - 1].index > -2);
+                property <bool> shown: root.matches(track);
+                property <length> group_h: self.group_start ? (InterfaceStyle.tv ? 40px : 30px) : 0px;
+                height: self.shown ? self.group_h + track_row.height : 0px;
+                clip: true;
+                if track_slot.group_start: Text {
+                    x: 12px; y: 0px; width: track_slot.width - 24px; height: track_slot.group_h;
+                    text: @tr("From addons"); vertical-alignment: center;
+                    color: Theme.current.text_secondary;
+                    font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600;
+                }
+                track_row := MenuRow {
+                    y: parent.group_h;
+                    reveal(y, h) => { root.reveal_row(y, h); }
+                    // The track's own name ("Commentary"), else its language;
+                    // the second line carries layout and format.
+                    label: track.title != "" ? track.title : track.lang;
+                    value: track.codec;
+                    selected: track.selected;
+                    enabled: parent.shown;
+                    focused: root.kb_active && root.focused_idx == i + (root.with_off_row ? 1 : 0);
+                    activate => { pick(track.index); }
+                }
             }
+
+
         }
     }
 }
@@ -310,12 +385,12 @@ component PictureStepRow inherits Rectangle {
         interval: 1ms; running: false;
         triggered => { self.stop(); if root.focused { root.reveal(root.absolute-position.y, root.height); } }
     }
-    height: InterfaceStyle.tv ? 72px : 60px;
+    height: InterfaceStyle.tv ? 72px : 54px;
     border-radius: 10px;
     border-width: root.focused ? 2px : 0px;
     border-color: Theme.current.focus_ring;
     HorizontalLayout {
-        padding-left: 14px; padding-right: 8px; spacing: 8px;
+        padding-left: 0px; padding-right: 0px; spacing: 8px;
         VerticalLayout {
             alignment: center; spacing: 4px; horizontal-stretch: 1;
             Text { text: root.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: 600; overflow: elide; }
@@ -366,6 +441,7 @@ component TitleActions inherits VerticalLayout {
     private property <bool> usable: PlayerOsdBridge.title_actions_available && !PartyBridge.active && !PartyBridge.busy;
     MenuRow {
         reveal(y, h) => { root.reveal(y, h); }
+        icon: @image-url("../../assets/icons/player/play.svg");
         label: @tr("Choose streams");
         value: @tr("All available streams");
         enabled: root.usable;
@@ -391,12 +467,167 @@ component TitleActions inherits VerticalLayout {
     }
     MenuRow {
         reveal(y, h) => { root.reveal(y, h); }
+        icon: @image-url("../../assets/icons/menus/about.svg");
         label: @tr("Show info");
         value: @tr("Open the title page");
         enabled: root.usable;
         focused: root.focused_idx == (PlayerOsdBridge.title_episodes_available ? 3 : 2);
         activate => { root.info(); }
     }
+}
+
+// A text action on the right of a menu header (Picture "Reset", Speed
+// "Default 1.00×"); dims when there is nothing to reset.
+component MenuHeaderAction inherits Rectangle {
+    in property <string> label;
+    in property <bool> usable: true;
+    in property <bool> focused;
+    callback clicked();
+    width: action_label.preferred-width + 20px;
+    height: InterfaceStyle.tv ? 48px : 30px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    background: action_touch.has-hover && root.usable ? Theme.current.control_hover : transparent;
+    animate background { duration: Anim.enabled ? 120ms : 0ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.usable;
+    accessible-action-default => { if root.usable { root.clicked(); } }
+    action_label := Text {
+        text: root.label;
+        color: root.usable ? Theme.current.accent_soft : Theme.current.text_player_muted;
+        animate color { duration: Anim.enabled ? 160ms : 0ms; }
+        font-size: InterfaceStyle.tv ? 20px : 13px; font-weight: 600;
+        width: 100%; height: 100%;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    action_touch := TouchArea {
+        enabled: root.usable; mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Picture → Scaling: four equal choices on one track; the accent pill
+// slides to the current one.
+component MenuSegmented inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> current: 0;
+    // Keyboard row index of the focused segment (-1: none).
+    in property <int> focused_segment: -1;
+    callback picked(int);
+    property <bool> motion: Anim.enabled && !Effects.reduced;
+    property <length> seg_w: (self.width - 8px) / Math.max(1, root.labels.length);
+    height: InterfaceStyle.tv ? 52px : 38px;
+    border-radius: self.height / 2;
+    background: Theme.current.control;
+    Rectangle {
+        x: 4px + root.current * root.seg_w; y: 4px;
+        width: root.seg_w; height: parent.height - 8px;
+        border-radius: self.height / 2;
+        background: Theme.current.selection_fill;
+        animate x { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    }
+    for label[i] in root.labels: Rectangle {
+        x: 4px + i * root.seg_w; y: 4px;
+        width: root.seg_w; height: parent.height - 8px;
+        border-radius: self.height / 2;
+        border-width: root.focused_segment == i ? 2px : 0px;
+        border-color: Theme.current.focus_ring;
+        background: seg_touch.has-hover && root.current != i ? Theme.current.control_hover : transparent;
+        animate background { duration: root.motion ? 120ms : 0ms; }
+        accessible-role: button;
+        accessible-label: label;
+        accessible-checked: root.current == i;
+        accessible-action-default => { root.picked(i); }
+        Text {
+            text: label; horizontal-alignment: center; vertical-alignment: center;
+            width: 100%; height: 100%; overflow: elide;
+            color: root.current == i ? Theme.current.text_bright : Theme.current.text_secondary;
+            animate color { duration: root.motion ? Anim.control_state : 0ms; }
+            font-size: InterfaceStyle.tv ? 18px : 13px; font-weight: root.current == i ? 600 : 500;
+        }
+        seg_touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+    }
+}
+
+// Picture → Aspect ratio: one compact pill per choice.
+component MenuChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    property <bool> motion: Anim.enabled && !Effects.reduced;
+    height: InterfaceStyle.tv ? 48px : 34px;
+    min-width: chip_text.preferred-width + (InterfaceStyle.tv ? 28px : 20px);
+    horizontal-stretch: 1;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    background: root.selected ? Theme.current.selection_fill
+        : chip_touch.has-hover ? Theme.current.control_hover : Theme.current.control;
+    animate background { duration: root.motion ? Anim.control_state : 0ms; easing: ease-out; }
+    transform-scale: chip_touch.pressed ? 0.96 : 1;
+    animate transform-scale { duration: root.motion ? 120ms : 0ms; easing: ease-out; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    chip_text := Text {
+        text: root.label; horizontal-alignment: center; vertical-alignment: center;
+        width: 100%; height: 100%;
+        color: root.selected ? Theme.current.text_bright : Theme.current.text_secondary;
+        font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600;
+    }
+    chip_touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A menu row with an on/off switch on the right (Picture → Crop black bars).
+component MenuSwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> on;
+    in property <bool> focused;
+    callback toggled();
+    callback reveal(length, length);
+    property <bool> motion: Anim.enabled && !Effects.reduced;
+    changed focused => { if root.focused { reveal_timer.start(); } }
+    reveal_timer := Timer {
+        interval: 1ms; running: false;
+        triggered => { self.stop(); if root.focused { root.reveal(root.absolute-position.y, root.height); } }
+    }
+    height: Math.max(InterfaceStyle.tv ? 64px : 50px, switch_text.preferred-height + 16px);
+    border-radius: 10px;
+    border-width: root.focused ? 2px : 0px;
+    border-color: Theme.current.focus_ring;
+    background: switch_touch.has-hover ? Theme.current.control : transparent;
+    animate background { duration: root.motion ? 120ms : 0ms; }
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => { root.toggled(); }
+    in property <length> inset: 12px;
+    switch_text := VerticalLayout {
+        x: root.inset; width: parent.width - root.inset - 64px;
+        alignment: center; spacing: 2px;
+        Text { text: root.label; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: 500; overflow: elide; }
+        if root.value != "": Text { text: root.value; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; }
+    }
+    Rectangle {
+        x: parent.width - self.width - root.inset; y: (parent.height - self.height) / 2;
+        width: InterfaceStyle.tv ? 52px : 40px; height: InterfaceStyle.tv ? 30px : 24px;
+        border-radius: self.height / 2;
+        background: root.on ? Theme.current.accent : Theme.current.control_hover;
+        animate background { duration: root.motion ? 180ms : 0ms; easing: ease-out; }
+        Rectangle {
+            width: parent.height - 6px; height: self.width; y: 3px;
+            x: root.on ? parent.width - self.width - 3px : 3px;
+            border-radius: self.width / 2;
+            background: root.on ? Theme.current.on_accent : Theme.current.text_bright;
+            animate x { duration: root.motion ? 200ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        }
+    }
+    switch_touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
 }
 
 component SettingsMenu inherits Rectangle {
@@ -410,7 +641,7 @@ component SettingsMenu inherits Rectangle {
     // place: the card is shown at once and only its page slides in, so no
     // frame passes with neither panel painted.
     private property <float> open_progress: root.reveal_direct_subtitle_tool ? 1 : 0;
-    animate open_progress { duration: root.page_motion ? Anim.player_slide : 0ms; easing: ease-out; }
+    animate open_progress { duration: root.page_motion ? 220ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     open_timer := Timer {
         interval: 1ms; running: false;
         triggered => { self.stop(); root.open_progress = 1; }
@@ -437,6 +668,8 @@ component SettingsMenu inherits Rectangle {
     property <bool> anchored: !root.narrow && root.height >= 320px
         && root.anchor_y - root.top_inset >= 280px;
     property <length> top_inset: root.safe_top + 16px;
+    // Phones (not TV) get a bottom sheet instead of the centred card.
+    property <bool> sheet: !root.anchored && !InterfaceStyle.tv;
     property <length> card_limit: Math.max(0px, root.anchored
         ? root.anchor_y - root.top_inset - 24px : root.height - root.top_inset - 16px);
     // Current submenu: 0 = root, 1 = hardware decoding (Android/Windows/Linux), 2 =
@@ -469,14 +702,14 @@ component SettingsMenu inherits Rectangle {
         page_reveal_timer.stop();
         if root.page_motion { page_reveal_timer.start(); }
     }
-    private property <bool> page_motion: Anim.enabled && Anim.player;
+    private property <bool> page_motion: Anim.enabled && Anim.player && !Effects.reduced;
     private property <bool> page_revealed: true;
     private property <int> previous_page: 0;
     private property <int> page_direction: 1;
     private property <float> page_progress: 1;
     animate page_progress {
-        duration: root.page_motion && root.page_revealed ? Anim.player_slide : 0ms;
-        easing: ease-out;
+        duration: root.page_motion && root.page_revealed ? 240ms : 0ms;
+        easing: cubic-bezier(0.2, 0.8, 0.2, 1);
     }
     changed page_motion => {
         if !root.page_motion {
@@ -539,6 +772,9 @@ component SettingsMenu inherits Rectangle {
     pure callback format_time(float) -> string;
     in property <string> sub_label: "";
     in property <bool> sub_off: false;
+    // 0 text (or off), 1 styled ASS/SSA, 2 image-based: see the notice on
+    // the appearance page.
+    in property <int> sub_format: 0;
     in property <string> audio_label: "";
     in property <bool> audio_preference_saved: false;
     in property <bool> subtitle_preference_saved: false;
@@ -583,12 +819,10 @@ component SettingsMenu inherits Rectangle {
     width: 100%;
     height: 100%;
 
-    function picture_scale_label(i: int) -> string {
-        return i == 1 ? @tr("Fill screen (crop)") : i == 2 ? @tr("Stretch") : i == 3 ? @tr("Original size") : @tr("Fit to screen");
-    }
     function picture_summary() -> string {
         let aspect = PlayerOsdBridge.picture_aspect;
-        return root.picture_scale_label(PlayerOsdBridge.picture_scale)
+        let scale = PlayerOsdBridge.picture_scale;
+        return (scale == 1 ? @tr("Fill") : scale == 2 ? @tr("Stretch") : scale == 3 ? @tr("Original") : @tr("Fit"))
             + (aspect == 0 ? "" : " · " + root.picture_aspects[aspect])
             + (PlayerOsdBridge.picture_zoom == 1.0 ? "" : " · " + Math.round(PlayerOsdBridge.picture_zoom * 100) + "%")
             + (PlayerOsdBridge.picture_rotate == 0 ? "" : " · " + PlayerOsdBridge.picture_rotate * 90 + "°");
@@ -630,8 +864,10 @@ component SettingsMenu inherits Rectangle {
     }
 
     card := Rectangle {
-        width: Math.max(0px, Math.min(InterfaceStyle.tv ? 560px : root.direct ? 320px : (root.anchored ? 400px : 380px),
-            root.width - root.safe_left - root.safe_right - 32px));
+        // One panel width for every player menu (TV keeps its larger sheet).
+        width: root.sheet ? Math.min(560px, root.width - root.safe_left - root.safe_right)
+            : Math.max(0px, Math.min(InterfaceStyle.tv ? 560px : root.direct ? 320px : 340px,
+                root.width - root.safe_left - root.safe_right - 32px));
         private property <length> content_height: card_col.preferred-height;
         private property <length> animated_height: self.content_height;
         // Explicit endpoints let motion disablement finish an existing resize;
@@ -644,16 +880,20 @@ component SettingsMenu inherits Rectangle {
             ? Math.clamp(root.direct ? root.anchor_x - self.width / 2 : root.anchor_x - self.width, 16px + root.safe_left,
                 Math.max(16px + root.safe_left, root.width - root.safe_right - 16px - self.width))
             : root.safe_left + (root.width - root.safe_left - root.safe_right - self.width) / 2;
-        y: root.anchored ? Math.max(root.top_inset, root.anchor_y - 24px - self.height)
+        // Rises 8px into place above its button as it opens.
+        y: root.anchored ? Math.max(root.top_inset, root.anchor_y - 12px - self.height) + 8px * (1 - root.open_progress)
+            : root.sheet ? root.height - self.height + (1 - root.open_progress) * Math.min(self.height, 240px)
             : root.top_inset + Math.max(0px, (root.height - root.top_inset - 16px - self.height) / 2);
         background: Theme.current.player_menu;
-        border-radius: root.direct ? 14px : 16px;
-        border-width: 1px;
+        border-radius: root.sheet ? 0px : 16px;
+        border-top-left-radius: 20px;
+        border-top-right-radius: 20px;
+        border-width: root.sheet ? 0px : 1px;
         border-color: Theme.current.player_menu_border;
         drop-shadow-blur: Effects.reduced ? 0px : 24px;
         drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
-        opacity: root.open_progress;
-        transform-scale: 0.92 + 0.08 * root.open_progress;
+        opacity: root.sheet ? Math.min(1, root.open_progress * 2) : root.open_progress;
+        transform-scale: root.sheet ? 1 : (root.anchored ? 0.98 : 0.96) + (root.anchored ? 0.02 : 0.04) * root.open_progress;
         transform-origin: root.anchored
             ? { x: Math.clamp(root.anchor_x - self.x, 0px, self.width), y: self.height }
             : { x: self.width / 2, y: self.height / 2 };
@@ -664,30 +904,46 @@ component SettingsMenu inherits Rectangle {
         // Swallow taps on the card so they don't reach the backdrop.
         TouchArea { width: 100%; height: 100%; }
 
+        // Sheet grab handle.
+        if root.sheet: Rectangle {
+            x: (parent.width - self.width) / 2; y: 8px;
+            width: 36px; height: 4px; border-radius: 2px;
+            background: Theme.current.text_player_muted;
+            opacity: 0.6;
+        }
+
         // The shared scroll viewport and keyboard owner survive page changes.
         card_col := VerticalLayout {
-            x: root.page_motion ? root.page_direction * 28px * (1 - root.page_progress) : 0px;
+            x: root.page_motion ? root.page_direction * 36px * (1 - root.page_progress) : 0px;
             width: parent.width;
             height: parent.height;
             opacity: root.page_motion ? root.page_progress : 1;
-            padding: root.direct ? 12px : 16px;
-            spacing: root.direct ? 8px : 12px;
+            padding: InterfaceStyle.tv ? 16px : 6px;
+            padding-top: InterfaceStyle.tv ? 16px : root.sheet ? 18px : 4px;
+            padding-bottom: root.sheet ? 14px : (InterfaceStyle.tv ? 16px : 6px);
+            spacing: InterfaceStyle.tv ? 12px : 2px;
             alignment: start;
 
             // ---- Header: title + back (submenu) / close ----
             settings_header := Rectangle {
-                height: Math.max(root.direct ? (InterfaceStyle.tv ? 44px : 32px) : (InterfaceStyle.tv ? 56px : 44px), settings_title.preferred-height);
+                height: Math.max(InterfaceStyle.tv ? 56px : 40px, settings_title.preferred-height);
 
                 HorizontalLayout {
-                    padding-left: 4px;
+                    padding-left: root.page != 0 && !root.direct ? 0px : 12px;
                     padding-right: 0px;
                     spacing: 6px;
 
                     if root.page != 0 && !root.direct: Rectangle {
-                        width: InterfaceStyle.tv ? 56px : 40px;
-                        height: InterfaceStyle.tv ? 56px : 40px;
-                        border-radius: 20px;
-                        background: back_touch.has-hover ? Theme.current.control_hover : Theme.current.control;
+                        width: InterfaceStyle.tv ? 56px : 32px;
+                        height: InterfaceStyle.tv ? 56px : 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.width / 2;
+                        background: back_touch.has-hover ? Theme.current.control_hover
+                            : InterfaceStyle.tv ? Theme.current.control : transparent;
+                        animate background { duration: Anim.enabled ? 120ms : 0ms; }
+                        accessible-role: button;
+                        accessible-label: @tr("Back");
+                        accessible-action-default => { root.back_requested(); }
 
                         back_touch := TouchArea {
                             width: 100%;
@@ -706,8 +962,8 @@ component SettingsMenu inherits Rectangle {
 
                     settings_title := Text {
                         text: root.page_title();
-                        color: root.direct ? Theme.current.text_player_secondary : Theme.current.text_bright;
-                        font-size: root.direct ? (InterfaceStyle.tv ? 18px : 13px) : 18px;
+                        color: Theme.current.text_bright;
+                        font-size: InterfaceStyle.tv ? 22px : 15px;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
@@ -724,8 +980,30 @@ component SettingsMenu inherits Rectangle {
                         vertical-alignment: center;
                     }
 
-                    // The compact speed popup dismisses on an outside tap.
-                    if !root.direct: Rectangle {
+                    // Picture's reset and Speed's return to the global default
+                    // (keyboard row 0 on both pages).
+                    if root.page == 12: VerticalLayout {
+                        alignment: center;
+                        MenuHeaderAction {
+                            label: @tr("Reset");
+                            usable: PlayerOsdBridge.picture_saved || !PlayerOsdBridge.picture_default;
+                            focused: root.focused_idx == 0;
+                            clicked => { PlayerOsdBridge.picture_set(0, 0); }
+                        }
+                    }
+                    if root.page == 4 && !(PartyBridge.active || PartyBridge.busy): VerticalLayout {
+                        alignment: center;
+                        MenuHeaderAction {
+                            label: @tr("Default {}", PlaybackSpeed.label(SettingsBridge.playback_speed));
+                            usable: root.speed_preference_saved;
+                            focused: root.focused_idx == 0;
+                            clicked => { root.restore_playback_default(2); }
+                        }
+                    }
+
+                    // Anchored menus close on an outside tap; the centred
+                    // phone card and TV keep an explicit close button.
+                    if !root.direct && (!root.anchored || InterfaceStyle.tv): Rectangle {
                         width: InterfaceStyle.tv ? 56px : 40px;
                         height: InterfaceStyle.tv ? 56px : 40px;
                         border-radius: 20px;
@@ -748,13 +1026,13 @@ component SettingsMenu inherits Rectangle {
                 }
             }
 
-            Rectangle { height: 1px; background: Theme.current.border_soft; }
+            if InterfaceStyle.tv: Rectangle { height: 1px; background: Theme.current.border_soft; }
 
             // ---- Rows for the current page (scrolls when the list is long) ----
             settings_scroll := Flickable {
                 width: 100%;
                 vertical-stretch: 0;
-                height: Math.max(0px, Math.min(pages_col.preferred-height, root.card_limit - settings_header.height - (root.direct ? 41px : 57px)));
+                height: Math.max(0px, Math.min(pages_col.preferred-height, root.card_limit - settings_header.height - (InterfaceStyle.tv ? 57px : root.sheet ? 34px : 12px)));
                 interactive: !SliderGesture.active;
                 mouse-drag-pan-enabled: !SliderGesture.hovered;
 
@@ -774,7 +1052,7 @@ component SettingsMenu inherits Rectangle {
                             icon_kind: 2; submenu: true;
                             icon: @image-url("../../assets/icons/player/captions.svg");
                             label: @tr("Audio & subtitles");
-                            value: root.audio_label == "" ? (root.sub_off ? "" : root.sub_label)
+                            trailing: root.audio_label == "" ? (root.sub_off ? "" : root.sub_label)
                                 : root.sub_off ? root.audio_label : root.audio_label + " · " + root.sub_label;
                             focused: root.focused_idx == 0;
                             activate => { root.page = 13; }
@@ -786,7 +1064,7 @@ component SettingsMenu inherits Rectangle {
                             icon: @image-url("../../assets/icons/player/gauge.svg");
                             label: @tr("Speed");
                             enabled: !PartyBridge.busy;
-                            value: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : PlaybackSpeed.label(root.playback_speed);
+                            trailing: PartyBridge.active ? PlaybackSpeed.label(PartyBridge.target_speed) : PlaybackSpeed.label(root.playback_speed);
                             focused: root.focused_idx == 1;
                             activate => { root.page = 4; }
                         }
@@ -795,7 +1073,7 @@ component SettingsMenu inherits Rectangle {
                             submenu: true;
                             icon: @image-url("../../assets/icons/player/ratio.svg");
                             label: @tr("Picture");
-                            value: root.picture_summary();
+                            trailing: root.picture_summary();
                             focused: root.focused_idx == 2;
                             activate => { root.page = 12; }
                         }
@@ -804,11 +1082,10 @@ component SettingsMenu inherits Rectangle {
                             icon_kind: 3; submenu: true;
                             icon: @image-url("../../assets/icons/player/skip-forward.svg");
                             label: @tr("Skipping");
-                            value: root.intro_skip_override_index < 0
-                                ? @tr("Default ({})", SettingsBridge.intro_skip_mode_index == 0 ? @tr("Off")
-                                    : SettingsBridge.intro_skip_mode_index == 1 ? @tr("Show skip prompt") : @tr("Auto skip"))
-                                : root.intro_skip_override_index == 0 ? @tr("Off")
-                                : root.intro_skip_override_index == 1 ? @tr("Show skip prompt") : @tr("Auto skip");
+                            // The effective mode; the Skipping page says whether
+                            // it is this title's or the default.
+                            property <int> skip_mode: root.intro_skip_override_index < 0 ? SettingsBridge.intro_skip_mode_index : root.intro_skip_override_index;
+                            trailing: self.skip_mode == 0 ? @tr("Off") : self.skip_mode == 1 ? @tr("Prompt") : @tr("Auto skip");
                             focused: root.focused_idx == 3;
                             activate => { root.page = 6; }
                         }
@@ -817,7 +1094,7 @@ component SettingsMenu inherits Rectangle {
                             submenu: true;
                             icon: @image-url("../../assets/icons/player/sliders-horizontal.svg");
                             label: @tr("More");
-                            value: @tr("Chapters, bookmarks, timer…");
+                            trailing: @tr("Chapters, timer…");
                             focused: root.focused_idx == 4;
                             activate => { root.page = 14; }
                         }
@@ -833,6 +1110,7 @@ component SettingsMenu inherits Rectangle {
 
                     // Audio & subtitles: the track pages plus the subtitle tools.
                     if root.page == 13: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%;
                         spacing: 4px;
                         MenuRow {
@@ -962,6 +1240,7 @@ component SettingsMenu inherits Rectangle {
                     }
 
                     if root.page == 11: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%;
                         spacing: 8px;
                         Text {
@@ -1007,7 +1286,7 @@ component SettingsMenu inherits Rectangle {
                             }
                             Text {
                                 width: 100%; height: self.preferred-height; min-width: 0px;
-                                text: @tr("Kept for this series or movie. Default follows the Stereo downmix setting above.");
+                                text: (PlayerOsdBridge.title_kind == 2 ? @tr("Kept for this series. Default follows the Stereo downmix setting above.") : PlayerOsdBridge.title_kind == 1 ? @tr("Kept for this movie. Default follows the Stereo downmix setting above.") : @tr("Kept for this title. Default follows the Stereo downmix setting above."));
                                 wrap: word-wrap; color: Theme.current.text_player_muted;
                                 font-size: InterfaceStyle.tv ? 20px : 13px;
                             }
@@ -1020,35 +1299,44 @@ component SettingsMenu inherits Rectangle {
                         }
                     }
 
+                    // Picture: compact scaling and ratio choices, steps, and
+                    // the crop switch. Keyboard rows keep their indices:
+                    // 0 reset (header), 1–4 scaling, 5–11 ratio, 12 zoom,
+                    // 13 rotation, 14 crop.
                     if root.page == 12: VerticalLayout {
                         width: 100%;
-                        spacing: 4px;
-                        MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            label: @tr("Use default picture");
-                            value: PlayerOsdBridge.picture_saved ? @tr("Changes are kept for this series or movie")
-                                : @tr("Default from Settings → Player");
-                            enabled: PlayerOsdBridge.picture_saved || !PlayerOsdBridge.picture_default;
-                            focused: root.focused_idx == 0;
-                            activate => { PlayerOsdBridge.picture_set(0, 0); }
+                        spacing: 8px;
+                        padding-left: 12px; padding-right: 12px; padding-bottom: 8px;
+                        Text { text: @tr("Scaling"); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600; }
+                        MenuSegmented {
+                            labels: [@tr("Fit"), @tr("Fill"), @tr("Stretch"), @tr("Original")];
+                            current: PlayerOsdBridge.picture_scale;
+                            focused_segment: root.focused_idx >= 1 && root.focused_idx <= 4 ? root.focused_idx - 1 : -1;
+                            picked(mode) => { PlayerOsdBridge.picture_set(1, mode); }
                         }
-                        Text { text: @tr("Scaling"); color: Theme.current.text_player_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; font-weight: 600; }
-                        for mode[i] in 4: MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            label: root.picture_scale_label(mode);
-                            selected: PlayerOsdBridge.picture_scale == mode;
-                            focused: root.focused_idx == 1 + mode;
-                            activate => { PlayerOsdBridge.picture_set(1, mode); }
+                        Rectangle { height: 2px; }
+                        Text { text: @tr("Aspect ratio"); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in 4: MenuChip {
+                                label: i == 0 ? @tr("Auto") : root.picture_aspects[i];
+                                selected: PlayerOsdBridge.picture_aspect == i;
+                                focused: root.focused_idx == 5 + i;
+                                clicked => { PlayerOsdBridge.picture_set(2, i); }
+                            }
                         }
-                        Text { text: @tr("Aspect ratio"); color: Theme.current.text_player_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; font-weight: 600; }
-                        for ratio[i] in root.picture_aspects: MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            label: ratio;
-                            selected: PlayerOsdBridge.picture_aspect == i;
-                            focused: root.focused_idx == 5 + i;
-                            activate => { PlayerOsdBridge.picture_set(2, i); }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for i in 3: MenuChip {
+                                label: root.picture_aspects[i + 4];
+                                selected: PlayerOsdBridge.picture_aspect == i + 4;
+                                focused: root.focused_idx == 9 + i;
+                                clicked => { PlayerOsdBridge.picture_set(2, i + 4); }
+                            }
+                            // Keeps the three chips the width of the row above.
+                            Rectangle { horizontal-stretch: 1; min-width: 0px; }
                         }
-                        Text { text: @tr("Zoom and rotation"); color: Theme.current.text_player_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; font-weight: 600; }
+                        Rectangle { height: 2px; }
                         PictureStepRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Zoom");
@@ -1067,13 +1355,20 @@ component SettingsMenu inherits Rectangle {
                             focused: root.focused_idx == 13;
                             stepped(d) => { PlayerOsdBridge.picture_set(4, d); }
                         }
-                        MenuRow {
+                        MenuSwitchRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
+                            inset: 0px;
                             label: @tr("Crop black bars");
-                            value: @tr("Finds bars built into the picture and fills the screen without them");
-                            selected: PlayerOsdBridge.picture_crop;
+                            value: @tr("Detected once per video");
+                            on: PlayerOsdBridge.picture_crop;
                             focused: root.focused_idx == 14;
-                            activate => { PlayerOsdBridge.picture_set(5, 0); }
+                            toggled => { PlayerOsdBridge.picture_set(5, 0); }
+                        }
+                        Text {
+                            text: PlayerOsdBridge.picture_saved ? PlayerOsdBridge.saved_for_title() + ". " + @tr("Reset goes back to Settings → Player.")
+                                : PlayerOsdBridge.kept_for_title();
+                            color: Theme.current.text_player_muted; wrap: word-wrap;
+                            font-size: InterfaceStyle.tv ? 18px : 12px;
                         }
                     }
 
@@ -1083,6 +1378,7 @@ component SettingsMenu inherits Rectangle {
                         reveal(y,h) => { root.reveal_row(y,h); }
                     }
                     if root.page == 8: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         spacing: 4px;
                         if root.subtitle_addon_status > 0: SubtitleAddonStatus { status: root.subtitle_addon_status; }
                         Text {
@@ -1099,7 +1395,7 @@ component SettingsMenu inherits Rectangle {
                         }
                         for track[i] in root.secondary_sub_tracks: MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
-                            label: track.lang + (track.title != "" ? " — " + track.title : "");
+                            label: track.title != "" ? track.title : track.lang;
                             value: track.codec; selected: track.selected;
                             focused: root.focused_idx == i + 1;
                             activate => { root.pick_secondary_sub_track(track.index); }
@@ -1126,6 +1422,7 @@ component SettingsMenu inherits Rectangle {
                     }
 
                     if root.page == 9: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         spacing: 6px;
                         note := SearchField {
                             roomy: true;
@@ -1229,6 +1526,7 @@ component SettingsMenu inherits Rectangle {
 
                     // Decoder submenu.
                     if root.page == 1: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%;
                         spacing: 4px;
                         Text {
@@ -1269,6 +1567,7 @@ component SettingsMenu inherits Rectangle {
 
                     // Subtitles submenu: Off + one row per track.
                     if root.page == 2: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%;
                         spacing: 4px;
                         SubtitleShortcuts {
@@ -1282,7 +1581,7 @@ component SettingsMenu inherits Rectangle {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Use global default");
                             value: root.subtitle_preference_saved
-                                ? @tr("Saved for this title") : @tr("Using global default");
+                                ? PlayerOsdBridge.saved_for_title() : @tr("Using global default");
                             selected: !root.subtitle_preference_saved;
                             focused: root.focused_idx == 2;
                             activate => { root.restore_playback_default(1); }
@@ -1298,7 +1597,7 @@ component SettingsMenu inherits Rectangle {
                         for t[i] in root.sub_tracks: MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 2;
-                            label: t.lang + (t.title != "" ? " — " + t.title : "");
+                            label: t.title != "" ? t.title : t.lang;
                             value: t.codec;
                             selected: t.selected;
                             focused: root.focused_idx == i + 4;
@@ -1321,7 +1620,7 @@ component SettingsMenu inherits Rectangle {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Use global default");
                             value: root.audio_preference_saved
-                                ? @tr("Saved for this title") : @tr("Using global default");
+                                ? PlayerOsdBridge.saved_for_title() : @tr("Using global default");
                             selected: !root.audio_preference_saved;
                             focused: root.focused_idx == 0;
                             activate => { root.restore_playback_default(0); }
@@ -1340,7 +1639,7 @@ component SettingsMenu inherits Rectangle {
                         for t[i] in root.audio_tracks: MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 1;
-                            label: t.lang + (t.title != "" ? " — " + t.title : "");
+                            label: t.title != "" ? t.title : t.lang;
                             value: t.codec;
                             selected: t.selected;
                             focused: root.focused_idx == i + 1;
@@ -1349,14 +1648,74 @@ component SettingsMenu inherits Rectangle {
                     }
 
                     if root.page == 5: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%; spacing: 12px;
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Use global defaults");
-                            value: root.subtitle_style_preference_saved ? @tr("Saved for this title") : @tr("Using global default");
+                            value: root.subtitle_style_preference_saved ? PlayerOsdBridge.saved_for_title() : @tr("Using global default");
                             selected: !root.subtitle_style_preference_saved;
                             focused: root.focused_idx == 0;
                             activate => { root.restore_playback_default(3); }
+                        }
+                        // Says when the current subtitle ignores these
+                        // controls: styled subtitles keep their own look
+                        // unless embedded styles are overridden; image
+                        // subtitles only follow timing.
+                        format_notice := Rectangle {
+                            property <bool> styled: root.sub_format == 1 && root.subtitle_style[6] < 0.5;
+                            property <bool> shown: self.styled || root.sub_format == 2;
+                            property <bool> motion: Anim.enabled && !Effects.reduced;
+                            height: self.shown ? notice_col.preferred-height : 0px;
+                            animate height { duration: self.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+                            clip: true;
+                            opacity: self.shown ? 1 : 0;
+                            animate opacity { duration: self.motion ? 200ms : 0ms; easing: ease-out; }
+                            notice_col := Rectangle {
+                                y: 0px; height: self.preferred-height;
+                                preferred-height: notice_layout.preferred-height;
+                                border-radius: 12px;
+                                background: Theme.current.selection_fill.with-alpha(0.35);
+                                border-width: 1px;
+                                border-color: Theme.current.accent_soft.with-alpha(0.35);
+                                accessible-role: text;
+                                accessible-label: notice_text.text;
+                                notice_layout := VerticalLayout {
+                                    padding: 12px; spacing: 10px;
+                                    notice_text := Text {
+                                        text: format_notice.styled
+                                            ? @tr("This subtitle has its own styling, so size, colour, outline and background don't change it.")
+                                            : @tr("This subtitle is made of images, so only its timing can change.");
+                                        color: Theme.current.text_bright; wrap: word-wrap;
+                                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    }
+                                    if root.sub_format == 1 && root.subtitle_style[6] < 0.5: HorizontalLayout {
+                                        alignment: start;
+                                        Rectangle {
+                                            width: override_label.preferred-width + 24px;
+                                            height: InterfaceStyle.tv ? 48px : 32px;
+                                            border-radius: self.height / 2;
+                                            background: override_touch.pressed ? Theme.current.accent.darker(0.15)
+                                                : override_touch.has-hover ? Theme.current.accent.brighter(0.1) : Theme.current.accent;
+                                            animate background { duration: Anim.enabled ? 120ms : 0ms; }
+                                            accessible-role: button;
+                                            accessible-label: override_label.text;
+                                            accessible-action-default => { root.subtitle_style_changed(6, 1); }
+                                            override_label := Text {
+                                                text: (PlayerOsdBridge.title_kind == 2 ? @tr("Use my style for this series") : PlayerOsdBridge.title_kind == 1 ? @tr("Use my style for this movie") : @tr("Use my style for this title"));
+                                                width: 100%; height: 100%;
+                                                horizontal-alignment: center; vertical-alignment: center;
+                                                color: Theme.current.on_accent;
+                                                font-size: InterfaceStyle.tv ? 18px : 13px; font-weight: 600;
+                                            }
+                                            override_touch := TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => { root.subtitle_style_changed(6, 1); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         SubtitleControls {
                             values: root.subtitle_style;
@@ -1371,6 +1730,7 @@ component SettingsMenu inherits Rectangle {
                     }
 
                     if root.page == 4 && (PartyBridge.active || PartyBridge.busy): VerticalLayout {
+                        padding-left: 6px; padding-right: 6px;
                         width: 100%; spacing: 16px; padding-top: 8px; padding-bottom: 8px;
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
@@ -1393,21 +1753,13 @@ component SettingsMenu inherits Rectangle {
                     // Playback rate: the shared slider + ± 0.05 step buttons
                     // (the same control Settings → Player shows).
                     if root.page == 4 && !(PartyBridge.active || PartyBridge.busy): VerticalLayout {
-                        width: 100%; spacing: 16px;
-                        padding-top: 8px; padding-bottom: 8px;
-                        MenuRow {
-                            reveal(y, h) => { root.reveal_row(y, h); }
-                            label: @tr("Use global default");
-                            value: root.speed_preference_saved
-                                ? @tr("Saved for this title") : @tr("Using global default");
-                            selected: !root.speed_preference_saved;
-                            focused: root.focused_idx == 0;
-                            activate => { root.restore_playback_default(2); }
-                        }
+                        padding-left: 6px; padding-right: 6px;
+                        width: 100%; spacing: 14px;
+                        padding-top: 4px; padding-bottom: 10px;
                         Text {
                             text: PlaybackSpeed.label(root.playback_speed);
                             color: Theme.current.text_bright;
-                            font-size: 28px; font-weight: 600;
+                            font-size: InterfaceStyle.tv ? 40px : 30px; font-weight: 600;
                             horizontal-alignment: center;
                         }
                         speed_ctl := SpeedControl {
@@ -1417,6 +1769,12 @@ component SettingsMenu inherits Rectangle {
                             focused: root.focused_idx == 1;
                             changed(v) => { root.speed_changed(v); }
                             stepped(d) => { root.speed_stepped(d); }
+                        }
+                        Text {
+                            text: root.speed_preference_saved ? PlayerOsdBridge.saved_for_title() + ". " + @tr("Default goes back to Settings → Player.")
+                                : PlayerOsdBridge.kept_for_title();
+                            color: Theme.current.text_player_muted; wrap: word-wrap;
+                            font-size: InterfaceStyle.tv ? 18px : 12px;
                         }
                     }
                 }
@@ -1440,12 +1798,21 @@ component TitleMenu inherits Rectangle {
     callback closed();
     width: 100%;
     height: 100%;
+    // Drops 8px from its button while it fades and settles from 0.98.
+    property <bool> motion: Anim.enabled && Anim.player && !Effects.reduced;
+    property <float> open_progress: 0;
+    animate open_progress { duration: root.motion ? 220ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    init => { if root.motion { open_timer.start(); } else { root.open_progress = 1; } }
+    open_timer := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.open_progress = 1; } }
     TouchArea { width: 100%; height: 100%; clicked => { root.closed(); } }
     card := Rectangle {
-        width: Math.max(0px, Math.min(340px, root.width - root.safe_left - 32px));
-        height: card_rows.preferred-height + 16px;
+        width: Math.max(0px, Math.min(320px, root.width - root.safe_left - 32px));
+        height: card_rows.preferred-height + 44px + 6px;
         x: Math.max(root.safe_left + 16px, root.anchor_right - self.width);
-        y: root.anchor_top;
+        y: root.anchor_top - 8px * (1 - root.open_progress);
+        opacity: root.open_progress;
+        transform-scale: 0.98 + 0.02 * root.open_progress;
+        transform-origin: { x: self.width, y: 0px };
         background: Theme.current.player_menu;
         border-radius: 16px;
         border-width: 1px;
@@ -1454,8 +1821,13 @@ component TitleMenu inherits Rectangle {
         drop-shadow-color: Effects.reduced ? transparent : Theme.current.scrim_shadow;
         // Swallow taps on the card so they don't reach the backdrop.
         TouchArea { width: 100%; height: 100%; }
+        Text {
+            x: 18px; y: 0px; width: parent.width - 36px; height: 44px;
+            text: @tr("More"); vertical-alignment: center;
+            color: Theme.current.text_bright; font-size: 15px; font-weight: 600;
+        }
         card_rows := TitleActions {
-            x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+            x: 6px; y: 44px; width: parent.width - 12px; height: parent.height - 50px;
             focused_idx: root.focused_idx;
             try_enabled: root.try_enabled;
             choose_streams => { root.choose_streams(); }
@@ -1797,7 +2169,7 @@ component TvTrackSheet inherits Rectangle {
             alignment: start; spacing: 12px;
             TvSheetRow {
                 label: @tr("Use global defaults");
-                value: root.style_saved ? @tr("Saved for this title") : @tr("Using global default");
+                value: root.style_saved ? PlayerOsdBridge.saved_for_title() : @tr("Using global default");
                 selected: !root.style_saved;
                 focused: root.kb_active && root.sheet_row == 0;
                 activate => { root.restore_style(); }
@@ -1838,7 +2210,7 @@ component TvTrackSheet inherits Rectangle {
                 if c == 0: VerticalLayout {
                     spacing: root.pitch - 76px;
                     for track[i] in root.audio_tracks: TvSheetRow {
-                        label: track.lang + (track.title != "" ? " — " + track.title : "");
+                        label: track.title != "" ? track.title : track.lang;
                         value: track.codec;
                         selected: track.selected;
                         focused: root.kb_active && root.column == 0 && root.sheet_row == i;
@@ -1853,7 +2225,7 @@ component TvTrackSheet inherits Rectangle {
                         activate => { root.pick_sub(-1); }
                     }
                     for track[i] in root.sub_tracks: TvSheetRow {
-                        label: track.lang + (track.title != "" ? " — " + track.title : "");
+                        label: track.title != "" ? track.title : track.lang;
                         value: track.codec;
                         selected: track.selected;
                         focused: root.kb_active && root.column == 1 && root.sheet_row == i + 1;
@@ -2094,6 +2466,7 @@ export component PlayerOverlay {
     // Current-selection summaries shown on the settings panel's root rows.
     in-out property <string> sub_label: "";
     in-out property <bool> sub_off: false;
+    in-out property <int> sub_format: 0;
     in-out property <string> audio_label: "";
     in property <bool> audio_preference_saved: false;
     in property <bool> subtitle_preference_saved: false;
@@ -2482,7 +2855,7 @@ export component PlayerOverlay {
             let focused = root.settings_page == 5 ? 0 : 1;
             root.subtitle_tools_origin = 0;
             if origin == 2 {
-                root.subtitle_return_focus = focused;
+                root.subtitle_return_focus = root.sub_tracks.length + 1 + focused;
                 root.subtitle_return_motion = true;
                 root.settings_page = 0;
                 root.open_popup = 2;
@@ -2749,12 +3122,13 @@ export component PlayerOverlay {
         }
         if root.open_popup == 6 { root.title_menu_pick(root.kb_menu); return; }
         if (root.open_popup == 2) {
-            if root.kb_menu < 2 {
-                root.open_subtitle_tool(root.kb_menu == 0 ? 5 : 8, 2);
-            } else if (root.kb_menu == 2) {
+            // Off, the tracks, then the two subtitle tools.
+            if root.kb_menu == 0 {
                 root.pick_sub_track(-1);
-            } else if (root.kb_menu - 3 < root.sub_tracks.length) {
-                root.pick_sub_track(root.sub_tracks[root.kb_menu - 3].index);
+            } else if root.kb_menu - 1 < root.sub_tracks.length {
+                root.pick_sub_track(root.sub_tracks[root.kb_menu - 1].index);
+            } else {
+                root.open_subtitle_tool(root.kb_menu == root.sub_tracks.length + 1 ? 5 : 8, 2);
             }
         } else if (root.open_popup == 1) {
             if (root.kb_menu < root.audio_tracks.length) {
@@ -3547,9 +3921,6 @@ export component PlayerOverlay {
                         // TV sheet: Left/Right switch columns at the same row.
                         root.tv_sheet_col = e.text == Key.RightArrow ? 1 : 0;
                         root.kb_menu = Math.max(0, Math.min(root.kb_menu, root.kb_menu_n() - 1));
-                        accept
-                    } else if root.open_popup == 2 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) && root.kb_menu < 2 {
-                        root.kb_menu = e.text == Key.RightArrow ? 1 : 0;
                         accept
                     } else if (e.text == Key.Return) {
                         if !e.repeat { root.kb_menu_pick(); }
@@ -4672,10 +5043,11 @@ export component PlayerOverlay {
 
                         if root.open_popup == 2: TrackMenu {
                             returning_from_tool: root.subtitle_return_motion;
+                            title: @tr("Subtitles");
                             x: Math.clamp(parent.width - self.width,
                                 root.safe-left + 16px - parent.absolute-position.x + root.absolute-position.x,
                                 root.width - root.safe-right - 16px - parent.absolute-position.x + root.absolute-position.x - self.width);
-                            y: -self.height - 8px;
+                            y: -self.height - 12px + 8px * (1 - self.reveal);
                             max_w: root.width - root.safe-left - root.safe-right - 32px;
                             max_h: Math.max(0px, parent.absolute-position.y - root.absolute-position.y - root.safe-top - 24px);
                             row_icon: 2;
@@ -4730,10 +5102,11 @@ export component PlayerOverlay {
                         }
 
                         if root.open_popup == 1: TrackMenu {
+                            title: @tr("Audio");
                             x: Math.clamp(parent.width - self.width,
                                 root.safe-left + 16px - parent.absolute-position.x + root.absolute-position.x,
                                 root.width - root.safe-right - 16px - parent.absolute-position.x + root.absolute-position.x - self.width);
-                            y: -self.height - 8px;
+                            y: -self.height - 12px + 8px * (1 - self.reveal);
                             max_w: root.width - root.safe-left - root.safe-right - 32px;
                             max_h: Math.max(0px, parent.absolute-position.y - root.absolute-position.y - root.safe-top - 24px);
                             row_icon: 1;
@@ -5071,6 +5444,7 @@ export component PlayerOverlay {
             }
             sub_label: root.sub_label;
             sub_off: root.sub_off;
+            sub_format: root.sub_format;
             audio_label: root.audio_label;
             audio_preference_saved: root.audio_preference_saved;
             subtitle_preference_saved: root.subtitle_preference_saved;
