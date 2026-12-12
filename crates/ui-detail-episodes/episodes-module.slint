@@ -5,6 +5,7 @@ import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
 import { IcCheck, IcSearch, IcClose, IcDownload, IcSchedule } from "../ui/icons.slint";
 import { TvFocus } from "../ui/tv-focus.slint";
+import { TouchRail } from "../ui/touch-rail.slint";
 
 // TV season picker (tv.html `.chip`): one row of fixed-width chips instead
 // of the art wall. The selected season wears the accent wash and a check;
@@ -582,11 +583,19 @@ export component DetailEpisodesModule inherits Window {
                 property <int> selected_index: DetailBridge.season_combo_idx;
                 changed selected_index => { season_flick.reveal_selected(); }
 
-                season_flick := Flickable {
+                // Touch: the cards feed the rail their presses, so it
+                // follows the finger from the first move (see TouchRail).
+                season_flick := TouchRail {
                     x: DetailBridge.narrow ? 0px : (parent.width - self.width) / 2;
                     width: DetailBridge.narrow ? parent.width : season_grid.width;
                     height: parent.height;
-                    interactive: DetailBridge.narrow;
+                    pan-enabled: DetailBridge.narrow;
+                    touch-driven: DetailBridge.touch_menus && !InterfaceStyle.tv;
+                    axis-locked => {
+                        DetailBridge.kb_active = false;
+                        DetailContent.filters_panned();
+                    }
+                    drag-ended => { DetailContent.filters_pan_released(); }
                     content-width: Math.max(self.width, season_grid.width);
                     content-height: self.height;
                     // Match Home's Continue row: card hints choose the
@@ -737,6 +746,7 @@ export component DetailEpisodesModule inherits Window {
                                         DetailBridge.kb_active = false;
                                         touch_season.lp_suppress = false;
                                         touch_season.dragged = false;
+                                        season_flick.drag-down(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                                         self.hint_x = self.mouse-x;
                                         self.hint_y = self.mouse-y;
                                         self.hint_live = true;
@@ -746,6 +756,7 @@ export component DetailEpisodesModule inherits Window {
                                         }
                                     } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                                         season_lp_timer.stop();
+                                        season_flick.drag-up();
                                         self.hint_stop();
                                     } else if (ev.kind == PointerEventKind.move && DetailBridge.narrow) {
                                         // Decide the axis before the page captures a
@@ -755,6 +766,10 @@ export component DetailEpisodesModule inherits Window {
                                             return;
                                         }
                                         DetailBridge.kb_active = false;
+                                        if (season_flick.drag-move(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y)) {
+                                            touch_season.dragged = true;
+                                            season_lp_timer.stop();
+                                        }
                                         if (!self.hint_live) {
                                             self.hint_x = self.mouse-x;
                                             self.hint_y = self.mouse-y;
