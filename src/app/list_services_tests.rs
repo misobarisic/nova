@@ -584,6 +584,8 @@ fn movie(id: &str) -> LibraryEntry {
         episodes: Vec::new(),
         progress: None,
         playback_episode: None,
+        episode_watched_at: Vec::new(),
+        watched_at_secs: None,
     })
     .unwrap()
 }

@@ -130,6 +130,28 @@ pub struct RemoteTitle {
     /// Percentage, never a timestamp or guessed duration.
     pub progress: Option<f64>,
     pub playback_episode: Option<Episode>,
+    /// When each watched episode was watched (Unix seconds), as the service
+    /// reports it; episodes without a date are absent.
+    #[serde(default)]
+    pub episode_watched_at: Vec<(Episode, u64)>,
+    /// When the title itself (a movie) was last watched.
+    #[serde(default)]
+    pub watched_at_secs: Option<u64>,
+}
+
+impl RemoteTitle {
+    /// The service's watch date for an episode, or for the title itself.
+    pub fn watched_at(&self, episode: Option<Episode>) -> Option<u64> {
+        match episode {
+            Some(episode) => self
+                .episode_watched_at
+                .iter()
+                .find(|(e, _)| *e == episode)
+                .map(|(_, at)| *at)
+                .or(self.watched_at_secs),
+            None => self.watched_at_secs,
+        }
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoteList {

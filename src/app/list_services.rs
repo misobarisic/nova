@@ -1264,7 +1264,18 @@ impl Worker {
                         ..Default::default()
                     });
                     value.watched = true;
-                    value.updated_at_secs = now_secs();
+                    // The service's own watch date, so history and "last
+                    // watched" order match where it was watched.
+                    let watched_at = remote
+                        .and_then(|r| r.watched_at(*episode))
+                        .filter(|at| *at > 0 && *at <= now_secs())
+                        .unwrap_or_else(now_secs);
+                    value.updated_at_secs = watched_at;
+                    if let Some(history) = value.history.as_mut()
+                        && history.played_at_secs == 0
+                    {
+                        history.played_at_secs = watched_at;
+                    }
                     imported.insert(key, value);
                 }
             }
@@ -2118,6 +2129,8 @@ mod policy_regressions {
                 watched: false,
                 progress: None,
                 playback_episode: None,
+                episode_watched_at: Vec::new(),
+                watched_at_secs: None,
             };
             let canonical = imported_entry(&remote).unwrap();
             assert_ne!(canonical.id, review.id);

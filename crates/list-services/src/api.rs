@@ -983,6 +983,15 @@ fn episode(value: &Value, season: Option<u32>) -> Result<Episode, ApiError> {
         number: n,
     })
 }
+/// A service timestamp (`watched_at` / `last_watched_at`) in Unix seconds.
+fn watch_date(value: &Value) -> Option<u64> {
+    ["watched_at", "last_watched_at"].iter().find_map(|key| {
+        value
+            .get(*key)
+            .and_then(Value::as_str)
+            .and_then(parse_rfc3339)
+    })
+}
 fn parse_title(
     row: &Value,
     kind: MediaType,
@@ -1010,6 +1019,7 @@ fn parse_title(
     let ids = parse_ids(media, !simkl && media.get("ids").is_none())?;
     let status = parse_status(&row["status"], default)?;
     let mut episodes = Vec::new();
+    let mut dates = Vec::new();
     if let Some(seasons) = row
         .get("seasons")
         .filter(|_| simkl || default == ListStatus::Completed)
@@ -1025,7 +1035,11 @@ fn parse_title(
                     // Simkl rows in all-items are watched episode rows, while
                     // optional false flags from other sources remain unwatched.
                     if ep.get("watched").and_then(Value::as_bool) != Some(false) {
-                        episodes.push(episode(ep, Some(number))?);
+                        let parsed = episode(ep, Some(number))?;
+                        if let Some(at) = watch_date(ep) {
+                            dates.push((parsed, at));
+                        }
+                        episodes.push(parsed);
                     }
                 }
             }
@@ -1038,14 +1052,23 @@ fn parse_title(
     {
         for ep in eps {
             if ep.get("watched").and_then(Value::as_bool) != Some(false) {
-                episodes.push(episode(ep, Some(1))?);
+                let parsed = episode(ep, Some(1))?;
+                if let Some(at) = watch_date(ep) {
+                    dates.push((parsed, at));
+                }
+                episodes.push(parsed);
             }
         }
     }
     if let Some(ep) = row.get("episode").filter(|e| e.is_object())
         && default == ListStatus::Completed
     {
-        episodes.push(episode(ep, None)?);
+        let parsed = episode(ep, None)?;
+        // MDBList episode rows carry the date on the row or the episode.
+        if let Some(at) = watch_date(ep).or_else(|| watch_date(row)) {
+            dates.push((parsed, at));
+        }
+        episodes.push(parsed);
     }
     let watched = kind == MediaType::Movie && status == ListStatus::Completed;
     let title = media
@@ -1070,6 +1093,10 @@ fn parse_title(
         watched,
         progress: None,
         playback_episode: None,
+        episode_watched_at: dates,
+        watched_at_secs: watched
+            .then(|| watch_date(row).or_else(|| watch_date(media)))
+            .flatten(),
     })
 }
 fn parse_titles(
@@ -1136,6 +1163,13 @@ fn merge_titles(target: &mut Vec<RemoteTitle>, rows: Vec<RemoteTitle>) {
                     row.episodes.push(*ep);
                 }
             }
+            for (ep, at) in &old.episode_watched_at {
+                match row.episode_watched_at.iter_mut().find(|(e, _)| e == ep) {
+                    Some((_, newer)) => *newer = (*newer).max(*at),
+                    None => row.episode_watched_at.push((*ep, *at)),
+                }
+            }
+            row.watched_at_secs = row.watched_at_secs.max(old.watched_at_secs);
             *old = row;
         } else {
             target.push(row);
@@ -1185,6 +1219,61 @@ fn apply_playback(target: &mut Vec<RemoteTitle>, value: &Value) -> Result<(), Ap
     Ok(())
 }
 
+/// `YYYY-MM-DDTHH:MM:SS[.fff](Z|±HH:MM)` as Unix seconds; `None` when it is
+/// not such a timestamp or lies before 1970.
+fn parse_rfc3339(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let b = text.as_bytes();
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !matches!(b[10], b'T' | b't' | b' ')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return None;
+    }
+    let num = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (num(0..4)?, num(5..7)?, num(8..10)?);
+    let (hour, minute, second) = (num(11..13)?, num(14..16)?, num(17..19)?);
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let mut rest = &text[19..];
+    if let Some(fraction) = rest.strip_prefix('.') {
+        let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
+        rest = &fraction[digits..];
+    }
+    let offset = match rest {
+        "Z" | "z" => 0,
+        zone if zone.len() == 6
+            && matches!(zone.as_bytes()[0], b'+' | b'-')
+            && zone.as_bytes()[3] == b':' =>
+        {
+            let hours = zone[1..3].parse::<i64>().ok()?;
+            let minutes = zone[4..6].parse::<i64>().ok()?;
+            let sign = if zone.starts_with('-') { -1 } else { 1 };
+            sign * (hours * 3_600 + minutes * 60)
+        }
+        _ => return None,
+    };
+    // Days since 1970-01-01 from a civil date (Howard Hinnant's algorithm).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let secs = days * 86_400 + hour * 3_600 + minute * 60 + second - offset;
+    u64::try_from(secs).ok().filter(|s| *s > 0)
+}
+
 /// Seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ`; `None` for 0 or
 /// dates past year 9999.
 fn rfc3339_utc(secs: u64) -> Option<String> {
@@ -1213,6 +1302,60 @@ fn rfc3339_utc(secs: u64) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn service_timestamps_parse_to_unix_seconds() {
+        assert_eq!(parse_rfc3339("2025-10-20T10:00:00Z"), Some(1_760_954_400));
+        assert_eq!(
+            parse_rfc3339("2025-10-20T10:00:00.000Z"),
+            Some(1_760_954_400)
+        );
+        assert_eq!(
+            parse_rfc3339("2025-10-20T12:00:00+02:00"),
+            Some(1_760_954_400)
+        );
+        assert_eq!(parse_rfc3339("2000-02-29T00:00:00Z"), Some(951_782_400));
+        assert_eq!(parse_rfc3339("2025-13-01T00:00:00Z"), None);
+        assert_eq!(parse_rfc3339("yesterday"), None);
+        for secs in [1_u64, 951_782_400, 1_760_954_400, 4_102_444_799] {
+            assert_eq!(parse_rfc3339(&rfc3339_utc(secs).unwrap()), Some(secs));
+        }
+    }
+
+    #[test]
+    fn imported_titles_keep_their_watch_dates() {
+        let show = parse_title(
+            &json!({
+                "show": {"title": "S", "ids": {"tmdb": 1}},
+                "seasons": [{"number": 1, "episodes": [
+                    {"number": 1, "last_watched_at": "2025-10-20T10:00:00.000Z", "plays": 1},
+                    {"number": 2, "plays": 1}
+                ]}]
+            }),
+            MediaType::Show,
+            ListStatus::Completed,
+            false,
+        )
+        .unwrap();
+        let first = Episode {
+            season: 1,
+            number: 1,
+        };
+        let second = Episode {
+            season: 1,
+            number: 2,
+        };
+        assert_eq!(show.watched_at(Some(first)), Some(1_760_954_400));
+        assert_eq!(show.watched_at(Some(second)), None);
+        let movie = parse_title(
+            &json!({"movie": {"title": "M", "ids": {"tmdb": 2}}, "last_watched_at": "2025-10-20T10:00:00Z"}),
+            MediaType::Movie,
+            ListStatus::Completed,
+            false,
+        )
+        .unwrap();
+        assert_eq!(movie.watched_at(None), Some(1_760_954_400));
+    }
+
     #[test]
     fn watch_dates_are_rfc3339_utc() {
         assert_eq!(rfc3339_utc(0), None);
