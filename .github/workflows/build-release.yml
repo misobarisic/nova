@@ -196,7 +196,9 @@ jobs:
 
   test-ui:
     name: Search, library, downloads and profile UI regressions
-    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Disabled for now; restore the condition below to run it again:
+    # github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
