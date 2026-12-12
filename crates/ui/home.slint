@@ -998,7 +998,8 @@ component FeaturedActionButton inherits Rectangle {
 
     width: root.narrow ? 280px : 340px;
     height: root.narrow ? 46px : 52px;
-    border-radius: root.narrow ? 18px : 22px;
+    // Settings → Appearance → Button style (pill, rounded or square).
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     background: action_touch.has-hover
         ? Theme.current.primary_button_hover
         : Theme.current.primary_button;
@@ -1060,7 +1061,7 @@ component FeaturedActions inherits Rectangle {
     if root.show_add: add_button := Rectangle {
         x: parent.width - self.width; y: 0px;
         width: root.add-size; height: root.add-size;
-        border-radius: self.height / 2;
+        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
         border-width: 1px;
         border-color: Theme.current.border_strong;
         background: add_touch.has-hover && !root.in_library ? Theme.current.hover_overlay : Theme.current.hero_control;
@@ -1174,7 +1175,7 @@ component FeaturedPagerButton inherits Rectangle {
 
     width: root.narrow ? 46px : 44px;
     height: self.width;
-    border-radius: 9px;
+    border-radius: Math.min(Theme.button_corner_radius, 9px);
     background: pager_touch.has-hover ? Theme.current.hover_overlay : transparent;
     animate background { duration: Anim.hover_fast; }
 
