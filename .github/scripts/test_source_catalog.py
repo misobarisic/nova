@@ -59,7 +59,9 @@ class SourceIdentity(unittest.TestCase):
     def test_sync_source_uses_actual_pinned_revision(self):
         manifest = tomllib.loads((ROOT / 'Cargo.toml').read_text())
         revision = manifest['workspace']['dependencies']['nova-sync']['rev']
-        row = next(line for line in (ROOT / 'assets/open_source_project_sources.tsv').read_text().splitlines() if line.startswith('Nova sync crate\t'))
+        static = (ROOT / 'assets/open_source_project_sources.tsv').read_text()
+        self.assertIn(catalog.KIT_REVISION, static)
+        row = next(line for line in catalog.expand_static(static, ROOT).splitlines() if line.startswith('Nova sync crate\t'))
         self.assertEqual(row.split('\t')[2], f'https://github.com/misobarisic/nova-kit/tree/{revision}/crates/sync')
         self.assertEqual(set(catalog.FEATURES), set(manifest['features']) - {'default'})
 
@@ -128,7 +130,7 @@ fn main() {
         packages = [package for package in metadata['packages'] if package['id'] in members]
         self.assertGreater(len(packages), 0)
         rendered = ''.join(f'{package["name"]} {package["version"]}\t{package["license"]}\thttps://crates.io/crates/{package["name"]}/{package["version"]}\t{package["manifest_path"]}\n' for package in packages)
-        static = (ROOT / 'assets/open_source_project_sources.tsv').read_text()
+        static = catalog.expand_static((ROOT / 'assets/open_source_project_sources.tsv').read_text(), ROOT)
         rows = [line.split('\t') for line in catalog.source_catalog(rendered, static, metadata).splitlines()]
         urls = {row[2] for row in rows}
         for url in catalog.workspace_links(metadata).values():

@@ -10,9 +10,24 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 
 FEATURES = ('desktop', 'android', 'live-preview', 'update-check')
 REPOSITORY = 'https://github.com/misobarisic/nova/tree/main/'
+# Manual rows write this where the pinned nova-kit commit belongs, so a kit
+# bump in Cargo.toml never leaves a stale source link behind.
+KIT_REVISION = '{nova-kit-rev}'
+
+
+def kit_revision(root):
+    manifest = tomllib.loads((Path(root) / 'Cargo.toml').read_text())
+    return manifest['workspace']['dependencies']['nova-sync']['rev']
+
+
+def expand_static(static, root):
+    if KIT_REVISION not in static:
+        return static
+    return static.replace(KIT_REVISION, kit_revision(root))
 
 
 def metadata_command(target, environment):
@@ -81,7 +96,7 @@ def main():
     result = subprocess.run(metadata_command(args.target, os.environ), cwd=root,
                             check=True, capture_output=True, text=True)
     metadata = json.loads(result.stdout)
-    static = (root / 'assets/open_source_project_sources.tsv').read_text()
+    static = expand_static((root / 'assets/open_source_project_sources.tsv').read_text(), root)
     sys.stdout.write(source_catalog(sys.stdin.read(), static, metadata))
 
 
