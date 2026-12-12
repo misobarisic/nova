@@ -90,6 +90,32 @@ impl HttpsTransport {
         })
     }
 }
+/// Simkl and Trakt allow one write per second and Simkl suspends API keys that
+/// keep exceeding it; MDBList allows 300 writes per five minutes. A sync pass
+/// can queue many episode writes, so POSTs to one host leave a second between
+/// them, shared by every transport in the process.
+fn pace_post(host: &str) {
+    static LAST: std::sync::Mutex<Vec<(String, std::time::Instant)>> =
+        std::sync::Mutex::new(Vec::new());
+    const SPACING: Duration = Duration::from_millis(1050);
+    let wait = {
+        let mut last = LAST.lock().unwrap();
+        let now = std::time::Instant::now();
+        let slot = match last.iter().position(|(h, _)| h == host) {
+            Some(i) => i,
+            None => {
+                last.push((host.to_owned(), now - SPACING));
+                last.len() - 1
+            }
+        };
+        let next = (last[slot].1 + SPACING).max(now);
+        last[slot].1 = next;
+        next - now
+    };
+    if !wait.is_zero() {
+        std::thread::sleep(wait);
+    }
+}
 impl Transport for HttpsTransport {
     fn send(&self, request: Request) -> Result<Response, ApiError> {
         let url = url::Url::parse(&request.url).map_err(|_| ApiError::InvalidInput)?;
@@ -107,6 +133,9 @@ impl Transport for HttpsTransport {
         }
         let method = reqwest::Method::from_bytes(request.method.as_bytes())
             .map_err(|_| ApiError::InvalidInput)?;
+        if method == reqwest::Method::POST {
+            pace_post(url.host_str().unwrap_or_default());
+        }
         let trakt_host = matches!(url.host_str(), Some("api.trakt.tv" | "auth.trakt.tv"));
         if trakt_host != request.trakt_client_id.is_some() {
             return Err(ApiError::InvalidInput);
@@ -562,14 +591,27 @@ impl Client {
         kind: MediaType,
         episode: Option<Episode>,
         watched: bool,
+        watched_at_secs: Option<u64>,
     ) -> Result<(), ApiError> {
         validate_episode(kind, episode)?;
         if credentials.service == Service::Trakt && kind != MediaType::Movie && episode.is_none() {
             return Err(ApiError::InvalidInput);
         }
         let mut item = json!({"ids":request_ids(ids,credentials.service)?});
+        // All three services date a play at request time unless told when it
+        // happened, which turns imported history into "watched just now".
+        let watched_at = watched_at_secs
+            .filter(|_| watched)
+            .and_then(rfc3339_utc)
+            .map(Value::from);
         if let Some(ep) = episode {
-            item["seasons"] = json!([{"number":ep.season,"episodes":[{"number":ep.number}]}]);
+            let mut entry = json!({"number":ep.number});
+            if let Some(at) = &watched_at {
+                entry["watched_at"] = at.clone();
+            }
+            item["seasons"] = json!([{"number":ep.season,"episodes":[entry]}]);
+        } else if let Some(at) = watched_at {
+            item["watched_at"] = at;
         }
         let path = match (credentials.service, watched) {
             (Service::Simkl | Service::Trakt, true) => "/sync/history",
@@ -620,12 +662,20 @@ impl Client {
             ScrobbleAction::Pause => "pause",
             ScrobbleAction::Stop => "stop",
         };
+        // MDBList turns a pause at 80% into a play dated now; Nova calls a
+        // title watched at 90% and records that itself.
+        let query: &[(&str, String)] =
+            if credentials.service == Service::MdbList && action == "pause" {
+                &[("min_progress", "100".to_owned())]
+            } else {
+                &[]
+            };
         mutation_receipt(
             self.request(
                 credentials,
                 "POST",
                 &format!("/scrobble/{action}"),
-                &[],
+                query,
                 Some(body),
             )?
             .body,
@@ -1135,8 +1185,48 @@ fn apply_playback(target: &mut Vec<RemoteTitle>, value: &Value) -> Result<(), Ap
     Ok(())
 }
 
+/// Seconds since the Unix epoch as `YYYY-MM-DDTHH:MM:SSZ`; `None` for 0 or
+/// dates past year 9999.
+fn rfc3339_utc(secs: u64) -> Option<String> {
+    if secs == 0 || secs > 253_402_300_799 {
+        return None;
+    }
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    Some(format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rem / 3_600,
+        rem % 3_600 / 60,
+        rem % 60
+    ))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn watch_dates_are_rfc3339_utc() {
+        assert_eq!(rfc3339_utc(0), None);
+        assert_eq!(
+            rfc3339_utc(1_760_954_400).as_deref(),
+            Some("2025-10-20T10:00:00Z")
+        );
+        assert_eq!(
+            rfc3339_utc(951_782_400).as_deref(),
+            Some("2000-02-29T00:00:00Z")
+        );
+        assert_eq!(rfc3339_utc(1).as_deref(), Some("1970-01-01T00:00:01Z"));
+    }
+
     use super::*;
     use std::collections::VecDeque;
     #[derive(Default)]
@@ -1356,7 +1446,7 @@ mod tests {
         );
         assert_eq!(fake.requests.lock().unwrap().len(), 3);
         assert_eq!(
-            client.set_watched(&c, &ids(), MediaType::Show, None, true),
+            client.set_watched(&c, &ids(), MediaType::Show, None, true, None),
             Err(ApiError::InvalidInput)
         );
     }
@@ -1396,13 +1486,14 @@ mod tests {
                     number: 3,
                 }),
                 true,
+                Some(1_760_954_400),
             )
             .unwrap();
         let r = fake.requests.lock().unwrap();
         assert!(r[2].url.ends_with("/sync/history"));
         assert_eq!(
             r[2].body.as_ref().unwrap()["shows"][0]["seasons"][0]["episodes"],
-            json!([{"number":3}])
+            json!([{"number":3,"watched_at":"2025-10-20T10:00:00Z"}])
         );
     }
     #[test]
@@ -1536,7 +1627,8 @@ mod tests {
                     season: 2,
                     number: 3
                 }),
-                true
+                true,
+                None
             ),
             Err(ApiError::ItemRejected)
         );

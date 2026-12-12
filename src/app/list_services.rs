@@ -1226,12 +1226,23 @@ impl Worker {
                     );
                 if export && !remote_watched && !live_scrobble {
                     self.scope_current(i, generation, &connection, &source, &selection)?;
+                    // When it was watched: the recorded play, else the
+                    // checkpoint's own update (the watched transition).
+                    let watched_at = existing.and_then(|p| {
+                        p.history
+                            .as_ref()
+                            .map(|h| h.played_at_secs)
+                            .filter(|at| *at > 0)
+                            .or(Some(p.updated_at_secs))
+                            .filter(|at| *at > 0)
+                    });
                     if !item_write_succeeded(self.client.set_watched(
                         &connection.credentials,
                         &source.ids,
                         source.kind,
                         *episode,
                         true,
+                        watched_at,
                     ))? {
                         pending += 1;
                         continue 'sources;
