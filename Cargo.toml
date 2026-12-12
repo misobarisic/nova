@@ -473,7 +473,8 @@ strip = "symbols"
 # Tagged distribution builds favor final runtime optimization over build time.
 [profile.cd-release]
 inherits = "release"
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 incremental = false
 
 # Profiling preserves parent optimization settings while retaining source symbols.

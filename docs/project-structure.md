@@ -47,7 +47,7 @@ make android-build
 make android-build-release
 make android-build-release ANDROID_TARGET=armv7-linux-androideabi
 make android-build-release-universal
-# Tagged CI uses thin LTO; local Make release targets accept the same profile:
+# Tagged CI uses fat LTO; local Make release targets accept the same profile:
 make android-build-release-universal RELEASE_PROFILE=cd-release
 make android-run
 make android-run-release
@@ -78,8 +78,8 @@ and Windows GNU and ARM64 Android target checks. Test/script changes also trigge
 Android Nix shell with `--no-default-features --features android,update-check --lib -p nova`
 and `--target aarch64-linux-android`.
 Pushing a Git tag selects the `cd-release` Cargo profile through the workflow's
-`NOVA_RELEASE_PROFILE` (the aarch64 Linux build uses plain `release`: the former fat LTO
-ran the ARM runner out of memory), building four Android APKs, a Linux `.deb` and
+`NOVA_RELEASE_PROFILE` (the aarch64 Linux build uses plain `release`: fat LTO
+runs the ARM runner out of memory), building four Android APKs, a Linux `.deb` and
 AppImage for each of x86_64 and aarch64, and a Windows x86_64 ZIP, then
 attaches all nine files to a GitHub Release. Android release filenames are
 `Nova-Android-arm64-v8a-<version>.apk`, `Nova-Android-armeabi-v7a-<version>.apk`,
