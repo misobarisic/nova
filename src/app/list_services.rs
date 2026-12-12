@@ -1210,6 +1210,7 @@ impl Worker {
             }
             let mut imported = HashMap::new();
             let mut exports = Vec::new();
+            let mut removals = Vec::new();
             for (native, episode) in &targets {
                 let key = progress_map_key(&source.entry.id, native);
                 let existing = progress.get(&key);
@@ -1254,6 +1255,22 @@ impl Worker {
                         }
                     }
                 }
+                // Marked unwatched here after the service recorded the play:
+                // take it off the service too. Without the service's date,
+                // only unwatches made after sync was enabled count, so old
+                // history is never wiped.
+                if remote_watched
+                    && !live_scrobble
+                    && let Some(p) = existing.filter(|p| !p.watched && p.unwatched_at_secs > 0)
+                    && remote
+                        .and_then(|r| r.watched_at(*episode))
+                        .map_or(p.unwatched_at_secs > selection.since, |at| {
+                            p.unwatched_at_secs > at
+                        })
+                {
+                    removals.push(*episode);
+                    continue;
+                }
                 if remote_watched && existing.is_none_or(|p| !p.watched && p.unwatched_at_secs == 0)
                 {
                     let mut value = existing.cloned().unwrap_or_else(|| EpisodeProgress {
@@ -1287,6 +1304,35 @@ impl Worker {
             }
             // One history write per title (in chunks) rather than one per
             // episode: far fewer requests against the services' rate limits.
+            let removed_episodes: Vec<(Episode, Option<u64>)> =
+                removals.iter().flatten().map(|e| (*e, None)).collect();
+            for chunk in removed_episodes.chunks(100) {
+                self.scope_current(i, generation, &connection, &source, &selection)?;
+                if !item_write_succeeded(self.client.set_watched_episodes(
+                    &connection.credentials,
+                    &source.ids,
+                    source.kind,
+                    chunk,
+                    false,
+                ))? {
+                    pending += 1;
+                    continue 'sources;
+                }
+            }
+            if removals.contains(&None) {
+                self.scope_current(i, generation, &connection, &source, &selection)?;
+                if !item_write_succeeded(self.client.set_watched(
+                    &connection.credentials,
+                    &source.ids,
+                    source.kind,
+                    None,
+                    false,
+                    None,
+                ))? {
+                    pending += 1;
+                    continue 'sources;
+                }
+            }
             for chunk in exports.chunks(100) {
                 self.scope_current(i, generation, &connection, &source, &selection)?;
                 if !item_write_succeeded(self.client.set_watched_episodes(
