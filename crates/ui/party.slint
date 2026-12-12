@@ -1,7 +1,7 @@
 import { PartyBridge, Theme, InterfaceStyle, SettingsStyle, Anim } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
-import { SettingsCard, SettingsInput, PillButton, MiniSlider, ToggleSwitch, SectionHeader } from "settings-controls.slint";
+import { SettingsCard, SettingsInput, PillButton, MiniSlider, ToggleSwitch } from "settings-controls.slint";
 import { IcSync, IcLink, IcCheck, IcMoreHoriz, IcClose } from "icons.slint";
 import { SpeedControl } from "speedcontrol.slint";
 import { SessionPanel, SessionTransportButton, SessionAvatar } from "session-controls.slint";
@@ -10,22 +10,23 @@ component PartySectionHeader inherits HorizontalLayout {
     in property <string> label;
     in property <bool> people;
     spacing: 10px; alignment: start;
+    // The icon centres on the title even when a button makes the row taller.
     Rectangle {
-        width: 26px; height: 26px;
+        width: 26px; min-height: 26px;
         if root.people: Image {
-            x: 3px; y: 3px; width: 20px; height: 20px;
+            x: 3px; y: (parent.height - self.height) / 2; width: 20px; height: 20px;
             source: @image-url("../../assets/icons/menus/watch-party.svg");
             colorize: Theme.current.accent_soft;
         }
         if !root.people: IcLink {
-            x: 3px; y: 3px; width: 20px; height: 20px;
+            x: 3px; y: (parent.height - self.height) / 2; width: 20px; height: 20px;
             fill: Theme.current.accent_soft;
         }
     }
     Text {
         text: root.label; font-size: InterfaceStyle.tv ? 22px : 16px;
         font-weight: 600; color: Theme.current.text_settings;
-        vertical-alignment: center; min-width: 0px; wrap: word-wrap;
+        vertical-alignment: center; min-width: 0px; overflow: elide;
     }
 }
 
@@ -43,6 +44,59 @@ component PartyReadyMark inherits Rectangle {
         opacity: root.ready ? 1 : 0;
         animate opacity { duration: Anim.control_state; }
     }
+}
+
+// Touch People strip: an avatar in a ready ring (accent and a check when
+// ready), a Host tag on the host and the name underneath. Tapping opens that
+// person's status line under the strip.
+component PartyMemberChip inherits Rectangle {
+    in property <string> name;
+    in property <string> initial;
+    in property <bool> ready;
+    in property <bool> host;
+    in property <bool> picked;
+    callback clicked();
+    width: 68px; height: 88px;
+    accessible-role: button;
+    accessible-label: root.name + ", " + (root.ready ? @tr("Ready") : @tr("Waiting"));
+    accessible-action-default => { root.clicked(); }
+    ring := Rectangle {
+        x: (parent.width - self.width) / 2; y: 0px;
+        width: 58px; height: 58px; border-radius: self.width / 2;
+        border-width: root.picked ? 3px : 2px;
+        border-color: root.ready ? Theme.current.accent : root.picked ? Theme.current.text_secondary : Theme.current.border_strong;
+        animate border-color, border-width { duration: Anim.control_state; }
+        transform-scale: chip_touch.pressed ? 0.94 : 1.0;
+        animate transform-scale { duration: 140ms; easing: ease-out; }
+        Rectangle {
+            x: 6px; y: 6px; width: 46px; height: 46px; border-radius: 23px;
+            background: Theme.current.accent;
+            Text { width: 100%; height: 100%; text: root.initial; font-size: 19px; font-weight: 600; color: Theme.current.on_accent; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Rectangle {
+            x: parent.width - 19px; y: parent.height - 19px; width: 20px; height: 20px; border-radius: 10px;
+            background: Theme.current.accent; border-width: 2px; border-color: Theme.current.card;
+            opacity: root.ready ? 1 : 0;
+            transform-scale: root.ready ? 1.0 : 0.4;
+            animate opacity, transform-scale { duration: Anim.enabled ? 220ms : 0ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+            IcCheck { x: 4px; y: 4px; width: 12px; height: 12px; fill: Theme.current.on_accent; }
+        }
+    }
+    if root.host: Rectangle {
+        y: 49px; height: 17px; width: host_tag.preferred-width + 12px;
+        x: (parent.width - self.width) / 2;
+        border-radius: self.height / 2;
+        background: Theme.current.card;
+        border-width: 1px; border-color: Theme.current.accent.with-alpha(0.6);
+        host_tag := Text { width: 100%; height: 100%; text: @tr("Host"); font-size: 10px; font-weight: 700; color: Theme.current.accent_soft; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text {
+        y: 68px; width: parent.width; height: 20px;
+        text: root.name; font-size: 12px; font-weight: root.picked ? 600 : 400;
+        color: root.picked ? Theme.current.text_bright : Theme.current.text_secondary;
+        horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+    }
+    chip_touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // The one line that says what the room is doing and who it waits for.
@@ -76,11 +130,13 @@ component PartyStatusStrip inherits Rectangle {
 component PartySwitchRow inherits HorizontalLayout {
     in property <string> title;
     in property <string> description;
+    // The card's text column; the switch and gap come off it here.
+    in property <length> text-width;
     spacing: 12px;
     VerticalLayout {
         horizontal-stretch: 1; spacing: 2px; alignment: center;
-        Text { text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; min-width: 0px; }
-        Text { text: root.description; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 12px; wrap: word-wrap; min-width: 0px; }
+        Text { text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 15px; wrap: word-wrap; width: Math.max(0px, root.text-width - (InterfaceStyle.tv ? 88px : 56px)); }
+        Text { text: root.description; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; width: Math.max(0px, root.text-width - (InterfaceStyle.tv ? 88px : 56px)); }
     }
     @children
 }
@@ -136,6 +192,15 @@ export component PartyPage inherits Rectangle {
     // only when there is no player to return to.
     private property <bool> playback-shown: PartyBridge.active && PartyBridge.has_media && !PartyBridge.can_return_to_player;
     private property <int> people: PartyBridge.participants.length;
+    // Wrapped text inside a conditional card is sized from the column: Slint
+    // 1.18 measures it against the wrong width inside `if`, which left gaps.
+    private property <length> main-w: party_main.width - 32px;
+    private property <length> side-w: party_side.width - 32px;
+    // Touch People strip: the person whose line is open under the avatars.
+    private property <int> picked: -1;
+    private property <string> picked-id;
+    private property <bool> picked-valid: root.picked >= 0 && root.picked < root.people
+        && PartyBridge.participants[root.picked].id == root.picked-id;
     private property <string> people-text: @tr("{n} person" | "{n} people" % root.people);
     private property <string> ready-text: @tr("{} of {} ready", PartyBridge.ready_count, root.people);
     private property <string> summary: PartyBridge.waiting
@@ -296,7 +361,7 @@ export component PartyPage inherits Rectangle {
             }
             if PartyBridge.error != "": SettingsCard {
                 VerticalLayout { padding: 16px;
-                    Text { text: PartyBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
+                    Text { text: PartyBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; width: Math.max(0px, room_scroll.visible-width - 32px); }
                 }
             }
             // Explicit column bounds keep phone panels full-width; grid cell
@@ -310,19 +375,35 @@ export component PartyPage inherits Rectangle {
                     height: self.preferred-height; spacing: 12px;
             if !PartyBridge.active: SessionPanel {
                 VerticalLayout { padding: 16px; spacing: 12px;
-                    SectionHeader { label: @tr("Host a party"); icon-kind: 5; }
-                    Text { text: @tr("Invite friends, then choose a film or episode together. Everyone chooses their own stream."); color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
+                    PartySectionHeader { label: @tr("Host a party"); people: true; }
+                    Text { text: @tr("Invite friends, then choose a film or episode together. Everyone chooses their own stream."); color: Theme.current.text_secondary; wrap: word-wrap; width: root.main-w; }
                     create_party := PillButton {
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 0;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                         init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                         label: @tr("Create party"); primary: true; enabled: !PartyBridge.busy; clicked => { if InterfaceStyle.tv { root.tv-index = 0; } PartyBridge.create(); } }
+                    // The one host choice made before a room exists lives with
+                    // the button that creates it.
+                    Rectangle { height: 1px; background: Theme.current.border_soft; }
+                    PartySwitchRow {
+                        title: @tr("Everyone can control");
+                        description: @tr("Play, pause, seek and pick episodes");
+                        text-width: root.main-w;
+                        party_policy_idle := ToggleSwitch {
+                            property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 12;
+                            changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                            init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                            name: @tr("Allow everyone to control playback and choose episodes");
+                            checked: PartyBridge.allow_everyone; enabled: !PartyBridge.busy;
+                            toggled => { if InterfaceStyle.tv { root.tv-index = 12; } PartyBridge.set_allow_everyone(self.checked); }
+                        }
+                    }
                 }
             }
             if PartyBridge.active && !PartyBridge.has_media: SessionPanel {
                 VerticalLayout { padding: 16px; spacing: 12px;
-                    SectionHeader { label: @tr("Party lobby"); icon-kind: 5; }
-                    Text { text: PartyBridge.can_choose_media ? @tr("Invite friends and choose what everyone will watch. You can change it later without ending the party.") : @tr("Waiting for the host to choose what to watch."); color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
+                    PartySectionHeader { label: @tr("Party lobby"); people: true; }
+                    Text { text: PartyBridge.can_choose_media ? @tr("Invite friends and choose what everyone will watch. You can change it later without ending the party.") : @tr("Waiting for the host to choose what to watch."); color: Theme.current.text_secondary; wrap: word-wrap; width: root.main-w; }
                     if root.summary != "": PartyStatusStrip { label: root.summary; waiting: PartyBridge.waiting; }
                     if PartyBridge.can_choose_media: choose_media := PillButton {
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 3;
@@ -343,9 +424,9 @@ export component PartyPage inherits Rectangle {
                             Image { width: 100%; height: 100%; source: PartyBridge.episode_still; image-fit: cover; }
                         }
                     }
-                    Text { text: PartyBridge.title; color: Theme.current.text_bright; font-size: root.wide ? 28px : 22px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
+                    Text { text: PartyBridge.title; color: Theme.current.text_bright; font-size: root.wide ? 28px : 22px; font-weight: 700; wrap: word-wrap; width: root.main-w; }
                     if PartyBridge.episode != "" || PartyBridge.time_text != "": Text {
-                        font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px;
+                        font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_secondary; wrap: word-wrap; width: root.main-w;
                         text: PartyBridge.episode != "" && PartyBridge.time_text != "" ? PartyBridge.episode + " · " + PartyBridge.time_text : PartyBridge.episode + PartyBridge.time_text;
                     }
                     if PartyBridge.spoilers_hidden: reveal_spoilers := PillButton {
@@ -356,8 +437,8 @@ export component PartyPage inherits Rectangle {
                         clicked => { PartyBridge.reveal_spoilers(); }
                     }
                     if root.summary != "": PartyStatusStrip { label: root.summary; waiting: PartyBridge.waiting; }
-                    if PartyBridge.waiting && PartyBridge.warning != "": Text { text: PartyBridge.warning; font-size: InterfaceStyle.tv ? 18px : 12px; color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
-                    if !PartyBridge.can_control: Text { text: @tr("The host controls the timeline. Audio and subtitles stay yours."); font-size: InterfaceStyle.tv ? 18px : 13px; color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                    if PartyBridge.waiting && PartyBridge.warning != "": Text { text: PartyBridge.warning; font-size: InterfaceStyle.tv ? 18px : 12px; color: Theme.current.text_muted; wrap: word-wrap; width: root.main-w; }
+                    if !PartyBridge.can_control: Text { text: @tr("The host controls the timeline. Audio and subtitles stay yours."); font-size: InterfaceStyle.tv ? 18px : 13px; color: Theme.current.text_muted; wrap: word-wrap; width: root.main-w; }
                     // One primary action: back to the player, or pick a stream
                     // when there is none yet. The rest fold under ⋯.
                     HorizontalLayout { spacing: 10px;
@@ -395,11 +476,11 @@ export component PartyPage inherits Rectangle {
                         init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                             label: @tr("Continue without waiting"); wrap_label: true; enabled: !PartyBridge.busy; clicked => { if InterfaceStyle.tv { root.tv-index = 9; } root.more-open = false; PartyBridge.continue_without_waiting(); } }
                     }
-                    if PartyBridge.active && !PartyBridge.can_choose_media: Text { text: @tr("Choose a stream for the current episode, or leave the party to watch something else."); font-size: InterfaceStyle.tv ? 18px : 12px; color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                    if PartyBridge.active && !PartyBridge.can_choose_media: Text { text: @tr("Choose a stream for the current episode, or leave the party to watch something else."); font-size: InterfaceStyle.tv ? 18px : 12px; color: Theme.current.text_muted; wrap: word-wrap; width: root.main-w; }
                 }
             }
             if PartyBridge.active: SessionPanel {
-                VerticalLayout { padding: 16px; spacing: 6px;
+                VerticalLayout { padding: 16px; spacing: InterfaceStyle.tv ? 6px : 12px;
                     HorizontalLayout { spacing: 10px;
                         PartySectionHeader { label: @tr("People"); people: true; horizontal-stretch: 1; }
                         if !InterfaceStyle.tv && PartyBridge.is_host && PartyBridge.invite != "": PillButton {
@@ -407,35 +488,101 @@ export component PartyPage inherits Rectangle {
                             clicked => { root.invite-open = !root.invite-open; }
                         }
                     }
-                    for member[index] in PartyBridge.participants: participant := Rectangle {
-                        height: Math.max(InterfaceStyle.tv ? 72px : 60px, member_col.preferred-height + 16px);
-                        background: InterfaceStyle.tv && root.tv-index == index + 17 ? Theme.current.control_hover : transparent;
-                        border-radius: Math.min(Theme.button_corner_radius, 12px);
-                        HorizontalLayout { padding: 8px; spacing: 12px;
-                            SessionAvatar { initial: member.initial; y: (parent.height - self.height) / 2; }
-                            member_col := VerticalLayout { min-width: 0px; horizontal-stretch: 1; spacing: 2px; alignment: center;
-                                Text { font-size: InterfaceStyle.tv ? 20px : 14px; text: member.is_host ? member.name + " · " + @tr("Host") : member.name; color: Theme.current.text_bright; font-weight: 600; overflow: elide; min-width: 0px; }
-                                // The backend row text names buffering, stream problems and quality.
-                                Text { font-size: InterfaceStyle.tv ? 18px : 12px; text: member.status; color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                    // TV walks a list with the remote; touch gets a row of faces.
+                    if InterfaceStyle.tv: VerticalLayout { spacing: 6px;
+                        for member[index] in PartyBridge.participants: participant := Rectangle {
+                            property <bool> armed: root.confirm-remove == member.id;
+                            height: Math.max(InterfaceStyle.tv ? 72px : 56px, member_col.preferred-height + 16px);
+                            background: InterfaceStyle.tv && root.tv-index == index + 17 ? Theme.current.control_hover : transparent;
+                            border-radius: Math.min(Theme.button_corner_radius, 12px);
+                            HorizontalLayout { padding: 8px; spacing: 12px;
+                                SessionAvatar { initial: member.initial; y: (parent.height - self.height) / 2; }
+                                member_col := VerticalLayout { min-width: 0px; horizontal-stretch: 1; spacing: 2px; alignment: center;
+                                    // The name keeps the room; Host is a quiet badge beside it.
+                                    HorizontalLayout { spacing: 8px; alignment: start;
+                                        Text { font-size: InterfaceStyle.tv ? 20px : 15px; text: member.name; color: Theme.current.text_bright; font-weight: 600; overflow: elide; min-width: 0px; vertical-alignment: center; }
+                                        if member.is_host: Rectangle {
+                                            horizontal-stretch: 0;
+                                            width: host_badge.preferred-width + (InterfaceStyle.tv ? 20px : 14px);
+                                            height: InterfaceStyle.tv ? 28px : 20px;
+                                            y: (parent.height - self.height) / 2;
+                                            border-radius: self.height / 2;
+                                            background: Theme.current.accent_vivid.with-alpha(0.18);
+                                            host_badge := Text { text: @tr("Host"); font-size: InterfaceStyle.tv ? 16px : 11px; font-weight: 700; color: Theme.current.accent_soft; horizontal-alignment: center; vertical-alignment: center; width: 100%; height: 100%; }
+                                        }
+                                    }
+                                    // The backend row text names buffering, stream problems and quality.
+                                    Text { font-size: InterfaceStyle.tv ? 18px : 13px; text: member.status; color: Theme.current.text_muted; overflow: elide; min-width: 0px; }
+                                }
+                                // The status line already says Ready or what is missing, so
+                                // phones keep only the mark; wider rooms repeat the word.
+                                HorizontalLayout { spacing: 6px; alignment: center; horizontal-stretch: 0;
+                                    PartyReadyMark { ready: member.ready; y: (parent.height - self.height) / 2; }
+                                    if root.wide || InterfaceStyle.tv: Text { text: member.ready ? @tr("Ready") : @tr("Waiting"); font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600; color: member.ready ? Theme.current.accent_soft : Theme.current.text_muted; vertical-alignment: center; }
+                                }
+                                // TV: a fixed action column so every ready mark lines up.
+                                if PartyBridge.is_host && InterfaceStyle.tv: Rectangle { width: 200px; horizontal-stretch: 0;
+                                if member.can_remove: PillButton { width: parent.width; x: 0px; y: (parent.height - self.height) / 2; focused: InterfaceStyle.tv && root.tv-index == index + 17; changed focused => { if self.focused { root.tv_reveal(self.absolute-position.y, self.height); } } label: root.confirm-remove == member.id ? @tr("Confirm remove") : @tr("Remove"); compact: true; destructive: true; vertical-stretch: 0; enabled: !PartyBridge.busy; clicked => { if root.confirm-remove == member.id { root.confirm-remove = ""; PartyBridge.remove_member(member.id); } else { root.confirm-remove = member.id; } } }
+                                }
                             }
-                            HorizontalLayout { spacing: 6px; alignment: center; horizontal-stretch: 0;
-                                PartyReadyMark { ready: member.ready; y: (parent.height - self.height) / 2; }
-                                Text { text: member.ready ? @tr("Ready") : @tr("Waiting"); font-size: InterfaceStyle.tv ? 18px : 12px; font-weight: 600; color: member.ready ? Theme.current.accent_soft : Theme.current.text_muted; vertical-alignment: center; }
+                        }
+                    }
+                    if !InterfaceStyle.tv: people_strip := Flickable {
+                        height: 88px;
+                        viewport-width: Math.max(self.width, strip_row.preferred-width);
+                        interactive: strip_row.preferred-width > self.width;
+                        strip_row := HorizontalLayout {
+                            height: 88px; spacing: 10px; alignment: start;
+                            for member[index] in PartyBridge.participants: PartyMemberChip {
+                                name: member.name; initial: member.initial; ready: member.ready; host: member.is_host;
+                                picked: root.picked-valid && root.picked == index;
+                                clicked => {
+                                    root.confirm-remove = "";
+                                    if root.picked-valid && root.picked == index { root.picked = -1; root.picked-id = ""; }
+                                    else { root.picked = index; root.picked-id = member.id; }
+                                }
                             }
-                            // Hosts get a fixed action column so every ready mark lines up.
-                            if PartyBridge.is_host: Rectangle { width: InterfaceStyle.tv ? 200px : 108px; horizontal-stretch: 0;
-                            if member.can_remove: PillButton { width: parent.width; x: 0px; y: (parent.height - self.height) / 2; focused: InterfaceStyle.tv && root.tv-index == index + 17; changed focused => { if self.focused { root.tv_reveal(self.absolute-position.y, self.height); } } label: root.confirm-remove == member.id ? @tr("Confirm remove") : @tr("Remove"); compact: true; destructive: true; vertical-stretch: 0; enabled: !PartyBridge.busy; clicked => { if root.confirm-remove == member.id { root.confirm-remove = ""; PartyBridge.remove_member(member.id); } else { root.confirm-remove = member.id; } } }
+                        }
+                    }
+                    // The tapped person's line: what they are doing, and Remove
+                    // for the host (tap once to arm, again to confirm).
+                    if !InterfaceStyle.tv && root.picked-valid: picked_line := Rectangle {
+                        property <bool> removable: PartyBridge.is_host && PartyBridge.participants[root.picked].can_remove;
+                        private property <bool> shown: false;
+                        init => { self.shown = true; }
+                        opacity: self.shown ? 1 : 0;
+                        animate opacity { duration: Anim.enabled ? Anim.transition_fade : 0ms; easing: ease-out; }
+                        height: Math.max(56px, picked_col.preferred-height + 20px);
+                        border-radius: 12px;
+                        background: Theme.current.control;
+                        HorizontalLayout { padding-left: 14px; padding-right: 10px; padding-top: 10px; padding-bottom: 10px; spacing: 12px;
+                            picked_col := VerticalLayout { horizontal-stretch: 1; spacing: 2px; alignment: center;
+                                Text { text: PartyBridge.participants[root.picked].name; font-size: 15px; font-weight: 600; color: Theme.current.text_bright; overflow: elide; width: Math.max(0px, root.main-w - 24px - (picked_line.removable ? 108px : 0px)); }
+                                Text { text: PartyBridge.participants[root.picked].status; font-size: 13px; color: Theme.current.text_muted; wrap: word-wrap; width: Math.max(0px, root.main-w - 24px - (picked_line.removable ? 108px : 0px)); }
+                            }
+                            if picked_line.removable: PillButton {
+                                width: 96px; horizontal-stretch: 0; y: (parent.height - self.height) / 2;
+                                label: root.confirm-remove == root.picked-id ? @tr("Confirm") : @tr("Remove");
+                                compact: true; destructive: true; enabled: !PartyBridge.busy;
+                                clicked => {
+                                    if root.confirm-remove == root.picked-id {
+                                        let id = root.picked-id;
+                                        root.confirm-remove = ""; root.picked = -1; root.picked-id = "";
+                                        PartyBridge.remove_member(id);
+                                    } else { root.confirm-remove = root.picked-id; }
+                                }
                             }
                         }
                     }
                 }
             }
-            if !PartyBridge.active || PartyBridge.is_host: SessionPanel {
+            if PartyBridge.active && PartyBridge.is_host: SessionPanel {
                 VerticalLayout { padding: 16px; spacing: 14px;
                     Text { text: @tr("Host settings"); font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 600; color: Theme.current.text_settings; }
                     PartySwitchRow {
                         title: @tr("Everyone can control");
                         description: @tr("Play, pause, seek and pick episodes");
+                        text-width: root.main-w;
                         party_policy := ToggleSwitch {
                             property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 12;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
@@ -445,9 +592,10 @@ export component PartyPage inherits Rectangle {
                             toggled => { if InterfaceStyle.tv { root.tv-index = 12; } PartyBridge.set_allow_everyone(self.checked); }
                         }
                     }
-                    if PartyBridge.active && PartyBridge.is_host: PartySwitchRow {
+                    PartySwitchRow {
                         title: @tr("Wait for everyone");
                         description: @tr("Pause until everyone is ready");
+                        text-width: root.main-w;
                         party_wait := ToggleSwitch {
                             property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 13;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
@@ -465,8 +613,11 @@ export component PartyPage inherits Rectangle {
             if !PartyBridge.active: SessionPanel {
                 VerticalLayout { padding: 16px; spacing: 12px;
                     PartySectionHeader { label: @tr("Join a party"); }
-                    Text { text: @tr("Paste an invite from your host. Device pairing is not required."); color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
+                    Text { text: @tr("Paste an invite from your host. Device pairing is not required."); color: Theme.current.text_secondary; wrap: word-wrap; width: root.side-w; }
+                    // Field and button share one line.
+                    HorizontalLayout { spacing: 10px;
                     invite_input := SettingsInput {
+                        horizontal-stretch: 1;
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 1;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                         init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
@@ -477,7 +628,9 @@ export component PartyPage inherits Rectangle {
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 2;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                         init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        label: PartyBridge.busy ? @tr("Connecting…") : @tr("Join party"); primary: true; enabled: !PartyBridge.busy && invite_input.full-text != ""; clicked => { if InterfaceStyle.tv { root.tv-index = 2; } PartyBridge.join(invite_input.full-text); } }
+                        horizontal-stretch: 0;
+                        label: PartyBridge.busy ? @tr("Connecting…") : @tr("Join"); primary: true; enabled: !PartyBridge.busy && invite_input.full-text != ""; clicked => { if InterfaceStyle.tv { root.tv-index = 2; } PartyBridge.join(invite_input.full-text); } }
+                    }
                 }
             }
             if PartyBridge.active && PartyBridge.is_host && PartyBridge.invite != "" && root.invite-shown: invite_panel := SessionPanel {
@@ -538,7 +691,7 @@ export component PartyPage inherits Rectangle {
                             caption: PartyBridge.paused ? @tr("Play") : @tr("Pause"); primary: false; enabled: !PartyBridge.busy && PartyBridge.duration > 0; clicked => { if InterfaceStyle.tv { root.tv-index = 5; } PartyBridge.set_paused(!PartyBridge.paused); } }
                         if !InterfaceStyle.tv: SessionTransportButton { kind: 1; caption: @tr("+10 s"); x: parent.width / 2 + 52px; y: 14px; enabled: !PartyBridge.busy && PartyBridge.duration > 0; clicked => { PartyBridge.seek(Math.clamp(PartyBridge.position + 10, 0, PartyBridge.duration)); } }
                     }
-                    Text { text: @tr("Shared playback speed"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; wrap: word-wrap; min-width: 0px; }
+                    Text { text: @tr("Shared playback speed"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; wrap: word-wrap; width: root.side-w; }
                     party_speed := FocusScope {
                         height: speed_control.height;
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 10;
@@ -562,7 +715,7 @@ export component PartyPage inherits Rectangle {
                         label: @tr("Reset to normal speed"); enabled: PartyBridge.can_control && !PartyBridge.busy;
                         clicked => { if PartyBridge.can_control && !PartyBridge.busy { if InterfaceStyle.tv { root.tv-index = 11; } PartyBridge.reset_target_speed(); } }
                     }
-                    if !PartyBridge.can_control: Text { text: @tr("Only the host can change playback speed."); color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                    if !PartyBridge.can_control: Text { text: @tr("Only the host can change playback speed."); color: Theme.current.text_muted; wrap: word-wrap; width: root.side-w; }
                 }
             }
             if PartyBridge.active: party_leave := PillButton {

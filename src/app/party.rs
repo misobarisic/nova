@@ -61,8 +61,8 @@ fn party_episode_caption(state: &Shared, media: &PartyMedia) -> String {
     }
 }
 
-/// People rows: the host row reads "Host" while fine and names its own
-/// problem otherwise; the buffered figure only accompanies a playing stream.
+/// People rows: the page marks the host with a badge, so every row reads
+/// the same way; the buffered figure only accompanies a playing stream.
 fn participant_status(p: &nova_party::Participant) -> String {
     let status = if !p.connected {
         if p.is_host { "Away" } else { "Disconnected" }
@@ -72,6 +72,7 @@ fn participant_status(p: &nova_party::Participant) -> String {
         "Ready"
     } else {
         match p.reason.as_deref() {
+            Some("waiting for host to choose media") if p.is_host => "Choosing what to watch",
             Some("waiting for host to choose media") => "Waiting for the host to choose",
             Some("buffering") => "Buffering",
             Some("waiting for current media") => "Loading stream…",
@@ -84,19 +85,10 @@ fn participant_status(p: &nova_party::Participant) -> String {
         }
     };
     let playing = p.connected && (p.ready || p.buffering);
-    let detail = if playing {
+    if playing {
         text::party_buffered_status(status, p.buffered_ahead)
     } else {
         text::tr(status).to_string()
-    };
-    if p.is_host {
-        if p.ready {
-            text::tr("Host").to_string()
-        } else {
-            format!("{} · {detail}", text::tr("Host"))
-        }
-    } else {
-        detail
     }
 }
 
@@ -2898,14 +2890,14 @@ mod tests {
             buffered_ahead: 12.0,
             reason: None,
         };
-        assert_eq!(participant_status(&host), "Host");
+        assert_eq!(participant_status(&host), "Ready · 12.0 s buffered");
         let away = nova_party::Participant {
             connected: false,
             ready: false,
             reason: Some("disconnected".into()),
             ..host.clone()
         };
-        assert_eq!(participant_status(&away), "Host · Away");
+        assert_eq!(participant_status(&away), "Away");
         let edition = nova_party::Participant {
             ready: false,
             reason: Some("different media duration or edition".into()),
@@ -2913,7 +2905,7 @@ mod tests {
         };
         assert_eq!(
             participant_status(&edition),
-            "Host · Different edition or duration"
+            "Different edition or duration"
         );
         let guest = nova_party::Participant {
             id: "guest".into(),

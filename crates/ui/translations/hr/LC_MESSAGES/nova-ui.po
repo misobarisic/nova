@@ -6615,3 +6615,12 @@ msgstr "Koristi moj stil za ovaj naslov"
 
 msgid "Default goes back to Settings → Player."
 msgstr "Zadano vraća brzinu iz Postavke → Reproduktor."
+
+msgid "Show all genres"
+msgstr "Prikaži sve žanrove"
+
+msgid "Remove {}"
+msgstr "Ukloni {}"
+
+msgid "Confirm"
+msgstr "Potvrdi"
