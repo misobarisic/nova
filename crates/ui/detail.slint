@@ -309,6 +309,9 @@ export component DetailPage {
     in-out property <string> selected_description: "";
     property <bool> synopsis_expanded <=> DetailContent.synopsis_expanded;
     property <bool> hero_description_expanded <=> DetailContent.hero_expanded;
+    // Phone genre line: two lines until tapped; a new title starts folded.
+    property <bool> hero_genres_expanded: false;
+    changed selected_title => { root.hero_genres_expanded = false; }
     property <length> overview_width: root.width - (root.narrow ? 40px : 128px) - root.safe-left - root.safe-right;
     property <length> synopsis_width: root.narrow ? root.overview_width : (root.overview_width - 24px) * 0.56;
     // TV gives the hero a 10-foot column: larger title and type need the room.
@@ -512,7 +515,7 @@ export component DetailPage {
     }
 
     function det_top_visible(i: int) -> bool {
-        return i == 0 || (i == 1 && CastBridge.available) || (root.in_library && (i == 2 || i == 3));
+        return i == 0 || (i == 1 && CastBridge.available) || (root.in_library && ((i == 2 && !root.compact_hero) || i == 3));
     }
 
     function det_top_fix() {
@@ -520,13 +523,16 @@ export component DetailPage {
     }
 
     function det_top_right() {
-        let next = root.kb_top + 1;
-        root.kb_top = Math.min(root.in_library ? 3 : (CastBridge.available ? 1 : 0), next == 1 && !CastBridge.available ? 2 : next);
+        let step = root.kb_top + 1;
+        let skip_cast = step == 1 && !CastBridge.available ? 2 : step;
+        let next = skip_cast == 2 && root.compact_hero ? 3 : skip_cast;
+        root.kb_top = Math.min(root.in_library ? 3 : (CastBridge.available ? 1 : 0), next);
     }
 
     function det_top_left() {
-        let previous = root.kb_top - 1;
-        root.kb_top = Math.max(0, previous == 1 && !CastBridge.available ? 0 : previous);
+        let step = root.kb_top - 1;
+        let skip_tracking = step == 2 && root.compact_hero ? 1 : step;
+        root.kb_top = Math.max(0, skip_tracking == 1 && !CastBridge.available ? 0 : skip_tracking);
     }
 
     private property <bool> grouping_scope_active: CatalogGroupingBridge.detail_scope_active;
@@ -1388,7 +1394,8 @@ export component DetailPage {
                     alignment: end;
 
                     if CastBridge.available: CastButton { focused: root.kb_active && root.kb_zone == 0 && root.kb_top == 1; }
-                    if root.in_library: tracking_button := TopIconButton {
+                    // Phones reach Tracking from the labelled hero row instead.
+                    if root.in_library && !root.compact_hero: tracking_button := TopIconButton {
                         narrow: root.narrow;
                         accessible-role: button;
                         accessible-label: @tr("Tracking");
@@ -1488,29 +1495,54 @@ export component DetailPage {
                                             font-size: root.compact_hero ? 26px : root.narrow ? 34px : InterfaceStyle.tv ? 64px : (root.width >= 1200px ? 64px : 44px);
                                             max-lines: 3;
                                         }
-                                        // Year and genres on one quiet line instead of pills.
-                                        // Genres keep their full names; those that no
-                                        // longer fit are left out rather than elided.
+                                        // Year and genres as one quiet wrapping line instead of
+                                        // pills. Names keep their spaces unbreakable, so lines
+                                        // break only between genres. Two lines until tapped,
+                                        // then every genre, like the description below.
                                         if root.compact_hero: hero_meta := Rectangle {
+                                            property <length> folded: 35px;
+                                            property <bool> can-expand: hero_meta_measure.preferred-height > self.folded + 1px;
+                                            pure function name(i: int) -> string {
+                                                return i < root.selected_genre_list.length ? root.selected_genre_list[i].replace-all(" ", "\u{a0}") : "";
+                                            }
+                                            pure function part(i: int) -> string {
+                                                return i < root.selected_genre_list.length ? "\u{a0}· " + self.name(i) : "";
+                                            }
+                                            pure function line() -> string {
+                                                let first = self.name(0);
+                                                let rest = self.part(1) + self.part(2) + self.part(3) + self.part(4) + self.part(5) + self.part(6) + self.part(7) + self.part(8) + self.part(9) + self.part(10) + self.part(11);
+                                                return root.selected_year == "" ? first + rest
+                                                    : first == "" ? root.selected_year
+                                                    : root.selected_year + "\u{a0}· " + first + rest;
+                                            }
                                             min-width: 0px;
-                                            height: meta_row.preferred-height;
+                                            height: root.hero_genres_expanded ? hero_meta_measure.preferred-height : Math.min(hero_meta_measure.preferred-height, self.folded);
+                                            animate height { duration: Anim.transition_slide; easing: ease-in-out; }
                                             clip: true;
-                                            meta_row := HorizontalLayout {
-                                                x: 0px;
-                                                width: self.preferred-width;
+                                            hero_meta_measure := Text {
+                                                x: 0px; y: 0px;
+                                                width: parent.width;
+                                                text: hero_meta.line();
+                                                font-size: 13px;
+                                                wrap: word-wrap;
+                                                visible: false;
+                                            }
+                                            Text {
+                                                x: 0px; y: 0px;
+                                                width: parent.width;
                                                 height: parent.height;
-                                                spacing: 0px;
-                                                if root.selected_year != "": Text {
-                                                    text: root.selected_year;
-                                                    color: Theme.current.text_hero_metadata;
-                                                    font-size: 13px;
-                                                }
-                                                for g[i] in root.selected_genre_list: Text {
-                                                    text: (i > 0 || root.selected_year != "" ? " · " : "") + g;
-                                                    color: Theme.current.text_hero_metadata;
-                                                    font-size: 13px;
-                                                    visible: self.x + self.width <= hero_meta.width + 0.5px;
-                                                }
+                                                text: hero_meta_measure.text;
+                                                color: Theme.current.text_hero_metadata;
+                                                font-size: 13px;
+                                                wrap: word-wrap;
+                                                overflow: elide;
+                                                vertical-alignment: top;
+                                            }
+                                            TouchArea {
+                                                enabled: hero_meta.can-expand;
+                                                accessible-role: button;
+                                                accessible-label: root.hero_genres_expanded ? @tr("Show less") : @tr("Show all genres");
+                                                clicked => { root.hero_genres_expanded = !root.hero_genres_expanded; }
                                             }
                                         }
                                     }
@@ -1553,7 +1585,12 @@ export component DetailPage {
                                 if root.selected_description != "": hero_description := Rectangle {
                                     // Match the Synopsis card's full-text measurement
                                     // and animated viewport, using the hero's own width.
-                                    height: root.hero_description_expanded ? hero_description_measure.preferred-height + 1px : Math.min(hero_description_measure.preferred-height + 1px, root.compact_hero ? 42px : root.narrow ? 66px : 84px);
+                                    // Three lines folded everywhere; a See all prompt below
+                                    // says there is more (TV has no tap, so no prompt).
+                                    property <length> folded: root.compact_hero ? 62px : root.narrow ? 66px : 84px;
+                                    property <bool> can-expand: hero_description_measure.preferred-height > self.folded;
+                                    property <length> prompt-h: self.can-expand && !InterfaceStyle.tv ? 26px : 0px;
+                                    height: (root.hero_description_expanded ? hero_description_measure.preferred-height + 1px : Math.min(hero_description_measure.preferred-height + 1px, self.folded)) + self.prompt-h;
                                     animate height {
                                         duration: DetailContent.restoring_navigation ? 0ms : Anim.transition_slide;
                                         easing: ease-in-out;
@@ -1570,7 +1607,7 @@ export component DetailPage {
                                     hero_description_text := Text {
                                         x: 0px; y: 0px;
                                         width: root.hero_text_width;
-                                        height: 100%;
+                                        height: parent.height - parent.prompt-h;
                                         overflow: elide;
                                         text: hero_description_measure.text;
                                         color: Theme.current.text_description;
@@ -1578,8 +1615,18 @@ export component DetailPage {
                                         wrap: word-wrap;
                                         vertical-alignment: top;
                                     }
+                                    if hero_description.prompt-h > 0: Text {
+                                        x: 0px;
+                                        y: parent.height - hero_description.prompt-h;
+                                        height: hero_description.prompt-h;
+                                        text: root.hero_description_expanded ? @tr("Show less") : @tr("See all");
+                                        color: Theme.current.accent_soft;
+                                        font-size: InterfaceStyle.tv ? 20px : 14px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
                                     hero_description_touch := TouchArea {
-                                        enabled: hero_description_measure.preferred-height > (root.compact_hero ? 42px : root.narrow ? 66px : 84px);
+                                        enabled: hero_description.can-expand;
                                         mouse-cursor: pointer;
                                         accessible-role: button;
                                         accessible-label: root.hero_description_expanded ? @tr("Show less") : @tr("Read more");
