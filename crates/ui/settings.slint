@@ -765,8 +765,15 @@ export component SettingsPage {
     }
     changed advanced_open => { if !root.land_avail(root.kb_land) { root.kb_land = root.land_first(); } }
     // Enter or a tap on a landing row: the Advanced head folds, sections open.
+    // Opening Advanced on the index scrolls its new rows into view once
+    // they are laid out (see the group loop).
+    private property <bool> advanced_reveal: false;
     function land_activate(id: int) {
-        if id == 30 { SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open; return; }
+        if id == 30 {
+            SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open;
+            root.advanced_reveal = SettingsContent.index_advanced_open;
+            return;
+        }
         // Index-only rows open their section at one row.
         IndexValue.request_reveal(id);
         root.open_search_result(IndexValue.section_of(id));
@@ -2756,6 +2763,15 @@ export component SettingsPage {
                                     // section's current value (or the search match)
                                     // on the right, as on the More index.
                                     if root.group_available(g): IndexGroup {
+                                        Timer {
+                                            interval: 16ms;
+                                            running: g == 4 && root.advanced_reveal;
+                                            triggered => {
+                                                root.advanced_reveal = false;
+                                                let y = group_section.absolute-position.y - land_scroll.absolute-position.y - land_scroll.content-y;
+                                                root.reveal_navigation(y, Math.min(group_section.height, land_scroll.visible-height - root.navigation_top_inset()));
+                                            }
+                                        }
                                         if g == 4 && root.advanced_head: SettingsLink {
                                             destination-id: "settings:advanced";
                                             icon-kind: 15;
@@ -3041,6 +3057,18 @@ export component SettingsPage {
                                     function toggle() {
                                         SettingsBridge.advanced = !SettingsBridge.advanced;
                                         SettingsBridge.view_changed(true);
+                                        if SettingsBridge.advanced { advanced_reveal_timer.start(); }
+                                    }
+                                    // The advanced rows open above this button:
+                                    // bring the button to the bottom edge so they
+                                    // scroll into view with it.
+                                    advanced_reveal_timer := Timer {
+                                        interval: 16ms;
+                                        running: false;
+                                        triggered => {
+                                            self.stop();
+                                            root.reveal_detail_control(advanced_toggle.absolute-position.y, advanced_toggle.height);
+                                        }
                                     }
                                     HorizontalLayout {
                                         padding-left: 16px; padding-right: 16px; spacing: 12px;
@@ -3800,7 +3828,7 @@ export component SettingsPage {
             width: 100%; height: 100%;
             init => { self.focus(); }
             key-pressed(e) => {
-                if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace {
+                if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
                     if !e.repeat { root.cancel_sync_remove(); }
                     accept
                 } else if e.text == Key.Return || e.text == " " {

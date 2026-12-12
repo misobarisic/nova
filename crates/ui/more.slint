@@ -399,7 +399,11 @@ export component MorePage inherits Rectangle {
     function toggle_advanced() {
         root.choice = 30; root.kb_zone = 1;
         SettingsContent.index_advanced_open = !SettingsContent.index_advanced_open;
+        root.advanced_reveal = SettingsContent.index_advanced_open;
     }
+    // Opening Advanced scrolls its rows into view once laid out (the timer
+    // lives in the group).
+    private property <bool> advanced_reveal: false;
     function activate_choice() {
         let c = root.choice;
         if c == 0 { root.calendar_picked(); }
@@ -444,7 +448,7 @@ export component MorePage inherits Rectangle {
         width: 100%; height: 100%;
         init => { root.settle_choice(); root.last_back = root.system_back_request; if (root.active) { self.focus(); entry_focus.start(); } }
         key-pressed(e) => {
-            if (e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape) {
+            if (e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape) {
                 if (!e.repeat) { root.home_picked(); }
                 accept
             } else if (e.text == Key.UpArrow) {
@@ -761,7 +765,20 @@ export component MorePage inherits Rectangle {
                 // Advanced: a disclosure row over the rarely needed sections
                 // (the preview's "Rarely needed" group). Search lists any
                 // matches here without the head.
-                if root.advanced_avail: IndexGroup {
+                if root.advanced_avail: advanced_group := IndexGroup {
+                    Timer {
+                        interval: 16ms;
+                        running: root.advanced_reveal;
+                        triggered => {
+                            root.advanced_reveal = false;
+                            let top = advanced_group.absolute-position.y - more_scroll.absolute-position.y;
+                            let vh = more_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
+                            let h = Math.min(advanced_group.height, vh);
+                            if top + h > vh {
+                                more_scroll.content-y = Math.max(Math.min(0px, more_scroll.visible-height - more_scroll.content-height), more_scroll.content-y - (top + h - vh));
+                            }
+                        }
+                    }
                     if root.advanced_head: IndexRow {
                         destination-id: "more:advanced"; icon-kind: 15; title: @tr("Advanced");
                         trailing: @tr("{n} section" | "{n} sections" % root.advanced_count);
