@@ -116,6 +116,33 @@ fn pace_post(host: &str) {
         std::thread::sleep(wait);
     }
 }
+/// Hosts whose request quota is used up, with when it resets. MDBList's
+/// free tier is a daily quota: once `X-RateLimit-Remaining` hits 0 every
+/// further call fails until the reset, so none are sent until then.
+static QUOTA: std::sync::Mutex<Vec<(String, std::time::SystemTime)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Seconds until a quota reset given as Unix seconds or as seconds from now.
+fn reset_in(value: u64, now_secs: u64) -> u64 {
+    if value > 1_000_000_000 {
+        value.saturating_sub(now_secs)
+    } else {
+        value
+    }
+    .clamp(1, 86_400)
+}
+
+fn quota_wait(host: &str) -> Option<u64> {
+    let now = std::time::SystemTime::now();
+    let mut quota = QUOTA.lock().unwrap();
+    quota.retain(|(_, until)| *until > now);
+    quota
+        .iter()
+        .find(|(h, _)| h == host)
+        .and_then(|(_, until)| until.duration_since(now).ok())
+        .map(|left| left.as_secs().max(1))
+}
+
 impl Transport for HttpsTransport {
     fn send(&self, request: Request) -> Result<Response, ApiError> {
         let url = url::Url::parse(&request.url).map_err(|_| ApiError::InvalidInput)?;
@@ -133,6 +160,10 @@ impl Transport for HttpsTransport {
         }
         let method = reqwest::Method::from_bytes(request.method.as_bytes())
             .map_err(|_| ApiError::InvalidInput)?;
+        let host = url.host_str().unwrap_or_default().to_owned();
+        if let Some(retry_after) = quota_wait(&host) {
+            return Err(ApiError::RateLimited { retry_after });
+        }
         if method == reqwest::Method::POST {
             pace_post(url.host_str().unwrap_or_default());
         }
@@ -156,11 +187,25 @@ impl Transport for HttpsTransport {
         }
         let mut response = builder.send().map_err(|_| ApiError::Offline)?;
         let status = response.status().as_u16();
-        let retry_after = response
-            .headers()
-            .get("retry-after")
-            .and_then(|h| h.to_str().ok())
-            .and_then(|s| s.parse().ok());
+        let header = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|h| h.to_str().ok())
+                .and_then(|s| s.trim().parse::<u64>().ok())
+        };
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let quota_reset = header("x-ratelimit-reset").map(|value| reset_in(value, now_secs));
+        let exhausted = header("x-ratelimit-remaining") == Some(0) || status == 429;
+        if exhausted && let Some(wait) = quota_reset {
+            let until = std::time::SystemTime::now() + Duration::from_secs(wait);
+            let mut quota = QUOTA.lock().unwrap();
+            quota.retain(|(h, _)| *h != host);
+            quota.push((host.clone(), until));
+        }
+        let retry_after = header("retry-after").or(if status == 429 { quota_reset } else { None });
         let has_more = response
             .headers()
             .get("x-has-more")
@@ -1687,6 +1732,13 @@ mod tests {
             r[2].body.as_ref().unwrap()["shows"][0]["seasons"][0]["episodes"],
             json!([{"number":3,"watched_at":"2025-10-20T10:00:00Z"}])
         );
+    }
+    #[test]
+    fn quota_resets_accept_epoch_or_relative_seconds() {
+        assert_eq!(reset_in(1_760_958_000, 1_760_954_400), 3_600);
+        assert_eq!(reset_in(90, 1_760_954_400), 90);
+        assert_eq!(reset_in(1_760_954_000, 1_760_954_400), 1);
+        assert_eq!(reset_in(500_000, 0), 86_400);
     }
     #[test]
     fn episode_history_is_written_per_title_grouped_by_season() {
