@@ -1138,8 +1138,21 @@ impl Bridge {
                 items.push(preview.clone());
             }
         }
-        let history = self.shared.lock().unwrap().home_history_list.clone();
-        if !history.is_empty() {
+        let (history, has_archive) = {
+            let state = self.shared.lock().unwrap();
+            let row_enabled = state
+                .cache_settings
+                .effective_home_rows()
+                .into_iter()
+                .any(|row| row.enabled && row.source == HomeRowSource::WatchHistory);
+            (
+                state.home_history_list.clone(),
+                row_enabled && !state.home_history_archive.is_empty(),
+            )
+        };
+        // An all-finished history still gets its row: it holds only the
+        // "View all history" tile then.
+        if !history.is_empty() || has_archive {
             scroll_keys.push(home_catalog_scroll_key(&HomeRowSource::WatchHistory));
             let section_index = sections.len() as i32;
             sections.push(HomeCatalogSection {
@@ -2588,7 +2601,10 @@ impl Bridge {
                     HomeRowSource::ContinueWatching if continue_count > 0 => Some(-1),
                     HomeRowSource::Upcoming if upcoming_count > 0 => Some(-2),
                     HomeRowSource::NewEpisodes if new_count > 0 => Some(-3),
-                    HomeRowSource::WatchHistory if !state.home_history_list.is_empty() => {
+                    HomeRowSource::WatchHistory
+                        if !state.home_history_list.is_empty()
+                            || !state.home_history_archive.is_empty() =>
+                    {
                         Some(state.home_catalog_row_groups.len() as i32)
                     }
                     source @ (HomeRowSource::Addon(_) | HomeRowSource::BecauseYouWatched) => state

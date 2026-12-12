@@ -214,9 +214,19 @@ fn archive_remains_reachable_with_only_completed_items_and_supports_keyboard() {
         }]))
         .into(),
     );
-    // Production publishes a compact order with empty rails omitted.
-    app.set_home_catalog_order(Rc::new(VecModel::from(Vec::<i32>::new())).into());
-    app.set_home_catalog_positions(Rc::new(VecModel::from(Vec::<i32>::new())).into());
+    // A finished-only history keeps its row, holding just the tile.
+    app.set_home_catalog_sections(
+        Rc::new(VecModel::from(vec![nova::HomeCatalogSection {
+            title: "Watch history".into(),
+            first_card: 0,
+            card_count: 0,
+            tmdb_attribution: false,
+            is_history: true,
+        }]))
+        .into(),
+    );
+    app.set_home_catalog_order(Rc::new(VecModel::from(vec![0])).into());
+    app.set_home_catalog_positions(Rc::new(VecModel::from(vec![-1, -1, 0, -1])).into());
     let actions = Rc::new(RefCell::new(Vec::new()));
     let callback_actions = actions.clone();
     app.on_home_history_action(move |type_, id, action| {
@@ -229,7 +239,7 @@ fn archive_remains_reachable_with_only_completed_items_and_supports_keyboard() {
     app.invoke_focus_mounted_page();
     assert_eq!(app.get_home_catalog_cards().row_count(), 0);
     assert!(
-        ElementHandle::find_by_accessible_label(&app, "View full watch history")
+        ElementHandle::find_by_accessible_label(&app, "View all history")
             .next()
             .is_some()
     );

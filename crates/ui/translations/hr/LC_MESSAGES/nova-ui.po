@@ -3116,8 +3116,14 @@ msgstr "Koristi opće zadane postavke"
 msgid "Remove from watch history"
 msgstr "Uklonite iz povijesti gledanja"
 
-msgid "View full watch history"
-msgstr "Prikažite cijelu povijest gledanja"
+msgid "View all history"
+msgstr "Cijela povijest"
+
+msgid "{n} title"
+msgid_plural "{n} titles"
+msgstr[0] "{n} naslov"
+msgstr[1] "{n} naslova"
+msgstr[2] "{n} naslova"
 
 msgid "No watch history yet."
 msgstr "Još nema povijesti gledanja."

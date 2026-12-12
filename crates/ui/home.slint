@@ -17,7 +17,7 @@ import { ArtworkScrim } from "artwork-scrim.slint";
 import { Effects } from "@NovaUiShared";
 
 import { TvFocus, TvLegend } from "tv-focus.slint";
-import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck } from "icons.slint";
+import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck, IcHistory } from "icons.slint";
 
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
 // only when the card offers the next episode of a series still being
@@ -821,6 +821,217 @@ component HomeCatalogPosterCard inherits Rectangle {
             }
         }
 
+    }
+}
+
+// The last tile of the Home Watch history row: opens the full history.
+// Same footprint as a history card so the row stays even; the artwork is a
+// dimmed mosaic of older titles under the history icon.
+component HomeHistoryTile inherits Rectangle {
+    in property <length> card-width;
+    in property <[image]> posters;
+    in property <int> count;
+    in property <bool> focused: false;
+    in property <bool> tappable: true;
+    in property <bool> touch_menus: false;
+    callback pointer_pressed();
+    callback picked();
+    callback pan_hint();
+    callback pan_release();
+    callback rail_down(length, length);
+    callback rail_move(length, length) -> bool;
+    callback rail_up();
+
+    width: card-width;
+    height: card-width * 3 / 2 + (InterfaceStyle.tv ? 88px : 54px);
+    accessible-role: button;
+    accessible-label: @tr("View all history");
+    accessible-action-default => { root.picked(); }
+
+    property <bool> hot: touch.has-hover && !touch.pressed && !root.touch_menus;
+    property <bool> shown: false;
+    init => { self.shown = true; }
+
+    tile_layer := Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: root.shown ? 1.0 : 0.0;
+        y: root.shown ? 0px : 12px;
+        animate opacity { duration: Anim.transition_fade; }
+        animate y { duration: Anim.transition_slide; }
+        transform-scale: touch.pressed ? 0.97 : InterfaceStyle.tv && root.focused ? TvFocus.card-scale : 1.0;
+        animate transform-scale { duration: InterfaceStyle.tv ? TvFocus.duration : Anim.hover_fast; easing: ease-out; }
+
+        if InterfaceStyle.tv: NvFocusRing {
+            y: self.x + tile_lift.y;
+            visible-focus: root.focused;
+            radius: Theme.card_corner_radius;
+            target-width: parent.width; target-height: parent.height;
+        }
+        tile_lift := Rectangle {
+            width: 100%;
+            height: 100%;
+            y: root.hot ? -6px : 0px;
+            animate y { duration: Anim.hover_lift; easing: ease-in-out; }
+            border-radius: Theme.card_corner_radius;
+            background: Theme.current.card;
+            border-width: root.focused && !InterfaceStyle.tv ? 2px : 1px;
+            border-color: root.focused && !InterfaceStyle.tv ? Theme.current.focus_ring : Theme.current.border_soft;
+            animate border-color { duration: Anim.hover_fast; }
+            clip: true;
+
+            VerticalLayout {
+                spacing: 0px;
+                Rectangle {
+                    height: root.card-width * 3 / 2;
+                    background: Theme.current.home_artwork_placeholder;
+                    clip: true;
+                    mosaic := Rectangle {
+                        // A slow zoom on hover, from the middle.
+                        property <float> zoom: root.hot ? 1.05 : 1.0;
+                        animate zoom { duration: 600ms; easing: ease-out; }
+                        width: parent.width * self.zoom;
+                        height: parent.height * self.zoom;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        for p[i] in root.posters: Image {
+                            x: Math.mod(i, 2) * mosaic.width / 2;
+                            y: Math.floor(i / 2) * mosaic.height / 2;
+                            width: mosaic.width / 2;
+                            height: mosaic.height / 2;
+                            source: p;
+                            image-fit: cover;
+                        }
+                    }
+                    Rectangle {
+                        background: @linear-gradient(180deg, #12100e8c 0%, #12100edb 100%);
+                    }
+                    disc := Rectangle {
+                        property <length> size: Math.round(root.card-width * 0.31 / 1px) * 1px;
+                        width: self.size;
+                        height: self.size;
+                        border-radius: self.size / 2;
+                        background: Theme.current.accent;
+                        drop-shadow-blur: 18px;
+                        drop-shadow-offset-y: 6px;
+                        drop-shadow-color: #00000073;
+                        transform-scale: root.hot || (root.focused && !InterfaceStyle.tv) ? 1.08 : 1.0;
+                        animate transform-scale { duration: Anim.hover_lift; easing: ease-out; }
+                        IcHistory {
+                            width: parent.width * 0.52;
+                            height: self.width;
+                            fill: white;
+                        }
+                    }
+                }
+                Rectangle {
+                    height: InterfaceStyle.tv ? 88px : 54px;
+                    background: Theme.current.card;
+                    Text {
+                        x: 8px;
+                        y: 5px;
+                        width: parent.width - 16px;
+                        height: InterfaceStyle.tv ? 48px : 30px;
+                        text: @tr("View all history");
+                        color: Theme.current.text_home_title;
+                        font-size: InterfaceStyle.tv ? 20px : 12px;
+                        font-weight: 600;
+                        vertical-alignment: top;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                    HorizontalLayout {
+                        x: 8px;
+                        y: InterfaceStyle.tv ? 55px : 35px;
+                        width: parent.width - 16px;
+                        height: InterfaceStyle.tv ? 24px : 14px;
+                        spacing: 2px;
+                        alignment: start;
+                        Text {
+                            text: @tr("{n} title" | "{n} titles" % root.count);
+                            color: Theme.current.text_home_date;
+                            font-size: InterfaceStyle.tv ? 20px : 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            width: InterfaceStyle.tv ? 24px : 18px;
+                            IcChevronRight {
+                                width: InterfaceStyle.tv ? 20px : 14px;
+                                height: self.width;
+                                y: (parent.height - self.height) / 2;
+                                fill: Theme.current.text_home_date;
+                                // Nudges forward on hover.
+                                x: root.hot ? 3px : 0px;
+                                animate x { duration: Anim.hover_fast; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.tappable;
+        property <bool> dragged: false;
+        property <length> hint_x: 0px;
+        property <length> hint_y: 0px;
+        property <bool> hint_live: false;
+        property <bool> hint_held: false;
+        function hint_stop() {
+            self.hint_live = false;
+            if (self.hint_held) {
+                self.hint_held = false;
+                root.pan_release();
+            }
+        }
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.down) {
+                root.pointer_pressed();
+                root.rail_down(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
+                touch.hint_x = touch.mouse-x;
+                touch.hint_y = touch.mouse-y;
+                touch.hint_live = true;
+                touch.dragged = false;
+            } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                touch.hint_stop();
+                root.rail_up();
+            } else if (ev.kind == PointerEventKind.move) {
+                if (!(touch.pressed || ev.touch-finger-id != 0)) {
+                    touch.hint_stop();
+                    return;
+                }
+                if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; }
+                if (!touch.hint_live) {
+                    touch.hint_x = touch.mouse-x;
+                    touch.hint_y = touch.mouse-y;
+                    touch.hint_live = true;
+                }
+                let dx = touch.mouse-x - touch.hint_x;
+                let dy = touch.mouse-y - touch.hint_y;
+                if (Math.abs(dy) > 8px && Math.abs(dy) > Math.abs(dx)) {
+                    touch.hint_stop();
+                } else {
+                    touch.hint_held = true;
+                    root.pan_hint();
+                }
+            }
+        }
+        changed pressed => {
+            if (!self.pressed) { self.hint_stop(); }
+        }
+        moved => {
+            if (Math.abs(touch.mouse-x - touch.pressed-x)
+                + Math.abs(touch.mouse-y - touch.pressed-y) > 12px) {
+                touch.dragged = true;
+            }
+        }
+        clicked => {
+            if (!touch.dragged) { root.picked(); }
+            touch.dragged = false;
+        }
     }
 }
 
@@ -2151,6 +2362,17 @@ export component HomePage {
         }
     }
 
+    // The history row the keyboard tile focus (zone 5) belongs to.
+    property <int> kb_tile_section: 0;
+
+    // Mosaic art for the "View all history" tile: archive titles past the
+    // ones the row already shows, wrapping round on short histories.
+    function archive_poster(skip: int, k: int) -> image {
+        let n = root.history_archive_cards.length;
+        if (n == 0) { return root.history_archive_cards[0].poster; }
+        return root.history_archive_cards[skip + k < n ? skip + k : Math.mod(k, n)].poster;
+    }
+
     function catalog_has_cards(id: int) -> bool {
         if (id == -1) { return root.continue_rows.length > 0; }
         if (id == -2) { return root.upcoming_rows.length > 0; }
@@ -2178,12 +2400,9 @@ export component HomePage {
     // Arrow navigation follows the displayed catalog order, including addon
     // rows placed between the two built-ins.
     function kb_move_catalog(direction: int) {
-        let target = root.kb_zone == 6 ? 0 : root.kb_zone == 5 ? root.catalog_order.length + direction : root.catalog_position(root.focused_catalog()) + direction;
+        let target = root.kb_zone == 6 ? 0 : root.kb_zone == 5 ? root.catalog_position(root.kb_tile_section) + direction : root.catalog_position(root.focused_catalog()) + direction;
         if (target < 0) { root.kb_zone = InterfaceStyle.tv && root.tv_has_hero ? 6 : 0; if (root.kb_zone == 6) { land_scroll.content-y = 0px; } return; }
-        if (target >= root.catalog_order.length) {
-            if (root.history_archive_cards.length > 0) { root.kb_zone = 5; }
-            return;
-        }
+        if (target >= root.catalog_order.length) { return; }
         root.kb_go_row(target);
     }
 
@@ -2209,6 +2428,11 @@ export component HomePage {
         if (candidate == -1) { root.kb_zone = 1; if (InterfaceStyle.tv) { root.kb_idx = root.tv_continue_mem; } }
         else if (candidate == -2) { root.kb_zone = 2; }
         else if (candidate == -3) { root.kb_zone = 4; root.kb_idx = InterfaceStyle.tv ? root.tv_new_mem : 0; }
+        else if (root.catalog_sections[candidate].is_history && root.catalog_sections[candidate].card_count == 0) {
+            // A finished-only history row holds just the tile.
+            root.kb_tile_section = candidate;
+            root.kb_zone = 5;
+        }
         else {
             root.kb_zone = 3;
             let section = root.catalog_sections[candidate];
@@ -2366,7 +2590,7 @@ export component HomePage {
         if (InterfaceStyle.tv && root.view == 0
             && (((root.kb_zone == 1 || root.kb_zone == 4) && root.kb_idx == 0)
                 || (root.kb_zone == 2 && root.kb_up_idx == 0)
-                || root.kb_zone == 5
+                || (root.kb_zone == 5 && root.catalog_sections[root.kb_tile_section].card_count == 0)
                 || (root.kb_zone == 3 && root.focused_catalog() >= 0 && root.kb_idx == root.catalog_sections[root.focused_catalog()].first_card))) {
             root.tv_open_rail();
             return;
@@ -2389,6 +2613,13 @@ export component HomePage {
             if (section >= 0 && root.kb_idx > root.catalog_sections[section].first_card) {
                 root.kb_idx -= 1;
             }
+        } else if (root.kb_zone == 5) {
+            // Back from the tile to the row's last card.
+            let section = root.catalog_sections[root.kb_tile_section];
+            if (section.card_count == 0) { return; }
+            root.kb_zone = 3;
+            root.kb_idx = section.first_card + Math.max(0, section.card_count - 1);
+            root.kb_clamp_idx();
         } else {
             if (root.kb_up_idx > 0) {
                 root.kb_up_idx -= 1;
@@ -2418,7 +2649,12 @@ export component HomePage {
             let section = root.focused_catalog();
             if (section >= 0 && root.kb_idx + 1 < root.catalog_sections[section].first_card + root.catalog_sections[section].card_count) {
                 root.kb_idx += 1;
+            } else if (section >= 0 && root.catalog_sections[section].is_history && root.history_archive_cards.length > 0) {
+                // Past the last history card: the "View all history" tile.
+                root.kb_tile_section = section;
+                root.kb_zone = 5;
             }
+        } else if (root.kb_zone == 5) {
         } else {
             if (root.kb_up_idx + 1 < root.upcoming_rows.length) {
                 root.kb_up_idx += 1;
@@ -2532,10 +2768,7 @@ export component HomePage {
         if (land_scroll.content-height == 0px) {
             return;
         }
-        if (root.kb_zone == 5 && root.history_archive_cards.length > 0) {
-            let top = archive_link.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y;
-            root.kb_scroll_to(top, top + archive_link.height);
-        } else if (root.kb_zone == 1 && root.continue_rows.length > 0) {
+        if (root.kb_zone == 1 && root.continue_rows.length > 0) {
             let cw = root.cont_rail_width;
             let x = c_row.padding-left + root.kb_idx * (cw + root.item-gap);
             rail_continue.content-x = root.rail_show(rail_continue.content-x, x, cw, rail_continue.width, rail_continue.content-width);
@@ -2631,7 +2864,14 @@ export component HomePage {
         root.kb_follow();
     }
     changed catalog_order => { root.kb_follow(); }
-    changed history_archive_cards => { root.kb_clamp_idx(); root.kb_follow(); }
+    changed history_archive_cards => {
+        // The tile leaves with an empty history: fall back to the row.
+        if (root.kb_zone == 5 && root.history_archive_cards.length == 0) {
+            if (root.catalog_sections[root.kb_tile_section].card_count > 0) { root.kb_left(); } else { root.kb_zone = 0; }
+        }
+        root.kb_clamp_idx();
+        root.kb_follow();
+    }
 
     changed catalog_sections => {
         if (root.view >= 3 && root.view - 3 >= root.catalog_sections.length) {
@@ -3404,6 +3644,18 @@ export component HomePage {
                                             && root.kb_idx >= section.first_card
                                             && root.kb_idx < section.first_card + section.card_count
                                             ? root.kb_idx - section.first_card : -1;
+                                        // History rows end with the "View all history" tile.
+                                        property <bool> has_tile: section.is_history && root.history_archive_cards.length > 0;
+                                        property <bool> tile_focused: self.has_tile && root.view == 0 && root.kb_active
+                                            && root.kb_zone == 5 && root.kb_tile_section == s;
+                                        changed tile_focused => {
+                                            if (self.tile_focused) {
+                                                let x = catalog_items.padding-left + section.card_count * (catalog_section.card_width + root.item-gap);
+                                                catalog_rail.content-x = root.rail_show(catalog_rail.content-x, x, catalog_section.card_width, catalog_rail.width, catalog_rail.content-width);
+                                                let top = self.absolute-position.y - landing_rows.absolute-position.y + landing_rows.y;
+                                                root.kb_scroll_to(top, top + self.height);
+                                            }
+                                        }
                                         changed focused_card => {
                                             if (self.focused_card >= 0) {
                                                 let x = catalog_items.padding-left + self.focused_card * (catalog_section.card_width + root.item-gap);
@@ -3418,7 +3670,7 @@ export component HomePage {
                                             SectionHeader {
                                                 title: section.title;
                                                 count: section.card_count;
-                                                open_all => { root.open_subpage(3 + s); }
+                                                open_all => { root.open_subpage(section.is_history && section.card_count == 0 ? -4 : 3 + s); }
                                             }
 
                                             Rectangle {
@@ -3503,6 +3755,26 @@ export component HomePage {
                                                             rail_move(x, y) => { catalog_rail.drag-move(x, y) }
                                                             rail_up => { catalog_rail.drag-up(); }
                                                         }
+                                                        if catalog_section.has_tile: HomeHistoryTile {
+                                                            card-width: catalog_section.card_width;
+                                                            posters: [
+                                                                root.archive_poster(section.card_count, 0),
+                                                                root.archive_poster(section.card_count, 1),
+                                                                root.archive_poster(section.card_count, 2),
+                                                                root.archive_poster(section.card_count, 3),
+                                                            ];
+                                                            count: root.history_archive_cards.length;
+                                                            tappable: root.view == 0;
+                                                            touch_menus: root.touch_menus;
+                                                            focused: catalog_section.tile_focused;
+                                                            pointer_pressed => { root.kb_active = false; }
+                                                            picked => { root.kb_active = false; root.open_subpage(-4); }
+                                                            pan_hint => { root.kb_active = false; root.rail_panned(); }
+                                                            pan_release => { root.rail_pan_released(); }
+                                                            rail_down(x, y) => { catalog_rail.drag-down(x, y); }
+                                                            rail_move(x, y) => { catalog_rail.drag-move(x, y) }
+                                                            rail_up => { catalog_rail.drag-up(); }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -3511,22 +3783,6 @@ export component HomePage {
                                                 text: @tr("Powered by TMDB"); font-size: InterfaceStyle.tv ? 20px : 12px;
                                                 color: Theme.current.text_hint; horizontal-alignment: right;
                                             }
-                                        }
-                                    }
-                                    Rectangle {
-                                        row: root.catalog_order.length + 3; col: 0;
-                                        width: 100%;
-                                        height: root.history_archive_cards.length > 0 ? archive_link.preferred-height + 24px : 0px;
-                                        visible: root.history_archive_cards.length > 0;
-                                        archive_link := SectionHeader {
-                                            title: @tr("View full watch history");
-                                            accessible-role: button;
-                                            accessible-label: @tr("View full watch history");
-                                            border-width: root.kb_active && root.kb_zone == 5 ? 2px : 0px;
-                                            border-color: Theme.current.focus_ring;
-                                            count: root.history_archive_cards.length;
-                                            width: 100%;
-                                            open_all => { root.open_subpage(-4); }
                                         }
                                     }
 
