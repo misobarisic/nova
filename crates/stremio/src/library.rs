@@ -51,6 +51,13 @@ impl LibraryItem {
     pub fn new(id: &str, name: &str, media_type: &str, modified_ms: u64) -> Self {
         let mut item=Self(json!({"_id":id,"name":name,"type":media_type,"removed":false,"temp":false,"posterShape":"poster","state": {"timeWatched":0,"overallTimeWatched":0,"timeOffset":0,"duration":0,"timesWatched":0,"flaggedWatched":0}}).as_object().unwrap().clone());
         item.set_modified(modified_ms);
+        // Stremio dates a library entry by its creation time; an item Nova
+        // creates was created when its first change happened.
+        if modified_ms > 0
+            && let Some(created) = item.0.get("_mtime").cloned()
+        {
+            item.0.insert("_ctime".into(), created);
+        }
         item
     }
     pub fn id(&self) -> &str {
@@ -82,6 +89,33 @@ impl LibraryItem {
                 })
             })
             .unwrap_or_default()
+    }
+    /// Stremio's `state.lastWatched`: when the title was last played or had
+    /// an episode marked watched. Stremio clients sort and date the library
+    /// by it, so Nova's own playback has to move it forward. It never moves
+    /// back: a newer watch from another client keeps its date.
+    pub fn note_watched_at(&mut self, at_ms: u64) {
+        let Some(date) = i64::try_from(at_ms)
+            .ok()
+            .filter(|ms| *ms > 0)
+            .and_then(chrono::DateTime::from_timestamp_millis)
+        else {
+            return;
+        };
+        let Some(state) = self.0.get_mut("state").and_then(Value::as_object_mut) else {
+            return;
+        };
+        let current = state
+            .get("lastWatched")
+            .and_then(Value::as_str)
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|d| d.timestamp_millis());
+        if current.is_none_or(|current| current < date.timestamp_millis()) {
+            state.insert(
+                "lastWatched".into(),
+                json!(date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)),
+            );
+        }
     }
     fn set_modified(&mut self, now: u64) {
         if let Some(date) = i64::try_from(now)

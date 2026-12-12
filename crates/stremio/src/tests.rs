@@ -303,3 +303,26 @@ fn pending_link_and_approved_key() {
         "private"
     );
 }
+
+#[test]
+fn new_items_carry_a_creation_date() {
+    let item = LibraryItem::new("tt1", "Title", "movie", 1_700_000_000_000);
+    assert_eq!(item.0["_ctime"], item.0["_mtime"]);
+    assert!(
+        LibraryItem::new("tt1", "Title", "movie", 0)
+            .0
+            .get("_ctime")
+            .is_none()
+    );
+}
+
+#[test]
+fn last_watched_only_moves_forward() {
+    let mut item = LibraryItem::new("tt1", "Title", "movie", 1);
+    item.note_watched_at(1_700_000_000_000);
+    assert_eq!(item.0["state"]["lastWatched"], "2023-11-14T22:13:20.000Z");
+    item.note_watched_at(1_600_000_000_000);
+    assert_eq!(item.0["state"]["lastWatched"], "2023-11-14T22:13:20.000Z");
+    item.note_watched_at(0);
+    assert_eq!(item.0["state"]["lastWatched"], "2023-11-14T22:13:20.000Z");
+}

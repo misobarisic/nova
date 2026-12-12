@@ -1764,11 +1764,17 @@ impl<T: nova_stremio::Transport> Worker<T> {
                     self.force = true;
                     continue;
                 }
-                let stamp = max_stamp(&title.desired).max(remote_stamp);
+                // Strictly newer than the copy Stremio holds: its clients
+                // only pull an item whose `_mtime` moved past their own, so a
+                // write dated at an older field change would stay invisible.
+                let stamp = max_stamp(&title.desired).max(remote_stamp.saturating_add(1));
                 if progress_available {
                     title
                         .item
                         .apply_projection(&projection, &title.mapping.videos, stamp)?;
+                    if let Some(at) = last_watched_ms(&title.desired) {
+                        title.item.note_watched_at(at);
+                    }
                     if !projection.saved
                         && projection.resume.is_some()
                         && title.desired.resume.changed_at > title.remote.resume.changed_at
@@ -2413,6 +2419,24 @@ fn clamp_stamps(state: &mut Canonical) {
     }
     state.saved.changed_at = clamp_stamp(state.saved.changed_at);
     state.resume.changed_at = clamp_stamp(state.resume.changed_at);
+}
+/// When Nova last watched part of the title: the newest resume position or
+/// watched episode. Unwatching never counts as watching.
+fn last_watched_ms(state: &Canonical) -> Option<u64> {
+    state
+        .watched
+        .values()
+        .filter(|w| w.value)
+        .map(|w| w.changed_at)
+        .chain(
+            state
+                .resume
+                .value
+                .is_some()
+                .then_some(state.resume.changed_at),
+        )
+        .filter(|at| *at > 0)
+        .max()
 }
 fn max_stamp(state: &Canonical) -> u64 {
     state
