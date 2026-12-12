@@ -180,6 +180,8 @@ export component CastingPanel inherits Rectangle {
         root.reveal_control(list.absolute-position.y,list.height);
     }
     focus := FocusScope {
+        // Keyboard only: a focus-taking press would swallow the tap below.
+        focus-on-click: false;
         width: 100%; height: 100%; init => { self.focus(); }
         enabled: root.active;
         capture-key-pressed(e) => {

@@ -3095,6 +3095,8 @@ export component SettingsPage {
                                         clicked => { advanced_toggle.toggle(); }
                                     }
                                     advanced_focus := FocusScope {
+                                        // Keyboard only: a focus-taking press would swallow the tap below.
+                                        focus-on-click: false;
                                         key-pressed(event) => {
                                             if (event.text == " " || event.text == "\n") { advanced_toggle.toggle(); return accept; }
                                             reject

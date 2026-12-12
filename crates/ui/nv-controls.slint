@@ -95,6 +95,8 @@ export component NvButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
     key_focus := FocusScope {
+        // Keyboard only: a focus-taking press would swallow the tap below.
+        focus-on-click: false;
         enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }
@@ -128,6 +130,8 @@ export component NvIconButton inherits Rectangle {
     @children
     touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
     key_focus := FocusScope {
+        // Keyboard only: a focus-taking press would swallow the tap below.
+        focus-on-click: false;
         enabled: root.enabled;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") { root.clicked(); return accept; }

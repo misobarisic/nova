@@ -1101,6 +1101,8 @@ component SectionHeader inherits Rectangle {
         clicked => { root.open_all(); }
     }
     header_focus := FocusScope {
+        // Keyboard only: a focus-taking press would swallow the tap below.
+        focus-on-click: false;
         width: 100%; height: 100%;
         key-pressed(event) => {
             if (event.text == " " || event.text == "\n") { root.open_all(); return accept; }
