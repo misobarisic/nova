@@ -6346,8 +6346,8 @@ msgstr "Otvorite stranicu naslova"
 msgid "Stereo downmix"
 msgstr "Stereo miksanje"
 
-msgid "Mix 5.1 and 7.1 audio down to two channels for headphones and built-in speakers. Titles can override this from the player."
-msgstr "Miksajte 5.1 i 7.1 zvuk u dva kanala za slušalice i ugrađene zvučnike. Naslovi to mogu promijeniti iz playera."
+msgid "Mix 5.1, 7.1 and Atmos audio down to two channels for headphones, built-in speakers and screen sharing (for example Discord). Titles can override this from the player."
+msgstr "Miksajte 5.1, 7.1 i Atmos zvuk u dva kanala za slušalice, ugrađene zvučnike i dijeljenje zaslona (na primjer Discord). Naslovi to mogu promijeniti iz playera."
 
 msgid "Stereo for this title"
 msgstr "Stereo za ovaj naslov"

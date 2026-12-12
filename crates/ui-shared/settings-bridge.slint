@@ -194,7 +194,7 @@ export global SettingsBridge {
         return index == 0 ? @tr("Boost speech frequencies in the full mix. This does not isolate voices.")
             : index == 1 ? @tr("Keep volume more consistent during playback.")
             : index == 2 ? @tr("Compress loud effects and narrow the gap between quiet and loud sounds.")
-            : @tr("Mix 5.1 and 7.1 audio down to two channels for headphones and built-in speakers. Titles can override this from the player.");
+            : @tr("Mix 5.1, 7.1 and Atmos audio down to two channels for headphones, built-in speakers and screen sharing (for example Discord). Titles can override this from the player.");
     }
     public pure function listening_enabled(index: int) -> bool {
         return index == 0 ? self.dialogue_boost : index == 1 ? self.loudness_normalization : index == 2 ? self.night_mode : self.stereo_downmix;

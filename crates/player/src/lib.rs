@@ -161,10 +161,15 @@ fn mpv_http_header_fields(headers: &[(String, String)]) -> Vec<String> {
 /// `auto-safe` is mpv's own default: pass through layouts the output
 /// device reports it can play. `stereo` lets libswresample fold the centre
 /// and surrounds into left/right.
+/// Normalizing the fold keeps a 7.1 → 2.0 mix from clipping.
 fn apply_stereo_downmix(mpv: &Mpv, enabled: bool) {
     let channels = if enabled { "stereo" } else { "auto-safe" };
     if let Err(error) = mpv.set_property("audio-channels", channels) {
         eprintln!("nova-player: could not set audio-channels={channels}: {error}");
+    }
+    let normalize = if enabled { "yes" } else { "no" };
+    if let Err(error) = mpv.set_property("audio-normalize-downmix", normalize) {
+        eprintln!("nova-player: could not set audio-normalize-downmix={normalize}: {error}");
     }
 }
 
