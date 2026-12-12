@@ -6441,3 +6441,48 @@ msgstr "Zadrži datoteke"
 
 msgid "Delete files"
 msgstr "Izbriši datoteke"
+
+msgid "Auto · keep next {}"
+msgstr "Auto · čuvaj sljedećih {}"
+
+msgid "Fewer options"
+msgstr "Manje opcija"
+
+msgid "{} of {} ready"
+msgstr "{} od {} spremno"
+
+msgid "Waiting for {}"
+msgstr "Čeka se {}"
+
+msgid "Change stream"
+msgstr "Promijeni izvor"
+
+msgid "Hide invite"
+msgstr "Sakrij pozivnicu"
+
+msgid "Invite"
+msgstr "Pozovi"
+
+msgid "Host settings"
+msgstr "Postavke domaćina"
+
+msgid "Everyone can control"
+msgstr "Svi mogu upravljati"
+
+msgid "Play, pause, seek and pick episodes"
+msgstr "Pokretanje, pauza, premotavanje i odabir epizoda"
+
+msgid "Pause until everyone is ready"
+msgstr "Pauziraj dok svi ne budu spremni"
+
+msgid "Waiting"
+msgstr "Čeka"
+
+msgid "{n} person"
+msgid_plural "{n} people"
+msgstr[0] "{n} osoba"
+msgstr[1] "{n} osobe"
+msgstr[2] "{n} osoba"
+
+msgid "{}/{} ready"
+msgstr "{}/{} spremno"

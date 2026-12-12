@@ -2598,3 +2598,47 @@ msgstr "Increase"
 
 msgid "Decrease"
 msgstr "Decrease"
+
+msgid "Auto · keep next {}"
+msgstr "Auto · keep next {}"
+
+msgid "Fewer options"
+msgstr "Fewer options"
+
+msgid "{} of {} ready"
+msgstr "{} of {} ready"
+
+msgid "Waiting for {}"
+msgstr "Waiting for {}"
+
+msgid "Change stream"
+msgstr "Change stream"
+
+msgid "Hide invite"
+msgstr "Hide invite"
+
+msgid "Invite"
+msgstr "Invite"
+
+msgid "Host settings"
+msgstr "Host settings"
+
+msgid "Everyone can control"
+msgstr "Everyone can control"
+
+msgid "Play, pause, seek and pick episodes"
+msgstr "Play, pause, seek and pick episodes"
+
+msgid "Pause until everyone is ready"
+msgstr "Pause until everyone is ready"
+
+msgid "Waiting"
+msgstr "Waiting"
+
+msgid "{n} person"
+msgid_plural "{n} people"
+msgstr[0] "{n} person"
+msgstr[1] "{n} people"
+
+msgid "{}/{} ready"
+msgstr "{}/{} ready"

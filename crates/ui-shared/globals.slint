@@ -212,6 +212,9 @@ export global OfflineBridge {
     in-out property <bool> visual_retained;
     in-out property <int> focused_index:-1;
     in-out property <string> focused_policy;
+    // A rule opened from elsewhere (a Downloads card): the page scrolls to it
+    // and outlines it briefly, then clears this.
+    in-out property <string> reveal_policy;
     in-out property <bool> detail_enabled;
     // The open title's rule for the episodes header's Auto-download chip
     // (0 / false / "" when the title has none).

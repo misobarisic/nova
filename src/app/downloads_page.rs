@@ -51,6 +51,7 @@ struct RefreshRevisions {
     spoiler_protection: bool,
     metadata: library::DisplayProofStamp,
     reveals: u64,
+    rules: u64,
 }
 
 struct RefreshSignature {
@@ -351,6 +352,7 @@ impl Bridge {
                 spoiler_protection: state.cache_settings.spoiler_protection,
                 metadata: library::display_proof_stamp(),
                 reveals: spoiler::reveal_revision(),
+                rules: super::smart_offline::rules_revision(),
             }
         };
         let rebuild = {
@@ -553,6 +555,7 @@ impl Bridge {
                 spoiler_protection: state.cache_settings.spoiler_protection,
                 metadata: library::display_proof_stamp(),
                 reveals: spoiler::reveal_revision(),
+                rules: super::smart_offline::rules_revision(),
             };
             if let Some(jobs) = snapshot.jobs {
                 #[cfg(test)]
@@ -888,6 +891,7 @@ impl Bridge {
                     .then_with(|| a.numbers.cmp(&b.numbers))
             }
         });
+        let auto_keeps = super::smart_offline::enabled_keep_counts(&owner);
         let rows: Vec<DownloadGroup> = grouped
             .into_iter()
             .map(|group| {
@@ -901,6 +905,11 @@ impl Bridge {
                         .then_with(|| a.id.cmp(&b.id))
                 });
                 let first = jobs[0];
+                let policy = if first.media_type.is_empty() {
+                    String::new()
+                } else {
+                    super::smart_offline::policy_key(&first.media_type, &first.media_id)
+                };
                 let season = facts[&episode_key(first)].numbers.map(|(season, _)| season);
                 let size = jobs.iter().fold(0u64, |sum, job| {
                     sum.saturating_add(job.total_bytes.unwrap_or(job.bytes_downloaded))
@@ -1001,6 +1010,8 @@ impl Bridge {
                     })
                     .collect::<Vec<_>>();
                 DownloadGroup {
+                    auto_keep: auto_keeps.get(&policy).copied().unwrap_or(0),
+                    policy: policy.into(),
                     id: id.clone().into(),
                     title: title.into(),
                     subtitle: subtitle.into(),

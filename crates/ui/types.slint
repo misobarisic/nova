@@ -396,6 +396,10 @@ export struct DownloadEpisode {
 export struct DownloadGroup {
     id: string, title: string, subtitle: string, artwork: image, artwork_identity: string,
     episodes: [DownloadEpisode], collapsed: bool, failed_count: int,
+    // The Smart downloads rule key for this title ("" for recovered files).
+    policy: string,
+    // Its rule's "keep next" count when the rule is on, else 0.
+    auto_keep: int,
 }
 
 export struct SettingsDestination { id: int, stable-id: string, group: int, title: string, description: string, terms: string, aliases: string, parent: int }

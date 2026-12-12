@@ -216,6 +216,22 @@ export component SmartDownloads inherits Rectangle {
                     private property <bool> confirm_remove: root.confirm_row == index;
                     private property <bool> active_row:InterfaceStyle.tv && root.selected_row==index;
                     changed active_row=>{if self.active_row {root.selected_action=0;}}
+                    // Opened from a Downloads card: scroll here once laid out,
+                    // then outline the card briefly.
+                    private property <bool> spotlight: root.opened && OfflineBridge.reveal_policy != "" && row.id == OfflineBridge.reveal_policy;
+                    private property <bool> glow: false;
+                    changed spotlight => { if self.spotlight { spot_timer.stop(); spot_timer.start(); } }
+                    init => { if self.spotlight { spot_timer.start(); } }
+                    spot_timer := Timer { interval: Math.max(160ms, Anim.transition_slide); running: false; triggered => {
+                        self.stop();
+                        root.reveal(rule_card.absolute-position.y, rule_card.height);
+                        OfflineBridge.reveal_policy = "";
+                        rule_card.glow = true; glow_timer.stop(); glow_timer.start();
+                    } }
+                    glow_timer := Timer { interval: 1400ms; running: false; triggered => { self.stop(); rule_card.glow = false; } }
+                    border-width: self.glow ? 2px : 1px;
+                    border-color: self.glow ? Theme.current.accent : Theme.current.border_soft;
+                    animate border-color { duration: Anim.enabled ? Anim.transition_fade * 2 : 0ms; easing: ease-out; }
                     VerticalLayout { spacing: 0px;
                         SettingsRow {
                             row-title: row.title;

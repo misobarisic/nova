@@ -20,6 +20,27 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static NEXT_CHECK: AtomicU64 = AtomicU64::new(0);
 static LAST_CHECK: AtomicU64 = AtomicU64::new(0);
 static DIRTY: AtomicBool = AtomicBool::new(true);
+// Bumped when the rules' on/keep summary changes, so the Downloads page
+// re-projects its "Auto · keep next N" pills.
+static RULES_REVISION: AtomicU64 = AtomicU64::new(0);
+static RULES_SUMMARY: Mutex<Vec<(String, bool, i32)>> = Mutex::new(Vec::new());
+
+pub(super) fn rules_revision() -> u64 {
+    RULES_REVISION.load(Ordering::Acquire)
+}
+
+/// Enabled rules' keep counts by policy key, for the Downloads page.
+pub(super) fn enabled_keep_counts(owner: &profiles::ProfileStore) -> HashMap<String, i32> {
+    read_policies(owner)
+        .map(|policies| {
+            policies
+                .into_iter()
+                .filter(|(_, p)| p.enabled)
+                .map(|(key, p)| (key, i32::from(p.keep_count)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
 #[cfg(not(target_os = "android"))]
 static ENVIRONMENT_ENABLED: AtomicBool = AtomicBool::new(false);
 #[cfg(not(target_os = "android"))]
@@ -83,7 +104,7 @@ pub(super) fn read_policies(
     }
     Ok(map)
 }
-fn policy_key(media_type: &str, id: &str) -> String {
+pub(super) fn policy_key(media_type: &str, id: &str) -> String {
     serde_json::to_string(&(media_type, id)).expect("typed policy identity")
 }
 pub(super) fn enabled_title(owner: &profiles::ProfileStore, media_type: &str, id: &str) -> bool {
@@ -1196,6 +1217,21 @@ impl Bridge {
                 }
             })
             .collect::<Vec<_>>();
+        let summary: Vec<_> = rows
+            .iter()
+            .map(|row| (row.id.to_string(), row.enabled, row.keep_count))
+            .collect();
+        let rules_changed = {
+            let mut last = RULES_SUMMARY.lock().unwrap();
+            let changed = *last != summary;
+            *last = summary;
+            changed
+        };
+        if rules_changed {
+            RULES_REVISION.fetch_add(1, Ordering::AcqRel);
+            let b = self.clone();
+            let _ = slint::invoke_from_event_loop(move || b.refresh_downloads_page());
+        }
         let old_key = global.get_focused_policy();
         let next = rows
             .iter()
