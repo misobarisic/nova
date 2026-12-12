@@ -973,10 +973,11 @@ impl Bridge {
             return;
         };
         let groups = currently_in.then(|| self.library_display_groups());
+        let mut removed = Vec::new();
         {
             let mut state = self.shared.lock().unwrap();
             if let Some(groups) = groups {
-                remove_display_group(&mut state.entries, &groups, &type_, &id);
+                removed = remove_display_group(&mut state.entries, &groups, &type_, &id);
             } else {
                 upsert_library(
                     &mut state.entries,
@@ -997,6 +998,8 @@ impl Bridge {
                 );
             }
         }
+        // Storage is written outside the state lock.
+        super::list_services::note_library_removals(&removed);
         if let Some(app) = self.app() {
             if currently_in {
                 app.set_in_library(false);
@@ -1214,6 +1217,7 @@ impl Bridge {
         if removed.is_empty() {
             return;
         }
+        super::list_services::note_library_removals(&removed);
         if let Some(app) = self.app() {
             let open = self
                 .shared

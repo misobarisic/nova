@@ -1115,7 +1115,10 @@ impl Worker {
                 None => pending += 1,
             }
         }
-        if sources.is_empty() && !self.full[i] {
+        let mut removed = removed_titles();
+        // Back in the library: nothing to remove.
+        removed.retain(|t| !entries.iter().any(|e| e.type_ == t.type_ && e.id == t.id));
+        if sources.is_empty() && !self.full[i] && removed.iter().all(|t| t.done[i]) {
             return Ok(pending);
         }
         let remote = self.client.library(&connection.credentials)?;
@@ -1130,9 +1133,19 @@ impl Worker {
             storage::try_set_str(&checkpoint_key(&connection), &raw)
                 .map_err(|_| ApiError::Rejected)?;
         }
+        if only.is_none() {
+            pending += self.follow_removals(i, generation, &connection, &remote, &mut removed)?;
+        }
         if self.full[i] && only.is_none() {
             for item in &remote {
                 if item.status == ListStatus::Removed {
+                    continue;
+                }
+                // Removed from the Nova library: do not import it back.
+                if removed.iter().any(|t| {
+                    (t.kind == MediaType::Movie) == (item.media_type == MediaType::Movie)
+                        && safe_match(&t.ids, &item.ids)
+                }) {
                     continue;
                 }
                 if entries.iter().any(|entry| {
@@ -1558,6 +1571,63 @@ impl Worker {
             .map_err(|_| ApiError::Rejected)?
             .map_err(|_| ApiError::Rejected)
     }
+    /// Take titles removed from the Nova library off this service's
+    /// plan-to-watch list. Titles with watch history there keep it; they
+    /// only stop being imported back.
+    fn follow_removals(
+        &self,
+        i: usize,
+        generation: u64,
+        connection: &Connection,
+        remote: &[RemoteTitle],
+        removed: &mut Vec<RemovedTitle>,
+    ) -> Result<usize, ApiError> {
+        let mut pending = 0;
+        for title in removed.iter_mut().filter(|t| !t.done[i]) {
+            let listed = remote.iter().find(|r| {
+                (r.media_type == MediaType::Movie) == (title.kind == MediaType::Movie)
+                    && safe_match(&r.ids, &title.ids)
+            });
+            let Some(listed) = listed else {
+                title.done[i] = true;
+                continue;
+            };
+            if listed.status == ListStatus::Planning
+                && listed.episodes.is_empty()
+                && !listed.watched
+            {
+                self.current(i, generation, connection)?;
+                // Simkl has no list removal: removing an unwatched title from
+                // history takes it off the list without touching any plays.
+                let result = if i == 0 {
+                    self.client.set_watched(
+                        &connection.credentials,
+                        &listed.ids,
+                        listed.media_type,
+                        None,
+                        false,
+                        None,
+                    )
+                } else {
+                    self.client.set_list_status(
+                        &connection.credentials,
+                        &listed.ids,
+                        listed.media_type,
+                        ListStatus::Removed,
+                    )
+                };
+                if !item_write_succeeded(result)? {
+                    pending += 1;
+                    continue;
+                }
+            }
+            title.done[i] = true;
+        }
+        // Entries stay as import exclusions (another service may still list
+        // the title with history) until it is back in the library.
+        store_removed_titles(removed)?;
+        Ok(pending)
+    }
     fn failed(&mut self, i: usize, error: ApiError) {
         self.busy[i] = false;
         let seconds = match error {
@@ -1843,6 +1913,52 @@ fn same_control(a: &Command, b: &Command) -> bool {
         ) => true,
         _ => false,
     }
+}
+/// Titles removed from the Nova library, waiting to be taken off each
+/// service's plan-to-watch list. They also stop whole-library mode from
+/// importing the title straight back. Dropped once the title is back in the
+/// library (or the oldest beyond 500).
+const REMOVED_KEY: &str = "list_services:removed:v1";
+const MAX_REMOVED: usize = 500;
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct RemovedTitle {
+    type_: String,
+    id: String,
+    kind: MediaType,
+    ids: MediaIds,
+    /// Per service (Simkl, MDBList, Trakt): handled on that service.
+    done: [bool; 3],
+}
+fn removed_titles() -> Vec<RemovedTitle> {
+    storage::try_get_str(REMOVED_KEY)
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str(&raw).ok())
+        .unwrap_or_default()
+}
+fn store_removed_titles(titles: &[RemovedTitle]) -> Result<(), ApiError> {
+    let raw = serde_json::to_string(titles).map_err(|_| ApiError::InvalidResponse)?;
+    storage::try_set_str(REMOVED_KEY, &raw).map_err(|_| ApiError::Rejected)
+}
+/// Record library removals so the services follow them on their next sync.
+pub(super) fn note_library_removals(removed: &[(String, String)]) {
+    let mut titles = removed_titles();
+    for (type_, id) in removed {
+        let Some(identity) = selection_identity(type_, id) else {
+            continue;
+        };
+        titles.retain(|t| !(t.type_ == *type_ && t.id == *id));
+        titles.push(RemovedTitle {
+            type_: type_.clone(),
+            id: id.clone(),
+            kind: identity.kind,
+            ids: identity.ids,
+            done: [false; 3],
+        });
+    }
+    let overflow = titles.len().saturating_sub(MAX_REMOVED);
+    titles.drain(..overflow);
+    let _ = store_removed_titles(&titles);
 }
 fn checkpoint_key(c: &Connection) -> String {
     format!(
