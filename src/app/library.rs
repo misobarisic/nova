@@ -1546,8 +1546,9 @@ impl Bridge {
 
     pub(super) fn filter_library(&self, category: &str) {
         if let Some(app) = self.app() {
+            // The page keeps its header collapsed and moves the grid back to
+            // its first row itself (see `changed library_filter_category`).
             app.set_library_filter_category(SharedString::from(category));
-            app.set_library_scroll_y(0.0);
             app.set_library_kb_idx(0);
         }
         self.sync_library_category_index();

@@ -639,6 +639,11 @@ export component LibraryPage {
     }
     changed library_filter_category => {
         lib_scroll.stop(); glide_timer.running = false;
+        // Another category starts at its first row, but a collapsed header
+        // stays collapsed instead of sliding the whole hero back in.
+        if !root.restoring_viewport {
+            lib_scroll.content-y = Math.max(lib_scroll.content-y, -library_hero.height - 14px);
+        }
         if (root.library_filter_category == "") {
             root.kb_f = -1;
         }
@@ -938,7 +943,10 @@ export component LibraryPage {
                                 // A grid already filtered by this status says it once in
                                 // the selected chip; repeating it on every poster is noise.
                                 // Bucket names and `status_key` share the stored English value.
-                                if card.status != "" && card.status_key != root.library_filter_category: library_status := NvStatusPill {
+                                // A category never repeats its own name on its cards; New's filter key
+                                // is a builtin id rather than the status name.
+                                if card.status != "" && card.status_key != root.library_filter_category
+                                    && !(card.status_key == "New episodes" && root.library_filter_category == "builtin:new_episodes"): library_status := NvStatusPill {
                                     // Category colors must not depend on translated captions.
                                     // Anything outside the built-in buckets is a user status.
                                     status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
