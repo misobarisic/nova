@@ -15,7 +15,7 @@ import { MenuSheet } from "menusheet.slint";
 import { TitleMenu } from "title-menu.slint";
 import { SideNav } from "sidenav.slint";
 import { BottomNav } from "bottomnav.slint";
-import { IcSearch, IcClose } from "icons.slint";
+import { IcSearch, IcClose, IcPlay } from "icons.slint";
 
 
 import { SearchField } from "searchfield.slint";
@@ -1020,17 +1020,37 @@ export component LibraryPage {
                                         overflow: elide;
                                         min-width: 0px;
                                     }
-                                    if library_caption.fact: library_resume := Text {
-                                        text: root.list_view ? card.badge_long : card.badge;
-                                        color: Theme.current.text_download;
-                                        font-size: InterfaceStyle.tv ? 20px : 13px;
-                                        font-weight: 600;
-                                        overflow: elide;
+                                    // Resume facts lead with the SVG play icon; the text
+                                    // glyph rendered as a colour emoji on Android.
+                                    if library_caption.fact: library_resume := Rectangle {
+                                        property <string> raw: root.list_view ? card.badge_long : card.badge;
+                                        property <bool> resume: self.raw.starts-with("▶ ");
                                         min-width: 0px;
                                         // A fact arriving or changing eases in instead of popping.
                                         opacity: 0;
                                         init => { self.opacity = 1; }
                                         animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+                                        HorizontalLayout {
+                                            spacing: InterfaceStyle.tv ? 8px : 5px;
+                                            alignment: start;
+                                            if library_resume.resume: VerticalLayout {
+                                                alignment: center;
+                                                IcPlay {
+                                                    width: InterfaceStyle.tv ? 18px : 12px;
+                                                    height: self.width;
+                                                    fill: Theme.current.text_download;
+                                                }
+                                            }
+                                            Text {
+                                                text: library_resume.resume ? library_resume.raw.replace-all("▶ ", "") : library_resume.raw;
+                                                color: Theme.current.text_download;
+                                                font-size: InterfaceStyle.tv ? 20px : 13px;
+                                                font-weight: 600;
+                                                overflow: elide;
+                                                min-width: 0px;
+                                                horizontal-stretch: 1;
+                                            }
+                                        }
                                     }
                                 }
                             }
