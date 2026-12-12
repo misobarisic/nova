@@ -1011,11 +1011,6 @@ export component DetailPage {
     property <bool> tracking_entered: false;
     property <bool> tracking_settled: false;
     property <length> tracking_shift: InterfaceStyle.tv ? 56px : Math.min(40px, root.width * 0.1);
-    tracking_enter_t := Timer {
-        interval: 16ms;
-        running: root.tracking_open && root.tracking_mounted && !root.tracking_entered;
-        triggered => { root.tracking_entered = true; }
-    }
     tracking_settle_t := Timer {
         interval: Anim.transition_slide + 16ms;
         running: root.tracking_open && root.tracking_entered && !root.tracking_settled;
@@ -2357,6 +2352,13 @@ export component DetailPage {
             easing: root.tracking_entered ? ease-out : ease-in;
         }
         background: Theme.current.artwork_canvas;
+        // Conditional elements are created lazily at the next render, so the
+        // entrance starts from here once the start values exist.
+        Timer {
+            interval: 16ms;
+            running: root.tracking_open && !root.tracking_entered;
+            triggered => { root.tracking_entered = true; }
+        }
         ComponentContainer { width: 100%; height: 100%; component-factory: DetailContent.tracking_factory; }
         // Swallow taps while it leaves so they cannot reach stale controls.
         if !root.tracking_open: TouchArea { width: 100%; height: 100%; }

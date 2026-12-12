@@ -202,6 +202,7 @@ export component TrackingPanel inherits Rectangle {
     property <length> heading-w: root.width - (root.selected_service < 2 && root.candidate_title != "" ? root.review-back-w + 12px : 0px);
     property <length> card-w: root.width - 32px;
     property <length> more-w: InterfaceStyle.tv ? 200px : 128px;
+    property <length> more-short-w: InterfaceStyle.tv ? 120px : 72px;
     property <length> select-w: InterfaceStyle.tv ? 160px : 92px;
     // Derive density from the window, rather than this layout's own height.
     in property <bool> compact: false;
@@ -411,9 +412,9 @@ export component TrackingPanel inherits Rectangle {
                                 padding: 16px; spacing: 10px;
                                 HorizontalLayout {
                                     spacing: 12px;
-                                    Text { width: root.card-w - root.more-w - 12px; text: row.title; color: Theme.current.text_tracking_primary; wrap: word-wrap; font-weight: 700; font-size: InterfaceStyle.tv ? 20px : 15px; vertical-alignment: center; }
+                                    Text { width: root.card-w - (root.active_entry_id == row.id ? root.more-w : root.more-short-w) - 12px; text: row.title; color: Theme.current.text_tracking_primary; wrap: word-wrap; font-weight: 700; font-size: InterfaceStyle.tv ? 20px : 15px; vertical-alignment: center; }
                                     TrackingButton {
-                                        width: root.more-w;
+                                        width: root.active_entry_id == row.id ? root.more-w : root.more-short-w;
                                         nav-index: root.links_start + index + (root.active_entry_id != "" && DetailContent.active_entry_index < index ? root.entry_count : 0);
                                         text: root.active_entry_id == row.id ? @tr("Back to review") : @tr("More"); quiet: true;
                                         clicked => {
