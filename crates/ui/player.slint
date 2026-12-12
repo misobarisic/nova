@@ -2229,6 +2229,13 @@ export component PlayerOverlay {
             && position >= root.player_chapters[index].position
             && (index + 1 >= root.player_chapters.length || position < root.player_chapters[index + 1].position);
     }
+    // The chapters under the playhead and under the seek-bar pointer. Hidden
+    // per-chapter markers record the index (Slint has no loops); readers check
+    // it with chapter_contains, so a stale index reads as "no chapter".
+    private property <int> bar_chapter_idx: -1;
+    private property <int> tip_chapter_idx: -1;
+    private property <string> bar_chapter_title: SettingsBridge.show_chapters && root.chapter_contains(root.bar_chapter_idx, root.displayed_position)
+        ? root.player_chapters[root.bar_chapter_idx].title : "";
     private property <bool> chapter_shortcut_available: !InterfaceStyle.tv && SettingsBridge.show_chapters
         && root.player_chapters.length > 0 && root.displayed_position >= root.player_chapters[0].position;
     changed chapter_shortcut_available => {
@@ -3151,6 +3158,12 @@ export component PlayerOverlay {
         text: root.format_time(root.displayed_position) + " / " + root.format_time(root.duration);
         font-size: 14px; font-weight: 600;
     }
+    chapter_measure := Text {
+        visible: false; width: 0px; height: 0px;
+        text: root.bar_chapter_title;
+        font-size: 13px;
+    }
+    private property <length> bar_chapter_w: Math.min(180px, Math.ceil(chapter_measure.preferred-width / 1px) * 1px + 2px);
     next_measure := Text {
         visible: false; width: 0px; height: 0px;
         text: @tr("Next episode");
@@ -3162,7 +3175,7 @@ export component PlayerOverlay {
     // first, then Picture, so the row never passes the right inset.
     private property <length> bar_gap: root.narrow ? 2px : 8px;
     private property <length> bar_room: root.width - root.content_left - root.content_right
-        - (root.times_in_row ? time_measure.preferred-width + (root.chapter_shortcut_available ? 192px : 0px) + 8px : 0px)
+        - (root.times_in_row ? time_measure.preferred-width + (root.chapter_shortcut_available ? 12px + root.bar_chapter_w : 0px) + 8px : 0px)
         - (root.is_android ? 0px : root.ctl + root.bar_gap) - root.bar_gap;
     private property <length> bar_next_width: !root.next_episode_button_available ? 0px
         : root.next_labelled ? next_measure.preferred-width + 56px : root.ctl;
@@ -3602,7 +3615,8 @@ export component PlayerOverlay {
         }
 
         // Video gesture surface. Android singles toggle the OSD; desktop
-        // singles toggle playback and show controls. Side taps wait 280 ms:
+        // singles toggle playback and show controls, and a double-click in
+        // the middle third toggles fullscreen. Side taps wait 280 ms:
         // - double-tap the outer thirds to seek ∓10 s (any platform):
         //   seek feedback only, preserving the OSD and pause state;
         // - press-and-hold 500 ms to preview 2× until release (any platform);
@@ -3610,6 +3624,15 @@ export component PlayerOverlay {
         //   the system volume (right half).
         // Taps on actual buttons and the slider never reach this backdrop.
         player_backdrop := TouchArea {
+            // Desktop: double-click the middle of the picture to toggle
+            // fullscreen. The two clicks already paused and resumed, so the
+            // playback state is unchanged; the outer thirds keep their seek.
+            double-clicked => {
+                if !root.is_android && !InterfaceStyle.tv && root.playback_started && root.open_popup == 0
+                    && self.mouse-x >= self.width / 3 && self.mouse-x <= self.width * 2 / 3 {
+                    root.toggle_fullscreen();
+                }
+            }
             // A swipe that wakes the OSD must not hide it again on release:
             // `moved` wakes it, so by the time the release runs
             // `osd_visible` is already true and the old logic would hide it
@@ -4208,33 +4231,47 @@ export component PlayerOverlay {
                         // Hover preview: the timestamp under the cursor. Purely
                         // hover-driven (no click needed) and independent of the
                         // actual playback position.
+                        for chapter[i] in root.player_chapters: Rectangle {
+                            visible: false;
+                            property <bool> on: root.chapter_contains(i, track_zone.tip_position);
+                            init => { if self.on { root.tip_chapter_idx = i; } }
+                            changed on => { if self.on { root.tip_chapter_idx = i; } }
+                        }
+                        property <string> tip_chapter: SettingsBridge.show_chapters && root.chapter_contains(root.tip_chapter_idx, self.tip_position)
+                            ? root.player_chapters[root.tip_chapter_idx].title : "";
                         if root.duration > 0: Rectangle {
-                            width: Math.min(parent.width, root.player_chapters.length > 0 ? 240px : seek_tip.preferred-width + 12px);
-                            height: root.player_chapters.length > 0 ? (InterfaceStyle.tv ? 64px : 44px) : 20px;
+                            width: Math.min(parent.width, tip_layout.preferred-width);
+                            height: tip_layout.preferred-height;
                             x: Math.clamp((root.tv_timeline_focused ? (root.displayed_position / root.duration) * parent.width : seek_touch.mouse-x) - self.width / 2, 0px, parent.width - self.width);
                             y: -self.height - 4px;
-                            border-radius: 5px;
+                            border-radius: 6px;
                             background: Theme.current.player_tooltip;
                             opacity: root.pointer_scrubbing || seek_touch.has-hover || root.tv_timeline_focused ? 1.0 : 0.0;
                             animate opacity { duration: Anim.player_fast; }
 
-                            seek_tip := Text {
-                                text: root.format_time(track_zone.tip_position);
-                                color: Theme.current.text_bright;
-                                font-size: InterfaceStyle.tv ? 20px : 11px;
-                                width: 100%;
-                                height: root.player_chapters.length > 0 ? 22px : parent.height;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            for chapter[i] in root.player_chapters: seek_chapter_title := Text {
-                                visible: root.chapter_contains(i, track_zone.tip_position);
-                                text: chapter.title;
-                                x: 6px; y: InterfaceStyle.tv ? 28px : 22px;
-                                width: Math.max(0px, parent.width - 12px); height: 20px;
-                                horizontal-alignment: center; overflow: elide;
-                                font-size: InterfaceStyle.tv ? 20px : 12px;
-                                color: Theme.current.text_bright;
+                            // The chapter (when there is one) over the time,
+                            // both centred; the box hugs the longer line.
+                            tip_layout := VerticalLayout {
+                                padding-left: InterfaceStyle.tv ? 12px : 8px;
+                                padding-right: self.padding-left;
+                                padding-top: InterfaceStyle.tv ? 6px : 3px;
+                                padding-bottom: self.padding-top;
+                                spacing: 1px;
+                                if track_zone.tip_chapter != "": Text {
+                                    text: track_zone.tip_chapter;
+                                    color: Theme.current.text_bright;
+                                    font-size: InterfaceStyle.tv ? 20px : 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                    max-width: InterfaceStyle.tv ? 360px : 220px;
+                                }
+                                seek_tip := Text {
+                                    text: root.format_time(track_zone.tip_position);
+                                    color: track_zone.tip_chapter != "" ? Theme.current.text_player_caption : Theme.current.text_bright;
+                                    font-size: InterfaceStyle.tv ? 20px : 11px;
+                                    horizontal-alignment: center;
+                                }
                             }
                         }
                     }
@@ -4248,7 +4285,7 @@ export component PlayerOverlay {
                     visible: !InterfaceStyle.tv;
                     x: root.content_left; y: root.times_in_row ? 28px : 24px;
                     width: root.times_in_row
-                        ? time_label.preferred-width + (root.chapter_shortcut_available ? 12px + 180px : 0px)
+                        ? time_label.preferred-width + (root.chapter_shortcut_available ? 12px + root.bar_chapter_w : 0px)
                         : Math.max(0px, root.width - root.content_left - root.content_right);
                     height: root.times_in_row ? root.ctl : 20px;
                     time_label := Text {
@@ -4259,16 +4296,23 @@ export component PlayerOverlay {
                         vertical-alignment: center;
                     }
                     if !root.times_in_row: Text { x: 0px; width: 100%; height: 100%; text: root.format_time(root.duration); font-size: 12px; color: Theme.current.text_player_caption; horizontal-alignment: right; vertical-alignment: center; }
-                    for chapter[i] in root.player_chapters: current_chapter_title := Text {
-                        visible: SettingsBridge.show_chapters && root.chapter_contains(i, root.displayed_position);
+                    for chapter[i] in root.player_chapters: Rectangle {
+                        visible: false;
+                        property <bool> on: root.chapter_contains(i, root.displayed_position);
+                        init => { if self.on { root.bar_chapter_idx = i; } }
+                        changed on => { if self.on { root.bar_chapter_idx = i; } }
+                    }
+                    if root.bar_chapter_title != "": current_chapter_title := Text {
                         x: root.times_in_row ? time_label.preferred-width + 12px : 64px;
-                        width: root.times_in_row ? 180px : Math.max(0px, parent.width - 128px); height: 100%;
-                        text: chapter.title; horizontal-alignment: root.times_in_row ? left : center; overflow: elide;
+                        // Wide: only as wide as the title (up to 180px), so
+                        // the control row follows it without a gap.
+                        width: root.times_in_row ? root.bar_chapter_w : Math.max(0px, parent.width - 128px); height: 100%;
+                        text: root.bar_chapter_title; horizontal-alignment: root.times_in_row ? left : center; overflow: elide;
                         vertical-alignment: center;
                         font-size: root.times_in_row ? 13px : 12px;
                         color: chapter_title_touch.has-hover ? Theme.current.text_bright : Theme.current.text_player_caption;
                         accessible-role: button;
-                        accessible-label: chapter.title;
+                        accessible-label: root.bar_chapter_title;
                         accessible-action-default => { root.open_chapters(); }
                         Rectangle {
                             border-width: root.kb_active && root.kb_idx == 14 && root.open_popup == 0 ? 1px : 0px;
