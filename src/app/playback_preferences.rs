@@ -26,6 +26,9 @@ struct TitlePicture {
     aspect: u8,
     zoom: f32,
     rotate: u8,
+    /// Crop black bars; absent in choices saved before it existed.
+    #[serde(default)]
+    crop: bool,
 }
 
 impl TitlePicture {
@@ -39,6 +42,7 @@ impl TitlePicture {
                 1.0
             },
             rotate: rotate.rem_euclid(4) as u8,
+            crop: false,
         }
     }
 }
@@ -119,6 +123,7 @@ impl Bridge {
             picture.zoom,
             picture.rotate.into(),
         );
+        self.player.set_crop_black_bars(picture.crop);
         if let Some(app) = self.app() {
             let settings = self.shared.lock().unwrap().cache_settings.clone();
             let osd = app.global::<crate::PlayerOsdBridge>();
@@ -126,6 +131,7 @@ impl Bridge {
             osd.set_picture_aspect(picture.aspect.into());
             osd.set_picture_zoom(picture.zoom);
             osd.set_picture_rotate(picture.rotate.into());
+            osd.set_picture_crop(picture.crop);
             osd.set_picture_default_scale(settings.picture_scale.into());
             osd.set_picture_default_aspect(settings.picture_aspect.into());
             osd.set_picture_saved(saved);
@@ -134,7 +140,35 @@ impl Bridge {
 
     /// An OSD Picture edit becomes this title's choice (series share one).
     pub(super) fn change_picture(&self, scale: i32, aspect: i32, zoom: f32, rotate: i32) {
-        let picture = TitlePicture::new(scale, aspect, zoom, rotate);
+        let mut picture = TitlePicture::new(scale, aspect, zoom, rotate);
+        picture.crop = self.current_picture().crop;
+        self.save_picture(picture);
+    }
+
+    /// Crop black bars from the OSD: saved with the rest of the title's Picture.
+    pub(super) fn change_picture_crop(&self, crop: bool) {
+        let mut picture = self.current_picture();
+        picture.crop = crop;
+        self.save_picture(picture);
+    }
+
+    fn current_picture(&self) -> TitlePicture {
+        self.app()
+            .map(|app| {
+                let osd = app.global::<crate::PlayerOsdBridge>();
+                let mut picture = TitlePicture::new(
+                    osd.get_picture_scale(),
+                    osd.get_picture_aspect(),
+                    osd.get_picture_zoom(),
+                    osd.get_picture_rotate(),
+                );
+                picture.crop = osd.get_picture_crop();
+                picture
+            })
+            .unwrap_or_else(|| TitlePicture::new(0, 0, 1.0, 0))
+    }
+
+    fn save_picture(&self, picture: TitlePicture) {
         let key = self.picture_key(false);
         if let Some(key) = &key
             && writable_key(PICTURE_PREFERENCES_KEY)

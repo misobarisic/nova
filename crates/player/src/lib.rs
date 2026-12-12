@@ -59,6 +59,7 @@ mod source_subtitles;
 pub use source_subtitles::{SourceSubtitle, SourceSubtitleFile, SourceSubtitleRequest};
 
 mod addon_subtitles;
+mod autocrop;
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 mod desktop_decoder;
 mod picture;
@@ -1270,6 +1271,8 @@ struct State {
     subtitle_position: Mutex<subtitle_position::SubtitlePosition>,
     /// Picture-menu geometry, re-applied before every load.
     picture: Mutex<picture::Picture>,
+    /// Picture → Crop black bars: detection once per load (see autocrop).
+    autocrop: autocrop::AutoCrop,
     /// Effective stereo downmix (title override, else Settings), re-applied
     /// before every load like `picture`.
     stereo_downmix: std::sync::atomic::AtomicBool,
@@ -1653,6 +1656,7 @@ impl Player {
             native_subtitle_defaults,
             subtitle_position: Mutex::new(subtitle_position::SubtitlePosition::default()),
             picture: Mutex::new(picture::Picture::default()),
+            autocrop: autocrop::AutoCrop::default(),
             stereo_downmix: std::sync::atomic::AtomicBool::new(false),
             preference_source: Mutex::new(String::new()),
             preferences: Mutex::new(PreferenceSession {
@@ -1996,6 +2000,7 @@ impl Player {
                                     }
                                     notifier_state.audio_processing.lock().unwrap().reset();
                                     notifier_state.picture.lock().unwrap().apply(mpv);
+                                    notifier_state.autocrop.reset(mpv);
                                     apply_stereo_downmix(mpv, notifier_state.stereo_downmix.load(std::sync::atomic::Ordering::Relaxed));
                                     apply_torrent_packet_cache(mpv,
                                         notifier_state.ram_torrent_source.lock().unwrap().as_deref() == Some(url.as_str()),
@@ -2014,6 +2019,7 @@ impl Player {
                                 match result {
                                     Ok(()) => {
                                         *notifier_state.opened_at.lock().unwrap() = Instant::now();
+                                        autocrop::start(Arc::clone(&notifier_state));
                                         #[cfg(target_os = "android")]
                                         {
                                             let mut recovery = notifier_state.recovery.lock().unwrap();
@@ -3881,6 +3887,27 @@ impl Player {
     /// Apply the Picture menu: scaling (0 fit, 1 fill, 2 stretch, 3 original
     /// size), aspect override index, zoom factor and quarter turns. Kept for
     /// later loads, which may run on a new mpv instance.
+    /// Picture → Crop black bars. Turning it on detects the bars of the
+    /// playing file now; later loads detect again. Off drops the crop.
+    pub fn set_crop_black_bars(&self, enabled: bool) {
+        let was = self
+            .state
+            .autocrop
+            .enabled
+            .swap(enabled, std::sync::atomic::Ordering::SeqCst);
+        if was == enabled {
+            return;
+        }
+        if let Ok(mpv) = self.state.mpv.lock()
+            && let Some(mpv) = mpv.as_ref()
+        {
+            self.state.autocrop.reset(mpv);
+        }
+        if enabled {
+            autocrop::start(Arc::clone(&self.state));
+        }
+    }
+
     pub fn set_picture(&self, scale: i32, aspect: i32, zoom: f32, rotate: i32) {
         let picture = picture::Picture::new(scale, aspect, zoom, rotate);
         *self.state.picture.lock().unwrap() = picture;

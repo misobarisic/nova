@@ -6501,3 +6501,9 @@ msgstr "Kartica"
 
 msgid "Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones."
 msgstr "Kartica drži tekst unutar kartice. Kino prikazuje veliku sliku s tekstom ispod. Kompaktno na telefonima prikazuje male retke."
+
+msgid "Crop black bars"
+msgstr "Izreži crne trake"
+
+msgid "Finds bars built into the picture and fills the screen without them"
+msgstr "Pronalazi trake ugrađene u sliku i ispunjava zaslon bez njih"
