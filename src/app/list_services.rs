@@ -1209,6 +1209,7 @@ impl Worker {
                 pending += 1;
             }
             let mut imported = HashMap::new();
+            let mut exports = Vec::new();
             for (native, episode) in &targets {
                 let key = progress_map_key(&source.entry.id, native);
                 let existing = progress.get(&key);
@@ -1225,7 +1226,6 @@ impl Worker {
                         Some(native),
                     );
                 if export && !remote_watched && !live_scrobble {
-                    self.scope_current(i, generation, &connection, &source, &selection)?;
                     // When it was watched: the recorded play, else the
                     // checkpoint's own update (the watched transition).
                     let watched_at = existing.and_then(|p| {
@@ -1236,16 +1236,22 @@ impl Worker {
                             .or(Some(p.updated_at_secs))
                             .filter(|at| *at > 0)
                     });
-                    if !item_write_succeeded(self.client.set_watched(
-                        &connection.credentials,
-                        &source.ids,
-                        source.kind,
-                        *episode,
-                        true,
-                        watched_at,
-                    ))? {
-                        pending += 1;
-                        continue 'sources;
+                    // Episodes go out together after this loop.
+                    if let Some(episode) = episode {
+                        exports.push((*episode, watched_at));
+                    } else {
+                        self.scope_current(i, generation, &connection, &source, &selection)?;
+                        if !item_write_succeeded(self.client.set_watched(
+                            &connection.credentials,
+                            &source.ids,
+                            source.kind,
+                            None,
+                            true,
+                            watched_at,
+                        ))? {
+                            pending += 1;
+                            continue 'sources;
+                        }
                     }
                 }
                 if remote_watched && existing.is_none_or(|p| !p.watched && p.unwatched_at_secs == 0)
@@ -1277,6 +1283,21 @@ impl Worker {
                         history.played_at_secs = watched_at;
                     }
                     imported.insert(key, value);
+                }
+            }
+            // One history write per title (in chunks) rather than one per
+            // episode: far fewer requests against the services' rate limits.
+            for chunk in exports.chunks(100) {
+                self.scope_current(i, generation, &connection, &source, &selection)?;
+                if !item_write_succeeded(self.client.set_watched_episodes(
+                    &connection.credentials,
+                    &source.ids,
+                    source.kind,
+                    chunk,
+                    true,
+                ))? {
+                    pending += 1;
+                    continue 'sources;
                 }
             }
             // Never manufacture seconds from an unknown duration or let an

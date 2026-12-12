@@ -593,26 +593,75 @@ impl Client {
         watched: bool,
         watched_at_secs: Option<u64>,
     ) -> Result<(), ApiError> {
-        validate_episode(kind, episode)?;
-        if credentials.service == Service::Trakt && kind != MediaType::Movie && episode.is_none() {
-            return Err(ApiError::InvalidInput);
+        match episode {
+            Some(episode) => self.set_watched_episodes(
+                credentials,
+                ids,
+                kind,
+                &[(episode, watched_at_secs)],
+                watched,
+            ),
+            None => {
+                if credentials.service == Service::Trakt && kind != MediaType::Movie {
+                    return Err(ApiError::InvalidInput);
+                }
+                let mut item = json!({"ids":request_ids(ids,credentials.service)?});
+                // All three services date a play at request time unless told
+                // when it happened, which turns imported history into
+                // "watched just now".
+                if let Some(at) = watched_at_secs.filter(|_| watched).and_then(rfc3339_utc) {
+                    item["watched_at"] = Value::from(at);
+                }
+                self.post_watched(credentials, kind, item, watched)
+            }
+        }
+    }
+    /// Many episodes of one show in a single request: one history write per
+    /// title instead of one per episode, each episode keeping its own date.
+    pub fn set_watched_episodes(
+        &self,
+        credentials: &Credentials,
+        ids: &MediaIds,
+        kind: MediaType,
+        episodes: &[(Episode, Option<u64>)],
+        watched: bool,
+    ) -> Result<(), ApiError> {
+        if episodes.is_empty() {
+            return Ok(());
+        }
+        for (episode, _) in episodes {
+            validate_episode(kind, Some(*episode))?;
+        }
+        let mut seasons: Vec<(u32, Vec<Value>)> = Vec::new();
+        for (episode, at) in episodes {
+            let mut entry = json!({"number":episode.number});
+            if let Some(at) = at.filter(|_| watched).and_then(rfc3339_utc) {
+                entry["watched_at"] = Value::from(at);
+            }
+            match seasons
+                .iter_mut()
+                .find(|(number, _)| *number == episode.season)
+            {
+                Some((_, list)) => list.push(entry),
+                None => seasons.push((episode.season, vec![entry])),
+            }
         }
         let mut item = json!({"ids":request_ids(ids,credentials.service)?});
-        // All three services date a play at request time unless told when it
-        // happened, which turns imported history into "watched just now".
-        let watched_at = watched_at_secs
-            .filter(|_| watched)
-            .and_then(rfc3339_utc)
-            .map(Value::from);
-        if let Some(ep) = episode {
-            let mut entry = json!({"number":ep.number});
-            if let Some(at) = &watched_at {
-                entry["watched_at"] = at.clone();
-            }
-            item["seasons"] = json!([{"number":ep.season,"episodes":[entry]}]);
-        } else if let Some(at) = watched_at {
-            item["watched_at"] = at;
-        }
+        item["seasons"] = Value::Array(
+            seasons
+                .into_iter()
+                .map(|(number, episodes)| json!({"number":number,"episodes":episodes}))
+                .collect(),
+        );
+        self.post_watched(credentials, kind, item, watched)
+    }
+    fn post_watched(
+        &self,
+        credentials: &Credentials,
+        kind: MediaType,
+        item: Value,
+        watched: bool,
+    ) -> Result<(), ApiError> {
         let path = match (credentials.service, watched) {
             (Service::Simkl | Service::Trakt, true) => "/sync/history",
             (Service::Simkl | Service::Trakt, false) => "/sync/history/remove",
@@ -1637,6 +1686,36 @@ mod tests {
         assert_eq!(
             r[2].body.as_ref().unwrap()["shows"][0]["seasons"][0]["episodes"],
             json!([{"number":3,"watched_at":"2025-10-20T10:00:00Z"}])
+        );
+    }
+    #[test]
+    fn episode_history_is_written_per_title_grouped_by_season() {
+        let fake = Arc::new(Fake::default());
+        fake.push(json!({"added":{"episodes":3},"not_found":{"episodes":[]}}));
+        let client = Client::new(fake.clone());
+        let ep = |season, number| Episode { season, number };
+        client
+            .set_watched_episodes(
+                &credentials(Service::Simkl),
+                &ids(),
+                MediaType::Show,
+                &[
+                    (ep(1, 1), Some(1_760_954_400)),
+                    (ep(1, 2), None),
+                    (ep(2, 1), Some(1_760_954_400)),
+                ],
+                true,
+            )
+            .unwrap();
+        let r = fake.requests.lock().unwrap();
+        assert_eq!(r.len(), 1);
+        assert!(r[0].url.contains("/sync/history"), "{}", r[0].url);
+        assert_eq!(
+            r[0].body.as_ref().unwrap()["shows"][0]["seasons"],
+            json!([
+                {"number":1,"episodes":[{"number":1,"watched_at":"2025-10-20T10:00:00Z"},{"number":2}]},
+                {"number":2,"episodes":[{"number":1,"watched_at":"2025-10-20T10:00:00Z"}]}
+            ])
         );
     }
     #[test]
