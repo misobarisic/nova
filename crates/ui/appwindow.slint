@@ -1532,6 +1532,10 @@ export component AppWindow inherits Window {
         SettingsSync.open = false;
         JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false;
         let previous_nav = root.more_open || root.more_return_pending || root.show_settings || root.show_about ? 3 : root.show_calendar ? 4 : root.show_downloads ? 5 : root.show_home ? 0 : root.show_library ? 2 : 1;
+        if (!from_more && previous_nav == index && index <= 2 && !root.modal_visible) {
+            NavState.retap-section = index;
+            NavState.retap-serial += 1;
+        }
         root.preserve_back_focus();
         root.cancel_more_subpage_back();
         root.more_parent = from_more;

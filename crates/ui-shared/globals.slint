@@ -89,6 +89,11 @@ export global NavState {
     // TV rail: Search opens Discover's on-screen keyboard page.
     callback search_picked();
 
+    // Re-picking the section already shown (Home 0, Discover 1, Library 2)
+    // bumps `retap-serial` with that section; the page glides to its top.
+    in-out property <int> retap-section: -1;
+    in-out property <int> retap-serial: 0;
+
     // TV rail: the active profile's avatar at the top of the rail (section
     // 7). Rust publishes it with the profile list (profile_actions.rs);
     // picking it opens the profile picker, as More → Profiles does.

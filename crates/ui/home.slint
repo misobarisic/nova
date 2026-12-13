@@ -2232,6 +2232,37 @@ export component HomePage {
     // modal destroying/recreating this component).
     in-out property <length> scroll_y: 0px;
     in-out property <length> all_scroll_y: 0px;
+    // Re-tapping the Home tab glides the visible list (the main page or a
+    // See all subpage) back to its top. A frame timer eases the native
+    // offset: the main Flickable only animates content-y on TV.
+    property <int> retap: NavState.retap-serial;
+    property <length> top_glide_from;
+    property <duration> top_glide_start;
+    property <duration> top_glide_ms;
+    changed retap => {
+        if NavState.retap-section != 0 { return; }
+        let y = root.view == 0 ? land_scroll.content-y : sub_scroll.content-y;
+        if y >= 0px { return; }
+        if Effects.reduced || NovaTheme.anim-scroll <= 0ms {
+            if root.view == 0 { land_scroll.content-y = 0px; } else { sub_scroll.content-y = 0px; }
+            return;
+        }
+        root.top_glide_ms = Math.clamp(-y / 1px * 0.35ms, 260ms, 520ms);
+        root.top_glide_from = y;
+        root.top_glide_start = animation-tick();
+        top_glide_timer.running = true;
+    }
+    top_glide_timer := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            let t = Math.min(1, Math.max(0, (animation-tick() - root.top_glide_start) / Math.max(1ms, root.top_glide_ms)));
+            let e = 1 - (1 - t) * (1 - t) * (1 - t);
+            let y = root.top_glide_from * (1 - e);
+            if root.view == 0 { land_scroll.content-y = y; } else { sub_scroll.content-y = y; }
+            if t >= 1 { self.running = false; }
+        }
+    }
     in-out property <length> continue_x: 0px;
     in-out property <length> new_episodes_x: 0px;
     in-out property <length> upcoming_x: 0px;

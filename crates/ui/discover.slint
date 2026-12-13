@@ -1,6 +1,6 @@
 import { TvSearchPanel } from "tv-keyboard.slint";
 import { TvFocus, TvLegend } from "tv-focus.slint";
-import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim } from "@NovaUiShared";
+import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim, Effects } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
 import { PillButton } from "settings-controls.slint";
 import { ScrollView } from "scrollview.slint";
@@ -1601,14 +1601,32 @@ export component DiscoverPage {
     private property <length> glide_from;
     private property <length> glide_target;
     private property <duration> glide_start;
+    private property <duration> glide_ms: NovaTheme.anim-scroll;
     function glide_scroll_y(y: length) {
         if !InterfaceStyle.tv || NovaTheme.anim-scroll <= 0ms {
             glide_timer.running = false;
             root.set_display_scroll_y(y);
             return;
         }
+        root.glide_ms = NovaTheme.anim-scroll;
         root.glide_from = root.display_scroll_y;
         root.glide_target = y;
+        root.glide_start = animation-tick();
+        glide_timer.running = true;
+    }
+    // Re-tapping the Discover tab glides the visible view (browse or
+    // results) back to its top on every platform; see Library.
+    property <int> retap: NavState.retap-serial;
+    changed retap => {
+        if NavState.retap-section != 1 || root.display_scroll_y >= 0px { return; }
+        if Effects.reduced || NovaTheme.anim-scroll <= 0ms {
+            glide_timer.running = false;
+            root.set_display_scroll_y(0px);
+            return;
+        }
+        root.glide_ms = Math.clamp(-root.display_scroll_y / 1px * 0.35ms, 260ms, 520ms);
+        root.glide_from = root.display_scroll_y;
+        root.glide_target = 0px;
         root.glide_start = animation-tick();
         glide_timer.running = true;
     }
@@ -1616,7 +1634,7 @@ export component DiscoverPage {
         interval: 16ms;
         running: false;
         triggered => {
-            let t = Math.min(1, Math.max(0, (animation-tick() - root.glide_start) / NovaTheme.anim-scroll));
+            let t = Math.min(1, Math.max(0, (animation-tick() - root.glide_start) / Math.max(1ms, root.glide_ms)));
             let e = 1 - (1 - t) * (1 - t) * (1 - t);
             root.set_display_scroll_y(root.glide_from + (root.glide_target - root.glide_from) * e);
             if t >= 1 { self.running = false; }
