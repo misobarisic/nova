@@ -1209,6 +1209,11 @@ export component DetailPage {
         // Fade both artwork and its black backing to the page canvas. Leaving
         // the backing opaque creates a black band above the coloured scrim.
         property <float> backdrop_fade: Math.min(1, Math.max(0, -det_scroll.content-y / ((root.backdrop_height - root.safe-top) * (root.narrow ? 0.643 : 0.703))));
+        // The sticky bar appears exactly when the hero's Play button has
+        // scrolled under the top bar. TV moves focus by section, never
+        // free-scrolls, so it keeps the plain floating controls.
+        property <bool> sticky: !InterfaceStyle.tv && !root.tracking_open
+            && watch_action_button.absolute-position.y + watch_action_button.height < det_scroll.absolute-position.y;
         // Rotation may recreate renderer surfaces. Retire fully faded artwork
         // rather than leaving an invisible cached image behind the episode list.
         if page.backdrop_fade < 1: Rectangle {
@@ -1368,6 +1373,22 @@ export component DetailPage {
             }
         }
 
+        // Sticky bar surface: solid canvas plus a hairline, behind the top
+        // controls and over the status-bar scrim it replaces.
+        Rectangle {
+            x: 0px; y: 0px;
+            width: 100%;
+            height: top_bar.height;
+            background: Theme.current.artwork_canvas;
+            opacity: page.sticky ? 1 : 0;
+            animate opacity { duration: Effects.reduced ? 0ms : Anim.transition_fade; easing: ease-out; }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.current.border_strong;
+            }
+        }
+
         page_body := VerticalLayout {
             width: 100%;
             height: 100%;
@@ -1376,9 +1397,11 @@ export component DetailPage {
             // Top bar: icon-only controls so the content below dominates.
             // The episode indicator/back affordance lives above the stream
             // list instead (see the Episodes tab).
-            HorizontalLayout {
+            top_bar := HorizontalLayout {
                 spacing: root.narrow ? 6px : 12px;
-                alignment: space-between;
+                // Stretch, not space-between: the sticky title slot takes the
+                // spare width between the fixed button groups.
+                alignment: stretch;
                 padding: root.narrow ? 10px : 16px;
                 padding-bottom: 10px;
                 padding-top: (root.narrow ? 10px : 16px) + safe-top;
@@ -1387,6 +1410,7 @@ export component DetailPage {
 
                 HorizontalLayout {
                     alignment: start;
+                    horizontal-stretch: 0;
 
                     TopIconButton {
                         narrow: root.narrow;
@@ -1410,9 +1434,77 @@ export component DetailPage {
 
                 }
 
+                // Sticky title: the title and a compact Play take over the bar
+                // once the hero's Play button scrolls away. Always laid out (it
+                // only fades and slides), so the buttons never shift.
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    property <bool> shown: page.sticky;
+                    property <length> play-w: root.narrow ? 40px : sticky_play_label.preferred-width + 52px;
+                    sticky_title := Text {
+                        x: root.narrow ? 6px : 4px;
+                        y: (parent.height - self.height) / 2 + (parent.shown ? 0px : 8px);
+                        width: parent.width - parent.play-w - self.x - 10px;
+                        text: root.selected_title;
+                        color: Theme.current.text_bright;
+                        font-size: root.narrow ? 17px : 20px;
+                        font-weight: 600;
+                        overflow: elide;
+                        opacity: parent.shown ? 1 : 0;
+                        animate y, opacity {
+                            duration: Effects.reduced ? 0ms : Anim.transition_fade;
+                            easing: cubic-bezier(0.2, 0, 0, 1);
+                        }
+                    }
+                    sticky_play := Rectangle {
+                        width: parent.play-w;
+                        height: 40px;
+                        x: parent.width - self.width;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: self.height / 2;
+                        background: sticky_play_touch.pressed ? Theme.current.accent.darker(0.15) : Theme.current.accent;
+                        opacity: parent.shown ? 1 : 0;
+                        visible: self.opacity > 0.01;
+                        transform-origin: { x: self.width / 2, y: self.height / 2 };
+                        transform-scale: parent.shown ? (sticky_play_touch.pressed ? 0.94 : 1) : 0.9;
+                        animate opacity, transform-scale {
+                            duration: Effects.reduced ? 0ms : Anim.transition_fade;
+                            easing: cubic-bezier(0.2, 0, 0, 1);
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: root.narrow ? 0px : 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                IcPlay { width: 18px; height: 18px; fill: Theme.current.on_accent; }
+                            }
+                            sticky_play_label := Text {
+                                // A hidden Text still takes layout space;
+                                // zero it so the phone icon stays centred.
+                                visible: !root.narrow;
+                                width: root.narrow ? 0px : self.preferred-width;
+                                text: root.compact_hero && root.resume_line != "" ? @tr("Resume {}", root.resume_line) : root.watch_label;
+                                color: Theme.current.on_accent;
+                                font-size: 14px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                        sticky_play_touch := TouchArea {
+                            enabled: page.sticky;
+                            mouse-cursor: pointer;
+                            accessible-role: button;
+                            accessible-label: root.watch_label;
+                            clicked => { root.kb_active = false; root.watch_now(); }
+                        }
+                    }
+                }
+
                 HorizontalLayout {
                     spacing: root.narrow ? 6px : 10px;
                     alignment: end;
+                    horizontal-stretch: 0;
 
                     if CastBridge.available: CastButton { focused: root.kb_active && root.kb_zone == 0 && root.kb_top == 1; }
                     // Phones reach Tracking from the labelled hero row instead.
