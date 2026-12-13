@@ -329,6 +329,16 @@ export component LibraryPage {
     private property <float> swipe_velocity;
     animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
     swipe_settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe_snap = false; root.swipe_shift = 0px; } }
+    function edge_swiped(dx: length, dy: length) {
+        if Math.abs(dx) > Math.abs(dy) * 1.7 {
+            if dx < -56px { root.swipe_filter(1); } else if dx > 56px { root.swipe_filter(-1); }
+        }
+    }
+    // The finger's sideways travel while a category swipe is live, from
+    // whichever handler owns it; the grid follows it a little.
+    property <length> swipe_drag_dx: lib_swipe.swiping && root.swipe_axis == 1 ? lib_swipe.current-position.x - lib_swipe.pressed-position.x
+        : left_edge_swipe.swiping ? left_edge_swipe.current-position.x - left_edge_swipe.pressed-position.x
+        : right_edge_swipe.swiping ? right_edge_swipe.current-position.x - right_edge_swipe.pressed-position.x : 0px;
     function swipe_filter(d: int) {
         let v = Math.clamp(root.kb_f + d, -1, root.category_names.length - 1);
         if v == root.kb_f { return; }
@@ -845,7 +855,7 @@ export component LibraryPage {
                         // Follows the finger a little while swiping, then
                         // slides in from the swiped side.
                         x: (root.results_motion ? root.swipe_shift : 0px)
-                            + (lib_swipe.swiping && root.swipe_axis == 1 ? Math.clamp((lib_swipe.current-position.x - lib_swipe.pressed-position.x) * 0.3, -40px, 40px) : 0px);
+                            + Math.clamp(root.swipe_drag_dx * 0.3, -40px, 40px);
                         width: 100%;
                         // Keep the first row's pointer hover lift inside the
                         // ScrollView's clip, just like Home's landing rails.
@@ -1495,6 +1505,31 @@ export component LibraryPage {
                 library_picked => { root.library_picked(); }
                 more_picked => { root.more_picked(); }
             }
+        }
+
+        // The page column's side padding sits outside the clipped body, so a
+        // sideways swipe that starts at the screen edge would miss lib_swipe.
+        // These strips cover that padding beside the list and step categories
+        // the same way (they never scroll, so any sideways drag counts).
+        left_edge_swipe := SwipeGestureHandler {
+            x: root.rail_w;
+            y: library_body.absolute-position.y - root.absolute-position.y;
+            width: 18px + root.safe-left;
+            height: library_body.height;
+            enabled: lib_swipe.enabled;
+            handle-swipe-left: true;
+            handle-swipe-right: true;
+            swiped => { root.edge_swiped(self.current-position.x - self.pressed-position.x, self.current-position.y - self.pressed-position.y); }
+        }
+        right_edge_swipe := SwipeGestureHandler {
+            x: root.width - self.width;
+            y: library_body.absolute-position.y - root.absolute-position.y;
+            width: 18px + root.safe-right;
+            height: library_body.height;
+            enabled: lib_swipe.enabled;
+            handle-swipe-left: true;
+            handle-swipe-right: true;
+            swiped => { root.edge_swiped(self.current-position.x - self.pressed-position.x, self.current-position.y - self.pressed-position.y); }
         }
 
         // Left navigation rail (wide layouts only; narrow uses the bottom
