@@ -993,8 +993,7 @@ export component DetailEpisodesModule inherits Window {
             // Keep the natural toolbar extent in the scrolling body. The single
             // live input is painted last, above cards, and clamps at viewport top.
             episode_toolbar_slot := Rectangle {
-                height: DetailContent.episode_search_open && !root.compact_search ? 120px : 64px;
-                animate height { duration: Anim.transition_slide; easing: ease-out; }
+                height: 64px;
             }
 
             if DetailBridge.episode_rows.length == 0 && DetailBridge.episode_filter != "": episode_empty := Rectangle {
@@ -1515,8 +1514,7 @@ export component DetailEpisodesModule inherits Window {
         x: 0px;
         y: Math.max(episode_toolbar_slot.absolute-position.y, DetailContent.episodes_viewport_top) - root.absolute-position.y;
         width: 100%;
-        height: DetailContent.episode_search_open && !root.compact_search ? 120px : 64px;
-        animate height { duration: Anim.transition_slide; easing: ease-out; }
+        height: 64px;
         strip := Rectangle {
             x: -root.absolute-position.x;
             width: DetailContent.shell_width;
@@ -1560,7 +1558,8 @@ export component DetailEpisodesModule inherits Window {
 
         // The toolbar is a pill that hugs its controls (right-aligned on
         // wide layouts, full width on phones) instead of a full-width slab.
-        // Opening search widens it into a panel holding the field.
+        // Opening search turns the pill itself into the field: the controls
+        // fade out while it widens and the input slides in, all on one row.
         property <bool> search_panel: DetailContent.episode_search_open;
         property <bool> hug: !DetailBridge.narrow && !self.search_panel;
         property <bool> tv: InterfaceStyle.tv;
@@ -1574,9 +1573,7 @@ export component DetailEpisodesModule inherits Window {
             && !DetailBridge.season_cards[self.season_index].progress_excluded
             && DetailBridge.episode_filter == "";
         property <float> fraction: self.known > 0 ? self.watched / self.known : 0;
-        property <bool> ring: self.tracked && SettingsBridge.season_progress_style == 0;
-        property <bool> line: self.tracked && SettingsBridge.season_progress_style == 1 && !self.search_panel;
-        property <bool> controls_row: !self.search_panel || !root.compact_search;
+        property <bool> ring: self.tracked;
 
         pill := Rectangle {
             y: (64px - episode_toolbar.pill_h) / 2;
@@ -1584,8 +1581,7 @@ export component DetailEpisodesModule inherits Window {
             x: parent.width - self.width;
             height: parent.height - 2 * self.y;
             animate width, x { duration: Anim.transition_slide; easing: ease-out; }
-            border-radius: episode_toolbar.search_panel ? 22px : self.height / 2;
-            animate border-radius { duration: Anim.transition_slide; easing: ease-out; }
+            border-radius: self.height / 2;
             // Over the blurred page a dark glass reads on any artwork; on the
             // plain canvas the theme's toolbar surface keeps day/night right.
             background: DetailContent.background_live ? #0000005c : Theme.current.episode_toolbar;
@@ -1648,14 +1644,20 @@ export component DetailEpisodesModule inherits Window {
                         }
                     }
                 }
-                if episode_toolbar.controls_row: Rectangle {
+                // Everything but the search button: fades out (and stops taking
+                // input) while the pill is the search field.
+                controls := HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    opacity: episode_toolbar.search_panel ? 0 : 1;
+                    animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+                Rectangle {
                     width: 1px; horizontal-stretch: 0;
                     Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
                 }
                 // Count and progress. Phones stretch it so the Auto chip sits
                 // at the far end; the hugging pill takes its natural width.
                 progress_segment := HorizontalLayout {
-                    visible: episode_toolbar.controls_row;
                     horizontal-stretch: 1;
                     padding-left: 12px;
                     padding-right: 14px;
@@ -1676,11 +1678,11 @@ export component DetailEpisodesModule inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                if DetailBridge.episode_page_count > 1 && episode_toolbar.controls_row: Rectangle {
+                if DetailBridge.episode_page_count > 1: Rectangle {
                     width: 1px; horizontal-stretch: 0;
                     Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
                 }
-                if DetailBridge.episode_page_count > 1 && episode_toolbar.controls_row: VerticalLayout {
+                if DetailBridge.episode_page_count > 1: VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 0;
                     episode_top_pager := EpisodePager {
@@ -1692,11 +1694,11 @@ export component DetailEpisodesModule inherits Window {
                 }
                 // Phone and desktop: the show's Auto-download rule (TV puts it
                 // after the season chips instead).
-                if !episode_toolbar.tv && !DetailBridge.is_movie && episode_toolbar.controls_row: Rectangle {
+                if !episode_toolbar.tv && !DetailBridge.is_movie: Rectangle {
                     width: 1px; horizontal-stretch: 0;
                     Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
                 }
-                if !episode_toolbar.tv && !DetailBridge.is_movie && episode_toolbar.controls_row: VerticalLayout {
+                if !episode_toolbar.tv && !DetailBridge.is_movie: VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 0;
                     AutoDownloadChip {
@@ -1719,42 +1721,35 @@ export component DetailEpisodesModule inherits Window {
                         }
                     }
                 }
+                }
+}
+
+            if episode_toolbar.search_panel: TouchArea {
+                x: episode_toolbar.pill_h;
+                width: parent.width - self.x;
             }
 
-            // Line style: the pill's bottom edge fills with the season's
-            // watched share (it slides when episodes or seasons change).
-            Rectangle {
-                y: parent.height - self.height;
-                height: 3px;
-                background: Theme.current.progress_track_overlay;
-                opacity: episode_toolbar.line ? 1 : 0;
-                animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-                Rectangle {
-                    x: 0px;
-                    width: parent.width * (episode_toolbar.line ? episode_toolbar.fraction : 0);
-                    animate width { duration: Anim.transition_slide; easing: ease-out; }
-                    background: Theme.current.accent;
-                }
-            }
         }
 
+        // The input lives in the pill row: borderless and transparent (the
+        // pill's ring shows focus), sliding in from the search button.
         filter_line := SearchField {
-            x: root.compact_search ? episode_toolbar.pill_h + 8px : 14px;
-            // Slides down into the opened panel as it fades in.
-            y: (root.compact_search ? (64px - self.height) / 2 : 62px) - (DetailContent.episode_search_open ? 0px : 10px);
-            animate y { duration: Anim.transition_slide; easing: ease-out; }
-            width: parent.width - (root.compact_search ? episode_toolbar.pill_h + 22px : 28px);
-            height: 44px;
+            x: episode_toolbar.pill_h + (DetailContent.episode_search_open ? 2px : 18px);
+            animate x { duration: Anim.transition_slide; easing: ease-out; }
+            y: (64px - self.height) / 2;
+            width: parent.width - episode_toolbar.pill_h - 2px - (found_count.visible ? found_count.preferred-width + 30px : 10px);
+            height: episode_toolbar.tv ? 48px : 40px;
             visible: DetailContent.episode_search_open;
             enabled: DetailContent.episode_search_open;
             opacity: DetailContent.episode_search_open ? 1 : 0;
             animate opacity { duration: Anim.transition_fade; easing: ease-out; }
             prominent: true;
-            search-icon: true;
+            show-pointer-focus: false;
             min-width: 0px;
             text <=> DetailBridge.episode_filter;
             placeholder-text: @tr("Search episodes…");
-            background: Theme.current.episode_empty_panel;
+            background: transparent;
+            border-width: 0px;
             focus_changed(focused) => { if !DetailBridge.tracking_open { DetailContent.filter_focused = focused; } }
             edited(t) => { DetailBridge.episode_filter_changed(t); }
             accepted(t) => {
@@ -1762,6 +1757,19 @@ export component DetailEpisodesModule inherits Window {
                 DetailContent.kb_edit = false;
                 DetailContent.focus_shell();
             }
+        }
+        // Result count at the pill's end while searching.
+        found_count := Text {
+            visible: DetailContent.episode_search_open && DetailBridge.episode_filter != "";
+            x: parent.width - self.preferred-width - 22px;
+            y: (64px - self.height) / 2;
+            height: 24px;
+            text: @tr("Found: {}", DetailBridge.episode_total);
+            color: Theme.current.text_bright;
+            font-size: episode_toolbar.tv ? 20px : 14px;
+            vertical-alignment: center;
+            opacity: self.visible ? 1 : 0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
         }
     }
 

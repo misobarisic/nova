@@ -394,32 +394,6 @@ impl DetailBackgroundScroll {
     }
 }
 
-/// How the episode toolbar shows a season's watched progress: a ring next to
-/// the count (the default), or a line along the toolbar's bottom edge.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SeasonProgressStyle {
-    #[default]
-    Ring,
-    Line,
-}
-
-impl SeasonProgressStyle {
-    pub fn from_index(index: i32) -> Self {
-        match index {
-            1 => Self::Line,
-            _ => Self::Ring,
-        }
-    }
-
-    pub fn index(self) -> i32 {
-        match self {
-            Self::Ring => 0,
-            Self::Line => 1,
-        }
-    }
-}
-
 /// Where an episode card's number and title sit (Settings → Appearance →
 /// Episode titles): over the lower part of the still (the default), or in the
 /// text block under it.
@@ -1353,9 +1327,6 @@ cache_settings_type! {
     pub detail_background: DetailBackground,
     #[serde(default)]
     pub detail_background_scroll: DetailBackgroundScroll,
-    /// Episode toolbar progress look, synced unless overridden.
-    #[serde(default)]
-    pub season_progress_style: SeasonProgressStyle,
     /// Device-local overrides, retaining a shared baseline for unseeded fields.
     #[serde(default, serialize_with = "serialize_cache_overrides")]
     pub sync_overrides: std::collections::BTreeMap<String, serde_json::Value>,
@@ -1530,7 +1501,6 @@ impl Default for CacheSettings {
             hero_title_alignment: HeroTitleAlignment::default(),
             detail_background: DetailBackground::default(),
             detail_background_scroll: DetailBackgroundScroll::default(),
-            season_progress_style: SeasonProgressStyle::default(),
             sync_overrides: Default::default(),
         }
     }

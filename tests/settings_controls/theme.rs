@@ -194,14 +194,14 @@ fn theme_search_toggle_resize_and_android_back() {
         .expect("keyboard selection reveals the accent row");
     assert_eq!(orange.accessible_checked(), Some(true));
     assert!(orange.absolute_position().y >= 0.0);
-    for _ in 0..13 {
+    for _ in 0..12 {
         key(&app, slint::platform::Key::DownArrow.into());
     }
     assert_eq!(
         (*app)
             .global::<nova_ui_shared::SettingsContent>()
             .get_kb_theme(),
-        14,
+        13,
         "sidebar keyboard navigation skips the disabled bottom-bar setting"
     );
     key(&app, slint::platform::Key::UpArrow.into());
@@ -209,7 +209,7 @@ fn theme_search_toggle_resize_and_android_back() {
         (*app)
             .global::<nova_ui_shared::SettingsContent>()
             .get_kb_theme(),
-        12
+        11
     );
     key(&app, slint::platform::Key::DownArrow.into());
     app.window().set_size(slint::PhysicalSize::new(390, 900));
@@ -219,7 +219,7 @@ fn theme_search_toggle_resize_and_android_back() {
         (*app)
             .global::<nova_ui_shared::SettingsContent>()
             .get_kb_theme(),
-        13
+        12
     );
     key(&app, slint::platform::Key::Return.into());
     assert!(app.get_transparent_navbar());
@@ -278,7 +278,7 @@ fn theme_search_toggle_resize_and_android_back() {
     assert_eq!(app.global::<nova::Theme>().get_hero_title_alignment(), 1);
     assert!(!app.get_animations());
     assert_eq!(
-        &edits.borrow()[edits.borrow().len() - 11..],
+        &edits.borrow()[edits.borrow().len() - 10..],
         [
             "compact_cards",
             "episode_list_style",
@@ -289,7 +289,6 @@ fn theme_search_toggle_resize_and_android_back() {
             "hero_title_alignment",
             "detail_background",
             "detail_background_scroll",
-            "season_progress_style",
             "accent_color"
         ]
     );

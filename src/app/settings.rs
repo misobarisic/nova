@@ -941,9 +941,6 @@ impl Bridge {
                 detail_background_scroll: nova_config::DetailBackgroundScroll::from_index(
                     app.get_detail_background_scroll(),
                 ),
-                season_progress_style: nova_config::SeasonProgressStyle::from_index(
-                    app.get_season_progress_style(),
-                ),
                 animations: app.get_animations(),
                 anim_transitions: app.get_anim_transitions(),
                 anim_hover: app.get_anim_hover(),
@@ -1639,7 +1636,6 @@ impl Bridge {
 fn apply_detail_background(app: &nova_ui::AppWindow, settings: &nova_config::CacheSettings) {
     app.set_detail_background(settings.detail_background.index());
     app.set_detail_background_scroll(settings.detail_background_scroll.index());
-    app.set_season_progress_style(settings.season_progress_style.index());
     let content = (**app).global::<nova_ui_shared::DetailContent>();
     content.set_background_blurred(
         settings.detail_background == nova_config::DetailBackground::Blurred,

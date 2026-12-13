@@ -6700,18 +6700,6 @@ msgstr[0] "Još {n} žanr"
 msgstr[1] "Još {n} žanra"
 msgstr[2] "Još {n} žanrova"
 
-msgid "Season progress"
-msgstr "Napredak sezone"
-
-msgid "How the episode bar shows what you have watched this season."
-msgstr "Kako traka epizoda prikazuje što ste odgledali u ovoj sezoni."
-
-msgid "Ring"
-msgstr "Krug"
-
-msgid "Line"
-msgstr "Crta"
-
 msgid "{} of {} watched"
 msgstr "Odgledano {} od {}"
 
