@@ -37,6 +37,9 @@ export component LibraryPage {
     private property <bool> results_motion: Anim.enabled && Anim.transitions;
     private property <float> results_alpha: root.view_loading ? 0 : 1;
     private property <length> results_offset: root.view_loading ? 12px : 0px;
+    // A category swipe brings its results in sideways only: no rise, so the
+    // grid never travels diagonally (see swipe_filter).
+    private property <bool> swipe_pending: false;
     // Match Search's incoming result fade/rise. Hiding the outgoing grid is
     // immediate; poster updates and ordinary scrolling never replay this.
     animate results_alpha { duration: root.view_loading || !root.results_motion ? 0ms : Anim.transition_fade; easing: ease-out; }
@@ -49,7 +52,13 @@ export component LibraryPage {
     }
     changed view_loading => {
         root.results_alpha = root.view_loading ? 0 : 1;
-        root.results_offset = root.view_loading ? 12px : 0px;
+        root.results_offset = root.view_loading && !root.swipe_pending ? 12px : 0px;
+        if !root.view_loading && root.swipe_pending {
+            // The new category's rows are here: slide them in from the side.
+            root.swipe_pending = false;
+            root.swipe_snap = false;
+            root.swipe_shift = 0px;
+        }
         if root.view_loading { lib_scroll.stop(); glide_timer.running = false; root.close_menu(); }
     }
     in-out property <[CategoryRow]> category_rows: [];
@@ -328,7 +337,16 @@ export component LibraryPage {
     private property <duration> swipe_last_t;
     private property <float> swipe_velocity;
     animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
-    swipe_settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.swipe_snap = false; root.swipe_shift = 0px; } }
+    swipe_settle := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.swipe_snap = false;
+            // Results still loading slide in when they arrive instead.
+            if !root.view_loading { root.swipe_pending = false; root.swipe_shift = 0px; }
+        }
+    }
     function edge_swiped(dx: length, dy: length) {
         if Math.abs(dx) > Math.abs(dy) * 1.7 {
             if dx < -56px { root.swipe_filter(1); } else if dx > 56px { root.swipe_filter(-1); }
@@ -344,6 +362,8 @@ export component LibraryPage {
         if v == root.kb_f { return; }
         root.kb_f = v;
         root.swipe_snap = true;
+        root.swipe_pending = true;
+        root.results_offset = 0px;
         root.swipe_shift = d * 48px;
         swipe_settle.stop(); swipe_settle.start();
         if (v < 0) {
