@@ -880,6 +880,7 @@ pub fn tr(english: &str) -> &str {
         "Status" => "Status",
         "Country" => "Država",
         "Language" => "Jezik",
+        "Age rating" => "Dobna oznaka",
         "Watch trailer" => "Pogledaj najavu",
         "Opens in your browser" => "Otvara se u pregledniku",
         "Paused by tracking scope" => "Pauzirano odabirom opsega praćenja",
@@ -1268,6 +1269,9 @@ pub fn tr(english: &str) -> &str {
         "Sleep timer finished" => "Mjerač spavanja je istekao",
         "Episode timer finished the episode portion" => "Mjerač epizoda završio je dio s epizodama",
         "Off" => "Isključeno",
+        "Blurred" => "Zamućeno",
+        "Fixed" => "Fiksno",
+        "Parallax" => "Paralaksa",
         "Show skip prompt" => "Prikaži gumb za preskakanje",
         "Auto skip" => "Automatski preskoči",
         "Any (0%)" => "Bilo koja (0%)",
@@ -2982,6 +2986,14 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
             Some("lime") => tr("Lime").into(),
             _ => tr("Purple").into(),
         },
+        "detail_background" => match value.as_str() {
+            Some("blurred") => tr("Blurred").into(),
+            _ => tr("Off").into(),
+        },
+        "detail_background_scroll" => match value.as_str() {
+            Some("parallax") => tr("Parallax").into(),
+            _ => tr("Fixed").into(),
+        },
         "hero_title_alignment" => match value.as_str() {
             Some("left") => tr("Left").into(),
             Some("right") => tr("Right").into(),
@@ -4608,4 +4620,81 @@ pub fn last_time_partial(episode: &str, fraction: f32) -> String {
 /// both languages, as the preview draws it).
 pub fn release_time(hour: u32, minute: u32) -> String {
     format!("{hour:02}:{minute:02}")
+}
+
+fn language_codes(languages: &[String], limit: usize) -> String {
+    let mut codes = languages
+        .iter()
+        .take(limit)
+        .map(|l| l.split('-').next().unwrap_or(l).to_uppercase())
+        .collect::<Vec<_>>();
+    if languages.len() > limit {
+        codes.push(format!("+{}", languages.len() - limit));
+    }
+    codes.join(" · ")
+}
+
+/// A stream row's audio chip. `kind`: 0 languages only, 1 sub (original
+/// audio), 2 dual audio, 3 dub. Empty when there is nothing to say.
+pub fn audio_chip(kind: u8, languages: &[String]) -> String {
+    let codes = language_codes(languages, 3);
+    let hr = croatian();
+    let word = match kind {
+        1 => {
+            if hr {
+                "Titlovano"
+            } else {
+                "Sub"
+            }
+        }
+        2 => {
+            if hr {
+                "Dvojni zvuk"
+            } else {
+                "Dual audio"
+            }
+        }
+        3 => {
+            if hr {
+                "Sinkro"
+            } else {
+                "Dub"
+            }
+        }
+        _ => {
+            if codes.is_empty() {
+                return String::new();
+            }
+            if hr { "Zvuk" } else { "Audio" }
+        }
+    };
+    match (kind, codes.is_empty()) {
+        (_, true) | (1, _) => word.to_owned(),
+        (3, false) => format!("{word} {codes}"),
+        _ => format!("{word} · {codes}"),
+    }
+}
+
+/// A stream row's or title's subtitle chip: `"Subs EN · HR · +2"`.
+pub fn subs_chip(languages: &[String]) -> String {
+    if languages.is_empty() {
+        return String::new();
+    }
+    let codes = language_codes(languages, 3);
+    if croatian() {
+        format!("Titlovi {codes}")
+    } else {
+        format!("Subs {codes}")
+    }
+}
+
+/// The Detail page's dub chip for a series: `"Dub EN"` when the newest
+/// episode seen has it, else `"Dub EN · to E8"`.
+pub fn title_dub_chip(languages: &[String], through: Option<&str>) -> String {
+    let base = audio_chip(3, languages);
+    match through {
+        Some(episode) if croatian() => format!("{base} · do {episode}"),
+        Some(episode) => format!("{base} · to {episode}"),
+        None => base,
+    }
 }

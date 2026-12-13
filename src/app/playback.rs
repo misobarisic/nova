@@ -2821,6 +2821,9 @@ impl Bridge {
         }
         self.note_viewing_journal();
         self.refresh_next_episode_prompt();
+        if app.get_player_open() && app.get_playback_started() {
+            self.record_played_audio();
+        }
         if self.player.take_external_handoff() {
             self.mark_playback_opened(false);
         }

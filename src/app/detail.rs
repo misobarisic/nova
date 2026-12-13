@@ -415,9 +415,9 @@ impl Bridge {
         // placeholder + an async round-trip. Misses fall back to the async
         // load below (which populates the cache for next time).
         if let Some(pixels) = backdrop_pixels_cached(&backdrop_url) {
-            app.set_selected_backdrop(Image::from_rgba8(pixels));
+            Bridge::publish_detail_backdrop(&app, Some(pixels));
         } else {
-            app.set_selected_backdrop(Image::default());
+            Bridge::publish_detail_backdrop(&app, None);
             if !backdrop_url.is_empty() {
                 self.load_detail_backdrop(backdrop_url.clone(), item_id.clone());
             }
@@ -458,6 +458,7 @@ impl Bridge {
         // Cached episodes and the primary action must also be ready before
         // constructing the incoming shell (including featured shortcuts).
         self.load_detail_similar();
+        self.load_detail_age_rating();
         app.set_modal_visible(true);
     }
 
@@ -1368,7 +1369,7 @@ impl Bridge {
                         .unwrap_or(false)
                 };
                 if still_current {
-                    app.set_selected_backdrop(Image::from_rgba8(pixels));
+                    Bridge::publish_detail_backdrop(&app, Some(pixels));
                     return;
                 }
             }
@@ -1952,6 +1953,14 @@ impl Bridge {
                 .collect();
             (total, page, seeds)
         };
+        let title_audio = self
+            .shared
+            .lock()
+            .unwrap()
+            .modal_item
+            .as_ref()
+            .map(|m| audio_seen::title_audio(&m.id))
+            .unwrap_or_default();
 
         let rows = seeds
             .into_iter()
@@ -1983,7 +1992,9 @@ impl Bridge {
                         None => (Image::default(), false),
                     }
                 };
+                let audio_tag = audio_seen::episode_tag(title_audio.get(seed.id.as_str()));
                 EpisodeRow {
+                    audio_tag: audio_tag.into(),
                     progress_excluded: seed.progress_excluded,
                     id: seed.id,
                     displayed_artwork_identity: if has_thumb {
@@ -3168,6 +3179,7 @@ impl Bridge {
         app.set_detail_kb_tab(tab);
         if tab == 0 || tab == 6 {
             self.load_detail_similar();
+            self.load_detail_age_rating();
         }
     }
 
@@ -3340,6 +3352,7 @@ impl Bridge {
             app.set_detail_tab(0);
             app.set_detail_kb_zone(2);
             self.load_detail_similar();
+            self.load_detail_age_rating();
         }
     }
 
@@ -3540,6 +3553,7 @@ impl Bridge {
         }
         self.publish_stream_refresh_gate();
         if !searching {
+            self.record_stream_audio();
             self.season_download_list_ready();
             // TV Up Next "Play now" waits for every add-on, then picks.
             self.resolve_play_now();
@@ -3772,6 +3786,7 @@ impl Bridge {
                 .iter()
                 .position(|row| row.download.is_none() && row.choice_id.as_deref() == Some(id))
         });
+        let original_language = self.modal_original_language();
         let stream_rows: Vec<StreamRow> = displayed
             .iter()
             .enumerate()
@@ -3787,6 +3802,10 @@ impl Bridge {
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
                 let facts = super::streams::stream_row_facts(&row.card);
+                let (audio, audio_dub, subs) = audio_seen::row_chips(&audio_seen::row_audio(
+                    &row.card,
+                    original_language.as_deref(),
+                ));
                 let last_used = last_used_index == Some(index);
                 let party_recommended = party_index == Some(index);
                 // One badge per row, most specific first: a party pick or the
@@ -3835,6 +3854,9 @@ impl Bridge {
                     extra: facts.extra.into(),
                     downloadable: row.download.is_none()
                         && super::downloads::stream_source_downloadable(&row.source),
+                    audio: audio.into(),
+                    audio_dub,
+                    subs: subs.into(),
                 }
             })
             .collect();

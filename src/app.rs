@@ -402,6 +402,8 @@ struct Shared {
     /// The one undo the undo bar currently offers (`undo.rs`).
     pending_undo: Option<undo::PendingUndo>,
     undo_serial: i32,
+    /// Playback session whose embedded tracks `audio_seen` already recorded.
+    audio_seen_session: u64,
     /// Home → Continue Watching entries, rebuilt from `progress` whenever
     /// it changes (latest resumable episode per library series first).
     continue_list: Vec<ContinueEntry>,
@@ -763,6 +765,8 @@ mod addon_mgr;
 mod addon_packages;
 mod addon_picker;
 mod android_cast;
+mod audio_seen;
+pub mod backdrop_blur;
 mod bookmarks;
 mod bridge;
 mod cache_gc;

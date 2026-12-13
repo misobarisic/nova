@@ -11,6 +11,7 @@ pub use catalog_grouping::{
 pub use custom_statuses::{StatusCategory, StatusSet, active_status_set};
 pub mod playback_preferences;
 pub mod progress;
+pub mod release_audio;
 pub mod smart_collections;
 pub mod stream_filters;
 pub use smart_collections::{SmartCollection, SmartMediaType, SmartWatchState};
@@ -335,6 +336,60 @@ impl HeroTitleAlignment {
             Self::Left => 0,
             Self::Center => 1,
             Self::Right => 2,
+        }
+    }
+}
+
+/// What fills the Detail page behind the content (Settings → Appearance →
+/// Detail background). Off keeps the plain canvas and is the default, which
+/// also suits weak TV boxes; Reduce effects forces it off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DetailBackground {
+    #[default]
+    Off,
+    /// A heavily blurred copy of the backdrop under a dark scrim.
+    Blurred,
+}
+
+impl DetailBackground {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Blurred,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Off => 0,
+            Self::Blurred => 1,
+        }
+    }
+}
+
+/// How the Detail background moves as the page scrolls: pinned to the
+/// window, or drifting up slower than the content.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DetailBackgroundScroll {
+    #[default]
+    Fixed,
+    Parallax,
+}
+
+impl DetailBackgroundScroll {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Parallax,
+            _ => Self::Fixed,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Fixed => 0,
+            Self::Parallax => 1,
         }
     }
 }
@@ -1267,6 +1322,11 @@ cache_settings_type! {
     /// Narrow Home/Detail title alignment, synced unless overridden.
     #[serde(default)]
     pub hero_title_alignment: HeroTitleAlignment,
+    /// Detail page background, synced unless overridden.
+    #[serde(default)]
+    pub detail_background: DetailBackground,
+    #[serde(default)]
+    pub detail_background_scroll: DetailBackgroundScroll,
     /// Device-local overrides, retaining a shared baseline for unseeded fields.
     #[serde(default, serialize_with = "serialize_cache_overrides")]
     pub sync_overrides: std::collections::BTreeMap<String, serde_json::Value>,
@@ -1439,6 +1499,8 @@ impl Default for CacheSettings {
             home_backdrop_size: BackdropSize::default(),
             detail_backdrop_size: BackdropSize::default(),
             hero_title_alignment: HeroTitleAlignment::default(),
+            detail_background: DetailBackground::default(),
+            detail_background_scroll: DetailBackgroundScroll::default(),
             sync_overrides: Default::default(),
         }
     }

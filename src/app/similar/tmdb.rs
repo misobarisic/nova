@@ -116,6 +116,65 @@ fn image(row: &Value, field: &str, size: &str) -> Option<String> {
         .then(|| format!("https://image.tmdb.org/t/p/{size}{path}"))
 }
 
+/// The age/content rating TMDB lists for the title in the viewer's region
+/// (Croatian UI: HR first), else the US one ("TV-14", "PG-13").
+pub(super) fn content_rating(
+    seed: &MetaPreview,
+    settings: &Settings,
+    fetch: &mut impl FnMut(&str) -> Option<Vec<u8>>,
+) -> Option<String> {
+    if !settings.configured() {
+        return None;
+    }
+    let media_type = match seed.type_.as_str() {
+        "movie" => "movie",
+        "series" => "tv",
+        _ => return None,
+    };
+    let id = resolve_id(seed, media_type, settings, fetch)?;
+    let regions: &[&str] = match settings.language.as_str() {
+        "hr" => &["HR", "US", "GB"],
+        _ => &["US", "GB"],
+    };
+    let clean = |value: &str| {
+        let value = value.trim();
+        (!value.is_empty() && value.len() <= 12 && !value.chars().any(char::is_control))
+            .then(|| value.to_owned())
+    };
+    if media_type == "tv" {
+        let body = json(
+            fetch,
+            &settings.url(&format!("tv/{id}/content_ratings"), &[]),
+        )?;
+        let results = body.get("results")?.as_array()?;
+        regions.iter().find_map(|region| {
+            results
+                .iter()
+                .find(|row| row["iso_3166_1"].as_str() == Some(region))
+                .and_then(|row| row["rating"].as_str())
+                .and_then(clean)
+        })
+    } else {
+        let body = json(
+            fetch,
+            &settings.url(&format!("movie/{id}/release_dates"), &[]),
+        )?;
+        let results = body.get("results")?.as_array()?;
+        regions.iter().find_map(|region| {
+            results
+                .iter()
+                .find(|row| row["iso_3166_1"].as_str() == Some(region))
+                .and_then(|row| row["release_dates"].as_array())
+                .and_then(|dates| {
+                    dates
+                        .iter()
+                        .filter_map(|date| date["certification"].as_str())
+                        .find_map(clean)
+                })
+        })
+    }
+}
+
 pub(super) fn recommendations(
     seed: &MetaPreview,
     installed: &[Installed],

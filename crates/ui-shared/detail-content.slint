@@ -38,6 +38,23 @@ export global DetailContent {
     in-out property <bool> hero_expanded;
     in-out property <bool> trailers_expanded;
     in-out property <bool> restoring_navigation;
+    // Blurred page background (Settings → Appearance → Detail background):
+    // the thumbnail from src/app/backdrop_blur.rs, whether it is on, and
+    // whether it drifts with the scroll (parallax) or stays pinned.
+    in-out property <image> backdrop_blur;
+    // The hero art with its lower part faded to transparent, used only while
+    // the blurred background is on (Slint cannot mask an image itself).
+    in-out property <image> backdrop_feathered;
+    in-out property <bool> background_blurred;
+    in-out property <bool> background_parallax;
+    // The blurred layer's live geometry in page coordinates, mirrored by
+    // detail.slint so pinned strips elsewhere (the episode toolbar) can show
+    // the same slice of it instead of a flat canvas band.
+    in-out property <bool> background_live;
+    in-out property <length> background_y;
+    in-out property <length> background_height;
+    // Wide layouts add a left shading ramp over the blurred page.
+    in-out property <bool> background_side;
     // Only a first uncached recommendation delivery requests a card entrance.
     in-out property <int> similar_reveal_request;
     in-out property <int> tracking_back_request;

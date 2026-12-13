@@ -1,0 +1,74 @@
+import { Theme, Anim, NovaTheme, InterfaceStyle, AudioChip } from "@NovaUiShared";
+
+// A small read-only fact: "Dub EN", "Subs EN · HR", "TV-14". `accent` (dubs)
+// draws an accent wash; `outlined` is the bordered age-rating look; plain
+// chips sit on a quiet surface. Hugs its label; elides when squeezed.
+export component FactChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> accent: false;
+    in property <bool> outlined: false;
+    // 0 stream rows / episode cards, 1 Detail hero.
+    in property <int> size: 0;
+    property <length> font: self.size == 1
+        ? (InterfaceStyle.tv ? 20px : 13px)
+        : (InterfaceStyle.tv ? 18px : 12px);
+    horizontal-stretch: 0;
+    min-width: 0px;
+    preferred-width: label_text.preferred-width + (self.size == 1 ? 18px : 12px);
+    height: self.size == 1 ? (InterfaceStyle.tv ? 34px : 24px) : (InterfaceStyle.tv ? 30px : 22px);
+    border-radius: root.outlined ? NovaTheme.r-xs : self.height / 2;
+    background: root.accent ? Theme.current.selection_wash
+        : root.outlined ? transparent
+        : Theme.current.control_hover;
+    border-width: 1px;
+    border-color: root.accent ? Theme.current.accent.transparentize(0.55)
+        : root.outlined ? Theme.current.text_hero_metadata.transparentize(0.35)
+        : Theme.current.border_soft;
+    accessible-role: text;
+    accessible-label: root.label;
+    label_text := Text {
+        x: (parent.width - self.width) / 2;
+        width: Math.min(self.preferred-width, parent.width - (root.size == 1 ? 18px : 12px));
+        height: 100%;
+        text: root.label;
+        color: root.accent ? Theme.current.text_selected
+            : root.outlined ? Theme.current.text_hero_metadata
+            : Theme.current.text_secondary;
+        font-size: root.font;
+        font-weight: root.outlined ? 600 : 700;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// A wrapping-free row of chips for one stream row / episode / title: the
+// age rating first, then the audio facts. Fades and rises in once when it
+// first has something to show (and again when the facts change).
+export component FactChipRow inherits HorizontalLayout {
+    in property <string> age_rating;
+    in property <[AudioChip]> chips;
+    in property <int> size: 0;
+    property <bool> has: root.age_rating != "" || root.chips.length > 0;
+    property <bool> entered: false;
+    spacing: root.size == 1 ? 8px : 6px;
+    alignment: start;
+    opacity: root.entered ? 1 : 0;
+    animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+    changed has => { if !root.has { root.entered = false; } }
+    enter := Timer {
+        interval: 16ms;
+        running: root.has && !root.entered;
+        triggered => { self.stop(); root.entered = true; }
+    }
+    if root.age_rating != "": FactChip {
+        label: root.age_rating;
+        outlined: true;
+        size: root.size;
+    }
+    for chip in root.chips: FactChip {
+        label: chip.label;
+        accent: chip.accent;
+        size: root.size;
+    }
+    Rectangle { horizontal-stretch: 1; }
+}

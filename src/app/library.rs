@@ -1383,9 +1383,9 @@ impl Bridge {
         // (pixels stay file-cached). Misses keep the placeholder and fall
         // back to the async load below.
         if let Some(pixels) = backdrop_pixels_cached(&paint_background) {
-            app.set_selected_backdrop(Image::from_rgba8(pixels));
+            Bridge::publish_detail_backdrop(&app, Some(pixels));
         } else {
-            app.set_selected_backdrop(Image::default());
+            Bridge::publish_detail_backdrop(&app, None);
             if !paint_background.is_empty() {
                 self.load_detail_backdrop(paint_background.clone(), e.id.clone());
             }
@@ -1452,6 +1452,7 @@ impl Bridge {
             self.prepare_episodes(e.id, e.type_);
         }
         self.load_detail_similar();
+        self.load_detail_age_rating();
         app.set_modal_visible(true);
     }
 

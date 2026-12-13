@@ -8,6 +8,7 @@ import { PillButton } from "settings-controls.slint";
 import { MenuSheet } from "menusheet.slint";
 import { CardMenu } from "title-menu.slint";
 import { IcMoreHoriz, IcChevronLeft, IcDownload, IcCheck } from "icons.slint";
+import { FactChip } from "fact-chip.slint";
 
 // One filter pill in the horizontal addon bar above the stream list. The
 // visible chip is the shared `NvChip` (outlined; selected = accent wash with
@@ -455,6 +456,15 @@ component StreamList {
                         width: 100%;
                         min-width: 0px;
                     }
+                    // Audio facts read from the release ("Dub EN", "Sub",
+                    // "Dual audio") and its subtitle languages (`audio_seen.rs`).
+                    if root.cinema && (st.audio != "" || st.subs != ""): HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        if st.audio != "": FactChip { label: st.audio; accent: st.audio_dub; }
+                        if st.subs != "": FactChip { label: st.subs; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
                     if !root.cinema: card_title := Text {
                         text: (st.title != "" ? st.title : st.text) + (st.recommended || st.party_recommended ? " ★" : "");
                         color: Theme.current.text_secondary;
@@ -510,6 +520,13 @@ component StreamList {
                         }
                     }
 
+                    if !root.cinema && (st.audio != "" || st.subs != ""): HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        if st.audio != "": FactChip { label: st.audio; accent: st.audio_dub; }
+                        if st.subs != "": FactChip { label: st.subs; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
                     if !root.cinema && st.description != "": card_description := Text {
                         text: st.description;
                         color: Theme.current.text_secondary;
@@ -614,6 +631,7 @@ component StreamList {
                             wrap: word-wrap; max-lines: 2; overflow: elide;
                             min-width: 0px;
                         }
+                        if root.cinema && (st.audio != "" || st.subs != ""): Rectangle { height: InterfaceStyle.tv ? 30px : 22px; }
                         if root.cinema && st.extra != "": Text {
                             text: st.extra;
                             font-size: NovaTheme.fs-meta;
@@ -673,6 +691,7 @@ component StreamList {
                             min-width: 0px;
                         }
 
+                        if !root.cinema && (st.audio != "" || st.subs != ""): Rectangle { height: InterfaceStyle.tv ? 30px : 22px; }
                         if !root.cinema && st.description != "": Text {
                             text: st.description;
                             font-size: InterfaceStyle.tv ? 20px : 14px;

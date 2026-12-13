@@ -3260,6 +3260,36 @@ impl Player {
         self.refresh_tracks();
     }
 
+    /// Languages of the loaded file's own audio and subtitle tracks (no
+    /// external/online subtitles), as last resolved. `None` before tracks are
+    /// known. The app remembers these per episode (`audio_seen.rs`).
+    pub fn embedded_track_languages(&self) -> Option<(Vec<String>, Vec<String>)> {
+        let raw = self.state.preferences.lock().ok()?.tracks.clone();
+        let serde_json::Value::Array(tracks) = serde_json::from_str(&raw).ok()? else {
+            return None;
+        };
+        let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
+        for track in &tracks {
+            if track.get("external").and_then(|v| v.as_bool()) == Some(true) {
+                continue;
+            }
+            let list = match track.get("type").and_then(|v| v.as_str()) {
+                Some("audio") => &mut audio,
+                Some("sub") => &mut subtitles,
+                _ => continue,
+            };
+            if let Some(language) = track
+                .get("lang")
+                .and_then(|v| v.as_str())
+                .and_then(nova_config::playback_preferences::normalize_language)
+                && !list.contains(&language)
+            {
+                list.push(language);
+            }
+        }
+        (!tracks.is_empty()).then_some((audio, subtitles))
+    }
+
     /// The selected mpv track ID belongs only to the currently loaded stream.
     pub fn selected_track_id(&self, audio: bool) -> i32 {
         self.state

@@ -562,6 +562,8 @@ impl Bridge {
             app.set_home_backdrop_size(settings.home_backdrop_size.index());
             app.set_detail_backdrop_size(settings.detail_backdrop_size.index());
             app.set_hero_title_alignment(settings.hero_title_alignment.index());
+            apply_detail_background(&app, &settings);
+            apply_detail_background(&app, &settings);
             app.set_episode_title_placement_index(settings.episode_title_placement.index());
             app.set_episode_list_style_index(settings.episode_list_style.index());
             app.set_animations(settings.animations);
@@ -932,6 +934,12 @@ impl Bridge {
                 hero_title_alignment: nova_config::HeroTitleAlignment::from_index(
                     app.get_hero_title_alignment(),
                 ),
+                detail_background: nova_config::DetailBackground::from_index(
+                    app.get_detail_background(),
+                ),
+                detail_background_scroll: nova_config::DetailBackgroundScroll::from_index(
+                    app.get_detail_background_scroll(),
+                ),
                 animations: app.get_animations(),
                 anim_transitions: app.get_anim_transitions(),
                 anim_hover: app.get_anim_hover(),
@@ -950,6 +958,7 @@ impl Bridge {
         app.set_home_backdrop_size(settings.home_backdrop_size.index());
         app.set_detail_backdrop_size(settings.detail_backdrop_size.index());
         app.set_hero_title_alignment(settings.hero_title_alignment.index());
+        apply_detail_background(&app, &settings);
         app.set_episode_title_placement_index(settings.episode_title_placement.index());
         app.set_episode_list_style_index(settings.episode_list_style.index());
         let progress_scope_changed = {
@@ -1611,7 +1620,7 @@ impl Bridge {
             app.set_selected_category_count(0);
             app.set_detail_tab(0);
             app.set_episode_filter(SharedString::default());
-            app.set_selected_backdrop(Image::default());
+            Bridge::publish_detail_backdrop(&app, None);
             app.set_selected_details(Default::default());
             app.set_selected_description(SharedString::default());
             app.set_selected_genre_list(Rc::new(VecModel::from(vec![])).into());
@@ -1621,6 +1630,32 @@ impl Bridge {
 
 /// Card/Button style and Compact, plus the radii and spacing the theme reads.
 /// Older settings migrate here from their free radii (`CacheSettings::card_style`).
+/// Publish the Detail background choice to the page (Reduce effects still
+/// turns it off there, in `detail.slint`).
+fn apply_detail_background(app: &nova_ui::AppWindow, settings: &nova_config::CacheSettings) {
+    app.set_detail_background(settings.detail_background.index());
+    app.set_detail_background_scroll(settings.detail_background_scroll.index());
+    let content = (**app).global::<nova_ui_shared::DetailContent>();
+    content.set_background_blurred(
+        settings.detail_background == nova_config::DetailBackground::Blurred,
+    );
+    content.set_background_parallax(
+        settings.detail_background_scroll == nova_config::DetailBackgroundScroll::Parallax,
+    );
+    // Turned on with a title already open: feather the current backdrop now
+    // rather than waiting for the next one.
+    let blurred = content.get_background_blurred();
+    if !blurred {
+        content.set_backdrop_feathered(Image::default());
+    } else if content.get_backdrop_feathered().size().width == 0
+        && let Some(pixels) = app.get_selected_backdrop().to_rgba8()
+    {
+        content.set_backdrop_feathered(Image::from_rgba8(
+            super::backdrop_blur::feathered_backdrop(&pixels),
+        ));
+    }
+}
+
 fn apply_shape_styles(app: &nova_ui::AppWindow, settings: &nova_config::CacheSettings) {
     let card = settings.card_style();
     let button = settings.button_style();

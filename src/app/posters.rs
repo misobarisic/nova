@@ -1922,7 +1922,7 @@ impl Bridge {
                     revision,
                 ) && let Some(app) = bridge.app().filter(|app| app.get_modal_visible())
                 {
-                    app.set_selected_backdrop(Image::from_rgba8(pixels));
+                    Bridge::publish_detail_backdrop(&app, Some(pixels));
                 }
             });
         });
@@ -2040,7 +2040,7 @@ impl Bridge {
                     revision,
                 ) && let Some(app) = bridge.app().filter(|app| app.get_modal_visible())
                 {
-                    app.set_selected_backdrop(Image::from_rgba8(pixels));
+                    Bridge::publish_detail_backdrop(&app, Some(pixels));
                 }
             });
         });

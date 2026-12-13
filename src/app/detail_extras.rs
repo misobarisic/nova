@@ -9,6 +9,8 @@ pub(super) struct DetailExtras {
     pub status: String,
     pub country: String,
     pub language: String,
+    /// Age/content rating from the addon ("TV-14"), or TMDB (`similar::age_rating`).
+    pub age_rating: String,
     pub cast: Vec<String>,
     pub directors: Vec<String>,
     pub writers: Vec<String>,
@@ -95,6 +97,19 @@ impl DetailExtras {
             status: clean(item.status.as_deref().unwrap_or_default()),
             country: field("country"),
             language: field("language"),
+            age_rating: [
+                "certification",
+                "ageRating",
+                "age_rating",
+                "contentRating",
+                "content_rating",
+                "mpaa",
+                "rated",
+            ]
+            .iter()
+            .map(|key| field(key))
+            .find(|value| !value.is_empty() && value.len() <= 12)
+            .unwrap_or_default(),
             cast: names(&item.cast),
             directors: names(&item.director),
             writers: names(&item.writer),
@@ -190,6 +205,7 @@ impl DetailExtras {
             (&mut self.status, &fresh.status),
             (&mut self.country, &fresh.country),
             (&mut self.language, &fresh.language),
+            (&mut self.age_rating, &fresh.age_rating),
         ] {
             if !new.is_empty() {
                 old.clone_from(new);
@@ -286,6 +302,7 @@ impl Bridge {
         // layout has consumed the restored models before restoring the offset.
         app.set_detail_tab(0);
         self.load_detail_similar();
+        self.load_detail_age_rating();
         let bridge = self.clone();
         let context = profiles::capture();
         slint::Timer::single_shot(Duration::from_millis(16), move || {
@@ -326,12 +343,22 @@ impl Bridge {
             ))
             .into()
         };
+        let audio = audio_seen::title_chips(&audio_seen::title_audio(&modal.id), &modal.videos)
+            .into_iter()
+            .map(|(label, accent)| crate::AudioChip {
+                label: label.into(),
+                accent,
+            })
+            .collect::<Vec<_>>();
         app.set_selected_details(crate::DetailInfo {
+            age_rating: extras.age_rating.clone().into(),
+            audio: Rc::new(VecModel::from(audio)).into(),
             related_tmdb: similar::tmdb_attribution(&extras.related),
             facts: Rc::new(VecModel::from(
                 [
                     ("IMDb rating", &extras.rating),
                     ("Runtime", &extras.runtime),
+                    ("Age rating", &extras.age_rating),
                     ("Status", &extras.status),
                     ("Country", &extras.country),
                     ("Language", &extras.language),
@@ -522,6 +549,7 @@ impl Bridge {
                     self.open_preview_inner(preview, 0, false, None, false, true);
                     app.set_detail_tab(0);
                     self.load_detail_similar();
+                    self.load_detail_age_rating();
                     if let Some(modal) = previous {
                         let mut state = self.shared.lock().unwrap();
                         let child_token = state.modal_item.as_ref().unwrap().open_token.clone();

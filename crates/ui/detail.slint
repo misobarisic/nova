@@ -10,6 +10,7 @@ import { TvFocus, TvLegend } from "tv-focus.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { DetailExtrasPanel } from "detail-extras.slint";
 import { ArtworkScrim } from "artwork-scrim.slint";
+import { FactChipRow } from "fact-chip.slint";
 import { Effects } from "@NovaUiShared";
 
 
@@ -1214,6 +1215,47 @@ export component DetailPage {
         // free-scrolls, so it keeps the plain floating controls.
         property <bool> sticky: !InterfaceStyle.tv && !root.tracking_open
             && watch_action_button.absolute-position.y + watch_action_button.height < det_scroll.absolute-position.y;
+        // Blurred page background (Settings → Appearance → Detail
+        // background): the backdrop blurred to colour fields
+        // (src/app/backdrop_blur.rs) behind the whole page under a dark scrim,
+        // with the hero's feathered art melting into it. Off by default and
+        // under Reduce effects. Parallax lets it drift up slower than the
+        // content, capped so it never runs out.
+        property <bool> blurred: DetailContent.background_blurred && !Effects.reduced
+            && DetailContent.backdrop_blur.width > 0;
+        property <length> blur_drift: DetailContent.background_parallax ? root.height * 0.18 : 0px;
+        property <length> blur_y: DetailContent.background_parallax
+            ? Math.max(-page.blur_drift, det_scroll.content-y * 0.1) : 0px;
+        property <brush> blur_scrim: @linear-gradient(180deg,
+            #000000.transparentize(Theme.true_black ? 0.52 : 0.66) 0%,
+            #000000.transparentize(Theme.true_black ? 0.18 : 0.36) 100%);
+        init => { self.publish_blur(); }
+        changed blurred => { self.publish_blur(); }
+        changed blur_y => { self.publish_blur(); }
+        changed blur_drift => { self.publish_blur(); }
+        changed height => { self.publish_blur(); }
+        changed width => { self.publish_blur(); }
+        function publish_blur() {
+            DetailContent.background_live = self.blurred;
+            DetailContent.background_y = self.blur_y;
+            DetailContent.background_height = self.height + self.blur_drift;
+            DetailContent.background_side = self.blurred && !root.narrow;
+        }
+        if page.blurred: Rectangle {
+            width: 100%; height: 100%;
+            clip: true;
+            property <bool> entered;
+            opacity: self.entered ? 1 : 0;
+            animate opacity { duration: Anim.transition_slide; easing: ease-out; }
+            Timer { interval: 16ms; running: !parent.entered; triggered => { parent.entered = true; } }
+            Image {
+                x: 0px; y: page.blur_y;
+                width: parent.width; height: parent.height + page.blur_drift;
+                source: DetailContent.backdrop_blur;
+                image-fit: cover;
+            }
+            Rectangle { background: page.blur_scrim; }
+        }
         // Rotation may recreate renderer surfaces. Retire fully faded artwork
         // rather than leaving an invisible cached image behind the episode list.
         if page.backdrop_fade < 1: Rectangle {
@@ -1225,7 +1267,8 @@ export component DetailPage {
                 y: 0px;
                 width: 100%;
                 height: root.backdrop_height;
-                background: Theme.current.artwork_backdrop;
+                // The feathered art fades to the blurred page, not to black.
+                background: page.blurred ? transparent : Theme.current.artwork_backdrop;
                 opacity: 1 - page.backdrop_fade;
             }
 
@@ -1238,13 +1281,14 @@ export component DetailPage {
                 // A small parallax lift, capped so the backdrop cannot slide
                 // away while the user browses long episode or stream lists.
                 y: Math.max(root.narrow ? -56px : -80px, Math.min(0px, det_scroll.content-y * 0.12));
-                source: root.selected_backdrop.width > 0 ? root.selected_backdrop : root.selected_poster;
+                source: page.blurred && DetailContent.backdrop_feathered.width > 0 ? DetailContent.backdrop_feathered
+                    : root.selected_backdrop.width > 0 ? root.selected_backdrop : root.selected_poster;
                 image-fit: cover;
                 width: 100%;
                 height: root.backdrop_height;
                 opacity: 1 - page.backdrop_fade;
             }
-            ArtworkScrim {
+            if !page.blurred: ArtworkScrim {
                 x: 0px;
                 y: 0px;
                 width: 100%;
@@ -1253,6 +1297,17 @@ export component DetailPage {
                 side: NovaTheme.detail_side_scrim;
                 show-side: !root.narrow;
             }
+            // Over the blurred page the canvas-coloured scrims would leave a
+            // band. The feathered art carries its own lower shading
+            // (src/app/backdrop_blur.rs).
+        }
+        // Wide layouts shade the left side behind the hero text. Over the
+        // blurred page it spans the full height, above the art but below the
+        // content, so it cannot end in a step where the hero art runs out.
+        if page.blurred && !root.narrow: Rectangle {
+            x: 0px; y: 0px;
+            width: 100%; height: 100%;
+            background: @linear-gradient(90deg, #000000a6 0%, #00000000 62%);
         }
 
         // Fixed above the artwork but below controls, so parallax/scrolling
@@ -1380,7 +1435,27 @@ export component DetailPage {
             width: 100%;
             height: top_bar.height;
             background: Theme.current.artwork_canvas;
+            clip: true;
             opacity: page.sticky ? 1 : 0;
+            // Blurred page: the bar shows the same blurred art, so it reads as
+            // frosted glass over the page instead of a flat strip.
+            if page.blurred: Image {
+                x: 0px; y: page.blur_y;
+                width: page.width; height: page.height + page.blur_drift;
+                source: DetailContent.backdrop_blur;
+                image-fit: cover;
+            }
+            if page.blurred: Rectangle {
+                x: 0px; y: 0px;
+                width: page.width; height: page.height;
+                background: page.blur_scrim;
+            }
+            if page.blurred && !root.narrow: Rectangle {
+                x: 0px; y: 0px;
+                width: page.width; height: parent.height;
+                background: @linear-gradient(90deg, #000000a6 0%, #00000000 62%);
+            }
+            if page.blurred: Rectangle { background: #00000033; }
             animate opacity { duration: Effects.reduced ? 0ms : Anim.transition_fade; easing: ease-out; }
             Rectangle {
                 y: parent.height - 1px;
@@ -1694,6 +1769,13 @@ export component DetailPage {
                                             }
                                         }
                                     }
+                                }
+                                // Age rating and what Nova has seen of the title's
+                                // sub/dub tracks ("TV-14  Sub  Dub EN · to E8").
+                                if root.selected_details.age_rating != "" || root.selected_details.audio.length > 0: FactChipRow {
+                                    age_rating: root.selected_details.age_rating;
+                                    chips: root.selected_details.audio;
+                                    size: 1;
                                 }
                                 if root.selected_description != "": hero_description := Rectangle {
                                     // Match the Synopsis card's full-text measurement

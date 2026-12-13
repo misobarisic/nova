@@ -6669,3 +6669,27 @@ msgstr "Niste na mreži · prikazuju se spremljeni podaci"
 
 msgid "Back online"
 msgstr "Ponovno na mreži"
+
+msgid "Detail page"
+msgstr "Stranica naslova"
+
+msgid "Blurred background"
+msgstr "Zamućena pozadina"
+
+msgid "Show a soft, blurred copy of the artwork behind the page."
+msgstr "Prikaži mekanu, zamućenu kopiju slike iza stranice."
+
+msgid "Background scrolling"
+msgstr "Pomicanje pozadine"
+
+msgid "Fixed stays in place. Parallax drifts slowly as you scroll."
+msgstr "Fiksno ostaje na mjestu. Paralaksa se polako pomiče dok listate."
+
+msgid "Fixed"
+msgstr "Fiksno"
+
+msgid "Parallax"
+msgstr "Paralaksa"
+
+msgid "Off while Reduce effects is on."
+msgstr "Isključeno dok su efekti smanjeni."

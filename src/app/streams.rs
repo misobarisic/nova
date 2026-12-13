@@ -232,6 +232,8 @@ pub(super) fn recommended_stream(
 #[derive(Clone, Default)]
 pub(crate) struct StreamCardText {
     pub filter_facts: nova_config::stream_filters::StreamFacts,
+    /// What the release text says about dubs/subs (labels only, never filters).
+    pub release_audio: nova_config::release_audio::ReleaseAudio,
     pub title: String,
     pub metadata: String,
     pub description: String,
@@ -247,6 +249,7 @@ pub(crate) fn stream_card_text(stream: &addons::Stream) -> StreamCardText {
     let detail = display.strip_prefix(&label).unwrap_or_default().trim();
     let mut card = split_stream_card(&label, detail);
     card.filter_facts = stream_filters::stream_facts(stream);
+    card.release_audio = nova_config::release_audio::release_audio(&format!("{label}\n{display}"));
     // externalUrl represents a browser destination, not a downloadable file.
     if stream.extra.contains_key("externalUrl") {
         return card;
@@ -323,6 +326,7 @@ fn split_stream_card(label: &str, detail: &str) -> StreamCardText {
         binge_group: None,
         subtitle_hints: Vec::new(),
         filter_facts: Default::default(),
+        release_audio: Default::default(),
     }
 }
 

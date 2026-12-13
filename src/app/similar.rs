@@ -1,6 +1,7 @@
 //! Profile-owned TMDB recommendations with an installed-source fallback.
 use super::*;
 use std::time::Instant;
+mod age_rating;
 mod tmdb;
 
 pub(super) fn settings_authority(settings: &CacheSettings) -> u64 {

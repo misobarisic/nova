@@ -178,6 +178,34 @@ component UpNextBadge inherits Rectangle {
     }
 }
 
+// "Dub EN" on an episode Nova has seen a dub for (`audio_seen.rs`): a dark
+// glass pill with accent text, so it reads over any still. Fades in once.
+component AudioTag inherits Rectangle {
+    in property <string> label;
+    property <bool> entered: false;
+    entrance := Timer { interval: 16ms; running: !root.entered; triggered => { self.running = false; root.entered = true; } }
+    width: audio_label.preferred-width + (InterfaceStyle.tv ? 20px : 14px);
+    height: InterfaceStyle.tv ? 30px : 22px;
+    border-radius: self.height / 2;
+    // Same glass as the episode number pill it sits under.
+    background: #0000008c;
+    border-width: 1px;
+    border-color: Theme.current.accent.transparentize(0.4);
+    opacity: root.entered ? 1 : 0;
+    animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+    accessible-role: text;
+    accessible-label: root.label;
+    audio_label := Text {
+        x: (parent.width - self.width) / 2;
+        height: 100%;
+        text: root.label;
+        color: Theme.current.accent_soft;
+        font-size: InterfaceStyle.tv ? 18px : 12px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
 // Settings → Appearance → Episode list → Card (the default): everything in
 // the card. Full-bleed artwork in a filled card; a glassy number pill and the
 // watched disc at the top, and the title, one date · runtime · progress line
@@ -246,6 +274,11 @@ component ClassicEpisodeCard inherits Rectangle {
     if root.up-next: UpNextBadge {
         x: root.inset + (root.episode.ep_no != "" ? number_measure.preferred-width + 26px : 0px);
         y: root.inset;
+    }
+    if root.episode.audio_tag != "": AudioTag {
+        x: root.inset;
+        y: root.inset + (InterfaceStyle.tv ? 34px : 26px) + 6px;
+        label: root.episode.audio_tag;
     }
     if root.episode.watched: Rectangle {
         x: parent.width - self.width - root.inset;
@@ -486,11 +519,12 @@ export component DetailEpisodesModule inherits Window {
 
     // Keep the list opaque independently of the hero's renderer surface and
     // opacity. The canvas starts below the toolbar, leaving the hero intact.
+    // Over the blurred page background the list stays see-through instead.
     episode_canvas := Rectangle {
         x: -root.absolute-position.x;
         y: episode_grid.absolute-position.y - root.absolute-position.y;
         width: DetailContent.shell_width; height: Math.max(0px, root.height - self.y);
-        background: Theme.current.artwork_canvas;
+        background: DetailContent.background_live ? transparent : Theme.current.artwork_canvas;
     }
 
     body := VerticalLayout { height: self.preferred-height;
@@ -1175,6 +1209,11 @@ export component DetailEpisodesModule inherits Window {
                             x: InterfaceStyle.tv ? 12px : 8px;
                             y: InterfaceStyle.tv ? 12px : 8px;
                         }
+                        if e.audio_tag != "": AudioTag {
+                            x: InterfaceStyle.tv ? 12px : 8px;
+                            y: parent.height - self.height - (InterfaceStyle.tv ? 12px : 8px);
+                            label: e.audio_tag;
+                        }
                         NvFocusRing {
                             visible-focus: ep_card.kb_focused;
                             radius: Theme.card_corner_radius;
@@ -1356,14 +1395,38 @@ export component DetailEpisodesModule inherits Window {
         background: Theme.current.episode_toolbar;
         border-width: 1px;
         border-color: DetailContent.filter_focused ? Theme.current.focus_soft : Theme.current.border_medium;
-        Rectangle {
+        strip := Rectangle {
             x: -root.absolute-position.x;
             width: DetailContent.shell_width;
             height: parent.height;
             background: Theme.current.artwork_canvas;
+            clip: true;
+            // Blurred page: show the same slice of the blurred art (and its
+            // scrim) that sits behind this band, so the pinned toolbar reads
+            // as frosted glass, matching the sticky top bar.
+            if DetailContent.background_live: Image {
+                x: 0px;
+                y: DetailContent.background_y - strip.absolute-position.y;
+                width: DetailContent.shell_width;
+                height: DetailContent.background_height;
+                source: DetailContent.backdrop_blur;
+                image-fit: cover;
+            }
+            if DetailContent.background_live: Rectangle {
+                x: 0px;
+                y: -strip.absolute-position.y;
+                width: DetailContent.shell_width;
+                height: DetailContent.background_height;
+                background: @linear-gradient(180deg,
+                    #000000.transparentize(Theme.true_black ? 0.52 : 0.66) 0%,
+                    #000000.transparentize(Theme.true_black ? 0.18 : 0.36) 100%);
+            }
+            if DetailContent.background_side: Rectangle {
+                background: @linear-gradient(90deg, #000000a6 0%, #00000000 62%);
+            }
             TouchArea { clicked => {} }
         }
-        Rectangle {
+        if !DetailContent.background_live: Rectangle {
             x: -root.absolute-position.x;
             y: parent.height;
             width: DetailContent.shell_width; height: 8px;

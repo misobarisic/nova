@@ -263,6 +263,9 @@ pub fn normalize_language(raw: &str) -> Option<String> {
         "ger" => "deu",
         "gre" => "ell",
         "ice" => "isl",
+        // "JAP"/"JP" on releases and tracks mean Japanese. ISO 639-3 `jap`
+        // (Jaruára) never appears on media, so the common reading wins.
+        "jap" | "jp" => "jpn",
         "mac" => "mkd",
         "mao" => "mri",
         "may" => "msa",
