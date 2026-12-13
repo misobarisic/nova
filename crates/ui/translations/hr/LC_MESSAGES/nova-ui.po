@@ -6657,3 +6657,6 @@ msgstr "Još nema ničega za prikaz"
 
 msgid "Your Home fills with catalogs from your addons and the shows you watch. Browse Discover or check your addons."
 msgstr "Početna se puni katalozima iz vaših dodataka i serijama koje gledate. Pregledajte Otkrijte ili provjerite dodatke."
+
+msgid "Up next"
+msgstr "Sljedeća"

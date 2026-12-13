@@ -24,6 +24,29 @@ fn last_watched_episode<'a>(state: &Shared, modal: &'a ModalItem) -> Option<&'a 
         .map(|(video, _)| video)
 }
 
+/// The episode the hero Resume/Start plays (the same `watch_now_episode`
+/// pick), but only once the show has any progress: on a fresh show the first
+/// episode is obvious and an "Up next" badge would be noise. Its card carries
+/// the badge, opening selects its season and playback-return reveals it.
+fn up_next_episode(state: &Shared, modal: &ModalItem) -> Option<Video> {
+    if modal.type_ == "movie" {
+        return None;
+    }
+    let prefix = format!("{}\u{1}", modal.id);
+    let started = state.progress.iter().any(|(key, progress)| {
+        key.starts_with(&prefix)
+            && (progress.watched || progress.position_secs > 0.0 || progress.play_count > 0)
+    });
+    if !started {
+        return None;
+    }
+    let videos = catalog_detail::view_videos(state, modal);
+    let target = watch_now_episode(&modal.id, &videos, &state.progress)?;
+    // Catalog-scoped views renumber seasons on a navigation copy; resolve
+    // back to the modal's own video so season lookups stay native.
+    modal.videos.iter().find(|video| video.id == target.id).cloned()
+}
+
 static WATCH_ACTION_BOOT: LazyLock<String> = LazyLock::new(|| {
     format!(
         "{:032x}-{:08x}",
@@ -2368,8 +2391,9 @@ impl Bridge {
             let mut state = self.shared.lock().unwrap();
             let m = state.modal_item.as_ref().unwrap();
             let season = if first_population && !state.catalog_detail.active() {
-                last_watched_episode(&state, m)
+                up_next_episode(&state, m)
                     .and_then(|video| video.season)
+                    .or_else(|| last_watched_episode(&state, m).and_then(|video| video.season))
                     .or_else(|| state.detail_snapshots.get(&id).and_then(|s| s.season))
             } else {
                 previous_season
@@ -3060,16 +3084,18 @@ impl Bridge {
         }
     }
 
-    /// Restore the last observed episode, not the next unwatched candidate.
-    /// Clear a stale filter so a recently played episode cannot remain hidden.
-    fn reveal_last_watched_episode(&self) {
+    /// Reveal the "Up next" episode (what Resume/Start plays now), falling
+    /// back to the last observed one when nothing is left to watch. Clear a
+    /// stale filter so the revealed episode cannot remain hidden.
+    fn reveal_up_next_episode(&self) {
         let Some(app) = self.app() else { return };
         let selection = {
             let mut state = self.shared.lock().unwrap();
             let Some(modal) = state.modal_item.as_ref() else {
                 return;
             };
-            let video = last_watched_episode(&state, modal).cloned();
+            let video = up_next_episode(&state, modal)
+                .or_else(|| last_watched_episode(&state, modal).cloned());
             video.and_then(|video| {
                 let modal = state.modal_item.as_ref()?;
                 let visible = catalog_detail::seasons(&state, modal);
@@ -3108,7 +3134,7 @@ impl Bridge {
             && !app.get_episode_context().is_empty()
         {
             self.episodes_back();
-            self.reveal_last_watched_episode();
+            self.reveal_up_next_episode();
         }
     }
 
@@ -3191,9 +3217,20 @@ impl Bridge {
                 )
             }
         };
+        let up_next = {
+            let state = self.shared.lock().unwrap();
+            state
+                .modal_item
+                .as_ref()
+                .filter(|modal| catalog_detail::ready(&state, modal))
+                .and_then(|modal| up_next_episode(&state, modal))
+                .map(|video| video.id)
+                .unwrap_or_default()
+        };
         if let Some(app) = self.app() {
             app.set_detail_watch_label(label.into());
             app.set_detail_resume_line(resume_line.into());
+            app.set_detail_up_next_id(up_next.into());
         }
     }
 
