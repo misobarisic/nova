@@ -17,7 +17,8 @@ import { ArtworkScrim } from "artwork-scrim.slint";
 import { Effects } from "@NovaUiShared";
 
 import { TvFocus, TvLegend } from "tv-focus.slint";
-import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck, IcHistory } from "icons.slint";
+import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck, IcHistory, IcExplore } from "icons.slint";
+import { EmptyState } from "empty-state.slint";
 
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
 // only when the card offers the next episode of a series still being
@@ -1909,7 +1910,7 @@ export component HomePage {
     in-out property <[UpcomingRow]> cal_day_rows: [];
     in-out property <int> cal_epoch: -1;
     in-out property <bool> cal_open: false;
-    in-out property <string> home_empty_hint: @tr("Nothing to continue — start watching a show or movie and it will show up here.");
+    in-out property <string> home_empty_hint: @tr("Your Home fills with catalogs from your addons and the shows you watch. Browse Discover or check your addons.");
     in property <bool> continue_enabled: true;
     // Settings → Home → Top of Home. Featured catalogs (the default) keep
     // the rotating banner on top and Continue Watching as a plain row; the
@@ -2058,6 +2059,7 @@ export component HomePage {
     callback search_picked();
     callback library_picked();
     callback settings_picked();
+    callback addons_picked();
     callback about_picked();
     callback more_picked();
     in property <bool> more_open: false;
@@ -3360,17 +3362,18 @@ export component HomePage {
                                     && root.upcoming_rows.length == 0
                                     && root.catalog_sections.length == 0
                                     && root.featured_count == 0
-                                    && root.continue_enabled: VerticalLayout {
-                                    alignment: center;
+                                    && root.continue_enabled: EmptyState {
                                     // Take enough height to center in the viewport.
-                                    min-height: 300px;
-                                    Text {
-                                        text: root.home_empty_hint;
-                                        font-size: InterfaceStyle.tv ? 20px : 14px;
-                                        color: Theme.current.text_muted;
-                                        horizontal-alignment: center;
-                                        wrap: word-wrap;
-                                        width: 100%;
+                                    min-height: InterfaceStyle.tv ? 420px : 360px;
+                                    title: @tr("Nothing to show yet");
+                                    body: root.home_empty_hint;
+                                    action-label: @tr("Browse Discover");
+                                    secondary-label: @tr("Addons");
+                                    action => { root.kb_active = false; root.discover_picked(); }
+                                    secondary => { root.kb_active = false; root.addons_picked(); }
+                                    IcExplore {
+                                        width: parent.icon-size; height: self.width;
+                                        fill: Theme.current.accent;
                                     }
                                 }
 

@@ -158,6 +158,7 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
             on_discover_picked => invoke_home_bridge_discover_picked(),
             on_library_picked => invoke_home_bridge_library_picked(),
             on_settings_picked => invoke_home_bridge_settings_picked(),
+            on_addons_picked => invoke_home_bridge_addons_picked(),
             on_more_picked => invoke_home_bridge_more_picked(),
             on_about_picked => invoke_home_bridge_about_picked(),
             on_continue_picked => invoke_home_bridge_continue_picked(arg0),

@@ -1399,7 +1399,7 @@ export component AppWindow inherits Window {
     // Touch-driven platform (Android): card menus open as bottom sheets
     // on hold; desktop keeps native right-click popups. Set once from Rust.
     in-out property <bool> touch_menus <=> ControlInput.touch-feedback;
-    in-out property <string> home_empty_hint: @tr("Nothing to continue — start watching a show or movie and it will show up here.");
+    in-out property <string> home_empty_hint: @tr("Your Home fills with catalogs from your addons and the shows you watch. Browse Discover or check your addons.");
 
     // --- Settings (image cache) ---------------------------------------
     in-out property <bool> show_settings: false;
@@ -2558,6 +2558,8 @@ export component AppWindow inherits Window {
     public function home_bridge_discover_picked() { root.navigate_section(1); }
     public function home_bridge_library_picked() { root.navigate_section(2); }
     public function home_bridge_settings_picked() { root.navigate_section(6); }
+    // Settings → Addons (section 0), as the More index opens it.
+    public function home_bridge_addons_picked() { root.more_bridge_settings_section_picked(0); }
     public function home_bridge_more_picked() { root.open_more(); }
     public function home_bridge_about_picked() { root.navigate_section(7); }
     public function home_bridge_continue_picked(i: int) { root.continue_picked(i); }

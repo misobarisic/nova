@@ -1,0 +1,104 @@
+import { InterfaceStyle, Theme, Anim, Effects } from "@NovaUiShared";
+import { NvButton } from "nv-controls.slint";
+
+// Shared empty state: a tinted icon disc, a short title, one explanatory
+// line and up to two actions. The icon is the element's child and sets only
+// its own width/height (EmptyState.icon-size). Lives inside
+// conditional (`if`) branches, so the entrance runs from a one-frame Timer:
+// a value changed during creation is the animation baseline and would not
+// animate.
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <string> action-label;
+    in property <string> secondary-label;
+    // 0 primary (filled), 1 secondary (outlined) for the main action.
+    in property <int> action-kind: 0;
+    in property <bool> action-focused: false;
+    in property <bool> secondary-focused: false;
+    out property <length> icon-size: InterfaceStyle.tv ? 40px : 30px;
+    callback action();
+    callback secondary();
+
+    property <bool> entered: false;
+    property <length> text-w: Math.min(root.width - 48px, InterfaceStyle.tv ? 640px : 420px);
+    entrance := Timer {
+        interval: 16ms;
+        running: !root.entered;
+        triggered => { self.running = false; root.entered = true; }
+    }
+
+    content := VerticalLayout {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.preferred-height) / 2 + (root.entered ? 0px : 16px);
+        width: root.text-w;
+        height: self.preferred-height;
+        spacing: InterfaceStyle.tv ? 16px : 12px;
+        alignment: center;
+        opacity: root.entered ? 1 : 0;
+        animate y, opacity {
+            duration: Effects.reduced ? 0ms : Anim.transition_slide;
+            easing: cubic-bezier(0.2, 0, 0, 1);
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: 4px;
+            disc := Rectangle {
+                width: InterfaceStyle.tv ? 96px : 72px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Theme.current.accent.with-alpha(0.14);
+                transform-origin: { x: self.width / 2, y: self.height / 2 };
+                transform-scale: root.entered ? 1 : 0.8;
+                animate transform-scale {
+                    duration: Effects.reduced ? 0ms : Anim.transition_slide;
+                    delay: Effects.reduced ? 0ms : 40ms;
+                    easing: cubic-bezier(0.34, 1.4, 0.64, 1);
+                }
+                // The icon child sizes itself; the disc centres it.
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        @children
+                    }
+                }
+            }
+        }
+        if root.title != "": Text {
+            width: root.text-w;
+            text: root.title;
+            color: Theme.current.text_primary;
+            font-size: InterfaceStyle.tv ? 28px : 19px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.body != "": Text {
+            width: root.text-w;
+            text: root.body;
+            color: Theme.current.text_muted;
+            font-size: InterfaceStyle.tv ? 20px : 14px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.action-label != "" || root.secondary-label != "": HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            padding-top: 8px;
+            if root.action-label != "": NvButton {
+                kind: root.action-kind;
+                label: root.action-label;
+                focused: root.action-focused;
+                clicked => { root.action(); }
+            }
+            if root.secondary-label != "": NvButton {
+                kind: 1;
+                label: root.secondary-label;
+                focused: root.secondary-focused;
+                clicked => { root.secondary(); }
+            }
+        }
+    }
+}

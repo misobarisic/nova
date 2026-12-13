@@ -6627,3 +6627,33 @@ msgstr "Potvrdi"
 
 msgid "Episode {}"
 msgstr "Epizoda {}"
+
+msgid "Your library is empty"
+msgstr "Vaša biblioteka je prazna"
+
+msgid "No matches for “{}”"
+msgstr "Nema rezultata za „{}”"
+
+msgid "Nothing in this collection yet"
+msgstr "U ovoj zbirci još nema ničega"
+
+msgid "Nothing here yet"
+msgstr "Ovdje još nema ničega"
+
+msgid "Save movies, series and anime to keep track of them here."
+msgstr "Spremite filmove, serije i anime kako biste ih ovdje pratili."
+
+msgid "No saved titles in this category."
+msgstr "U ovoj kategoriji nema spremljenih naslova."
+
+msgid "Browse Discover"
+msgstr "Pregledaj Otkrijte"
+
+msgid "Show all titles"
+msgstr "Prikaži sve naslove"
+
+msgid "Nothing to show yet"
+msgstr "Još nema ničega za prikaz"
+
+msgid "Your Home fills with catalogs from your addons and the shows you watch. Browse Discover or check your addons."
+msgstr "Početna se puni katalozima iz vaših dodataka i serijama koje gledate. Pregledajte Otkrijte ili provjerite dodatke."
