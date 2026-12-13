@@ -13,13 +13,19 @@ export component UndoBar inherits Rectangle {
     // The offer may be drawn on the current page.
     in property <bool> allowed: true;
     in property <duration> window: 5s;
+    // Remote/keyboard focus on Undo (AppWindow's key capture drives it).
+    in property <bool> focused: false;
+    out property <bool> live: root.shown;
     callback undo(int);
     callback expired(int);
 
     property <bool> shown: root.armed && root.allowed;
     property <duration> started;
-    changed serial => { root.started = animation-tick(); countdown.restart(); }
-    changed armed => { if root.armed { root.started = animation-tick(); countdown.restart(); } else { countdown.stop(); } }
+    // `restart()` alone is a no-op on a Timer that never ran, and `start()`
+    // alone keeps the old deadline when it already runs: start + restart
+    // covers both, so every new offer gets the full window.
+    changed serial => { if root.armed { root.started = animation-tick(); countdown.start(); countdown.restart(); } }
+    changed armed => { if root.armed { root.started = animation-tick(); countdown.start(); countdown.restart(); } else { countdown.stop(); } }
     countdown := Timer {
         interval: root.window;
         running: false;
@@ -65,9 +71,11 @@ export component UndoBar inherits Rectangle {
             border-radius: InterfaceStyle.tv ? 14px : 10px;
             y: (parent.height - self.height) / 2;
             height: parent.height - 12px;
-            background: undo_touch.pressed ? Theme.current.accent.with-alpha(0.22)
+            background: undo_touch.pressed || root.focused ? Theme.current.accent.with-alpha(0.22)
                 : undo_touch.has-hover ? Theme.current.accent.with-alpha(0.12) : transparent;
-            animate background { duration: 120ms; }
+            border-width: root.focused ? 2px : 0px;
+            border-color: Theme.current.accent_vivid;
+            animate background, border-width { duration: 120ms; }
             undo_label := Text {
                 x: (parent.width - self.width) / 2;
                 height: 100%;

@@ -2221,6 +2221,15 @@ export component AppWindow inherits Window {
     in-out property <string> undo_message: "";
     in-out property <int> undo_serial: 0;
     in-out property <bool> undo_visible: false;
+    // Remote/keyboard focus on the undo bar's Undo. TV gives it focus when an
+    // offer appears (OK undoes; Back or an arrow returns to the page; Menu
+    // comes back). Desktop keyboards can press Ctrl+Z instead.
+    in-out property <bool> undo_focus: false;
+    changed undo_visible => { root.undo_focus = InterfaceStyle.tv && root.undo_visible; }
+    changed undo_serial => { if InterfaceStyle.tv && root.undo_visible { root.undo_focus = true; } }
+    // One focus ring at a time: the page's ring (and TV legend) hides while
+    // Undo holds the remote, and comes back when it lets go.
+    changed undo_focus => { if root.undo_focus { root.kb_active = false; } else if InterfaceStyle.tv { root.kb_active = true; } }
     // No network route (src/app/connectivity.rs): shows the offline pill.
     in-out property <bool> offline: false;
     callback undo_pressed(int);
@@ -2830,6 +2839,21 @@ export component AppWindow inherits Window {
             } else if root.update_dialog_shown {
                 // The dialog's own FocusScope handles its keys; nothing behind it may react.
                 reject
+            } else if undo_bar.live && ((root.undo_focus && (e.text == Key.Return || e.text == " ")) || (e.modifiers.control && (e.text == "z" || e.text == "Z"))) {
+                if !e.repeat {
+                    root.undo_focus = false;
+                    root.undo_visible = false;
+                    root.undo_pressed(root.undo_serial);
+                }
+                accept
+            } else if undo_bar.live && root.undo_focus && (e.text == Key.Back || e.text == Key.Escape
+                || e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.UpArrow || e.text == Key.DownArrow) {
+                // Leave the offer (it stays until its countdown ends).
+                if !e.repeat { root.undo_focus = false; root.system_back_held = e.text == Key.Back; }
+                accept
+            } else if undo_bar.live && !root.undo_focus && e.text == Key.Menu {
+                if !e.repeat { root.undo_focus = true; }
+                accept
             } else if root.update_notice_shown && (e.text == Key.Menu || (e.text == Key.Tab && !update_notice.actions_focused)) {
                 if !e.repeat { update_notice.focus_actions(); }
                 accept
@@ -3414,16 +3438,17 @@ export component AppWindow inherits Window {
         width: Math.max(0px, Math.min(InterfaceStyle.tv ? 640px : 520px,
             root.width - root.ui-inset-left - root.ui-inset-right - 24px));
         x: root.ui-inset-left + (root.width - root.ui-inset-left - root.ui-inset-right - self.width) / 2;
-        // Above the phone bottom navigation on root pages.
         // Above the phone bottom navigation on root pages, and above the
         // offline pill when both show.
-        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : 20px)
+        // On TV it clears the remote legend plate (46px, 24px from the edge).
+        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : InterfaceStyle.tv ? 84px : 20px)
             - (offline_pill.shown ? offline_pill.height + 10px : 0px);
         animate y { duration: Anim.transition_fade; easing: ease-out; }
         message: root.undo_message;
         serial: root.undo_serial;
         armed: root.undo_visible;
         allowed: (root.show_home || root.show_library) && !root.modal_visible && !root.player_open && !root.more_open;
+        focused: root.undo_focus && self.live;
         undo(serial) => { root.undo_visible = false; root.undo_pressed(serial); }
         expired(serial) => { root.undo_visible = false; root.undo_expired(serial); }
     }

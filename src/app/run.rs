@@ -2073,4 +2073,270 @@ mod tests {
         assert!(bridge.shared.lock().unwrap().installed.is_empty());
         assert!(bridge.downloads.jobs().is_empty());
     }
+
+    #[test]
+    fn undo_bar_reverses_library_removal_by_tap_keyboard_and_remote() {
+        // Same isolated-process fixture as the navigation test: real Bridge,
+        // real storage, the production undo wiring, driven through the UI.
+        const TEST_DIR: &str = "NOVA_UNDO_BAR_TEST_DIR";
+        let Some(root) = std::env::var_os(TEST_DIR) else {
+            let root = std::env::temp_dir().join(format!(
+                "nova-undo-bar-test-{}-{}",
+                std::process::id(),
+                nova_config::now_ms()
+            ));
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env(TEST_DIR, &root)
+                .args([
+                    "--exact",
+                    "app::run::tests::undo_bar_reverses_library_removal_by_tap_keyboard_and_remote",
+                    "--nocapture",
+                ])
+                .output()
+                .unwrap();
+            let _ = fs::remove_dir_all(root);
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        };
+        let root = PathBuf::from(root);
+        i_slint_backend_testing::init_integration_test_with_mock_time();
+        storage::init_at(&root);
+        let app = AppWindow::new().unwrap();
+        app.global::<crate::Anim>().set_enabled(false);
+        let player = crate::player::Player::setup(&app);
+        let downloads = DownloadCoordinator::new(root.join("downloads"));
+        let bridge = Bridge::new(
+            app.as_weak(),
+            Arc::new(AtomicU64::new(0)),
+            player,
+            downloads,
+        );
+        wire_page_navigation(&app, &bridge);
+        let b = bridge.clone();
+        app.on_undo_pressed(move |serial| b.undo_pressed(serial));
+        let b = bridge.clone();
+        app.on_undo_expired(move |serial| b.undo_expired(serial));
+
+        let entry = |id: &str, name: &str| -> LibraryEntry {
+            serde_json::from_value(serde_json::json!({"id": id, "type_": "series", "name": name}))
+                .unwrap()
+        };
+        bridge.shared.lock().unwrap().entries = vec![
+            entry("a", "Andor"),
+            entry("b", "Bluey"),
+            entry("c", "Cosmos"),
+        ];
+        let order = |bridge: &Bridge| {
+            bridge
+                .shared
+                .lock()
+                .unwrap()
+                .entries
+                .iter()
+                .map(|e| e.id.clone())
+                .collect::<Vec<_>>()
+        };
+        app.window().set_size(slint::PhysicalSize::new(390, 844));
+        app.set_show_home(false);
+        app.set_show_library(true);
+        app.show().unwrap();
+        bridge.apply_library_to_ui();
+        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
+        let step = |ms: u64| i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(ms));
+        let remove = |name: &str| {
+            let index = app
+                .get_library()
+                .iter()
+                .position(|card| card.title == name)
+                .unwrap_or_else(|| panic!("{name} is not in the grid"));
+            bridge.remove_library_at(index);
+            step(50);
+        };
+
+        // 1. Tap Undo.
+        remove("Bluey");
+        assert_eq!(order(&bridge), ["a", "c"]);
+        assert!(app.get_undo_visible());
+        assert!(app.get_undo_message().contains("Bluey"));
+        let undo = ElementHandle::find_by_accessible_label(&app, "Undo")
+            .find(|item| item.accessible_role() == Some(AccessibleRole::Button))
+            .expect("the undo bar's Undo button");
+        tap(&app, undo);
+        step(50);
+        assert_eq!(
+            order(&bridge),
+            ["a", "b", "c"],
+            "Undo restores the former position"
+        );
+        assert!(!app.get_undo_visible());
+
+        // 2. The offer expires: the removal stays and nothing is pending.
+        remove("Andor");
+        step(4800);
+        assert!(
+            app.get_undo_visible(),
+            "the offer stays for its full window"
+        );
+        step(400);
+        assert!(!app.get_undo_visible(), "the countdown closes the offer");
+        assert!(bridge.shared.lock().unwrap().pending_undo.is_none());
+        assert_eq!(order(&bridge), ["b", "c"]);
+
+        // 3. Ctrl+Z on a desktop keyboard.
+        remove("Cosmos");
+        assert_eq!(order(&bridge), ["b"]);
+        app.window().dispatch_event(WindowEvent::KeyPressed {
+            text: slint::platform::Key::Control.into(),
+        });
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "z".into() });
+        app.window()
+            .dispatch_event(WindowEvent::KeyReleased { text: "z".into() });
+        app.window().dispatch_event(WindowEvent::KeyReleased {
+            text: slint::platform::Key::Control.into(),
+        });
+        step(50);
+        assert_eq!(order(&bridge), ["b", "c"], "Ctrl+Z undoes");
+
+        // 4. TV remote: the offer takes focus, Back leaves it, Menu returns,
+        // OK undoes.
+        app.global::<crate::InterfaceStyle>().set_tv(true);
+        step(50);
+        remove("Bluey");
+        assert!(app.get_undo_focus(), "TV focuses the offer");
+        let key = |k: slint::platform::Key| {
+            app.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: k.into() });
+            app.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: k.into() });
+            step(30);
+        };
+        key(slint::platform::Key::Back);
+        assert!(!app.get_undo_focus(), "Back returns to the page");
+        assert!(
+            app.get_undo_visible(),
+            "the offer stays until its countdown ends"
+        );
+        key(slint::platform::Key::Menu);
+        assert!(app.get_undo_focus(), "Menu returns to the offer");
+        key(slint::platform::Key::Return);
+        assert_eq!(order(&bridge), ["b", "c"], "OK undoes on TV");
+        assert!(!app.get_undo_visible());
+    }
+
+    #[test]
+    fn tv_remote_reaches_empty_state_actions() {
+        // An empty Library and an empty Home on TV: Right from the rail
+        // focuses the empty state's button and OK runs it.
+        const TEST_DIR: &str = "NOVA_TV_EMPTY_TEST_DIR";
+        let Some(root) = std::env::var_os(TEST_DIR) else {
+            let root = std::env::temp_dir().join(format!(
+                "nova-tv-empty-test-{}-{}",
+                std::process::id(),
+                nova_config::now_ms()
+            ));
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env(TEST_DIR, &root)
+                .args([
+                    "--exact",
+                    "app::run::tests::tv_remote_reaches_empty_state_actions",
+                    "--nocapture",
+                ])
+                .output()
+                .unwrap();
+            let _ = fs::remove_dir_all(root);
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        };
+        let root = PathBuf::from(root);
+        i_slint_backend_testing::init_integration_test_with_mock_time();
+        storage::init_at(&root);
+        let app = AppWindow::new().unwrap();
+        app.global::<crate::Anim>().set_enabled(false);
+        app.global::<crate::InterfaceStyle>().set_tv(true);
+        let player = crate::player::Player::setup(&app);
+        let downloads = DownloadCoordinator::new(root.join("downloads"));
+        let bridge = Bridge::new(
+            app.as_weak(),
+            Arc::new(AtomicU64::new(0)),
+            player,
+            downloads,
+        );
+        wire_page_navigation(&app, &bridge);
+        app.window().set_size(slint::PhysicalSize::new(1280, 720));
+        app.show().unwrap();
+        let step = |ms: u64| i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(ms));
+        let key = |k: slint::platform::Key| {
+            app.window()
+                .dispatch_event(WindowEvent::KeyPressed { text: k.into() });
+            step(30);
+            app.window()
+                .dispatch_event(WindowEvent::KeyReleased { text: k.into() });
+            step(30);
+        };
+        let empty_button = |label: &str| {
+            ElementHandle::find_by_accessible_label(&app, label)
+                .find(|item| item.accessible_role() == Some(AccessibleRole::Button))
+                .unwrap_or_else(|| panic!("the empty state's {label} button"))
+        };
+
+        // Library, nothing saved: Right → Browse Discover, OK opens Discover.
+        app.invoke_navigate_section(2);
+        bridge.apply_library_to_ui();
+        step(100);
+        assert_eq!(current_nav(&app), 2);
+        let _ = empty_button("Browse Discover");
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::Return);
+        step(100);
+        assert_eq!(
+            current_nav(&app),
+            1,
+            "OK on the Library empty state opens Discover"
+        );
+
+        // Home, nothing to show: Right → Browse Discover, Right → Addons,
+        // Left back, OK opens Discover.
+        app.invoke_navigate_section(0);
+        step(100);
+        // Production republishes page factories here (page_factories.rs),
+        // which ends in this focus recovery.
+        app.invoke_focus_mounted_page();
+        step(16);
+        assert_eq!(current_nav(&app), 0);
+        let _ = empty_button("Addons");
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::LeftArrow);
+        key(slint::platform::Key::Return);
+        step(100);
+        assert_eq!(
+            current_nav(&app),
+            1,
+            "OK on the Home empty state opens Discover"
+        );
+
+        // Home again, OK on Addons opens Settings → Addons.
+        app.invoke_navigate_section(0);
+        step(100);
+        // Production republishes page factories here (page_factories.rs),
+        // which ends in this focus recovery.
+        app.invoke_focus_mounted_page();
+        step(16);
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::RightArrow);
+        key(slint::platform::Key::Return);
+        step(100);
+        assert!(app.get_show_settings(), "OK on Addons opens Settings");
+    }
 }

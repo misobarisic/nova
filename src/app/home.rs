@@ -2561,8 +2561,23 @@ impl Bridge {
         if type_.is_empty() || id.is_empty() {
             return;
         }
-        if self.mark_title_watched(type_, id, true) != Some(false) {
-            return;
+        // A watched mark on a cached episode list offers undo (download
+        // cleanup then waits for the offer, as on Library).
+        match self.mark_title_watched_change(type_, id, true) {
+            None => return,
+            Some(Some(marked)) => {
+                let title = self.home_title_name(type_, id);
+                self.offer_undo(
+                    text::undo_title_watched(&title, true),
+                    super::undo::UndoAction::TitleWatched {
+                        series_id: id.to_owned(),
+                        watched: true,
+                        marked,
+                    },
+                );
+                return;
+            }
+            Some(None) => {}
         }
         let preview = self
             .shared
@@ -2575,6 +2590,25 @@ impl Bridge {
         if let Some(preview) = preview {
             self.open_preview(preview, 0, false, None, false);
         }
+    }
+
+    /// A display name for a Home card's title: its catalog preview, else the
+    /// saved library entry.
+    fn home_title_name(&self, type_: &str, id: &str) -> String {
+        let state = self.shared.lock().unwrap();
+        state
+            .home_catalog_row_items
+            .iter()
+            .find(|preview| preview.type_ == type_ && preview.id == id)
+            .map(|preview| preview.title())
+            .or_else(|| {
+                state
+                    .entries
+                    .iter()
+                    .find(|e| e.type_ == type_ && e.id == id)
+                    .map(|e| e.name.clone())
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn refresh_prepared_home_history_models(&self) {
@@ -3083,11 +3117,32 @@ impl Bridge {
                 self.episode_home_enter(&entry.type_, &entry.series_id);
             }
             2 if new_row => self.remove_new_episode_entry(entry),
+            // TV Hold OK on a Continue Watching card: the same undo offer
+            // as the touch/desktop card menu.
             2 => {
-                self.remove_continue_entry(entry);
+                let title = self.continue_card_title(&entry.series_id);
+                let prior = self.remove_continue_entry(entry);
+                if !prior.is_empty() {
+                    self.offer_undo(
+                        text::undo_continue_removed(&title),
+                        super::undo::UndoAction::ContinueRemove { prior },
+                    );
+                }
             }
             _ => {}
         }
+    }
+
+    /// The visible Continue Watching card title for a series (undo text).
+    fn continue_card_title(&self, series_id: &str) -> String {
+        self.app()
+            .and_then(|app| {
+                app.get_home_continue()
+                    .iter()
+                    .find(|row| row.id == series_id)
+                    .map(|row| row.title.to_string())
+            })
+            .unwrap_or_default()
     }
 
     pub(super) fn continue_remove(&self, index: usize) {

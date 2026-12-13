@@ -618,27 +618,11 @@ impl Bridge {
     /// Mark a whole title (the movie, or every released episode in the
     /// title's progress scope) watched or unwatched. Shared by Library's
     /// menu and Home's TV Hold OK sheet, which may offer titles that are not
-    /// saved. `Some(false)`: no cached episode list, nothing marked; `None`:
-    /// persistence is busy.
-    pub(super) fn mark_title_watched(&self, type_: &str, id: &str, target: bool) -> Option<bool> {
-        let marked = self.mark_title_watched_change(type_, id, target)?;
-        let Some(marked) = marked else {
-            return Some(false);
-        };
-        // Same cleanup as episode/season marks so a whole-series mark
-        // doesn't leave watched downloads behind.
-        if target {
-            let ids = marked.into_iter().map(|e| e.id).collect::<Vec<_>>();
-            self.auto_delete_watched_downloads(id, &ids);
-        }
-        Some(true)
-    }
-
-    /// The mark itself, without download cleanup. `Some(None)`: no cached
-    /// episode list; `Some(Some(marked))`: every marked episode, with its
-    /// position before and whether its watched state changed (undo.rs);
-    /// `None`: persistence is busy.
-    fn mark_title_watched_change(
+    /// saved. Download cleanup is left to the undo offer's close (undo.rs).
+    /// `Some(None)`: no cached episode list; `Some(Some(marked))`: every
+    /// marked episode, with its position before and whether its watched
+    /// state changed; `None`: persistence is busy.
+    pub(super) fn mark_title_watched_change(
         &self,
         type_: &str,
         id: &str,

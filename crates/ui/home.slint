@@ -2363,8 +2363,19 @@ export component HomePage {
     }
 
     private property <int> tv_featured_control: 0;
+    // Empty Home (see the EmptyState below): D-pad zone 9 holds its two
+    // buttons, `empty_focus` 0 Browse Discover, 1 Addons. TV enters it from
+    // the rail with Right; keyboards reach it Down from the top controls.
+    property <bool> home_empty: root.view == 0
+        && root.continue_rows.length == 0 && root.new_episode_rows.length == 0
+        && root.upcoming_rows.length == 0 && root.catalog_sections.length == 0
+        && root.featured_count == 0 && root.continue_enabled;
+    property <int> empty_focus: 0;
+    changed home_empty => { if !root.home_empty && root.kb_zone == 9 { root.kb_zone = 0; } }
+
     function kb_up() {
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, -1, false); return; }
+        if root.kb_zone == 9 { if !InterfaceStyle.tv { root.kb_zone = 8; } return; }
         if root.view == 0 && root.kb_zone == 0 { root.kb_zone = 8; return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_open_rail(); return; }
@@ -2382,6 +2393,8 @@ export component HomePage {
 
     function kb_down() {
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); return; }
+        if root.kb_zone == 9 { if !InterfaceStyle.tv { root.kb_zone = 0; } return; }
+        if root.home_empty && (root.kb_zone == 8 || root.kb_zone == 7) { root.kb_zone = 9; root.empty_focus = 0; return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.tv_has_hero) { root.kb_zone = 6; land_scroll.content-y = 0px; return; }
@@ -2615,6 +2628,10 @@ export component HomePage {
     }
 
     function kb_left() {
+        if root.kb_zone == 9 {
+            if root.empty_focus > 0 { root.empty_focus = 0; } else if InterfaceStyle.tv { root.tv_open_rail(); }
+            return;
+        }
         if root.kb_zone == 8 { root.kb_zone = CastBridge.available ? 7 : 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
@@ -2663,6 +2680,8 @@ export component HomePage {
     }
 
     function kb_right() {
+        if root.kb_zone == 9 { root.empty_focus = 1; return; }
+        if InterfaceStyle.tv && root.home_empty && root.kb_zone == 0 { root.kb_zone = 9; root.empty_focus = 0; return; }
         if root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 8; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(root.tv_resume ? 1 : root.featured_count > 1 ? 4 : 2, root.tv_featured_control + 1); return; }
@@ -2713,6 +2732,11 @@ export component HomePage {
     }
 
     function kb_enter() {
+        if root.kb_zone == 9 {
+            root.kb_active = false;
+            if root.empty_focus == 0 { root.discover_picked(); } else { root.addons_picked(); }
+            return;
+        }
         if root.kb_zone == 8 { root.search_picked(); return; }
         if root.kb_zone == 7 { CastBridge.show(); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
@@ -3267,7 +3291,9 @@ export component HomePage {
 
                     land_scroll := Flickable {
                         animate content-y { duration: InterfaceStyle.tv ? NovaTheme.anim-scroll : 0ms; easing: ease-out; }
-                        y: InterfaceStyle.tv ? root.tv_rows_top : 0px;
+                        // An empty TV Home has no hero: the empty state
+                        // takes the whole page so it can center.
+                        y: InterfaceStyle.tv && !root.home_empty ? root.tv_rows_top : 0px;
                         width: 100%;
                         height: parent.height - self.y;
                         // A raw Flickable (not a ScrollView) so the carousels
@@ -3353,7 +3379,7 @@ export component HomePage {
                                 padding-right: 18px + root.safe-right;
                                 // TV anchors every focused row at the top, so the
                                 // last row needs a viewport of room below it.
-                                padding-bottom: InterfaceStyle.tv ? land_scroll.height : root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
+                                padding-bottom: InterfaceStyle.tv ? (root.home_empty ? 0px : land_scroll.height) : root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
                                 // The floating search/cast controls still need
                                 // a clear top row when the showcase is absent.
                                 padding-top: InterfaceStyle.tv ? 0px : root.featured_count == 0 ? 64px + root.safe-top : 0px;
@@ -3364,11 +3390,13 @@ export component HomePage {
                                     && root.featured_count == 0
                                     && root.continue_enabled: EmptyState {
                                     // Take enough height to center in the viewport.
-                                    min-height: InterfaceStyle.tv ? 420px : 360px;
+                                    min-height: InterfaceStyle.tv ? land_scroll.height : 360px;
                                     title: @tr("Nothing to show yet");
                                     body: root.home_empty_hint;
                                     action-label: @tr("Browse Discover");
                                     secondary-label: @tr("Addons");
+                                    action-focused: root.kb_active && root.kb_zone == 9 && root.empty_focus == 0;
+                                    secondary-focused: root.kb_active && root.kb_zone == 9 && root.empty_focus == 1;
                                     action => { root.kb_active = false; root.discover_picked(); }
                                     secondary => { root.kb_active = false; root.addons_picked(); }
                                     IcExplore {

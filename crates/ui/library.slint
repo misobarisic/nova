@@ -414,10 +414,33 @@ export component LibraryPage {
         }
     }
 
+    // Empty grid (see the EmptyState below). Its one action is D-pad zone 6:
+    // Down from the toolbar (or Right from the TV rail) reaches it.
+    // 0 nothing saved yet, 1 search without matches, 2 smart collection
+    // without matches, 3 a category/type with no titles.
+    property <bool> grid_empty: !root.view_loading && root.library.length == 0;
+    property <int> empty_reason: root.query != "" ? 1
+        : SmartCollectionsBridge.selected_id != "" ? 2
+        : root.library_total == 0 ? 0 : 3;
+    changed grid_empty => {
+        if !root.grid_empty && root.kb_zone == 6 { root.kb_zone = 2; root.kb_clamp_idx(); }
+    }
+    function empty_action() {
+        if root.empty_reason == 0 { root.discover_picked(); }
+        else if root.empty_reason == 1 { root.query = ""; root.view_changed(); }
+        else if root.empty_reason == 2 { SmartCollectionsBridge.selected(""); }
+        else {
+            root.kb_f = -1;
+            if root.library_kind != 0 { root.library_kind = 0; root.view_changed(); }
+            root.library_filter_picked("");
+        }
+    }
+
     // TV: the rail is vertical. In zone 0 Up/Down step it and Right enters
     // the page; Left at the first grid column or the first tool opens it.
     function kb_up() {
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow); return; }
+        if root.kb_zone == 6 { root.kb_zone = 3; root.tv_sort_focus(); return; }
         if root.kb_zone == 1 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if root.kb_zone == 1 && root.kb_kind_on() { root.kb_zone = 5; return; }
         if root.kb_zone == 5 { root.kb_zone = 0; return; }
@@ -446,13 +469,15 @@ export component LibraryPage {
             root.tv_sort_focus();
         } else if (root.kb_zone == 3) {
             if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); }
+            else if root.grid_empty { root.kb_zone = 6; }
         } else if (root.kb_zone == 2 && root.kb_idx + root.cols < root.library.length) {
             root.kb_idx += root.cols;
         }
     }
 
     function kb_left() {
-        if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0)) { root.kb_zone = 0; return; }
+        if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0) || root.kb_zone == 6) { root.kb_zone = 0; return; }
+        if root.kb_zone == 6 { return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.max(0, root.toolbar_control - 1); return; }
         if root.kb_zone == 5 {
             if InterfaceStyle.tv && root.library_kind == 0 { root.kb_zone = 0; } else { root.pick_kind(root.library_kind - 1); }
@@ -472,7 +497,8 @@ export component LibraryPage {
     }
 
     function kb_right() {
-        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
+        if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else if root.grid_empty { root.kb_zone = 6; } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
+        if root.kb_zone == 6 { return; }
         if (root.kb_zone == 3) { root.toolbar_control = Math.min(3, root.toolbar_control + 1); return; }
         if root.kb_zone == 5 { root.pick_kind(root.library_kind + 1); return; }
         if (root.kb_zone == 0) {
@@ -487,6 +513,7 @@ export component LibraryPage {
     }
 
     function kb_enter() {
+        if root.kb_zone == 6 { if root.grid_empty { root.empty_action(); } return; }
         if (root.kb_zone == 3) {
             if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
             if (root.toolbar_control == 0) { root.open_sort_menu(); }
@@ -1479,10 +1506,8 @@ export component LibraryPage {
             // Empty state: why the grid is empty decides the action.
             // 0 nothing saved yet, 1 search without matches, 2 smart
             // collection without matches, 3 a category/type with no titles.
-            if !root.view_loading && root.library.length == 0: EmptyState {
-                property <int> reason: root.query != "" ? 1
-                    : SmartCollectionsBridge.selected_id != "" ? 2
-                    : root.library_total == 0 ? 0 : 3;
+            if root.grid_empty: EmptyState {
+                property <int> reason: root.empty_reason;
                 y: root.header_cover;
                 width: 100%;
                 height: Math.max(1px, parent.height - root.header_cover - (root.narrow ? 68px + root.safe-bottom : 0px));
@@ -1499,16 +1524,8 @@ export component LibraryPage {
                     : self.reason == 1 ? @tr("Clear search")
                     : self.reason == 2 ? @tr("Clear collection filter")
                     : @tr("Show all titles");
-                action => {
-                    if self.reason == 0 { root.discover_picked(); }
-                    else if self.reason == 1 { root.query = ""; root.view_changed(); }
-                    else if self.reason == 2 { SmartCollectionsBridge.selected(""); }
-                    else {
-                        root.kb_f = -1;
-                        if root.library_kind != 0 { root.library_kind = 0; root.view_changed(); }
-                        root.library_filter_picked("");
-                    }
-                }
+                action-focused: root.kb_active && root.kb_zone == 6;
+                action => { root.kb_active = false; root.empty_action(); }
                 if self.reason == 1: IcSearch {
                     width: parent.icon-size; height: self.width;
                     fill: Theme.current.accent;
