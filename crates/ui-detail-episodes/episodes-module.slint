@@ -23,22 +23,36 @@ component TvSeasonChip inherits Rectangle {
     height: 56px;
     border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
     background: root.focused ? Theme.current.text_bright : root.selected ? Theme.current.selection_wash : transparent;
+    animate background { duration: Anim.control_state; easing: ease-out; }
     border-width: root.focused || root.selected ? 0px : 2px;
     border-color: NovaTheme.line-strong;
+    animate border-width { duration: Anim.control_state; easing: ease-out; }
     transform-scale: root.focused ? TvFocus.control-scale : 1.0;
     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
     HorizontalLayout {
-        padding-left: 22px; padding-right: 22px; spacing: 10px;
+        padding-left: 22px; padding-right: 22px; spacing: 0px;
         alignment: center;
-        if root.selected: VerticalLayout {
-            alignment: center;
-            IcCheck { width: 22px; height: 22px; fill: root.focused ? Theme.current.artwork_canvas : Theme.current.text_selected; }
+        // The check slides in (its slot widens) rather than popping, so
+        // the label glides over instead of jumping.
+        Rectangle {
+            width: root.selected ? 32px : 0px;
+            animate width { duration: Anim.control_state; easing: ease-out; }
+            clip: true;
+            IcCheck {
+                x: 0px; y: (parent.height - self.height) / 2;
+                width: 22px; height: 22px;
+                fill: root.focused ? Theme.current.artwork_canvas : Theme.current.text_selected;
+                opacity: root.selected ? 1 : 0;
+                transform-scale: root.selected ? 1.0 : 0.6;
+                animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
+            }
         }
         Text {
             text: root.label;
             font-size: 22px;
             font-weight: 600;
             color: root.focused ? Theme.current.artwork_canvas : root.selected ? Theme.current.text_selected : Theme.current.text_secondary;
+            animate color { duration: Anim.control_state; easing: ease-out; }
             vertical-alignment: center;
             overflow: elide;
             min-width: 0px;
@@ -59,16 +73,21 @@ component AutoDownloadChip inherits Rectangle {
     in property <int> count;
     in property <bool> focused;
     in property <bool> touch_menus;
+    // Inside the episode toolbar pill: no border of its own, round ends.
+    in property <bool> flat;
+    // Phones: "Auto" so the pill keeps room for the season progress.
+    in property <bool> short;
     callback activated();
     // Anchored (a right-click) and the pointer in window coordinates.
     callback options(bool, length, length);
     property <bool> tv: InterfaceStyle.tv;
-    property <string> label: root.rule_on ? @tr("Auto-download · {}", root.count) : @tr("Auto-download");
+    property <string> full_label: root.rule_on ? @tr("Auto-download · {}", root.count) : @tr("Auto-download");
+    property <string> label: !root.short ? root.full_label : root.rule_on ? @tr("Auto · {}", root.count) : @tr("Auto");
     accessible-role: button;
-    accessible-label: root.label;
+    accessible-label: root.full_label;
     accessible-checked: root.rule_on;
     accessible-action-default => { root.activated(); }
-    height: root.tv ? 56px : 44px;
+    height: root.tv ? 56px : root.flat ? 40px : 44px;
     // Natural width (paddings + icon + gap + label); the label elides when
     // the header row is short. TV hosts set a fixed width instead.
     preferred-width: (root.tv ? 44px : 26px) + (root.tv ? 22px : 18px) + (root.tv ? 10px : 6px) + label_measure.preferred-width + 1px;
@@ -80,12 +99,14 @@ component AutoDownloadChip inherits Rectangle {
         font-weight: 600;
         accessible-role: none;
     }
-    border-radius: root.tv ? Math.min(Theme.button_corner_radius, self.height / 2) : 12px;
+    border-radius: root.tv ? Math.min(Theme.button_corner_radius, self.height / 2) : root.flat ? self.height / 2 : 12px;
     background: root.tv && root.focused ? Theme.current.text_bright
         : root.rule_on ? Theme.current.selection_wash
         : root.tv ? transparent
-        : chip_touch.has-hover ? Theme.current.episode_search_hover : Theme.current.episode_search;
-    border-width: root.tv ? (root.focused || root.rule_on ? 0px : 2px) : 1px;
+        : chip_touch.has-hover ? Theme.current.episode_search_hover
+        : root.flat ? transparent : Theme.current.episode_search;
+    animate background { duration: Anim.control_state; easing: ease-out; }
+    border-width: root.tv ? (root.focused || root.rule_on ? 0px : 2px) : root.flat ? 0px : 1px;
     border-color: root.tv ? NovaTheme.line-strong : root.rule_on ? Theme.current.focus_soft : Theme.current.border_medium;
     transform-scale: root.tv && root.focused ? TvFocus.control-scale : 1.0;
     animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
@@ -96,10 +117,25 @@ component AutoDownloadChip inherits Rectangle {
         padding-right: root.tv ? 22px : 14px;
         spacing: root.tv ? 10px : 6px;
         alignment: center;
-        VerticalLayout {
-            alignment: center;
-            if root.rule_on: IcCheck { width: root.tv ? 22px : 18px; height: self.width; fill: root.ink; }
-            if !root.rule_on: IcDownload { width: root.tv ? 22px : 18px; height: self.width; fill: root.ink; }
+        // Download and check share one slot and crossfade, the incoming
+        // icon growing in, so turning the rule on reads as a state change
+        // rather than a swap.
+        Rectangle {
+            width: root.tv ? 22px : 18px;
+            height: self.width;
+            y: (parent.height - self.height) / 2;
+            IcCheck {
+                width: 100%; height: 100%; fill: root.ink;
+                opacity: root.rule_on ? 1 : 0;
+                transform-scale: root.rule_on ? 1.0 : 0.6;
+                animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
+            }
+            IcDownload {
+                width: 100%; height: 100%; fill: root.ink;
+                opacity: root.rule_on ? 0 : 1;
+                transform-scale: root.rule_on ? 0.6 : 1.0;
+                animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
+            }
         }
         Text {
             text: root.label;
@@ -152,6 +188,55 @@ component AutoDownloadChip inherits Rectangle {
     NvFocusRing { visible-focus: root.tv && root.focused; radius: root.border-radius; target-width: root.width; target-height: root.height; }
 }
 
+
+// The selected season's watched share in the episode toolbar pill: a ring
+// that fills clockwise from the top and closes into a full accent circle
+// when the season is done. The value animates when episodes are marked or
+// the season changes.
+component SeasonRing inherits Rectangle {
+    in property <float> fraction;
+    property <float> shown: Math.max(0, Math.min(1, root.fraction));
+    animate shown { duration: Anim.transition_slide; easing: ease-out; }
+    property <length> stroke: root.width * 0.125;
+    width: InterfaceStyle.tv ? 26px : 20px;
+    height: self.width;
+    accessible-role: none;
+    Rectangle {
+        border-radius: self.width / 2;
+        border-width: root.stroke;
+        border-color: root.shown >= 0.999 ? Theme.current.accent : Theme.current.progress_track_overlay;
+        animate border-color { duration: Anim.control_state; easing: ease-out; }
+    }
+    // Done: a check grows into the closed ring.
+    IcCheck {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: root.width * 0.55;
+        height: self.width;
+        fill: Theme.current.accent;
+        opacity: root.shown >= 0.999 ? 1 : 0;
+        transform-scale: root.shown >= 0.999 ? 1.0 : 0.4;
+        animate opacity, transform-scale { duration: Anim.transition_fade; easing: ease-out; }
+    }
+    if root.shown > 0.001 && root.shown < 0.999: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        fill: transparent;
+        stroke: Theme.current.accent;
+        stroke-width: root.stroke;
+        stroke-line-cap: round;
+        MoveTo { x: 10; y: 1.25; }
+        ArcTo {
+            radius-x: 8.75; radius-y: 8.75;
+            x: 10 + 8.75 * Math.sin(root.shown * 360deg);
+            y: 10 - 8.75 * Math.cos(root.shown * 360deg);
+            large-arc: root.shown > 0.5;
+            sweep: true;
+        }
+    }
+}
 
 // "Up next" on the episode the hero Resume/Start plays: an accent pill that
 // pops in once per card (lazily created with the card, so the entrance runs
@@ -280,10 +365,15 @@ component ClassicEpisodeCard inherits Rectangle {
         y: root.inset + (InterfaceStyle.tv ? 34px : 26px) + 6px;
         label: root.episode.audio_tag;
     }
-    if root.episode.watched: Rectangle {
+    // Always there, so marking an episode watched grows the check in and
+    // unmarking fades it out (no animation when a card first appears).
+    Rectangle {
         x: parent.width - self.width - root.inset;
         y: root.inset;
         width: InterfaceStyle.tv ? 34px : 26px; height: self.width;
+        opacity: root.episode.watched ? 1 : 0;
+        transform-scale: root.episode.watched ? 1.0 : 0.5;
+        animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
         border-radius: self.width / 2;
         background: Theme.current.watched_badge;
         IcCheck {
@@ -386,6 +476,7 @@ component ClassicEpisodeCard inherits Rectangle {
         Rectangle {
             x: 0px;
             width: parent.width * Math.max(0, Math.min(1, root.episode.progress));
+            animate width { duration: Anim.transition_slide; easing: ease-out; }
             height: 100%;
             background: Theme.current.progress_fill;
         }
@@ -396,7 +487,7 @@ component ClassicEpisodeCard inherits Rectangle {
         border-radius: Theme.card_corner_radius;
         border-width: root.focused || root.up-next ? 2px : 1px;
         border-color: root.focused ? Theme.current.focus_ring : root.up-next ? Theme.current.accent : Theme.current.border_card;
-        animate border-color { duration: Anim.transition_fade; easing: ease-out; }
+        animate border-color, border-width { duration: Anim.transition_fade; easing: ease-out; }
     }
 }
 
@@ -717,6 +808,7 @@ export component DetailEpisodesModule inherits Window {
                             background: Theme.current.episode_placeholder;
                             border-width: DetailBridge.season_combo_idx == i ? 2px : 0px;
                             border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i ? Theme.current.text_bright : Theme.current.accent;
+                            animate border-width, border-color { duration: Anim.control_state; easing: ease-out; }
 
                             if s.has_thumb: Image {
                                 source: s.thumb;
@@ -752,11 +844,14 @@ export component DetailEpisodesModule inherits Window {
                             // Watched check (top-right) for fully-seen seasons:
                             // same small white disc + black check as the
                             // episode cards.
-                            if s.watched: Rectangle {
+                            Rectangle {
                                 x: parent.width - 28px;
                                 y: 4px;
                                 width: 22px;
                                 height: 22px;
+                                opacity: s.watched ? 1 : 0;
+                                transform-scale: s.watched ? 1.0 : 0.5;
+                                animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
                                 border-radius: 11px;
                                 background: Theme.current.watched_badge;
 
@@ -907,6 +1002,13 @@ export component DetailEpisodesModule inherits Window {
                 height: Math.max(96px, empty_copy.preferred-height);
                 border-radius: 16px;
                 background: Theme.current.episode_card;
+                // "No matches" fades and settles in instead of popping.
+                property <bool> entered: false;
+                entered_t := Timer { interval: 16ms; running: !episode_empty.entered; triggered => { episode_empty.entered = true; } }
+                opacity: self.entered ? 1 : 0;
+                transform-scale: self.entered ? 1.0 : 0.97;
+                animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+                animate transform-scale { duration: Anim.transition_slide; easing: ease-out; }
                 empty_copy := VerticalLayout {
                     padding: 16px;
                     spacing: 6px;
@@ -964,6 +1066,7 @@ export component DetailEpisodesModule inherits Window {
                     }
                     init => {
                         if (self.reveal_request > 0 && i == DetailBridge.kb_ep) { episode_reveal_t.start(); }
+                        if !self.stagger { self.item_revealed = true; }
                     }
                     episode_reveal_t := Timer {
                         interval: 60ms;
@@ -974,6 +1077,23 @@ export component DetailEpisodesModule inherits Window {
                                 DetailContent.scroll_list_to_top(ep_card.absolute-position.y - 12px);
                             }
                         }
+                    }
+                    // Search results arrive like Discover's: each card fades
+                    // and settles in, staggered by position. Season and page
+                    // changes (search closed) appear at once.
+                    property <bool> stagger: DetailContent.episode_search_open && DetailBridge.episode_filter != "" && Anim.enabled && Anim.transitions;
+                    property <bool> item_revealed: false;
+                    property <bool> item_motion: self.stagger;
+                    changed item_motion => { if !self.item_motion { self.item_revealed = true; } }
+                    property <duration> item_reveal_delay: Math.min(i, 8) * 30ms;
+                    opacity: self.item_revealed ? 1.0 : 0.0;
+                    transform-scale: self.item_revealed ? 1.0 : 0.96;
+                    animate opacity { duration: Anim.transition_fade; delay: self.item_reveal_delay; easing: ease-out; }
+                    animate transform-scale { duration: Anim.transition_slide; delay: self.item_reveal_delay; easing: ease-out; }
+                    item_reveal_t := Timer {
+                        interval: 40ms;
+                        running: ep_card.stagger && !ep_card.item_revealed;
+                        triggered => { ep_card.item_revealed = true; }
                     }
                     row: Math.floor(i / root.ep_cols);
                     col: Math.mod(i, root.ep_cols);
@@ -1179,16 +1299,20 @@ export component DetailEpisodesModule inherits Window {
                                     Rectangle {
                                         x: 0px;
                                         width: parent.width * Math.max(0, Math.min(1, e.progress));
+                                        animate width { duration: Anim.transition_slide; easing: ease-out; }
                                         height: 100%;
                                         background: Theme.current.progress_fill;
                                     }
                                 }
                             }
                         }
-                        if e.watched: episode_watched := Rectangle {
+                        episode_watched := Rectangle {
                             x: parent.width - self.width - (InterfaceStyle.tv ? 12px : 8px);
                             y: InterfaceStyle.tv ? 12px : 8px;
                             width: InterfaceStyle.tv ? 38px : 26px; height: self.width;
+                            opacity: e.watched ? 1 : 0;
+                            transform-scale: e.watched ? 1.0 : 0.5;
+                            animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
                             border-radius: self.width / 2;
                             background: Theme.current.watched_badge;
                             IcCheck {
@@ -1200,10 +1324,12 @@ export component DetailEpisodesModule inherits Window {
                         }
                         // Up next (Cinema/Compact): the badge in the free
                         // top-left corner and an accent outline on the still.
-                        if ep_card.up_next: Rectangle {
+                        Rectangle {
                             border-radius: Theme.card_corner_radius;
                             border-width: 2px;
                             border-color: Theme.current.accent;
+                            opacity: ep_card.up_next ? 1 : 0;
+                            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
                         }
                         if ep_card.up_next: UpNextBadge {
                             x: InterfaceStyle.tv ? 12px : 8px;
@@ -1391,10 +1517,6 @@ export component DetailEpisodesModule inherits Window {
         width: 100%;
         height: DetailContent.episode_search_open && !root.compact_search ? 120px : 64px;
         animate height { duration: Anim.transition_slide; easing: ease-out; }
-        border-radius: 16px;
-        background: Theme.current.episode_toolbar;
-        border-width: 1px;
-        border-color: DetailContent.filter_focused ? Theme.current.focus_soft : Theme.current.border_medium;
         strip := Rectangle {
             x: -root.absolute-position.x;
             width: DetailContent.shell_width;
@@ -1432,98 +1554,201 @@ export component DetailEpisodesModule inherits Window {
             width: DetailContent.shell_width; height: 8px;
             background: @linear-gradient(180deg, Theme.current.artwork_canvas 0%, transparent 100%);
         }
-        Rectangle {
-            width: 100%; height: 100%; border-radius: 16px;
-            background: Theme.current.episode_toolbar;
-            border-width: 1px;
-            border-color: DetailContent.filter_focused ? Theme.current.focus_soft : Theme.current.border_medium;
-        }
         // The field stays instantiated for keyboard focus requests.
         // Explicit row positions keep the header stable as it expands.
         clip: false;
 
-        HorizontalLayout {
-            x: 10px; y: 10px;
-            width: parent.width - 20px;
-            height: 44px;
-            spacing: 8px;
-            Rectangle {
-                width: 44px; height: 44px;
-                horizontal-stretch: 0;
-                border-radius: 12px;
-                background: DetailContent.episode_search_open ? Theme.current.search_active_wash : (episode_search_toggle.has-hover ? Theme.current.episode_search_hover : Theme.current.episode_search);
-                border-width: 1px;
-                border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 1 ? Theme.current.accent_vivid : (DetailContent.episode_search_open || DetailBridge.episode_filter != "" ? Theme.current.focus_soft : Theme.current.border_medium);
-                if !DetailContent.episode_search_open: IcSearch {
-                    x: 12px; y: 12px;
-                    width: 20px; height: 20px;
-                    fill: DetailBridge.episode_filter != "" ? Theme.current.text_search_match : Theme.current.icon_episode_search;
+        // The toolbar is a pill that hugs its controls (right-aligned on
+        // wide layouts, full width on phones) instead of a full-width slab.
+        // Opening search widens it into a panel holding the field.
+        property <bool> search_panel: DetailContent.episode_search_open;
+        property <bool> hug: !DetailBridge.narrow && !self.search_panel;
+        property <bool> tv: InterfaceStyle.tv;
+        property <length> pill_h: self.tv ? 56px : 48px;
+        // Season progress (the selected season card's counts). Hidden while
+        // filtering, for seasons left out of progress, and without counts.
+        property <int> season_index: Math.max(0, DetailBridge.season_combo_idx);
+        property <int> watched: DetailBridge.season_cards[self.season_index].watched_count;
+        property <int> known: DetailBridge.season_cards[self.season_index].episode_count;
+        property <bool> tracked: self.known > 0 && !DetailBridge.is_movie
+            && !DetailBridge.season_cards[self.season_index].progress_excluded
+            && DetailBridge.episode_filter == "";
+        property <float> fraction: self.known > 0 ? self.watched / self.known : 0;
+        property <bool> ring: self.tracked && SettingsBridge.season_progress_style == 0;
+        property <bool> line: self.tracked && SettingsBridge.season_progress_style == 1 && !self.search_panel;
+        property <bool> controls_row: !self.search_panel || !root.compact_search;
+
+        pill := Rectangle {
+            y: (64px - episode_toolbar.pill_h) / 2;
+            width: episode_toolbar.hug ? Math.min(parent.width, pill_row.preferred-width) : parent.width;
+            x: parent.width - self.width;
+            height: parent.height - 2 * self.y;
+            animate width, x { duration: Anim.transition_slide; easing: ease-out; }
+            border-radius: episode_toolbar.search_panel ? 22px : self.height / 2;
+            animate border-radius { duration: Anim.transition_slide; easing: ease-out; }
+            // Over the blurred page a dark glass reads on any artwork; on the
+            // plain canvas the theme's toolbar surface keeps day/night right.
+            background: DetailContent.background_live ? #0000005c : Theme.current.episode_toolbar;
+            border-width: 1px;
+            border-color: DetailContent.filter_focused ? Theme.current.focus_soft
+                : DetailContent.background_live ? #ffffff24 : Theme.current.border_medium;
+            animate border-color { duration: Anim.control_state; easing: ease-out; }
+            clip: true;
+
+            pill_row := HorizontalLayout {
+                x: 0px; y: 0px;
+                width: parent.width;
+                height: episode_toolbar.pill_h;
+                padding: 4px;
+                spacing: 2px;
+                search_button := Rectangle {
+                    width: episode_toolbar.pill_h - 8px;
+                    horizontal-stretch: 0;
+                    border-radius: self.height / 2;
+                    background: DetailContent.episode_search_open ? Theme.current.search_active_wash
+                        : episode_search_toggle.has-hover ? Theme.current.episode_search_hover : transparent;
+                    animate background { duration: Anim.control_state; easing: ease-out; }
+                    border-width: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 1 ? 2px : 0px;
+                    border-color: Theme.current.accent_vivid;
+                    // Search and close share the slot: the outgoing icon
+                    // shrinks away as the incoming one turns and grows in.
+                    property <length> icon: episode_toolbar.tv ? 24px : 20px;
+                    IcSearch {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                        width: search_button.icon; height: self.width;
+                        fill: DetailBridge.episode_filter != "" ? Theme.current.text_search_match : Theme.current.icon_episode_search;
+                        opacity: DetailContent.episode_search_open ? 0 : 1;
+                        transform-scale: DetailContent.episode_search_open ? 0.6 : 1.0;
+                        transform-rotation: DetailContent.episode_search_open ? 90deg : 0deg;
+                        animate opacity, transform-scale, transform-rotation { duration: Anim.transition_fade; easing: ease-out; }
+                    }
+                    IcClose {
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                        width: search_button.icon; height: self.width;
+                        fill: Theme.current.text_search_match;
+                        opacity: DetailContent.episode_search_open ? 1 : 0;
+                        transform-scale: DetailContent.episode_search_open ? 1.0 : 0.6;
+                        transform-rotation: DetailContent.episode_search_open ? 0deg : -90deg;
+                        animate opacity, transform-scale, transform-rotation { duration: Anim.transition_fade; easing: ease-out; }
+                    }
+                    episode_search_toggle := TouchArea {
+                        accessible-role: button;
+                        accessible-label: DetailContent.episode_search_open ? @tr("Hide episode search") : @tr("Search episodes");
+                        mouse-cursor: pointer;
+                        clicked => {
+                            DetailBridge.kb_active = false;
+                            DetailContent.episode_search_open = !DetailContent.episode_search_open;
+                            if (DetailContent.episode_search_open) {
+                                episode_search_focus.start();
+                            } else {
+                                episode_search_focus.stop();
+                                DetailContent.kb_edit = false;
+                                DetailContent.focus_shell();
+                            }
+                        }
+                    }
                 }
-                if DetailContent.episode_search_open: IcClose {
-                    x: 12px; y: 12px;
-                    width: 20px; height: 20px;
-                    fill: Theme.current.text_search_match;
+                if episode_toolbar.controls_row: Rectangle {
+                    width: 1px; horizontal-stretch: 0;
+                    Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
                 }
-                episode_search_toggle := TouchArea {
-                    accessible-role: button;
-                    accessible-label: DetailContent.episode_search_open ? @tr("Hide episode search") : @tr("Search episodes");
-                    mouse-cursor: pointer;
-                    clicked => {
-                        DetailBridge.kb_active = false;
-                        DetailContent.episode_search_open = !DetailContent.episode_search_open;
-                        if (DetailContent.episode_search_open) {
-                            episode_search_focus.start();
-                        } else {
-                            episode_search_focus.stop();
-                            DetailContent.kb_edit = false;
-                            DetailContent.focus_shell();
+                // Count and progress. Phones stretch it so the Auto chip sits
+                // at the far end; the hugging pill takes its natural width.
+                progress_segment := HorizontalLayout {
+                    visible: episode_toolbar.controls_row;
+                    horizontal-stretch: 1;
+                    padding-left: 12px;
+                    padding-right: 14px;
+                    spacing: 8px;
+                    if episode_toolbar.ring: VerticalLayout {
+                        alignment: center;
+                        SeasonRing { fraction: episode_toolbar.fraction; }
+                    }
+                    episode_result_count := Text {
+                        text: DetailBridge.episode_filter != "" ? @tr("Found: {}", DetailBridge.episode_total)
+                            : !episode_toolbar.tracked ? @tr("{} in this season", DetailBridge.episode_total)
+                            : episode_toolbar.watched >= episode_toolbar.known ? @tr("All {} watched", episode_toolbar.known)
+                            : @tr("{} of {} watched", episode_toolbar.watched, episode_toolbar.known);
+                        color: Theme.current.text_bright;
+                        font-size: episode_toolbar.tv ? 20px : 14px;
+                        min-width: 0px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+                if DetailBridge.episode_page_count > 1 && episode_toolbar.controls_row: Rectangle {
+                    width: 1px; horizontal-stretch: 0;
+                    Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
+                }
+                if DetailBridge.episode_page_count > 1 && episode_toolbar.controls_row: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    episode_top_pager := EpisodePager {
+                        episode-style: true;
+                        page: DetailBridge.episode_page;
+                        count: DetailBridge.episode_page_count;
+                        picked(p) => { DetailBridge.episode_page_picked(p); }
+                    }
+                }
+                // Phone and desktop: the show's Auto-download rule (TV puts it
+                // after the season chips instead).
+                if !episode_toolbar.tv && !DetailBridge.is_movie && episode_toolbar.controls_row: Rectangle {
+                    width: 1px; horizontal-stretch: 0;
+                    Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
+                }
+                if !episode_toolbar.tv && !DetailBridge.is_movie && episode_toolbar.controls_row: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    AutoDownloadChip {
+                        flat: true;
+                        short: DetailBridge.narrow;
+                        rule_on: OfflineBridge.detail_enabled;
+                        count: OfflineBridge.detail_keep_count;
+                        touch_menus: DetailBridge.touch_menus;
+                        activated => {
+                            DetailBridge.kb_active = false;
+                            DetailContent.menu_anchored = false;
+                            DetailContent.auto_download_activate();
+                        }
+                        options(anchored, x, y) => {
+                            DetailBridge.kb_active = false;
+                            DetailContent.menu_anchored = anchored;
+                            DetailContent.menu_anchor_x = x;
+                            DetailContent.menu_anchor_y = y;
+                            DetailContent.auto_download_options();
                         }
                     }
                 }
             }
-            episode_result_count := Text {
-                visible: !DetailContent.episode_search_open || !root.compact_search;
-                text: DetailBridge.episode_filter != "" ? @tr("Found: {}", DetailBridge.episode_total) : @tr("{} in this season", DetailBridge.episode_total);
-                color: Theme.current.text_episode_counter;
-                font-size: InterfaceStyle.tv ? 20px : 12px;
-                min-width: 0px;
-                horizontal-stretch: 1;
-                overflow: elide;
-                vertical-alignment: center;
-            }
-            if DetailBridge.episode_page_count > 1 && (!DetailContent.episode_search_open || !root.compact_search): episode_top_pager := EpisodePager {
-                episode-style: true;
-                page: DetailBridge.episode_page;
-                count: DetailBridge.episode_page_count;
-                picked(p) => { DetailBridge.episode_page_picked(p); }
-            }
-            // Phone and desktop: the show's Auto-download chip, right-aligned
-            // in the header (TV puts it after the season chips instead).
-            if !InterfaceStyle.tv && !DetailBridge.is_movie && (!DetailContent.episode_search_open || !root.compact_search): AutoDownloadChip {
-                horizontal-stretch: 0;
-                rule_on: OfflineBridge.detail_enabled;
-                count: OfflineBridge.detail_keep_count;
-                touch_menus: DetailBridge.touch_menus;
-                activated => {
-                    DetailBridge.kb_active = false;
-                    DetailContent.menu_anchored = false;
-                    DetailContent.auto_download_activate();
-                }
-                options(anchored, x, y) => {
-                    DetailBridge.kb_active = false;
-                    DetailContent.menu_anchored = anchored;
-                    DetailContent.menu_anchor_x = x;
-                    DetailContent.menu_anchor_y = y;
-                    DetailContent.auto_download_options();
+
+            // Line style: the pill's bottom edge fills with the season's
+            // watched share (it slides when episodes or seasons change).
+            Rectangle {
+                y: parent.height - self.height;
+                height: 3px;
+                background: Theme.current.progress_track_overlay;
+                opacity: episode_toolbar.line ? 1 : 0;
+                animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * (episode_toolbar.line ? episode_toolbar.fraction : 0);
+                    animate width { duration: Anim.transition_slide; easing: ease-out; }
+                    background: Theme.current.accent;
                 }
             }
         }
+
         filter_line := SearchField {
-            x: root.compact_search ? 64px : 10px; y: root.compact_search ? 8px : 62px;
-            width: parent.width - (root.compact_search ? 74px : 20px);
-            height: 48px;
+            x: root.compact_search ? episode_toolbar.pill_h + 8px : 14px;
+            // Slides down into the opened panel as it fades in.
+            y: (root.compact_search ? (64px - self.height) / 2 : 62px) - (DetailContent.episode_search_open ? 0px : 10px);
+            animate y { duration: Anim.transition_slide; easing: ease-out; }
+            width: parent.width - (root.compact_search ? episode_toolbar.pill_h + 22px : 28px);
+            height: 44px;
             visible: DetailContent.episode_search_open;
             enabled: DetailContent.episode_search_open;
+            opacity: DetailContent.episode_search_open ? 1 : 0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
             prominent: true;
             search-icon: true;
             min-width: 0px;

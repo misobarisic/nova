@@ -272,6 +272,9 @@ export struct SeasonCard {
     watched: bool,
     /// Fraction of the season watched (0..1), for a mini progress rail.
     progress: float,
+    /// The counts behind `progress`, for the episode toolbar ("4 of 10").
+    watched_count: int,
+    episode_count: int,
 }
 
 /// One audio/subtitle track in the player's track picker popup.

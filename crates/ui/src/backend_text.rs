@@ -1272,6 +1272,8 @@ pub fn tr(english: &str) -> &str {
         "Blurred" => "Zamućeno",
         "Fixed" => "Fiksno",
         "Parallax" => "Paralaksa",
+        "Ring" => "Krug",
+        "Line" => "Crta",
         "Show skip prompt" => "Prikaži gumb za preskakanje",
         "Auto skip" => "Automatski preskoči",
         "Any (0%)" => "Bilo koja (0%)",
@@ -2993,6 +2995,10 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
         "detail_background_scroll" => match value.as_str() {
             Some("parallax") => tr("Parallax").into(),
             _ => tr("Fixed").into(),
+        },
+        "season_progress_style" => match value.as_str() {
+            Some("line") => tr("Line").into(),
+            _ => tr("Ring").into(),
         },
         "hero_title_alignment" => match value.as_str() {
             Some("left") => tr("Left").into(),

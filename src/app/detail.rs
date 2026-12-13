@@ -2371,6 +2371,8 @@ impl Bridge {
                     } else {
                         0.0
                     },
+                    watched_count: watched_n as i32,
+                    episode_count: total as i32,
                 }
             })
             .collect()

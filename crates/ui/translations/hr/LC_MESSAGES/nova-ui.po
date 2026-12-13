@@ -6693,3 +6693,33 @@ msgstr "Paralaksa"
 
 msgid "Off while Reduce effects is on."
 msgstr "Isključeno dok su efekti smanjeni."
+
+msgid "{n} more genre"
+msgid_plural "{n} more genres"
+msgstr[0] "Još {n} žanr"
+msgstr[1] "Još {n} žanra"
+msgstr[2] "Još {n} žanrova"
+
+msgid "Season progress"
+msgstr "Napredak sezone"
+
+msgid "How the episode bar shows what you have watched this season."
+msgstr "Kako traka epizoda prikazuje što ste odgledali u ovoj sezoni."
+
+msgid "Ring"
+msgstr "Krug"
+
+msgid "Line"
+msgstr "Crta"
+
+msgid "{} of {} watched"
+msgstr "Odgledano {} od {}"
+
+msgid "All {} watched"
+msgstr "Odgledano svih {}"
+
+msgid "Auto"
+msgstr "Auto"
+
+msgid "Auto · {}"
+msgstr "Auto · {}"
