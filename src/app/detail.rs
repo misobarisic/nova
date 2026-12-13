@@ -1211,6 +1211,7 @@ impl Bridge {
     ) {
         let (backdrop_to_load, poster_to_load, header, header_cache, modal_type, reveal_related) = {
             let mut state = self.shared.lock().unwrap();
+            let language = state.cache_settings.language.code().to_owned();
             let m = match state.modal_item.as_mut() {
                 Some(m) if m.id == id => m,
                 _ => return,
@@ -1276,8 +1277,21 @@ impl Bridge {
                 }
             }
             let header = (m.genres.clone(), m.description.clone(), m.year.clone());
+            let mut cached_details = m.details.clone();
+            // A TMDB rating has its own expiring cache (`similar::age_rating`);
+            // saved here it would pass for the addon's and never refresh.
+            if !cached_details.age_rating.is_empty()
+                && similar::age_rating::is_tmdb_rating(
+                    &language,
+                    &m.type_,
+                    &m.id,
+                    &cached_details.age_rating,
+                )
+            {
+                cached_details.age_rating.clear();
+            }
             let header_cache = MetaHeader {
-                details: m.details.clone(),
+                details: cached_details,
                 poster_url: read_meta_header_for(&m.type_, &m.id)
                     .map(|header| header.poster_url)
                     .unwrap_or_default(),

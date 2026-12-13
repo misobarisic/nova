@@ -372,6 +372,7 @@ impl Bridge {
                         // Device-local: it describes this device's hardware.
                         write_json(effects::KEY, &index);
                         effects::apply(&app, index);
+                        Bridge::sync_feathered_backdrop(&app);
                         b.apply_animations(&active_cache_settings());
                     }
                     return;
@@ -563,7 +564,6 @@ impl Bridge {
             app.set_detail_backdrop_size(settings.detail_backdrop_size.index());
             app.set_hero_title_alignment(settings.hero_title_alignment.index());
             apply_detail_background(&app, &settings);
-            apply_detail_background(&app, &settings);
             app.set_episode_title_placement_index(settings.episode_title_placement.index());
             app.set_episode_list_style_index(settings.episode_list_style.index());
             app.set_animations(settings.animations);
@@ -582,6 +582,7 @@ impl Bridge {
             let reduce_effects = effects::stored_index();
             app.set_reduce_effects_index(reduce_effects);
             effects::apply(&app, reduce_effects);
+            Bridge::sync_feathered_backdrop(&app);
             effects::init_screen_side();
             app.set_language_index(settings.language.index());
             app.set_language_names(
@@ -1644,16 +1645,7 @@ fn apply_detail_background(app: &nova_ui::AppWindow, settings: &nova_config::Cac
     );
     // Turned on with a title already open: feather the current backdrop now
     // rather than waiting for the next one.
-    let blurred = content.get_background_blurred();
-    if !blurred {
-        content.set_backdrop_feathered(Image::default());
-    } else if content.get_backdrop_feathered().size().width == 0
-        && let Some(pixels) = app.get_selected_backdrop().to_rgba8()
-    {
-        content.set_backdrop_feathered(Image::from_rgba8(
-            super::backdrop_blur::feathered_backdrop(&pixels),
-        ));
-    }
+    Bridge::sync_feathered_backdrop(app);
 }
 
 fn apply_shape_styles(app: &nova_ui::AppWindow, settings: &nova_config::CacheSettings) {

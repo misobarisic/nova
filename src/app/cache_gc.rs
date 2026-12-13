@@ -91,6 +91,15 @@ impl Backend for ImageBackend {
 }
 
 pub(super) fn start(bridge: &Bridge) -> Option<Worker> {
+    // Small per-title KV caches (dub/sub evidence, age ratings) have no
+    // byte budget; expire them by age once per run, away from the UI thread.
+    let context = profiles::capture();
+    profiles::thread::spawn(move || {
+        profiles::with_context(context, || {
+            audio_seen::prune(nova_config::now_ms());
+            similar::age_rating::prune(now_secs());
+        });
+    });
     match gc::start(poster_cache_dir(), Arc::new(ImageBackend(bridge.clone()))) {
         Ok(worker) => Some(worker),
         Err(error) => {

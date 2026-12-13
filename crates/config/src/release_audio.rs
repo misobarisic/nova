@@ -44,8 +44,8 @@ fn dub_language(token: &str) -> Option<String> {
     const SHORT: &[&str] = &[
         "en", "eng", "it", "ita", "de", "ger", "deu", "fr", "fre", "fra", "es", "spa", "esp", "pt",
         "por", "ru", "rus", "hi", "hin", "ja", "jp", "jap", "jpn", "ko", "kor", "zh", "chi", "zho",
-        "ta", "tam", "te", "tel", "ar", "ara", "tr", "tur", "pl", "pol", "uk", "ukr", "hu", "hun",
-        "cs", "cze", "hr", "hrv", "lat",
+        "ta", "tam", "te", "tel", "ar", "ara", "tr", "tur", "pl", "pol", "ukr", "hu", "hun", "cs",
+        "cze", "hr", "hrv", "lat",
     ];
     let lower = token.to_ascii_lowercase();
     if lower == "lat" {
@@ -152,7 +152,12 @@ pub fn release_audio(text: &str) -> ReleaseAudio {
             dual = true;
             continue;
         }
-        if SUB_WORDS.contains(token) && previous != Some("multi") {
+        // "Multi-Sub" lists subtitle tracks; "No Sub" denies one; "Sub-Zero"
+        // is a name.
+        if SUB_WORDS.contains(token)
+            && !matches!(previous, Some("multi" | "no"))
+            && next != Some("zero")
+        {
             sub = true;
         }
     }
@@ -202,6 +207,8 @@ mod tests {
         );
         assert_eq!(read("Show.EngDub.1080p"), (AudioKind::Dub, vec!["en"]));
         assert_eq!(read("Show LAT Dub"), (AudioKind::Dub, vec!["es"]));
+        // "UK" is the country, not Ukrainian.
+        assert_eq!(read("Show UK Dub"), (AudioKind::Dub, vec![]));
         assert_eq!(read("Show Japanese Dubbed"), (AudioKind::Dub, vec!["ja"]));
     }
 
@@ -242,6 +249,8 @@ mod tests {
             "Submarine 2010 720p",
             "The Dubliners 1987",
             "Raw 2016 1080p",
+            "Mortal Kombat Sub-Zero 1080p",
+            "Show 1080p No Sub",
         ] {
             assert_eq!(read(text), (AudioKind::Unknown, vec![]), "{text}");
         }

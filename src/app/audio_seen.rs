@@ -28,6 +28,9 @@ pub(super) struct EpisodeAudio {
     pub subtitles: Vec<String>,
     /// Confirmed by the tracks of real playback.
     pub played: bool,
+    /// Its stream list was read. Only these episodes can end a dub run
+    /// ("to E8"): a playback-only record knows one file, not every source.
+    pub listed: bool,
     pub seen_at: u64,
 }
 
@@ -63,6 +66,7 @@ fn record(title_id: &str, episode_id: &str, fresh: EpisodeAudio) -> bool {
     entry.sub |= fresh.sub;
     union(&mut entry.subtitles, fresh.subtitles);
     entry.played |= fresh.played;
+    entry.listed |= fresh.listed;
     let changed = *entry != before;
     if !changed {
         return false;
@@ -80,6 +84,33 @@ fn record(title_id: &str, episode_id: &str, fresh: EpisodeAudio) -> bool {
     }
     write_json(&key(title_id), &all);
     true
+}
+
+/// Titles untouched this long lose their record: the next stream list
+/// rebuilds it.
+const KEEP_MS: u64 = 365 * 24 * 60 * 60 * 1000;
+
+/// Drop titles whose newest observation is older than [`KEEP_MS`] (or that
+/// no longer parse). Runs off the UI thread with the local cache cleanup.
+pub(super) fn prune(now_ms: u64) {
+    let Ok(rows) = storage::try_scan_prefix(KEY_PREFIX) else {
+        return;
+    };
+    let stale = rows
+        .into_iter()
+        .filter(|(_, value)| {
+            serde_json::from_str::<TitleAudio>(value).map_or(true, |all| {
+                let newest = all.values().map(|e| e.seen_at).max().unwrap_or(0);
+                newest.saturating_add(KEEP_MS) < now_ms
+            })
+        })
+        .map(|(key, _)| (key, None))
+        .collect::<Vec<_>>();
+    if !stale.is_empty()
+        && let Err(error) = storage::try_write_batch(&stale)
+    {
+        storage::report(error);
+    }
 }
 
 /// The title's original spoken language: the addon's `language` field, else
@@ -119,7 +150,8 @@ pub(super) struct RowAudio {
 }
 
 pub(super) fn row_audio(card: &streams::StreamCardText, original: Option<&str>) -> RowAudio {
-    let mut languages = card.filter_facts.audio_languages.clone();
+    let structured = &card.filter_facts.audio_languages;
+    let mut languages = structured.clone();
     union(&mut languages, card.release_audio.languages.iter().cloned());
     let base = |language: &String| language.split('-').next().unwrap_or(language).to_owned();
     let non_original = |languages: &[String]| -> Vec<String> {
@@ -132,7 +164,6 @@ pub(super) fn row_audio(card: &streams::StreamCardText, original: Option<&str>) 
             None => Vec::new(),
         }
     };
-    let has_original = original.is_some_and(|o| languages.iter().any(|l| base(l) == o));
     let (kind, dub_languages) = match card.release_audio.kind {
         AudioKind::Dub => {
             // "English Dub" names it; otherwise any non-original language.
@@ -147,7 +178,10 @@ pub(super) fn row_audio(card: &streams::StreamCardText, original: Option<&str>) 
         AudioKind::Dual => (AudioKind::Dual, non_original(&languages)),
         AudioKind::Sub => (AudioKind::Sub, Vec::new()),
         AudioKind::Unknown => {
-            let others = non_original(&languages);
+            // Only structured audio can make a dub here: flags on their own
+            // often list subtitle languages ("multi-sub" packs).
+            let others = non_original(structured);
+            let has_original = original.is_some_and(|o| structured.iter().any(|l| base(l) == o));
             if others.is_empty() {
                 (AudioKind::Unknown, Vec::new())
             } else if has_original {
@@ -213,7 +247,7 @@ pub(super) fn title_chips(all: &TitleAudio, videos: &[Video]) -> Vec<(String, bo
         // earlier one does, the dub trails the release ("to E8").
         let ordered = videos
             .iter()
-            .filter(|v| all.contains_key(&v.id))
+            .filter(|v| all.get(&v.id).is_some_and(|e| e.listed || e.dub))
             .collect::<Vec<_>>();
         let last_seen = ordered.last();
         let last_dub = ordered
@@ -285,7 +319,10 @@ impl Bridge {
         if rows.is_empty() {
             return;
         }
-        let mut fresh = EpisodeAudio::default();
+        let mut fresh = EpisodeAudio {
+            listed: true,
+            ..Default::default()
+        };
         for card in &rows {
             let audio = row_audio(card, original.as_deref());
             match audio.kind {
@@ -327,13 +364,15 @@ impl Bridge {
                 target.session,
             )
         };
+        // `None` until mpv lists the tracks; once it has, read them once
+        // even when no audio track is tagged, so later ticks skip all this.
         let Some((audio, subtitles)) = self.player.embedded_track_languages() else {
             return;
         };
+        self.shared.lock().unwrap().audio_seen_session = session;
         if audio.is_empty() {
             return;
         }
-        self.shared.lock().unwrap().audio_seen_session = session;
         let details = {
             let state = self.shared.lock().unwrap();
             state
@@ -361,9 +400,8 @@ impl Bridge {
                 fresh.dub = true;
                 fresh.dub_languages = others;
             }
-            if audio.iter().any(|l| l.split('-').next() == Some(original)) && !fresh.dub {
-                fresh.sub = true;
-            }
+            // Original audio alone is no "Sub": a Western show played in its
+            // own language would gain one (as `row_audio` reads it too).
         }
         if record(&title_id, &episode_id, fresh) {
             self.refresh_title_audio_ui();
@@ -442,6 +480,10 @@ mod tests {
         // A Western show in its own language says nothing about dubs.
         let a = row_audio(&card("Show 1080p", &["en"], &[]), Some("en"));
         assert_eq!(a.kind, AudioKind::Unknown);
+        // Flags alone never make a dub, even with a known original: they
+        // often list subtitle languages.
+        let a = row_audio(&card("Show 1080p 🇬🇧 🇵🇹 🇪🇸", &[], &[]), ja);
+        assert_eq!(a.kind, AudioKind::Unknown);
         // Without an original language only explicit words count.
         let a = row_audio(&card("Show 1080p 🇬🇧 🇮🇹", &[], &[]), None);
         assert_eq!(a.kind, AudioKind::Unknown);
@@ -492,6 +534,7 @@ mod tests {
                     dub_languages: vec!["en".into()],
                     sub: true,
                     subtitles: vec!["en".into(), "hr".into()],
+                    listed: true,
                     ..Default::default()
                 },
             );
@@ -500,6 +543,15 @@ mod tests {
             "s:1:9".into(),
             EpisodeAudio {
                 sub: true,
+                listed: true,
+                ..Default::default()
+            },
+        );
+        // Played without its stream list: says nothing about E10's sources.
+        all.insert(
+            "s:1:10".into(),
+            EpisodeAudio {
+                played: true,
                 ..Default::default()
             },
         );

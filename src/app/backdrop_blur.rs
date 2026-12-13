@@ -162,8 +162,31 @@ pub fn feathered_backdrop(pixels: &SharedPixelBuffer<Rgba8Pixel>) -> SharedPixel
     out
 }
 
+/// The blurred background is on and Reduce effects is off (the page hides it
+/// then, see `detail.slint`).
+fn feather_wanted(app: &AppWindow) -> bool {
+    (**app)
+        .global::<nova_ui_shared::DetailContent>()
+        .get_background_blurred()
+        && !(**app).global::<nova_ui::Effects>().get_reduced()
+}
+
 impl Bridge {
     /// Set the Detail backdrop and the blurred page background made from it.
+    /// Make or drop the feathered copy when the blur setting or Reduce
+    /// effects changes with a title open, so it exists exactly while the
+    /// blurred background can show.
+    pub(super) fn sync_feathered_backdrop(app: &AppWindow) {
+        let content = (**app).global::<nova_ui_shared::DetailContent>();
+        if !feather_wanted(app) {
+            content.set_backdrop_feathered(Image::default());
+        } else if content.get_backdrop_feathered().size().width == 0
+            && let Some(pixels) = app.get_selected_backdrop().to_rgba8()
+        {
+            content.set_backdrop_feathered(Image::from_rgba8(feathered_backdrop(&pixels)));
+        }
+    }
+
     pub(super) fn publish_detail_backdrop(
         app: &AppWindow,
         pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
@@ -176,8 +199,8 @@ impl Bridge {
                     .unwrap_or_default();
                 content.set_backdrop_blur(blurred);
                 // The feathered copy costs a second full-size image, so it is
-                // made only while the blurred background is on.
-                content.set_backdrop_feathered(if content.get_background_blurred() {
+                // made only while the blurred background can show.
+                content.set_backdrop_feathered(if feather_wanted(app) {
                     Image::from_rgba8(feathered_backdrop(&pixels))
                 } else {
                     Image::default()
