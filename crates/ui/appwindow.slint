@@ -39,6 +39,7 @@ import { SettingsHost } from "settings-host.slint";
 import { AboutHost } from "about-host.slint";
 import { UpdateNotice } from "update-notice.slint";
 import { UndoBar } from "undo-bar.slint";
+import { OfflinePill } from "offline-pill.slint";
 import { UpdateDialog } from "update-dialog.slint";
 import { CalendarHost } from "calendar-host.slint";
 import { DownloadsHost } from "downloads-host.slint";
@@ -2220,6 +2221,8 @@ export component AppWindow inherits Window {
     in-out property <string> undo_message: "";
     in-out property <int> undo_serial: 0;
     in-out property <bool> undo_visible: false;
+    // No network route (src/app/connectivity.rs): shows the offline pill.
+    in-out property <bool> offline: false;
     callback undo_pressed(int);
     callback undo_expired(int);
     // The existing native underlay continues drawing; PiP contains video only.
@@ -3398,12 +3401,25 @@ export component AppWindow inherits Window {
         action(index) => { root.update_dialog_action(index); }
     }
 
+    offline_pill := OfflinePill {
+        x: (root.width - self.width) / 2;
+        // Phone root pages have a bottom navigation bar; subpages do not.
+        y: root.height - self.height - root.ui-inset-bottom
+            - (root.narrow_ui && !root.modal_visible && !root.show_settings && !root.show_about && !root.show_calendar && !root.show_downloads ? 84px : 20px);
+        offline: root.offline;
+        allowed: !root.player_open && !root.onboarding_visible;
+    }
+
     undo_bar := UndoBar {
         width: Math.max(0px, Math.min(InterfaceStyle.tv ? 640px : 520px,
             root.width - root.ui-inset-left - root.ui-inset-right - 24px));
         x: root.ui-inset-left + (root.width - root.ui-inset-left - root.ui-inset-right - self.width) / 2;
         // Above the phone bottom navigation on root pages.
-        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : 20px);
+        // Above the phone bottom navigation on root pages, and above the
+        // offline pill when both show.
+        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : 20px)
+            - (offline_pill.shown ? offline_pill.height + 10px : 0px);
+        animate y { duration: Anim.transition_fade; easing: ease-out; }
         message: root.undo_message;
         serial: root.undo_serial;
         armed: root.undo_visible;

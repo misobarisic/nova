@@ -805,6 +805,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Route callbacks share the same production wiring used by headless tests.
     wire_page_navigation(&app, &bridge);
+    connectivity::start(app.as_weak());
     catalog_grouping::wire_catalog_grouping_callbacks(&app, &bridge);
 
     tv_hero::wire_tv_hero(&app, &bridge);

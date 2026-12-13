@@ -6663,3 +6663,9 @@ msgstr "Sljedeća"
 
 msgid "Undo"
 msgstr "Poništi"
+
+msgid "You're offline · showing saved data"
+msgstr "Niste na mreži · prikazuju se spremljeni podaci"
+
+msgid "Back online"
+msgstr "Ponovno na mreži"

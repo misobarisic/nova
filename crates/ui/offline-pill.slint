@@ -1,0 +1,65 @@
+import { Theme, InterfaceStyle, Anim, Effects } from "@NovaUiShared";
+
+// "You're offline" pill (src/app/connectivity.rs). It slides up while the
+// device has no network route, and after reconnecting briefly says "Back
+// online" in the accent colour before leaving. Always mounted so both
+// directions animate; it never takes input.
+export component OfflinePill inherits Rectangle {
+    in property <bool> offline;
+    // The pill may be drawn on the current page.
+    in property <bool> allowed: true;
+    out property <bool> shown: (root.offline || root.recovered) && root.allowed;
+
+    property <bool> recovered: false;
+    changed offline => {
+        if root.offline { recovered_t.stop(); root.recovered = false; }
+        else { root.recovered = true; recovered_t.restart(); }
+    }
+    recovered_t := Timer {
+        interval: 2200ms;
+        running: false;
+        triggered => { self.stop(); root.recovered = false; }
+    }
+
+    width: content.preferred-width;
+    height: InterfaceStyle.tv ? 44px : 34px;
+    border-radius: self.height / 2;
+    background: root.offline ? Theme.current.popup : Theme.current.accent;
+    border-width: 1px;
+    border-color: root.offline ? Theme.current.border_overlay : transparent;
+    animate background, border-color { duration: Anim.transition_fade; }
+    drop-shadow-blur: Effects.reduced ? 0px : 14px;
+    drop-shadow-color: Effects.reduced ? transparent : #00000050;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0.01;
+    transform-origin: { x: self.width / 2, y: self.height };
+    transform-scale: root.shown ? 1 : 0.9;
+    animate opacity, transform-scale {
+        duration: Effects.reduced ? 0ms : Anim.transition_slide;
+        easing: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    content := HorizontalLayout {
+        padding-left: InterfaceStyle.tv ? 18px : 14px;
+        padding-right: InterfaceStyle.tv ? 20px : 16px;
+        spacing: 8px;
+        alignment: center;
+        // A status dot: muted while offline, on-accent once recovered.
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: InterfaceStyle.tv ? 10px : 8px;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: root.offline ? Theme.current.text_muted : Theme.current.on_accent;
+            }
+        }
+        Text {
+            text: root.offline ? @tr("You're offline · showing saved data") : @tr("Back online");
+            color: root.offline ? Theme.current.text_primary : Theme.current.on_accent;
+            font-size: InterfaceStyle.tv ? 18px : 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
