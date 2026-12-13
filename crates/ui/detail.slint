@@ -1743,12 +1743,25 @@ export component DetailPage {
                                     overflow: elide;
                                 }
                                 // Chips hug their labels and shrink (eliding) only
-                                // when the row runs out of room.
-                                if !root.compact_hero: HorizontalLayout {
+                                // when the row runs out of room. Seven genres squeezed
+                                // into one row elided every chip to a few letters, so
+                                // the first four stay whole and the rest fold into a
+                                // "+N" chip (the Overview tab lists them all).
+                                if !root.compact_hero: genre_row := HorizontalLayout {
+                                    property <int> cap: 4;
+                                    property <int> more: Math.max(0, root.selected_genre_list.length - self.cap);
                                     min-width: 0px;
-                                    spacing: 8px;
+                                    spacing: 0px;
                                     alignment: start;
-                                    for g in root.selected_genre_list: Rectangle {
+                                    for g[i] in root.selected_genre_list: HorizontalLayout {
+                                        horizontal-stretch: 0;
+                                        min-width: 0px;
+                                        // Folded genres take no room (layouts still size
+                                        // invisible children).
+                                        max-width: i < genre_row.cap ? 100000px : 0px;
+                                        visible: i < genre_row.cap;
+                                        padding-right: i < genre_row.cap && i < root.selected_genre_list.length - 1 ? 8px : 0px;
+                                    Rectangle {
                                         horizontal-stretch: 0;
                                         height: InterfaceStyle.tv ? 44px : root.narrow ? 34px : 42px;
                                         min-width: 0px;
@@ -1766,6 +1779,29 @@ export component DetailPage {
                                                 vertical-alignment: center;
                                                 min-width: 0px;
                                                 overflow: elide;
+                                            }
+                                        }
+                                    }
+                                    }
+                                    if self.more > 0: Rectangle {
+                                        horizontal-stretch: 0;
+                                        height: InterfaceStyle.tv ? 44px : root.narrow ? 34px : 42px;
+                                        min-width: self.preferred-width;
+                                        border-radius: self.height / 2;
+                                        background: Theme.current.hero_metadata_badge;
+                                        border-width: 1px;
+                                        border-color: Theme.current.border_overlay;
+                                        accessible-role: text;
+                                        accessible-label: @tr("{n} more genre" | "{n} more genres" % genre_row.more);
+                                        HorizontalLayout {
+                                            padding-left: root.narrow ? 10px : 16px;
+                                            padding-right: root.narrow ? 10px : 16px;
+                                            Text {
+                                                text: "+" + genre_row.more;
+                                                color: Theme.current.text_hero_badge;
+                                                font-size: InterfaceStyle.tv ? 20px : root.narrow ? 12px : 16px;
+                                                font-weight: 600;
+                                                vertical-alignment: center;
                                             }
                                         }
                                     }
