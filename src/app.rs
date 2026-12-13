@@ -771,6 +771,7 @@ mod casting;
 mod catalog;
 mod catalog_detail;
 mod catalog_grouping;
+mod connectivity;
 #[cfg(feature = "desktop")]
 mod desktop_window;
 mod detail;
@@ -784,8 +785,6 @@ mod home_catalog_fetch;
 mod intro_skip;
 mod last_stream;
 mod library;
-mod undo;
-mod connectivity;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod lifecycle;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]
@@ -847,6 +846,7 @@ mod stream_prefetch;
 mod subtitles;
 mod sync_inspector;
 mod tv_hero;
+mod undo;
 mod unified_search;
 #[cfg(feature = "update-check")]
 mod updates;

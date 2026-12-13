@@ -12,9 +12,7 @@ use super::*;
 
 pub(super) enum UndoAction {
     /// Entries removed from the library, with their former positions.
-    LibraryRemove {
-        removed: Vec<(usize, LibraryEntry)>,
-    },
+    LibraryRemove { removed: Vec<(usize, LibraryEntry)> },
     /// Every episode a whole-title mark touched; download cleanup covers
     /// all of them, undo reverses only the changed ones.
     TitleWatched {
@@ -23,9 +21,7 @@ pub(super) enum UndoAction {
         marked: Vec<super::library::MarkedEpisode>,
     },
     /// Continue Watching hide keys and their values before the dismissal.
-    ContinueRemove {
-        prior: Vec<(String, Option<u64>)>,
-    },
+    ContinueRemove { prior: Vec<(String, Option<u64>)> },
 }
 
 pub(super) struct PendingUndo {
@@ -164,7 +160,12 @@ impl Bridge {
             let mut state = self.shared.lock().unwrap();
             for episode in marked.iter().filter(|e| e.changed) {
                 let (episode_id, position) = (&episode.id, &episode.position);
-                Self::set_episode_watched_locked(&mut state.progress, series_id, episode_id, !watched);
+                Self::set_episode_watched_locked(
+                    &mut state.progress,
+                    series_id,
+                    episode_id,
+                    !watched,
+                );
                 // Unwatch resets the position; an episode that was mid-way
                 // before the mark gets its resume point back.
                 if watched

@@ -32,7 +32,11 @@ pub(super) fn start(app: slint::Weak<AppWindow>) {
             let mut failures = 0u8;
             loop {
                 let online = has_route();
-                failures = if online { 0 } else { failures.saturating_add(1) };
+                failures = if online {
+                    0
+                } else {
+                    failures.saturating_add(1)
+                };
                 let offline = failures >= 2;
                 if published != Some(offline) && (offline || online) {
                     published = Some(offline);

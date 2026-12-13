@@ -44,7 +44,11 @@ fn up_next_episode(state: &Shared, modal: &ModalItem) -> Option<Video> {
     let target = watch_now_episode(&modal.id, &videos, &state.progress)?;
     // Catalog-scoped views renumber seasons on a navigation copy; resolve
     // back to the modal's own video so season lookups stay native.
-    modal.videos.iter().find(|video| video.id == target.id).cloned()
+    modal
+        .videos
+        .iter()
+        .find(|video| video.id == target.id)
+        .cloned()
 }
 
 static WATCH_ACTION_BOOT: LazyLock<String> = LazyLock::new(|| {
