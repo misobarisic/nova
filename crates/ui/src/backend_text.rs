@@ -2200,6 +2200,34 @@ pub fn paired_with(name: &str) -> String {
     }
 }
 
+/// Undo bar: `"Removed “Severance” from your library"`.
+pub fn undo_library_removed(title: &str) -> String {
+    if croatian() {
+        format!("„{title}” uklonjeno iz biblioteke")
+    } else {
+        format!("Removed “{title}” from your library")
+    }
+}
+
+/// Undo bar: `"Marked “Severance” as watched"` (or unwatched).
+pub fn undo_title_watched(title: &str, watched: bool) -> String {
+    match (croatian(), watched) {
+        (true, true) => format!("„{title}” označeno kao pogledano"),
+        (true, false) => format!("„{title}” označeno kao nepogledano"),
+        (false, true) => format!("Marked “{title}” as watched"),
+        (false, false) => format!("Marked “{title}” as unwatched"),
+    }
+}
+
+/// Undo bar: `"Removed “Severance” from Continue Watching"`.
+pub fn undo_continue_removed(title: &str) -> String {
+    if croatian() {
+        format!("„{title}” uklonjeno iz Nastavka gledanja")
+    } else {
+        format!("Removed “{title}” from Continue Watching")
+    }
+}
+
 /// `"Removed from Kitchen's sync"`.
 pub fn removed_from_sync(name: &str) -> String {
     if croatian() {

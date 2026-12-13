@@ -592,13 +592,25 @@ impl Bridge {
             2 => false,
             _ => return,
         };
-        match self.mark_title_watched(&entry.type_, &entry.id, target) {
+        match self.mark_title_watched_change(&entry.type_, &entry.id, target) {
             // No cached episode list means nothing can be marked; say so
             // instead of leaving the menu action looking broken.
-            Some(false) if entry.type_ != "movie" && target => self.set_library_notice(
+            Some(None) if entry.type_ != "movie" && target => self.set_library_notice(
                 "Episode details for this title haven't loaded yet — open it once, then try again.",
             ),
-            Some(true) => self.set_library_notice(""),
+            Some(Some(marked)) => {
+                self.set_library_notice("");
+                // Download cleanup for a watched mark waits for the offer
+                // to close (undo.rs), so Undo never leaves files deleted.
+                self.offer_undo(
+                    text::undo_title_watched(&entry.name, target),
+                    super::undo::UndoAction::TitleWatched {
+                        series_id: entry.id.clone(),
+                        watched: target,
+                        marked,
+                    },
+                );
+            }
             _ => {}
         }
     }
@@ -609,6 +621,29 @@ impl Bridge {
     /// saved. `Some(false)`: no cached episode list, nothing marked; `None`:
     /// persistence is busy.
     pub(super) fn mark_title_watched(&self, type_: &str, id: &str, target: bool) -> Option<bool> {
+        let marked = self.mark_title_watched_change(type_, id, target)?;
+        let Some(marked) = marked else {
+            return Some(false);
+        };
+        // Same cleanup as episode/season marks so a whole-series mark
+        // doesn't leave watched downloads behind.
+        if target {
+            let ids = marked.into_iter().map(|e| e.id).collect::<Vec<_>>();
+            self.auto_delete_watched_downloads(id, &ids);
+        }
+        Some(true)
+    }
+
+    /// The mark itself, without download cleanup. `Some(None)`: no cached
+    /// episode list; `Some(Some(marked))`: every marked episode, with its
+    /// position before and whether its watched state changed (undo.rs);
+    /// `None`: persistence is busy.
+    fn mark_title_watched_change(
+        &self,
+        type_: &str,
+        id: &str,
+        target: bool,
+    ) -> Option<Option<Vec<MarkedEpisode>>> {
         let today = today_days();
         let (series_id, episode_ids) = {
             let episodes = read_episodes_cache_for(type_, id).unwrap_or_default();
@@ -627,22 +662,28 @@ impl Bridge {
             (id.to_owned(), ids)
         };
         if episode_ids.is_empty() {
-            return Some(false);
+            return Some(None);
         }
         let _reservation = persistence::reserve(1)?;
-        {
+        let marked = {
             let mut state = self.shared.lock().unwrap();
-            for id in &episode_ids {
-                Self::set_episode_watched_locked(&mut state.progress, &series_id, id, target);
-            }
-        }
-        // Same cleanup as episode/season marks so a whole-series mark
-        // doesn't leave watched downloads behind.
-        if target {
-            self.auto_delete_watched_downloads(&series_id, &episode_ids);
-        }
+            episode_ids
+                .into_iter()
+                .map(|id| {
+                    let before = state.progress.get(&progress_map_key(&series_id, &id));
+                    let changed = before.is_none_or(|p| p.watched != target);
+                    let position = before.map(|p| p.position_secs).unwrap_or_default();
+                    Self::set_episode_watched_locked(&mut state.progress, &series_id, &id, target);
+                    MarkedEpisode {
+                        id,
+                        position,
+                        changed,
+                    }
+                })
+                .collect::<Vec<_>>()
+        };
         self.persist_and_refresh_progress();
-        Some(true)
+        Some(Some(marked))
     }
 
     fn set_library_notice(&self, notice: &str) {
@@ -1210,13 +1251,25 @@ impl Bridge {
             return;
         };
         let groups = self.library_display_groups();
-        let removed = {
+        let (removed, undo) = {
             let mut state = self.shared.lock().unwrap();
-            remove_display_group(&mut state.entries, &groups, &selected.type_, &selected.id)
+            let before = state.entries.clone();
+            let removed =
+                remove_display_group(&mut state.entries, &groups, &selected.type_, &selected.id);
+            let undo = before
+                .into_iter()
+                .enumerate()
+                .filter(|(_, e)| removed.contains(&(e.type_.clone(), e.id.clone())))
+                .collect::<Vec<_>>();
+            (removed, undo)
         };
         if removed.is_empty() {
             return;
         }
+        self.offer_undo(
+            text::undo_library_removed(&selected.name),
+            super::undo::UndoAction::LibraryRemove { removed: undo },
+        );
         super::list_services::note_library_removals(&removed);
         if let Some(app) = self.app() {
             let open = self
@@ -1789,6 +1842,15 @@ pub(crate) fn upsert_library(entries: &mut Vec<LibraryEntry>, entry: LibraryEntr
         true
     }
 }
+/// One episode a whole-title mark touched (`mark_title_watched_change`).
+pub(super) struct MarkedEpisode {
+    pub(super) id: String,
+    /// Resume position before the mark (restored by an undone watched mark).
+    pub(super) position: f64,
+    /// Whether the mark changed its watched state; only those are undone.
+    pub(super) changed: bool,
+}
+
 fn remove_display_group(
     entries: &mut Vec<LibraryEntry>,
     groups: &LibraryDisplayGroups,

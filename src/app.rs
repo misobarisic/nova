@@ -399,6 +399,9 @@ struct Shared {
     /// item stays hidden until a newer progress update (a resume, local or
     /// from a peer) appears; see [`Bridge::rebuild_continue_list`].
     continue_hidden: HashMap<String, u64>,
+    /// The one undo the undo bar currently offers (`undo.rs`).
+    pending_undo: Option<undo::PendingUndo>,
+    undo_serial: i32,
     /// Home → Continue Watching entries, rebuilt from `progress` whenever
     /// it changes (latest resumable episode per library series first).
     continue_list: Vec<ContinueEntry>,
@@ -781,6 +784,7 @@ mod home_catalog_fetch;
 mod intro_skip;
 mod last_stream;
 mod library;
+mod undo;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod lifecycle;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]

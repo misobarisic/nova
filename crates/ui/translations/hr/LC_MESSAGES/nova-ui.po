@@ -6660,3 +6660,6 @@ msgstr "Početna se puni katalozima iz vaših dodataka i serijama koje gledate. 
 
 msgid "Up next"
 msgstr "Sljedeća"
+
+msgid "Undo"
+msgstr "Poništi"

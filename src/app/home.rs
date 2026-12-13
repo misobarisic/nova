@@ -3083,28 +3083,51 @@ impl Bridge {
                 self.episode_home_enter(&entry.type_, &entry.series_id);
             }
             2 if new_row => self.remove_new_episode_entry(entry),
-            2 => self.remove_continue_entry(entry),
+            2 => {
+                self.remove_continue_entry(entry);
+            }
             _ => {}
         }
     }
 
     pub(super) fn continue_remove(&self, index: usize) {
         if let Some(entry) = self.continue_entry(index) {
-            self.remove_continue_entry(entry);
+            // The visible card's title names the undo offer.
+            let title = self
+                .app()
+                .and_then(|app| app.get_home_continue().row_data(index))
+                .map(|row| row.title.to_string())
+                .unwrap_or_default();
+            let prior = self.remove_continue_entry(entry);
+            if !prior.is_empty() {
+                self.offer_undo(
+                    text::undo_continue_removed(&title),
+                    super::undo::UndoAction::ContinueRemove { prior },
+                );
+            }
         }
     }
 
-    fn remove_continue_entry(&self, entry: ContinueEntry) {
+    /// Hide the entry; returns each changed hide key with its prior value.
+    fn remove_continue_entry(&self, entry: ContinueEntry) -> Vec<(String, Option<u64>)> {
         let episodes = read_episodes_cache_for(&entry.type_, &entry.series_id).unwrap_or_default();
         let proofs = HomeEpisodeProofs::new(&entry.type_, &episodes);
-        let map = {
+        let (map, prior) = {
             let mut state = self.shared.lock().unwrap();
+            let before = state.continue_hidden.clone();
             dismiss_continue(&mut state.continue_hidden, &entry, &proofs, now_secs());
-            state.continue_hidden.clone()
+            let prior = state
+                .continue_hidden
+                .iter()
+                .filter(|(key, value)| before.get(*key) != Some(*value))
+                .map(|(key, _)| (key.clone(), before.get(key).copied()))
+                .collect::<Vec<_>>();
+            (state.continue_hidden.clone(), prior)
         };
         write_continue_hidden(&map);
         self.rebuild_continue_list();
         self.apply_home_to_ui();
+        prior
     }
 
     /// Continue Watching row at `index` (cloned), or `None` when the list

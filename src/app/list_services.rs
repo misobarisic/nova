@@ -1960,6 +1960,15 @@ pub(super) fn note_library_removals(removed: &[(String, String)]) {
     titles.drain(..overflow);
     let _ = store_removed_titles(&titles);
 }
+/// Undo of a library removal: withdraw its queued list-service removals.
+pub(super) fn retract_library_removals(keys: &[(String, String)]) {
+    let mut titles = removed_titles();
+    let before = titles.len();
+    titles.retain(|t| !keys.iter().any(|(type_, id)| t.type_ == *type_ && t.id == *id));
+    if titles.len() != before {
+        let _ = store_removed_titles(&titles);
+    }
+}
 fn checkpoint_key(c: &Connection) -> String {
     format!(
         "list_services:simkl_cache:v1:{}",

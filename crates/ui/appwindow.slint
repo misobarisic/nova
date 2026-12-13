@@ -38,6 +38,7 @@ import { OnboardingHost } from "onboarding-host.slint";
 import { SettingsHost } from "settings-host.slint";
 import { AboutHost } from "about-host.slint";
 import { UpdateNotice } from "update-notice.slint";
+import { UndoBar } from "undo-bar.slint";
 import { UpdateDialog } from "update-dialog.slint";
 import { CalendarHost } from "calendar-host.slint";
 import { DownloadsHost } from "downloads-host.slint";
@@ -2214,6 +2215,13 @@ export component AppWindow inherits Window {
         else { root.preserve_back_focus(); page_release_timer.start(); }
     }
     in-out property <bool> player_open: false;
+    // Undo offer after Library remove / mark watched or Continue Watching
+    // remove (src/app/undo.rs).
+    in-out property <string> undo_message: "";
+    in-out property <int> undo_serial: 0;
+    in-out property <bool> undo_visible: false;
+    callback undo_pressed(int);
+    callback undo_expired(int);
     // The existing native underlay continues drawing; PiP contains video only.
     in-out property <bool> android_pip_active: false;
     changed android_pip_active => {
@@ -3388,6 +3396,20 @@ export component AppWindow inherits Window {
         phase: root.update_dialog_phase;
         progress: root.update_progress;
         action(index) => { root.update_dialog_action(index); }
+    }
+
+    undo_bar := UndoBar {
+        width: Math.max(0px, Math.min(InterfaceStyle.tv ? 640px : 520px,
+            root.width - root.ui-inset-left - root.ui-inset-right - 24px));
+        x: root.ui-inset-left + (root.width - root.ui-inset-left - root.ui-inset-right - self.width) / 2;
+        // Above the phone bottom navigation on root pages.
+        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : 20px);
+        message: root.undo_message;
+        serial: root.undo_serial;
+        armed: root.undo_visible;
+        allowed: (root.show_home || root.show_library) && !root.modal_visible && !root.player_open && !root.more_open;
+        undo(serial) => { root.undo_visible = false; root.undo_pressed(serial); }
+        expired(serial) => { root.undo_visible = false; root.undo_expired(serial); }
     }
 
     update_notice := UpdateNotice {

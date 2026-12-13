@@ -840,6 +840,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.on_continue_remove(move |i| b.continue_remove(i as usize));
 
     let b = bridge.clone();
+    app.on_undo_pressed(move |serial| b.undo_pressed(serial));
+
+    let b = bridge.clone();
+    app.on_undo_expired(move |serial| b.undo_expired(serial));
+
+    let b = bridge.clone();
     app.on_continue_enter(move |i| b.continue_enter(i as usize));
 
     let b = bridge.clone();

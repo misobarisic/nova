@@ -1,0 +1,100 @@
+import { Theme, InterfaceStyle, Anim, Effects } from "@NovaUiShared";
+
+// The undo offer after a quick destructive action (src/app/undo.rs): one
+// line, an Undo action and a thin countdown along the bottom edge. Always
+// mounted (so it can slide out), it only takes input while shown. The
+// countdown runs while the offer is armed, even when another page hides the
+// bar; `expired` then lets the backend commit deferred work.
+export component UndoBar inherits Rectangle {
+    in property <string> message;
+    in property <int> serial;
+    // The offer is live (backend `undo_visible`).
+    in property <bool> armed;
+    // The offer may be drawn on the current page.
+    in property <bool> allowed: true;
+    in property <duration> window: 5s;
+    callback undo(int);
+    callback expired(int);
+
+    property <bool> shown: root.armed && root.allowed;
+    property <duration> started;
+    changed serial => { root.started = animation-tick(); countdown.restart(); }
+    changed armed => { if root.armed { root.started = animation-tick(); countdown.restart(); } else { countdown.stop(); } }
+    countdown := Timer {
+        interval: root.window;
+        running: false;
+        triggered => { self.stop(); root.expired(root.serial); }
+    }
+
+    height: InterfaceStyle.tv ? 64px : 52px;
+    border-radius: InterfaceStyle.tv ? 18px : 14px;
+    background: Theme.current.popup;
+    border-width: 1px;
+    border-color: Theme.current.border_overlay;
+    drop-shadow-blur: Effects.reduced ? 0px : 20px;
+    drop-shadow-color: Effects.reduced ? transparent : #00000060;
+    clip: true;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0.01;
+    transform-origin: { x: self.width / 2, y: self.height };
+    transform-scale: root.shown ? 1 : 0.94;
+    animate opacity, transform-scale {
+        duration: Effects.reduced ? 0ms : Anim.transition_fade;
+        easing: root.shown ? cubic-bezier(0.2, 0, 0, 1) : cubic-bezier(0.4, 0, 1, 1);
+    }
+
+    // The card eats taps on its text and padding, protecting cards below.
+    if root.shown: TouchArea { width: 100%; height: 100%; }
+
+    HorizontalLayout {
+        padding-left: InterfaceStyle.tv ? 22px : 16px;
+        padding-right: InterfaceStyle.tv ? 10px : 6px;
+        spacing: 8px;
+        Text {
+            text: root.message;
+            color: Theme.current.text_primary;
+            font-size: InterfaceStyle.tv ? 20px : 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            min-width: 0px;
+            horizontal-stretch: 1;
+        }
+        undo_button := Rectangle {
+            width: undo_label.preferred-width + (InterfaceStyle.tv ? 32px : 24px);
+            horizontal-stretch: 0;
+            border-radius: InterfaceStyle.tv ? 14px : 10px;
+            y: (parent.height - self.height) / 2;
+            height: parent.height - 12px;
+            background: undo_touch.pressed ? Theme.current.accent.with-alpha(0.22)
+                : undo_touch.has-hover ? Theme.current.accent.with-alpha(0.12) : transparent;
+            animate background { duration: 120ms; }
+            undo_label := Text {
+                x: (parent.width - self.width) / 2;
+                height: 100%;
+                text: @tr("Undo");
+                color: Theme.current.accent;
+                font-size: InterfaceStyle.tv ? 20px : 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            undo_touch := TouchArea {
+                enabled: root.shown;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: @tr("Undo");
+                clicked => { countdown.stop(); root.undo(root.serial); }
+            }
+        }
+    }
+
+    // Countdown: shrinks over the offer window. animation-tick() is read
+    // only while shown, so an idle bar requests no frames.
+    if root.shown && !Effects.reduced: Rectangle {
+        x: 0px;
+        y: parent.height - self.height;
+        height: 2px;
+        width: parent.width * Math.max(0, 1 - (animation-tick() - root.started) / root.window);
+        background: Theme.current.accent;
+        opacity: 0.7;
+    }
+}
