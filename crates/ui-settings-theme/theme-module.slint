@@ -5,13 +5,15 @@ import { SettingsGroup, SettingsToggleRow, SettingsSegmentRow, SettingsSliderRow
 
 import { IcCheck } from "../ui/icons.slint";
 
-// The accent swatches: 30px discs on 44px targets, wrapping to a second line
-// when the card is too narrow for eight. Keyboard row 0 rings the picked one.
+// The accent swatches: 30px discs on 44px targets. When the card is too
+// narrow for eight they split into even lines (4 + 4 on phones), never 7 + 1.
+// Keyboard row 0 rings the picked one.
 component AccentChoices inherits Rectangle {
     in property <[string]> labels;
     private property <length> cell: InterfaceStyle.tv ? 60px : 44px;
     private property <length> gap: 4px;
-    private property <int> per-line: Math.max(1, Math.floor((root.width + root.gap) / (root.cell + root.gap)));
+    private property <int> fits: Math.max(1, Math.floor((root.width + root.gap) / (root.cell + root.gap)));
+    private property <int> per-line: Math.ceil(root.labels.length / Math.ceil(root.labels.length / root.fits));
     height: Math.ceil(root.labels.length / root.per-line) * (root.cell + root.gap) - root.gap;
     for label[i] in root.labels: swatch := AddonIconButton {
         private property <bool> selected: SettingsBridge.accent_color == i;
