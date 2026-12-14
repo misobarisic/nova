@@ -44,6 +44,23 @@ fn canvas_clearance(clearance: f64, height: f64, top: f64, bottom: f64) -> f64 {
     unit(1.0 - (height * (1.0 - unit(clearance)) - top) / content)
 }
 
+/// Crop (panscan) and zoom scale the video past the window, and mpv then
+/// reports negative margins and lays subtitles out on that oversized frame,
+/// so a bottom line sits in the part that is cut off. Map a position meant
+/// for the visible window onto the frame. Letterboxed and fitted video keep
+/// their position as is.
+fn visible_position(pos: f64, height: f64, top: f64, bottom: f64) -> f64 {
+    let frame = height - top - bottom;
+    if !(pos.is_finite() && height.is_finite() && top.is_finite() && bottom.is_finite())
+        || height <= 0.0
+        || frame <= 0.0
+        || (top >= 0.0 && bottom >= 0.0)
+    {
+        return pos;
+    }
+    ((pos / 100.0 * height - top) / frame * 100.0).clamp(0.0, 150.0)
+}
+
 fn effective_clearance(mpv: &Mpv, clearance: f64) -> f64 {
     let native_ass = mpv
         .get_property::<String>("current-tracks/sub/codec")
@@ -114,6 +131,12 @@ impl SubtitlePosition {
             // Lower sub-pos values sit higher; keep whichever lift is larger.
             desired = desired.min(position(base, effective_clearance(mpv, self.offer), 1.0));
         }
+        desired = visible_position(
+            desired,
+            mpv.get_property::<f64>("osd-dimensions/h").unwrap_or(0.0),
+            mpv.get_property::<f64>("osd-dimensions/mt").unwrap_or(0.0),
+            mpv.get_property::<f64>("osd-dimensions/mb").unwrap_or(0.0),
+        );
         if (desired - current).abs() > 0.001 {
             mpv.set_property("sub-pos", desired)?;
             // Retain the value accepted by mpv (older builds may round).
@@ -150,6 +173,21 @@ mod tests {
         assert_eq!(canvas_clearance(0.25, 720.0, 180.0, 180.0), 0.0);
         assert_eq!(canvas_clearance(0.1, 844.0, 300.0, 300.0), 0.0);
         assert_eq!(canvas_clearance(0.25, 0.0, 0.0, 0.0), 0.25);
+    }
+
+    #[test]
+    fn cropped_video_keeps_subtitles_on_the_visible_window() {
+        // Fitted or letterboxed video: unchanged.
+        assert_eq!(visible_position(100.0, 1080.0, 0.0, 0.0), 100.0);
+        assert_eq!(visible_position(95.0, 1080.0, 120.0, 120.0), 95.0);
+        // A 2340x1080 phone cropping 16:9 video: the frame is 1316 tall and
+        // overflows 118 px at each edge. The window's bottom maps to ~91%.
+        let bottom = visible_position(100.0, 1080.0, -118.0, -118.0);
+        assert!((bottom - (1080.0 + 118.0) / 1316.0 * 100.0).abs() < 1e-9);
+        let top = visible_position(0.0, 1080.0, -118.0, -118.0);
+        assert!((top - 118.0 / 1316.0 * 100.0).abs() < 1e-9);
+        // Unknown dimensions (no video yet) leave the position alone.
+        assert_eq!(visible_position(100.0, 0.0, -10.0, -10.0), 100.0);
     }
 
     #[test]
