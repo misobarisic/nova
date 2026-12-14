@@ -29,11 +29,13 @@ export component AboutModule inherits Window {
         update_checks_enabled <=> AboutBridge.update_checks_enabled;
         update_is_development <=> AboutBridge.update_is_development;
         update_automatic <=> AboutBridge.update_automatic;
+        update_beta <=> AboutBridge.update_beta;
         update_status <=> AboutBridge.update_status;
         update_available <=> AboutBridge.update_available;
         update_latest_version <=> AboutBridge.update_latest_version;
         update_check_requested() => { AboutBridge.update_check_requested(); }
         update_automatic_changed(v) => { AboutBridge.update_automatic_changed(v); }
+        update_beta_changed(v) => { AboutBridge.update_beta_changed(v); }
         update_release_requested() => { AboutBridge.update_release_requested(); }
         home_picked() => { AboutBridge.home_picked(); }
         back_picked() => { AboutBridge.back_picked(); }

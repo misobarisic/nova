@@ -31,11 +31,13 @@ export component AboutPage inherits Rectangle {
     in property <bool> update_checks_enabled: false;
     in property <bool> update_is_development: true;
     in property <bool> update_automatic: true;
+    in property <bool> update_beta: false;
     in property <int> update_status: 0;
     in property <bool> update_available: false;
     in property <string> update_latest_version: "";
     callback update_check_requested();
     callback update_automatic_changed(bool);
+    callback update_beta_changed(bool);
     callback update_release_requested();
     private property <int> about_action: 0;
     in property <int> system_back_request;
@@ -54,17 +56,18 @@ export component AboutPage inherits Rectangle {
     private property <length> selected_source_top;
     private property <length> selected_source_bottom;
     // About's actions keep their numbers (0 Licenses, 1 automatic checks,
-    // 2 Check for updates, 3 the available release) but are drawn Updates
-    // first, so Up/Down walk the drawn order and skip what is not shown.
-    function about_pos(a: int) -> int { return a == 2 ? 0 : a == 3 ? 1 : a == 1 ? 2 : 3; }
-    function about_at(p: int) -> int { return p == 0 ? 2 : p == 1 ? 3 : p == 2 ? 1 : 0; }
+    // 2 Check for updates, 3 the available release, 4 the beta channel) but
+    // are drawn Updates first, so Up/Down walk the drawn order and skip what
+    // is not shown.
+    function about_pos(a: int) -> int { return a == 2 ? 0 : a == 3 ? 1 : a == 1 ? 2 : a == 4 ? 3 : 4; }
+    function about_at(p: int) -> int { return p == 0 ? 2 : p == 1 ? 3 : p == 2 ? 1 : p == 3 ? 4 : 0; }
     function about_usable(a: int) -> bool {
-        return a == 0 || (root.update_checks_enabled && (a == 2 || (a == 3 && root.update_available) || (a == 1 && !root.update_is_development)));
+        return a == 0 || (root.update_checks_enabled && (a == 2 || a == 4 || (a == 3 && root.update_available) || (a == 1 && !root.update_is_development)));
     }
     function about_candidate(p: int, direction: int) -> int {
-        return p < 0 || p > 3 ? -1 : root.about_usable(root.about_at(p)) ? p
-            : p + direction < 0 || p + direction > 3 ? -1 : root.about_usable(root.about_at(p + direction)) ? p + direction
-            : p + 2 * direction < 0 || p + 2 * direction > 3 ? -1 : root.about_usable(root.about_at(p + 2 * direction)) ? p + 2 * direction : -1;
+        return p < 0 || p > 4 ? -1 : root.about_usable(root.about_at(p)) ? p
+            : p + direction < 0 || p + direction > 4 ? -1 : root.about_usable(root.about_at(p + direction)) ? p + direction
+            : p + 2 * direction < 0 || p + 2 * direction > 4 ? -1 : root.about_usable(root.about_at(p + 2 * direction)) ? p + 2 * direction : -1;
     }
     // Moves the selection; false at either end.
     function step_about(direction: int) -> bool {
@@ -226,6 +229,7 @@ export component AboutPage inherits Rectangle {
                     else if root.about_action == 1 && root.update_checks_enabled && !root.update_is_development { root.update_automatic_changed(!root.update_automatic); }
                     else if root.about_action == 2 && root.update_checks_enabled && root.update_status != 1 { root.update_check_requested(); }
                     else if root.about_action == 3 && root.update_available { root.update_release_requested(); }
+                    else if root.about_action == 4 && root.update_checks_enabled { root.update_beta_changed(!root.update_beta); }
                 }
                 else if (root.kb_zone != 2 && root.source_index < root.license_sources.length) {
                     root.license_source_requested(root.license_sources[root.source_index].url);
@@ -424,6 +428,16 @@ export component AboutPage inherits Rectangle {
                                 enabled: root.active && !root.licenses_open && !root.update_is_development;
                                 focused: root.kb_zone == 1 && root.about_action == 1 && root.kb_active;
                                 toggled => { root.about_action = 1; root.update_automatic_changed(!root.update_automatic); }
+                            }
+                            ToggleRow {
+                                title: @tr("Beta channel");
+                                subtitle: root.update_beta
+                                    ? @tr("Turning this off keeps the installed version until a newer stable one.")
+                                    : @tr("Get new versions earlier. They can have more bugs.");
+                                checked: root.update_beta;
+                                enabled: root.active && !root.licenses_open;
+                                focused: root.kb_zone == 1 && root.about_action == 4 && root.kb_active;
+                                toggled => { root.about_action = 4; root.update_beta_changed(!root.update_beta); }
                             }
                         }
                         Rectangle { height: root.update_checks_enabled ? 8px : 0px; }

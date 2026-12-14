@@ -103,6 +103,11 @@ short commit hash, with `-dirty` for local source changes.
 
 Keep the root Cargo version at the last release between tags. To prepare a
 release, bump it and tag that commit `v<version>`; tagged CI rejects a mismatch.
+Beta versions are `0.0.N-beta.1`, `-beta.2` and so on, followed by the stable
+`0.0.N`. CI publishes their tags as GitHub pre-releases, which only installs
+with **About → Beta channel** turned on are offered; those also get the stable
+versions. Never reuse a published number for a beta: `0.0.N-beta.1` is older than
+`0.0.N`.
 Android's version name and installation code are derived from that version;
 packaging reserves an installation epoch to keep current releases newer than
 older placeholder builds. See the project map for the version-code scheme.

@@ -74,6 +74,11 @@ class TriggerContract(unittest.TestCase):
             self.assertFalse(any('check-' in item or 'test-' in item for item in dependencies))
         self.assertIn('needs: [android-package, linux-build, windows-build]', definitions['release'])
 
+    def test_beta_tags_never_become_the_latest_release(self):
+        release = jobs(self.source)['release']
+        self.assertIn("prerelease: ${{ contains(github.ref_name, '-') }}", release)
+        self.assertIn("make_latest: ${{ !contains(github.ref_name, '-') }}", release)
+
     def test_source_discovery_and_native_steps_remain_separate(self):
         definitions = jobs(self.source)
         for directory in ('.github/scripts', 'android', 'scripts/tests'):

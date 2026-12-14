@@ -7525,6 +7525,15 @@ msgstr "Pogledajte što je novo"
 msgid "Check automatically"
 msgstr "Provjeravaj automatski"
 
+msgid "Beta channel"
+msgstr "Beta kanal"
+
+msgid "Get new versions earlier. They can have more bugs."
+msgstr "Nove verzije stižu ranije, ali mogu imati više grešaka."
+
+msgid "Turning this off keeps the installed version until a newer stable one."
+msgstr "Ako ovo isključite, instalirana verzija ostaje do novije stabilne."
+
 msgid "Crates and media components in this build"
 msgstr "Paketi i medijske komponente u ovoj verziji"
 

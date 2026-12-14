@@ -94,6 +94,16 @@ mod tests {
     }
 
     #[test]
+    fn beta_tags_are_releases_of_their_own_version() {
+        let beta = Some("v0.0.90-beta.1");
+        let info = resolve("0.0.90-beta.1", beta, Some("abc12345"), beta, false);
+        assert_eq!(info.display, "v0.0.90-beta.1");
+        assert_eq!(info.base, "0.0.90-beta.1");
+        assert!(info.release);
+        assert!(!resolve("0.0.90", beta, Some("abc12345"), beta, false).release);
+    }
+
+    #[test]
     fn only_clean_matching_tags_are_releases() {
         assert!(
             resolve(

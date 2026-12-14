@@ -78,6 +78,10 @@ impl Host for NovaHost {
         self.with(|app| app.set_update_automatic(enabled));
     }
 
+    fn set_beta(&self, enabled: bool) {
+        self.with(|app| app.set_update_beta(enabled));
+    }
+
     fn set_notice_visible(&self, visible: bool) {
         self.with(|app| app.set_update_notice_visible(visible));
     }
@@ -154,6 +158,8 @@ pub(super) fn install(app: &AppWindow) -> slint::Timer {
     app.on_update_check_requested(move || u.check(true));
     let u = updater.clone();
     app.on_update_automatic_changed(move |enabled| u.set_automatic(enabled));
+    let u = updater.clone();
+    app.on_update_beta_changed(move |enabled| u.set_beta(enabled));
     let u = updater.clone();
     app.on_update_release_requested(move || u.release_requested());
     let u = updater.clone();

@@ -571,10 +571,27 @@ jobs:
           # Preserve the release ZIP instead of extracting its executable/DLLs.
           skip-decompress: true
 
+      # A stable release's notes cover everything since the last stable one;
+      # on its own GitHub may start them at the last beta.
+      - name: Find the previous stable release
+        id: previous
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" && [[ "$tag" != "$GITHUB_REF_NAME" ]]; then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub release
         uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228 # v3.0.2
         with:
           name: Nova ${{ github.ref_name }}
+          # v0.0.N-beta.M goes to the beta channel only: installs on the stable
+          # channel ask GitHub for the latest release, which never is a beta.
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
           generate_release_notes: true
+          previous_tag: ${{ steps.previous.outputs.tag }}
           fail_on_unmatched_files: true
           files: dist/*
