@@ -2085,8 +2085,11 @@ export component AppWindow inherits Window {
     // They take the same pane as the Settings section that opened them
     // (right of the rail, beside the wide More index) instead of covering
     // the whole window, so every Settings destination shares one geometry.
+    // Data and Logs opened straight from the More index leave the More page
+    // itself showing (no section is picked), so its split index counts too:
+    // otherwise they covered the index that a Settings route keeps.
     private property <length> settings_overlay_x: more_content_host.visible
-        ? root.more_rail_width + (root.more_index_beside ? root.more_index_width : 0px) : 0px;
+        ? root.more_rail_width + (root.more_index_beside || (root.more_open && root.more_two_pane && !root.profiles_require_selection) ? root.more_index_width : 0px) : 0px;
     // Destination ID highlighted in the index ("" = blank right pane).
     in-out property <string> more_selected: "";
     // Settings mounted as one section from the index rather than its overview.
