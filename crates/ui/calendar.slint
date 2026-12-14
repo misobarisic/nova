@@ -492,7 +492,7 @@ export component CalendarPage inherits Rectangle {
     changed week-selected => { root.tv-day = root.week-selected; root.tv-release = 0; }
     function tv-reveal(y: length, h: length) {
         let top = releases-scroll.absolute-position.y + 12px;
-        let bottom = releases-scroll.absolute-position.y + releases-scroll.visible-height - 12px;
+        let bottom = releases-scroll.absolute-position.y + releases-scroll.visible-height - root.safe-bottom - TvFocus.legend-reserve;
         if y < top { releases-scroll.content-y += top - y; }
         else if y + h > bottom { releases-scroll.content-y -= y + h - bottom; }
     }
@@ -751,7 +751,7 @@ export component CalendarPage inherits Rectangle {
                 // TV (tv.html): the week strip, the selected day's wide
                 // cards and the releases after it.
                 if InterfaceStyle.tv: VerticalLayout {
-                    alignment: start; spacing: 40px; padding-left: 24px; padding-top: 16px; padding-bottom: 32px;
+                    alignment: start; spacing: 40px; padding-left: 24px; padding-top: 16px; padding-bottom: 32px + root.safe-bottom + TvFocus.legend-reserve;
                     HorizontalLayout { spacing: 18px; height: 150px; for item[index] in root.week_cells: PlannerDay { tv-focused: root.kb_active && root.tv-zone == 1 && root.tv-day == index; reveal(y,h) => { root.tv-reveal(y,h); } item: item; week: true; picked(day) => { root.day_picked(day); } } }
                     TvReleaseRow {
                         heading: root.day_title; note: root.rows.length > 0 ? @tr("{n} episode" | "{n} episodes" % root.rows.length) : "";
@@ -822,15 +822,6 @@ export component CalendarPage inherits Rectangle {
                 }
             }
         }
-    }
-    // TV: the remote legend for whatever holds the focus (tv.html), bottom
-    // right; the header's chips own the top.
-    if InterfaceStyle.tv && root.kb_active && !root.tools-open && root.tv-zone >= 0: TvLegend {
-        x: parent.width - self.width - root.safe-right - 48px;
-        y: parent.height - self.height - root.safe-bottom - 32px;
-        keys: root.tv-zone == 1 ? [{ key: @tr("OK"), label: @tr("Show day") }, { key: "↓", label: @tr("Episodes") }]
-            : root.tv-zone == 0 ? [{ key: @tr("OK"), label: @tr("Select") }]
-            : [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }];
     }
     if root.tools-open: tools-panel := Rectangle {
         function reveal(y: length,h: length) {
@@ -912,7 +903,7 @@ export component CalendarPage inherits Rectangle {
         y: root.height - self.height - root.safe-bottom - 24px;
         keys: root.tv-zone < 0 ? [{ key: @tr("OK"), label: @tr("Go") }, { key: "→", label: @tr("Close") }]
             : root.tv-zone == 1 ? [{ key: @tr("OK"), label: @tr("Show day") }, { key: "↓", label: @tr("Episodes") }]
-            : root.tv-zone == 2 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }]
+            : root.tv-zone >= 2 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("Back") }]
             : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Back") }];
     }
     MenuSheet {

@@ -682,11 +682,12 @@ export component DetailPage {
         if (!root.kb_active || root.kb_zone != 4) { return; }
         let top = item_y - det_scroll.absolute-position.y;
         let pad = 96px;
+        let pad_bottom = InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve : pad;
         let min_y = Math.min(0px, det_scroll.height - det_scroll.content-height);
         if (top < pad) {
             det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y + pad - top));
-        } else if (top + item_h > det_scroll.height - pad) {
-            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y - (top + item_h - det_scroll.height + pad)));
+        } else if (top + item_h > det_scroll.height - pad_bottom) {
+            det_scroll.content-y = Math.max(min_y, Math.min(0px, det_scroll.content-y - (top + item_h - det_scroll.height + pad_bottom)));
         }
     }
 
@@ -1733,7 +1734,7 @@ export component DetailPage {
                     width: 100%;
                     padding-left: (root.narrow ? 20px : 64px) + safe-left;
                     padding-right: (root.narrow ? 20px : 64px) + safe-right;
-                    padding-bottom: 16px;
+                    padding-bottom: 16px + (InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve : 0px);
                     spacing: 12px;
                     // Never distribute leftover viewport height here: with
                     // default stretch alignment and all-zero child stretches,

@@ -5,7 +5,7 @@
 // across a room. Place it as the last child of the element it rings with
 // `x: -7px; y: -7px; width: parent.width + 14px; height: parent.height + 14px;`
 // (ring + gap on each side) so it grows outward and nothing inside moves.
-import { Theme, NovaTheme, Effects } from "@NovaUiShared";
+import { Theme, NovaTheme, Effects, InterfaceStyle } from "@NovaUiShared";
 
 export component TvFocusRing inherits Rectangle {
     in property <bool> shown: false;
@@ -40,6 +40,11 @@ export global TvFocus {
     out property <float> card-scale: Effects.reduced ? 1.0 : 1.1;
     out property <float> control-scale: NovaTheme.focus-scale;
     out property <duration> duration: NovaTheme.anim-focus;
+    out property <length> legend-height: 46px;
+    // Room a page keeps free above its safe bottom edge so the focused item
+    // never sits under the bottom-right legend: the plate, its 24px offset and
+    // a 12px gap. 0 without the TV interface, which has no legend.
+    out property <length> legend-reserve: InterfaceStyle.tv ? root.legend-height + 36px : 0px;
 }
 
 // One key of the TV remote legend: the key cap ("OK", "Hold OK", "Back")
@@ -55,7 +60,7 @@ export struct TvLegendKey {
 export component TvLegend inherits Rectangle {
     in property <[TvLegendKey]> keys;
     width: row.preferred-width;
-    height: 46px;
+    height: TvFocus.legend-height;
     border-radius: NovaTheme.r-md;
     background: Theme.current.artwork_canvas.transparentize(0.14);
     row := HorizontalLayout {

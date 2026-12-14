@@ -1118,6 +1118,21 @@ export component DetailEpisodesModule inherits Window {
                     property <length> still_inset: InterfaceStyle.tv ? 18px : 12px;
                     property <length> text_gap: InterfaceStyle.tv ? 14px : 10px;
                     property <bool> kb_focused: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 2 && DetailBridge.kb_ep == i;
+                    // TV: the shell's D-pad nudge is shorter than a card row, so
+                    // bring the focused card fully between the pinned toolbar and
+                    // the remote legend.
+                    changed kb_focused => {
+                        if (InterfaceStyle.tv && self.kb_focused) {
+                            let top = root.viewport_top + episode_toolbar.height + 24px;
+                            let bottom = DetailBridge.viewport_height - DetailBridge.safe-bottom - TvFocus.legend-reserve;
+                            let y = self.absolute-position.y;
+                            if (y + self.height > bottom) {
+                                DetailContent.restore_scroll_y(DetailContent.scroll_y() + bottom - y - self.height);
+                            } else if (y < top) {
+                                DetailContent.restore_scroll_y(DetailContent.scroll_y() + top - y);
+                            }
+                        }
+                    }
                     property <bool> up_next: DetailBridge.up_next_id != "" && e.id == DetailBridge.up_next_id;
                     // A short tail below the text separates grid rows.
                     height: root.boxed ? Math.max(InterfaceStyle.tv ? 280px : 240px, self.width * 0.43)

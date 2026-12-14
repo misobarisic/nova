@@ -1,5 +1,5 @@
 import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, NovaTheme, SettingsStyle } from "@NovaUiShared";
-import { TvLegend } from "tv-focus.slint";
+import { TvFocus, TvLegend } from "tv-focus.slint";
 // Reduced effects (Settings → Display) drop shadows.
 import { Effects } from "@NovaUiShared";
 import { Cinema } from "@NovaUiBase/cinema.slint";
@@ -443,7 +443,7 @@ export component DownloadsPage inherits Rectangle {
     private property <int> tv-filter: 0;
     function tv-reveal(y: length, h: length) {
         let top = groups-scroll.absolute-position.y + download_controls.preferred-height + 28px;
-        let bottom = groups-scroll.absolute-position.y + groups-scroll.visible-height - 20px;
+        let bottom = groups-scroll.absolute-position.y + groups-scroll.visible-height - (InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve : 20px);
         if y < top { groups-scroll.content-y += top - y; }
         else if y + Math.min(h, bottom - top) > bottom { groups-scroll.content-y -= y + Math.min(h, bottom - top) - bottom; }
     }
@@ -452,7 +452,7 @@ export component DownloadsPage inherits Rectangle {
     private property <string> tv-page-target;
     function tv-page-error(y: length, h: length, d: int) {
         let top = groups-scroll.absolute-position.y + download_controls.preferred-height + 28px;
-        let bottom = groups-scroll.absolute-position.y + groups-scroll.visible-height - 20px;
+        let bottom = groups-scroll.absolute-position.y + groups-scroll.visible-height - (InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve : 20px);
         let step = Math.max(44px, (bottom - top) * 0.8);
         if d > 0 && y + h > bottom + 1px { groups-scroll.content-y -= Math.min(step, y + h - bottom); }
         else if d < 0 && y < top - 1px { groups-scroll.content-y += Math.min(step, top - y); }
@@ -662,7 +662,7 @@ export component DownloadsPage inherits Rectangle {
             width: 100%; alignment: start;
             padding: 18px; padding-left: 18px + root.safe-left;
             padding-right: 18px + root.safe-right + (root.side-panel ? root.panel-width + root.panel-gap : 0px);
-            padding-bottom: 28px + root.safe-bottom;
+            padding-bottom: 28px + root.safe-bottom + TvFocus.legend-reserve;
             spacing: 0px;
             Rectangle {
                 visible: root.scrolling_landscape;

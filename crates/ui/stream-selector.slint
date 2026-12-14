@@ -3,7 +3,7 @@ import { InterfaceStyle, PartyBridge, RemoteBridge, Theme, Anim, StreamRow, Shee
 
 import { Spinner } from "std-widgets.slint";
 import { NvFocusRing, NvChip } from "nv-controls.slint";
-import { TvLegend } from "tv-focus.slint";
+import { TvFocus, TvLegend } from "tv-focus.slint";
 import { PillButton } from "settings-controls.slint";
 import { MenuSheet } from "menusheet.slint";
 import { CardMenu } from "title-menu.slint";
@@ -1309,7 +1309,7 @@ export component StreamSelector inherits Rectangle {
                 x: root.safe-left + (root.tv_panel ? root.tv_back_column : root.artwork_width) + root.margin;
                 y: root.artwork_layout ? root.safe-top + 24px : root.header_height;
                 width: root.usable_width - root.artwork_width - 2 * root.margin - root.tv_back_column;
-                height: root.scrolling_landscape ? self.preferred-height : root.height - self.y - root.safe-bottom - 12px;
+                height: root.scrolling_landscape ? self.preferred-height : root.height - self.y - root.safe-bottom - Math.max(12px, TvFocus.legend-reserve);
                 min-width: 0px;
                 spacing: root.short ? 8px : (root.narrow ? 12px : 16px);
                 stream_heading := HorizontalLayout {

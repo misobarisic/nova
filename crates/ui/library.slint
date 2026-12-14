@@ -772,6 +772,9 @@ export component LibraryPage {
         }
     }
 
+    // TV: the part of the scroll viewport the remote legend floats over (the
+    // viewport already ends 18px above the window's bottom edge).
+    property <length> legend_space: InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve - 18px : 0px;
     // Grid captions are two lines: the title, then one fact or year · type.
     property <length> card-height: root.list_view ? (InterfaceStyle.tv ? 180px : 140px) : root.item-width * 3 / 2 + (InterfaceStyle.tv ? 84px : 56px);
     property <length> row_stride: root.card-height + root.item-gap;
@@ -824,8 +827,8 @@ export component LibraryPage {
         // Mid-glide, measure from where the glide lands, so a held D-pad
         // never leaves the focused row below the fold.
         let vy = glide_timer.running ? root.glide_target : lib_scroll.content-y;
-        let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
-        let min_y = Math.min(0px, vh - lib_scroll.content-height);
+        let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space);
+        let min_y = Math.min(0px, lib_scroll.visible-height - lib_scroll.content-height);
         if (top < root.header_cover - vy) {
             root.glide_scroll_y(root.header_cover - top);
         } else if (bot > vh - vy) {
@@ -1136,7 +1139,7 @@ export component LibraryPage {
                         // Keep the first row's pointer hover lift inside the
                         // ScrollView's clip, just like Home's landing rails.
                         padding-top: root.grid-top;
-                        padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
+                        padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space;
                         alignment: start;
 
                     library_grid := GridLayout {

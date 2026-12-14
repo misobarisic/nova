@@ -280,7 +280,7 @@ export component TvSearchPanel inherits Rectangle {
     property <int> cols: Math.max(1, Math.floor((root.results-w + root.card-gap) / (root.card-w + root.card-gap)));
     property <int> focus-row: Math.floor(root.ri / root.cols);
     property <length> grid-top: root.top-inset + (root.compact ? 64px : 80px);
-    property <int> rows-fit: Math.max(1, Math.floor((root.height - root.grid-top - root.bottom-inset) / root.row-h));
+    property <int> rows-fit: Math.max(1, Math.floor((root.height - root.grid-top - root.bottom-inset - TvFocus.legend-height - 12px) / root.row-h));
     property <int> first-row: Math.max(0, root.focus-row - root.rows-fit + 1);
     changed results => {
         root.ri = Math.max(0, Math.min(root.ri, root.results.length - 1));

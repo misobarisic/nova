@@ -1567,6 +1567,9 @@ export component DiscoverPage {
     // the grid below) plus the item gap, matching the preload math below.
     // It changes with the column count, so it stays a live property.
     property <length> row_stride: root.item-width * 3 / 2 + (InterfaceStyle.tv ? 104px : 72px) + root.item-gap;
+    // TV: the part of the scroll viewport the remote legend floats over (the
+    // viewport already ends 18px above the window's bottom edge).
+    property <length> legend_space: InterfaceStyle.tv ? root.safe-bottom + TvFocus.legend-reserve - 18px : 0px;
     // Keep the focused card on screen. Reads the live scroll
     // metrics (sv_*) and steers through scroll_y: each mounted scroll
     // mirrors its viewport into scroll_y and applies scroll_y back via
@@ -1586,8 +1589,8 @@ export component DiscoverPage {
         // Mid-glide, measure from where the glide lands, so a held D-pad
         // never leaves the focused row below the fold.
         let vy = glide_timer.running ? root.glide_target : root.display_scroll_y;
-        let vh = root.sv_vh - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px);
-        let min_y = Math.min(0px, vh - root.sv_vph);
+        let vh = root.sv_vh - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space);
+        let min_y = Math.min(0px, root.sv_vh - root.sv_vph);
         if (top < root.header_cover - vy) {
             root.glide_scroll_y(root.header_cover - top);
         } else if (bot > vh - vy) {
@@ -1886,7 +1889,7 @@ export component DiscoverPage {
                     // a layout directly inside their ScrollViews.)
                     width: 100%;
                     spacing: 12px;
-                    padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
+                    padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space;
 
                 Rectangle { height: fix_header.height; }
 
@@ -2135,7 +2138,7 @@ export component DiscoverPage {
         VerticalLayout {
             width: 100%;
             spacing: 12px;
-            padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : 0px;
+            padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space;
 
             Rectangle { height: and_header.height; }
 
