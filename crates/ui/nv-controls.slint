@@ -219,7 +219,9 @@ export component NvStatusPill inherits Rectangle {
     in property <int> status;
     in property <length> max-width-cap: 1000px;
     property <int> index: Math.max(0, Math.min(5, root.status));
-    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped, Theme.current.accent][root.index];
+    property <color> hue: [NovaTheme.st-watching, NovaTheme.st-completed, NovaTheme.st-plan, NovaTheme.st-hold, NovaTheme.st-dropped, Theme.current.accent_pressed][root.index];
+    // A custom status fills with the accent's pressed shade: the bright mark
+    // is under 4.5:1 behind the violet accent's white ink.
     property <bool> quiet: !InterfaceStyle.tv;
     // Narrow posters (three phone columns) tighten the dot and padding.
     property <bool> compact: root.quiet && root.max-width-cap < 110px;
