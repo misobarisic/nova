@@ -221,6 +221,9 @@ export component IndexGroup inherits Rectangle {
     vertical-stretch: 0;
     background: InterfaceStyle.tv ? transparent : Theme.current.card;
     border-radius: InterfaceStyle.tv ? 0px : Theme.card_corner_radius;
+    // True black has no raised surface: an outline keeps the group's edge.
+    border-width: Theme.true_black && !InterfaceStyle.tv ? 1px : 0px;
+    border-color: Theme.current.border_soft;
     clip: true;
     height: Math.max(0px, rows.preferred-height - root.lift);
     rows := VerticalLayout {
@@ -254,8 +257,8 @@ export component IndexTile inherits Rectangle {
     background: (touch.has-hover || touch.feedback-active) && root.interactive ? Theme.current.control_hover : Theme.current.card;
     animate background { duration: Anim.hover_fast; }
     // Inside the ring like the rows: the scroller clips the page edges.
-    border-width: SettingsStyle.keyboard-mode && root.focused ? 2px : 0px;
-    border-color: Theme.current.focus_ring;
+    border-width: SettingsStyle.keyboard-mode && root.focused ? 2px : Theme.true_black ? 1px : 0px;
+    border-color: SettingsStyle.keyboard-mode && root.focused ? Theme.current.focus_ring : Theme.current.border_soft;
     accessible-role: button;
     accessible-id: root.destination-id;
     accessible-label: root.title;

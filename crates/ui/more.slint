@@ -538,6 +538,7 @@ export component MorePage inherits Rectangle {
                     vertical-stretch: 0;
                     // Cinema: the raised surface without a border, like the groups.
                     background: Theme.current.card; border-radius: Theme.card_corner_radius;
+                    border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
                     HorizontalLayout {
                         // Zero spacing: inactive profiles leave empty slots.
                         padding-top: 14px; padding-bottom: 14px; padding-left: 16px; padding-right: 16px;
