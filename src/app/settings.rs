@@ -571,6 +571,7 @@ impl Bridge {
             app.set_anim_hover(settings.anim_hover);
             app.set_anim_player(settings.anim_player);
             app.set_anim_nav_slide(settings.anim_nav_slide);
+            app.set_anim_content(settings.anim_content);
             let mode =
                 read_json::<nova_config::InterfaceMode>("interface_mode").unwrap_or_default();
             app.set_interface_mode_index(mode.index());
@@ -638,6 +639,7 @@ impl Bridge {
             anim.set_hover(settings.anim_hover);
             anim.set_player(settings.anim_player);
             anim.set_nav_slide(settings.anim_nav_slide);
+            anim.set_content(settings.anim_content);
         }
     }
 
@@ -725,10 +727,15 @@ impl Bridge {
                         } else {
                             format_disk_usage(bytes, files).into()
                         };
+                        // MiB for the storage meters on Caches and Network.
+                        let used_mb = bytes as f32 / (1024.0 * 1024.0);
+                        let settings_ui = app.global::<crate::SettingsBridge>();
                         if torrent && torrent_cache_dir() == path {
                             app.set_torrent_disk_usage(text);
+                            settings_ui.set_torrent_disk_used_mb(used_mb);
                         } else if !torrent && poster_cache_dir() == path {
                             app.set_cache_disk_usage(text);
+                            settings_ui.set_cache_disk_used_mb(used_mb);
                         }
                     }
                 });
@@ -946,6 +953,7 @@ impl Bridge {
                 anim_hover: app.get_anim_hover(),
                 anim_player: app.get_anim_player(),
                 anim_nav_slide: app.get_anim_nav_slide(),
+                anim_content: app.get_anim_content(),
                 language: Language::from_index(app.get_language_index()),
             }
         };

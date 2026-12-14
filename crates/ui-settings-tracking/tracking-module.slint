@@ -1,6 +1,7 @@
 import { SettingsBridge, SettingsContent, SettingsSync, Theme, SettingsStyle } from "@NovaUiShared";
 
-import { SettingsInput } from "../ui/settings-controls.slint";
+import { SettingsInput, SettingsNote } from "../ui/settings-controls.slint";
+import { SettingsGroup, SettingsFieldRow } from "@NovaUiBase/account-list.slint";
 import { SettingSyncBadge } from "../ui/settings-sync.slint";
 
 import { TrackingSettings } from "../ui/tracking.slint";
@@ -33,7 +34,7 @@ export component SettingsTrackingModule inherits Window {
         }
     }
     body_layout := VerticalLayout {
-        width: 100%; height: 100%; spacing: 24px;
+        width: 100%; height: 100%; spacing: 0px;
         alignment: start;
         tracking_settings := TrackingSettings {
 
@@ -57,48 +58,48 @@ export component SettingsTrackingModule inherits Window {
             ListServiceSettings { service: 2; blur: SettingsContent.tracking_blur; changed input_focused => { root.trakt_focused = self.input_focused; } }
             tmdb_card := TrackingAccountCard {
                 title: "TMDB";
-                // Tracking keyboard zone: card 6 (header 60, key field 61).
+                // Tracking keyboard zone: card 6 (row 60, key field 61).
                 kb-card: 6;
-                status: SettingsBridge.tmdb_api_key == "" ? @tr("Not configured") : @tr("Configured");
+                status: SettingsBridge.tmdb_api_key == "" ? @tr("Similar titles and Because you watched") : @tr("Configured");
+                action: SettingsBridge.tmdb_api_key == "" ? @tr("Add key") : "";
                 logo: @image-url("../../assets/tmdb-logo-square.svg");
-                show_watermark: false;
-                brand_color: #174558;
-                brand_dark: #102b3b;
                 toggled => {
                     if !self.expanded && root.tmdb_focused {
                         root.tmdb_focused = false;
                         SettingsContent.focus_shell();
                     }
                 }
-                VerticalLayout {
-                    alignment: start; spacing: 12px;
-                    if SettingsSync.enabled: SettingSyncBadge {
-                        setting_key: "tmdb_api_key";
-                        setting_title: @tr("TMDB recommendations");
-                        max-width: Math.min(self.preferred-width, parent.width);
+                SettingsGroup {
+                    label: @tr("API key");
+                    note: @tr("Use TMDB for Similar titles and Because you watched. Leave the key empty to use installed metadata sources.");
+                    if SettingsSync.enabled: SettingsFieldRow {
+                        SettingSyncBadge {
+                            setting_key: "tmdb_api_key";
+                            setting_title: @tr("TMDB recommendations");
+                            max-width: Math.min(self.preferred-width, parent.width);
+                        }
                     }
-                    Text {
-                        text: @tr("Use TMDB for Similar titles and Because you watched. Leave the key empty to use installed metadata sources.");
-                        color: Theme.current.text_secondary; font-size: 14px; wrap: word-wrap;
-                    }
-                    tmdb_key := SettingsInput {
-                        property <bool> kb-row: SettingsContent.trk_focused(61); border-width: self.kb-row ? 2px : 1px; border-color: self.kb-row || (self.has-focus && SettingsStyle.keyboard-mode) ? Theme.current.focus_ring : Theme.current.control_border; 
-                        property <int> act: SettingsContent.kb_trk_act;
-                        changed act => { if self.kb-row { self.focus(); } }
-                        text <=> SettingsBridge.tmdb_api_key;
-                        placeholder-text: @tr("TMDB API key (v3)");
-                        input-type: password;
-                        changed has-focus => { root.tmdb_focused = self.has-focus; }
-                        edited(value) => { SettingsBridge.tmdb_api_key = value; SettingsBridge.settings_edited("tmdb_api_key"); }
-                        accepted(value) => { SettingsBridge.tmdb_api_key = value; SettingsBridge.settings_edited("tmdb_api_key"); SettingsContent.focus_shell(); }
+                    SettingsFieldRow {
+                        tmdb_key := SettingsInput {
+                            horizontal-stretch: 1;
+                            property <bool> kb-row: SettingsContent.trk_focused(61); border-width: self.kb-row ? 2px : 1px; border-color: self.kb-row || (self.has-focus && SettingsStyle.keyboard-mode) ? Theme.current.focus_ring : Theme.current.control_border;
+                            property <int> act: SettingsContent.kb_trk_act;
+                            changed act => { if self.kb-row { self.focus(); } }
+                            text <=> SettingsBridge.tmdb_api_key;
+                            placeholder-text: @tr("TMDB API key (v3)");
+                            input-type: password;
+                            changed has-focus => { root.tmdb_focused = self.has-focus; }
+                            edited(value) => { SettingsBridge.tmdb_api_key = value; SettingsBridge.settings_edited("tmdb_api_key"); }
+                            accepted(value) => { SettingsBridge.tmdb_api_key = value; SettingsBridge.settings_edited("tmdb_api_key"); SettingsContent.focus_shell(); }
+                        }
                     }
                     property <bool> blur: SettingsContent.tracking_blur;
                     changed blur => { tmdb_blur.focus(); root.tmdb_focused = false; }
                     tmdb_blur := FocusScope { width: 0px; height: 0px; }
-                    Text {
-                        text: @tr("This product uses the TMDB API but is not endorsed or certified by TMDB.");
-                        color: Theme.current.text_secondary; font-size: 12px; wrap: word-wrap;
-                    }
+                }
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px;
+                    SettingsNote { text: @tr("This product uses the TMDB API but is not endorsed or certified by TMDB."); }
                 }
             }
         }

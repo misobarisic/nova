@@ -1,7 +1,8 @@
 import { PartyBridge, Theme, InterfaceStyle, SettingsStyle, Anim } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
-import { SettingsCard, SettingsInput, PillButton, MiniSlider, ToggleSwitch } from "settings-controls.slint";
+import { SettingsCard, SettingsInput, PillButton, MiniSlider, ToggleSwitch, SettingsActionRow } from "settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsFieldRow } from "@NovaUiBase/account-list.slint";
 import { IcSync, IcLink, IcCheck, IcMoreHoriz, IcClose } from "icons.slint";
 import { SpeedControl } from "speedcontrol.slint";
 import { SessionPanel, SessionTransportButton, SessionAvatar } from "session-controls.slint";
@@ -349,7 +350,7 @@ export component PartyPage inherits Rectangle {
             width: 100%; spacing: 12px; alignment: start;
             room_header := PageHeader {
                 title: @tr("Watch party");
-                subtitle: PartyBridge.active ? (PartyBridge.is_host ? @tr("You are hosting") : @tr("Watching together")) + (root.people > 0 ? " · " + root.people-text : "") : @tr("Watch together on your own devices");
+                subtitle: PartyBridge.active ? (PartyBridge.is_host ? @tr("You are hosting") : @tr("Watching together")) + (root.people > 0 ? " · " + root.people-text : "") : "";
                 narrow: root.width < 700px; show-back: true;
                 back => { root.back(); }
             }
@@ -371,31 +372,54 @@ export component PartyPage inherits Rectangle {
                 height: root.wide ? Math.max(party_main.preferred-height, party_side.preferred-height)
                     : party_main.preferred-height + 16px + party_side.preferred-height;
                 party_main := VerticalLayout { x: 0px; y: 0px;
-                    width: root.wide ? parent.width - party_side.width - 16px : parent.width;
+                    width: root.wide && PartyBridge.active ? parent.width - party_side.width - 16px : parent.width;
                     height: self.preferred-height; spacing: 12px;
-            if !PartyBridge.active: SessionPanel {
-                VerticalLayout { padding: 16px; spacing: 12px;
-                    PartySectionHeader { label: @tr("Host a party"); people: true; }
-                    Text { text: @tr("Invite friends, then choose a film or episode together. Everyone chooses their own stream."); color: Theme.current.text_secondary; wrap: word-wrap; width: root.main-w; }
-                    create_party := PillButton {
+            // Not in a party: the settings-like start page (start, the one
+            // host choice made before a room exists, and joining).
+            if !PartyBridge.active: VerticalLayout {
+                spacing: 24px;
+                SettingsGroup {
+                    note: @tr("Watch together on your own devices. Everyone picks their own stream.");
+                    create_party := SettingsActionRow {
                         property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 0;
                         changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                         init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        label: @tr("Create party"); primary: true; enabled: !PartyBridge.busy; clicked => { if InterfaceStyle.tv { root.tv-index = 0; } PartyBridge.create(); } }
-                    // The one host choice made before a room exists lives with
-                    // the button that creates it.
-                    Rectangle { height: 1px; background: Theme.current.border_soft; }
-                    PartySwitchRow {
-                        title: @tr("Everyone can control");
-                        description: @tr("Play, pause, seek and pick episodes");
-                        text-width: root.main-w;
-                        party_policy_idle := ToggleSwitch {
-                            property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 12;
+                        focused: self.tv-current;
+                        label: @tr("Start a party");
+                        subtitle: @tr("Invite friends, then choose what to watch together.");
+                        busy: PartyBridge.busy;
+                        clicked => { if InterfaceStyle.tv { root.tv-index = 0; } PartyBridge.create(); }
+                    }
+                    party_policy_idle := SettingsToggleRow {
+                        property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 12;
+                        changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                        init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                        focused: self.tv-current;
+                        title: @tr("Guests can control playback");
+                        subtitle: @tr("Play, pause, seek and pick episodes");
+                        checked: PartyBridge.allow_everyone; enabled: !PartyBridge.busy;
+                        toggled(on) => { if InterfaceStyle.tv { root.tv-index = 12; } PartyBridge.set_allow_everyone(on); }
+                    }
+                }
+                SettingsGroup {
+                    label: @tr("Join");
+                    note: @tr("Paste an invite from your host. Device pairing is not required.");
+                    // Field and button share one line.
+                    SettingsFieldRow {
+                        invite_input := SettingsInput {
+                            horizontal-stretch: 1;
+                            property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 1;
                             changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
                             init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                            name: @tr("Allow everyone to control playback and choose episodes");
-                            checked: PartyBridge.allow_everyone; enabled: !PartyBridge.busy;
-                            toggled => { if InterfaceStyle.tv { root.tv-index = 12; } PartyBridge.set_allow_everyone(self.checked); }
+                            text <=> PartyBridge.input; placeholder-text: @tr("Paste an invite"); enabled: !PartyBridge.busy; accepted(value) => { if value != "" && !PartyBridge.busy { PartyBridge.join(value); } }
+                            focus_changed(value) => { if InterfaceStyle.tv && value { root.tv-index = 1; } }
+                        }
+                        join_party := PillButton {
+                            property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 2;
+                            changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                            init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
+                            horizontal-stretch: 0; roomy: true;
+                            label: PartyBridge.busy ? @tr("Connecting…") : @tr("Join"); primary: true; enabled: !PartyBridge.busy && invite_input.full-text != ""; clicked => { if InterfaceStyle.tv { root.tv-index = 2; } PartyBridge.join(invite_input.full-text); }
                         }
                     }
                 }
@@ -610,29 +634,6 @@ export component PartyPage inherits Rectangle {
                     x: root.wide ? parent.width - self.width : 0px;
                     y: root.wide ? 0px : party_main.height + 16px;
                     height: self.preferred-height; spacing: 12px;
-            if !PartyBridge.active: SessionPanel {
-                VerticalLayout { padding: 16px; spacing: 12px;
-                    PartySectionHeader { label: @tr("Join a party"); }
-                    Text { text: @tr("Paste an invite from your host. Device pairing is not required."); color: Theme.current.text_secondary; wrap: word-wrap; width: root.side-w; }
-                    // Field and button share one line.
-                    HorizontalLayout { spacing: 10px;
-                    invite_input := SettingsInput {
-                        horizontal-stretch: 1;
-                        property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 1;
-                        changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        text <=> PartyBridge.input; placeholder-text: @tr("Party invite"); enabled: !PartyBridge.busy; accepted(value) => { if value != "" && !PartyBridge.busy { PartyBridge.join(value); } }
-                        focus_changed(value) => { if InterfaceStyle.tv && value { root.tv-index = 1; } }
-                    }
-                    join_party := PillButton {
-                        property <bool> tv-current: InterfaceStyle.tv && root.tv-index == 2;
-                        changed tv-current => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        init => { if self.tv-current { self.focus(); root.tv_reveal(self.absolute-position.y, self.height); } }
-                        horizontal-stretch: 0;
-                        label: PartyBridge.busy ? @tr("Connecting…") : @tr("Join"); primary: true; enabled: !PartyBridge.busy && invite_input.full-text != ""; clicked => { if InterfaceStyle.tv { root.tv-index = 2; } PartyBridge.join(invite_input.full-text); } }
-                    }
-                }
-            }
             if PartyBridge.active && PartyBridge.is_host && PartyBridge.invite != "" && root.invite-shown: invite_panel := SessionPanel {
                 private property <bool> shown: false;
                 init => { self.shown = true; if !InterfaceStyle.tv { reveal_invite.start(); } }

@@ -1,12 +1,50 @@
-import { SettingsBridge, SettingsContent, Theme, SettingsStyle } from "@NovaUiShared";
-import { SettingSyncBadge } from "../ui/settings-sync.slint";
+import { SettingsBridge, SettingsContent, Theme, SettingsStyle, InterfaceStyle } from "@NovaUiShared";
 
 import { SearchField } from "../ui/searchfield.slint";
 
 import { KbMark } from "../ui/kbnav.slint";
 
-import { PillButton, ToggleSwitch, MiniSlider, SectionHeader, SettingsRow, ValueBox, SettingsCard } from "../ui/settings-controls.slint";
+import { ToggleSwitch, MiniSlider, SettingsRow, SettingsMeterRow, SettingsActionRow } from "../ui/settings-controls.slint";
+import { SettingsGroupBox } from "@NovaUiBase/system-list.slint";
 
+// A slider with its current value beside it, for the P2P limits.
+component LimitSlider inherits HorizontalLayout {
+    in property <string> name;
+    in property <float> value;
+    in property <float> minimum;
+    in property <float> maximum;
+    in property <float> step: 1;
+    in property <bool> enabled: true;
+    in property <bool> focused: false;
+    in property <string> label;
+    callback changed(float);
+    spacing: 12px;
+    width: Math.min(InterfaceStyle.tv ? 380px : 280px, SettingsContent.slot_width - 32px);
+    MiniSlider {
+        name: root.name;
+        horizontal-stretch: 1;
+        minimum: root.minimum; maximum: root.maximum; step: root.step;
+        enabled: root.enabled;
+        value: root.value;
+        focused: root.focused;
+        changed(v) => { root.changed(v); }
+    }
+    Text {
+        width: InterfaceStyle.tv ? 110px : 80px;
+        text: root.label;
+        color: Theme.current.text_settings;
+        font-size: InterfaceStyle.tv ? 20px : 14px;
+        horizontal-alignment: right; vertical-alignment: center;
+        opacity: root.enabled ? 1 : 0.45;
+    }
+}
+
+// Settings → Network (P2P) in the More menu's look. The embedded BitTorrent
+// client is not compiled into the web build, so the shell hides the page
+// there. Keyboard rows (zone 7): 0 P2P streams, 1 folder, 2 size limit,
+// 3 download limit, 4 memory only, 5 RAM buffer, 6 clear; groups follow
+// that order so arrow keys walk the page top to bottom.
+//
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
 export component SettingsP2pModule inherits Window {
@@ -27,510 +65,163 @@ export component SettingsP2pModule inherits Window {
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         VerticalLayout {
-
             vertical-stretch: 0;
-            spacing: 18px;
+            spacing: 22px;
 
-            SectionHeader { label: @tr("Streaming"); }
-
-            // ---- Torrents (native only) ---------------------
-            // The embedded BitTorrent client is not compiled into
-            // the web build, so the whole section is hidden there.
-
-            SettingsCard { SettingsRow {
+            SettingsGroupBox {
+                label: @tr("Streaming");
+                SettingsRow {
                     focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 0 && SettingsBridge.kb_active;
                     setting-key: "torrent_enabled";
-                    row-title: @tr("Stream P2P");
-                    row-desc: @tr("Play P2P stream rows (Torrentio and friends) in the in-app player using a built-in P2P client. Files are kept for instant replay unless \"No caching\" is on.");
-
+                    row-title: @tr("P2P streams");
+                    row-desc: @tr("Play them in the built-in player");
                     ToggleSwitch {
-                        name: @tr("Stream P2P");
+                        name: @tr("P2P streams");
                         checked <=> SettingsBridge.torrent_enabled;
                         focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 0 && SettingsBridge.kb_active;
                         toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 0; SettingsContent.schedule_save(); }
                     }
-                } }
-            if SettingsBridge.torrent_enabled: VerticalLayout { spacing: 18px;
-                SectionHeader { label: @tr("Cache location and limits"); }
-                SettingsCard { VerticalLayout { spacing: 0px;
+                }
+            }
 
-                        // Download folder: custom row (like the
-                        // addon install box) so the field can
-                        // stretch; stacked when narrow. The hidden
-                        // measurement copy drives the narrow height
-                        // (wrapped text measures at one line).
-                        torrent_dir_box := Rectangle {
-                            background: Theme.current.card;
-                            min-height: SettingsContent.narrow ? Math.max(96px, 105px + torrent_dir_measure.height) : 88px;
+            if SettingsBridge.torrent_enabled: VerticalLayout {
+                spacing: 22px;
 
-                            if !SettingsContent.narrow: HorizontalLayout {
-                                width: 100%;
-                                padding-top: 14px;
-                                padding-bottom: 14px;
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 16px;
-
-                                VerticalLayout {
-                                    width: 360px;
-                                    alignment: center;
-                                    spacing: 3px;
-
-                                    Text {
-                                        text: @tr("Download folder");
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: Theme.current.text_bright;
-                                    }
-                                    SettingSyncBadge { max-width: Math.min(self.preferred-width, parent.width); setting_key: "torrent_dir"; setting_title: @tr("Download folder"); }
-
-                                    Text {
-                                        text: @tr("Where P2P data is stored. Leave empty to use the default app cache folder.");
-                                        font-size: 14px;
-                                        color: Theme.current.text_settings;
-                                        wrap: word-wrap;
-                                        width: 360px;
-                                        height: 44px;
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    height: 100%;
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-
-                                    HorizontalLayout {
-                                        width: 100%;
-                                        height: 44px;
-                                        spacing: 12px;
-
-                                        KbMark { on: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 1; active: SettingsBridge.kb_active; }
-                                        torrent_dir_wide := SearchField {
-                                            show-pointer-focus: false; keyboard-mode: SettingsBridge.kb_active;
-                                            text <=> SettingsBridge.torrent_dir;
-                                            placeholder-text: @tr("Default (app cache folder)");
-                                            focus_changed(focused) => { SettingsContent.input_focused = focused; if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                                            edited(t) => { SettingsBridge.torrent_dir = t; SettingsContent.schedule_save(); }
-                                            accepted(t) => {
-                                                SettingsBridge.torrent_dir = t;
-                                                SettingsContent.kb_edit = 0;
-                                                SettingsContent.focus_shell();
-                                                SettingsBridge.torrent_dir_edited(t);
-                                            }
-                                            horizontal-stretch: 1;
-                                            min-width: 0px;
-                                            max-width: 560px;
-                                        }
-
-                                        edit_t7 := Timer {
-                                            interval: 80ms;
-                                            running: SettingsContent.kb_edit == 3 && !SettingsContent.narrow;
-                                            triggered => { torrent_dir_wide.focus(); }
-                                        }
-                                    }
+                SettingsGroupBox {
+                    label: @tr("Storage");
+                    SettingsMeterRow {
+                        title: @tr("P2P data on this device");
+                        value: SettingsBridge.torrent_disk_usage != "" ? SettingsBridge.torrent_disk_usage : "…";
+                        subtitle: @tr("Limit {}", SettingsContent.torrent_size_label);
+                        fraction: SettingsBridge.torrent_disk_used_mb > 0 && SettingsBridge.torrent_max_mb > 0 ? SettingsBridge.torrent_disk_used_mb / SettingsBridge.torrent_max_mb : 0;
+                    }
+                    SettingsRow {
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 1 && SettingsBridge.kb_active;
+                        setting-key: "torrent_dir";
+                        row-title: @tr("Download folder");
+                        row-desc: @tr("Where P2P data is stored. Leave empty to use the default app cache folder.");
+                        HorizontalLayout {
+                            spacing: 8px;
+                            width: Math.min(InterfaceStyle.tv ? 420px : 320px, SettingsContent.slot_width - 32px);
+                            KbMark { on: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 1; active: SettingsBridge.kb_active; }
+                            torrent_dir := SearchField {
+                                show-pointer-focus: false; keyboard-mode: SettingsBridge.kb_active;
+                                roomy: true;
+                                horizontal-stretch: 1; min-width: 0px;
+                                text <=> SettingsBridge.torrent_dir;
+                                placeholder-text: @tr("Default (app cache folder)");
+                                focus_changed(focused) => { SettingsContent.input_focused = focused; if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
+                                edited(t) => { SettingsBridge.torrent_dir = t; SettingsContent.schedule_save(); }
+                                accepted(t) => {
+                                    SettingsBridge.torrent_dir = t;
+                                    SettingsContent.kb_edit = 0;
+                                    SettingsContent.focus_shell();
+                                    SettingsBridge.torrent_dir_edited(t);
                                 }
                             }
-
-                            if SettingsContent.narrow: VerticalLayout {
-                                width: 100%;
-                                padding-top: 14px;
-                                padding-bottom: 14px;
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    spacing: 3px;
-
-                                    Text {
-                                        text: @tr("Download folder");
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: Theme.current.text_bright;
-                                        wrap: word-wrap;
-                                    }
-                                    SettingSyncBadge { max-width: Math.min(self.preferred-width, parent.width); setting_key: "torrent_dir"; setting_title: @tr("Download folder"); }
-
-                                    Text {
-                                        text: @tr("Where P2P data is stored. Leave empty to use the default app cache folder.");
-                                        font-size: 14px;
-                                        color: Theme.current.text_settings;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    width: 100%;
-                                    height: 44px;
-                                    spacing: 12px;
-
-                                    KbMark { on: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 1; active: SettingsBridge.kb_active; }
-                                    torrent_dir_narrow := SearchField {
-                                        show-pointer-focus: false; keyboard-mode: SettingsBridge.kb_active;
-                                        roomy: true;
-                                        text <=> SettingsBridge.torrent_dir;
-                                        placeholder-text: @tr("Default (app cache folder)");
-                                        focus_changed(focused) => { SettingsContent.input_focused = focused; if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                                        edited(t) => { SettingsBridge.torrent_dir = t; SettingsContent.schedule_save(); }
-                                        accepted(t) => {
-                                            SettingsBridge.torrent_dir = t;
-                                            SettingsContent.kb_edit = 0;
-                                            SettingsContent.focus_shell();
-                                            SettingsBridge.torrent_dir_edited(t);
-                                        }
-                                        horizontal-stretch: 1;
-                                        min-width: 0px;
-                                    }
-
-                                    edit_t7n := Timer {
-                                        interval: 80ms;
-                                        running: SettingsContent.kb_edit == 3 && SettingsContent.narrow;
-                                        triggered => { torrent_dir_narrow.focus(); }
-                                    }
-                                }
-                            }
-
-                            // Hidden measurement copy (see above).
-                            Rectangle {
-                                height: 0;
-                                clip: true;
-
-                                torrent_dir_measure := Text {
-                                    width: torrent_dir_box.width - 32px;
-                                    text: @tr("Where P2P data is stored. Leave empty to use the default app cache folder.");
-                                    font-size: 14px;
-                                    wrap: word-wrap;
-                                }
+                            // Focuses the field on demand (keyboard edit mode).
+                            Timer {
+                                interval: 80ms;
+                                running: SettingsContent.kb_edit == 3;
+                                triggered => { torrent_dir.focus(); }
                             }
                         }
-
-                        // Size cap (wide).
-                        if !SettingsContent.narrow: SettingsRow {
+                    }
+                    SettingsRow {
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 2 && SettingsBridge.kb_active;
+                        setting-key: "torrent_max_mb";
+                        row-title: @tr("Size limit");
+                        row-desc: @tr("Maximum disk space for downloaded P2P data. Least-recently-used items are removed first once exceeded.");
+                        LimitSlider {
+                            name: @tr("Size limit");
+                            minimum: 512; maximum: 32768; step: 512;
+                            enabled: !SettingsBridge.torrent_no_cache;
+                            value: SettingsBridge.torrent_max_mb;
+                            label: SettingsContent.torrent_size_label;
                             focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 2 && SettingsBridge.kb_active;
-                            tinted: true;
-                            row-min-height: 88px;
-                            setting-key: "torrent_max_mb";
-                            row-title: @tr("Cache size limit");
-                            row-desc: @tr("Maximum disk space for downloaded P2P data. Least-recently-used items are removed first once exceeded.");
-
-                            VerticalLayout {
-                                width: 240px;
-                                height: 60px;
-                                spacing: 8px;
-                                alignment: center;
-
-                                MiniSlider {
-                                    width: 100%;
-                                    minimum: 512;
-                                    maximum: 32768;
-                                    step: 512;
-                                    enabled: !SettingsBridge.torrent_no_cache;
-                                    value: SettingsBridge.torrent_max_mb;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 2 && SettingsBridge.kb_active;
-                                    changed(v) => {
-                                        SettingsBridge.torrent_max_mb = v;
-                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                        SettingsBridge.kb_zone = 7;
-                                        SettingsContent.kb_tr = 2;
-                                        SettingsContent.schedule_save();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: center;
-
-                                    ValueBox {
-                                        width: 150px;
-                                        text: SettingsContent.torrent_size_label;
-                                    }
-                                }
+                            changed(v) => {
+                                SettingsBridge.torrent_max_mb = v;
+                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                                SettingsBridge.kb_zone = 7;
+                                SettingsContent.kb_tr = 2;
+                                SettingsContent.schedule_save();
                             }
                         }
+                    }
+                }
 
-                        // Size cap (narrow): stacked full-width.
-                        if SettingsContent.narrow: Rectangle {
-                            background: Theme.current.card;
-
-                            VerticalLayout {
-                                width: 100%;
-                                padding-top: 14px;
-                                padding-bottom: 14px;
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    spacing: 3px;
-
-                                    Text {
-                                        text: @tr("Cache size limit");
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: Theme.current.text_bright;
-                                        wrap: word-wrap;
-                                    }
-                                    SettingSyncBadge { max-width: Math.min(self.preferred-width, parent.width); setting_key: "torrent_max_mb"; setting_title: @tr("Cache size limit"); }
-
-                                    Text {
-                                        text: @tr("Maximum disk space for downloaded P2P data. Least-recently-used items are removed first once exceeded.");
-                                        font-size: 14px;
-                                        color: Theme.current.text_settings;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                MiniSlider {
-                                    width: 100%;
-                                    minimum: 512;
-                                    maximum: 32768;
-                                    step: 512;
-                                    enabled: !SettingsBridge.torrent_no_cache;
-                                    value: SettingsBridge.torrent_max_mb;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 2 && SettingsBridge.kb_active;
-                                    changed(v) => {
-                                        SettingsBridge.torrent_max_mb = v;
-                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                        SettingsBridge.kb_zone = 7;
-                                        SettingsContent.kb_tr = 2;
-                                        SettingsContent.schedule_save();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: center;
-
-                                    ValueBox {
-                                        width: 150px;
-                                        text: SettingsContent.torrent_size_label;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Download rate limit (wide).
-                        if !SettingsContent.narrow: SettingsRow {
+                SettingsGroupBox {
+                    label: @tr("Speed");
+                    SettingsRow {
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 3 && SettingsBridge.kb_active;
+                        setting-key: "torrent_down_limit";
+                        row-title: @tr("Download limit");
+                        row-desc: @tr("Cap the download speed. 0 means unlimited.");
+                        LimitSlider {
+                            name: @tr("Download limit");
+                            minimum: 0; maximum: 102400;
+                            value: SettingsBridge.torrent_down_limit;
+                            label: SettingsContent.torrent_rate_label;
                             focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 3 && SettingsBridge.kb_active;
-                            row-min-height: 88px;
-                            setting-key: "torrent_down_limit";
-                            row-title: @tr("Download rate limit");
-                            row-desc: @tr("Cap the download speed. 0 means unlimited.");
-
-                            VerticalLayout {
-                                width: 240px;
-                                height: 60px;
-                                spacing: 8px;
-                                alignment: center;
-
-                                MiniSlider {
-                                    width: 100%;
-                                    minimum: 0;
-                                    maximum: 102400;
-                                    value: SettingsBridge.torrent_down_limit;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 3 && SettingsBridge.kb_active;
-                                    changed(v) => {
-                                        SettingsBridge.torrent_down_limit = v;
-                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                        SettingsBridge.kb_zone = 7;
-                                        SettingsContent.kb_tr = 3;
-                                        SettingsContent.schedule_save();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: center;
-
-                                    ValueBox {
-                                        width: 150px;
-                                        text: SettingsContent.torrent_rate_label;
-                                    }
-                                }
+                            changed(v) => {
+                                SettingsBridge.torrent_down_limit = v;
+                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                                SettingsBridge.kb_zone = 7;
+                                SettingsContent.kb_tr = 3;
+                                SettingsContent.schedule_save();
                             }
                         }
+                    }
+                }
 
-                        // Download rate limit (narrow): stacked.
-                        if SettingsContent.narrow: Rectangle {
-                            background: Theme.current.card;
-
-                            VerticalLayout {
-                                width: 100%;
-                                padding-top: 14px;
-                                padding-bottom: 14px;
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    spacing: 3px;
-
-                                    Text {
-                                        text: @tr("Download rate limit");
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: Theme.current.text_bright;
-                                        wrap: word-wrap;
-                                    }
-                                    SettingSyncBadge { max-width: Math.min(self.preferred-width, parent.width); setting_key: "torrent_down_limit"; setting_title: @tr("Download rate limit"); }
-
-                                    Text {
-                                        text: @tr("Cap the download speed. 0 means unlimited.");
-                                        font-size: 14px;
-                                        color: Theme.current.text_settings;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                MiniSlider {
-                                    width: 100%;
-                                    minimum: 0;
-                                    maximum: 102400;
-                                    value: SettingsBridge.torrent_down_limit;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 3 && SettingsBridge.kb_active;
-                                    changed(v) => {
-                                        SettingsBridge.torrent_down_limit = v;
-                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                        SettingsBridge.kb_zone = 7;
-                                        SettingsContent.kb_tr = 3;
-                                        SettingsContent.schedule_save();
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: center;
-
-                                    ValueBox {
-                                        width: 150px;
-                                        text: SettingsContent.torrent_rate_label;
-                                    }
-                                }
-                            }
-                        }
-
-                        SettingsRow {
+                SettingsGroupBox {
+                    label: @tr("Memory");
+                    SettingsRow {
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 4 && SettingsBridge.kb_active;
+                        setting-key: "torrent_no_cache";
+                        row-title: @tr("Memory only");
+                        row-desc: @tr("Nothing is written to disk. Downloads you start still use it. Applies to new streams.");
+                        ToggleSwitch {
+                            name: @tr("Memory only");
+                            checked <=> SettingsBridge.torrent_no_cache;
                             focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 4 && SettingsBridge.kb_active;
-                            tinted: true;
-                            setting-key: "torrent_no_cache";
-                            row-title: @tr("No caching");
-                            row-desc: @tr("Buffer torrent playback in RAM only. No torrent data is written to disk and there is no disk spill. Explicit downloads still use disk. Applies to new streams.");
-
-                            ToggleSwitch {
-                                name: @tr("No caching");
-                                checked <=> SettingsBridge.torrent_no_cache;
-                                focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 4 && SettingsBridge.kb_active;
-                                toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 4; SettingsContent.schedule_save(); }
-                            }
+                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 4; SettingsContent.schedule_save(); }
                         }
-
-                        SettingsRow {
+                    }
+                    SettingsRow {
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 5 && SettingsBridge.kb_active;
+                        setting-key: "torrent_ram_buffer_mb";
+                        row-title: @tr("Torrent RAM buffer");
+                        row-desc: @tr("The most memory P2P playback may use with Memory only on, not the whole app. Slow torrents buffer more; healthy ones start sooner.");
+                        LimitSlider {
+                            name: @tr("Torrent RAM buffer");
+                            minimum: 32;
+                            maximum: SettingsBridge.is_android ? 512 : 2048;
+                            step: 32;
+                            enabled: SettingsBridge.torrent_no_cache;
+                            value: SettingsBridge.torrent_ram_buffer_mb;
+                            label: SettingsContent.torrent_ram_label;
                             focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 5 && SettingsBridge.kb_active;
-                            setting-key: "torrent_ram_buffer_mb";
-                            row-title: @tr("Torrent RAM buffer");
-                            row-desc: @tr("Maximum RAM for torrent buffering with No caching, not total app memory. Slow or unstable torrents buffer more; healthy torrents start sooner. Targets stay within this budget.");
-                            row-min-height: 112px;
-
-                            VerticalLayout {
-                                width: Math.min(240px, SettingsContent.slot_width - 64px);
-                                spacing: 8px;
-                                MiniSlider {
-                                    name: @tr("Torrent RAM buffer");
-                                    width: 100%;
-                                    minimum: 32;
-                                    maximum: SettingsBridge.is_android ? 512 : 2048;
-                                    step: 32;
-                                    enabled: SettingsBridge.torrent_no_cache;
-                                    value: SettingsBridge.torrent_ram_buffer_mb;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 5 && SettingsBridge.kb_active;
-                                    changed(v) => {
-                                        SettingsBridge.torrent_ram_buffer_mb = Math.round(v);
-                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                        SettingsBridge.kb_zone = 7;
-                                        SettingsContent.kb_tr = 5;
-                                        SettingsContent.schedule_save();
-                                    }
-                                }
-                                HorizontalLayout {
-                                    alignment: center;
-                                    ValueBox { width: 150px; text: SettingsContent.torrent_ram_label; }
-                                }
+                            changed(v) => {
+                                SettingsBridge.torrent_ram_buffer_mb = Math.round(v);
+                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                                SettingsBridge.kb_zone = 7;
+                                SettingsContent.kb_tr = 5;
+                                SettingsContent.schedule_save();
                             }
                         }
+                    }
+                }
 
-                    } }
-                SectionHeader { label: @tr("Disk usage and cleanup"); }
-                SettingsCard { VerticalLayout { spacing: 0px; // Disk usage + clear (wide).
-                        if !SettingsContent.narrow: SettingsRow {
-                            focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 6 && SettingsBridge.kb_active;
-                            row-title: @tr("Disk usage");
-                            row-desc: @tr("Total size of downloaded P2P data on disk.");
-
-                            HorizontalLayout {
-                                spacing: 12px;
-
-                                ValueBox {
-                                    width: 180px;
-                                    text: SettingsBridge.torrent_disk_usage;
-                                }
-
-                                PillButton {
-                                    label: @tr("Clear");
-                                    destructive: true;
-                                    btn_min_width: 92px;
-                                    focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 6 && SettingsBridge.kb_active;
-                                    clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 6; SettingsBridge.clear_torrent_cache(); }
-                                }
-                            }
-                        }
-
-                        // Disk usage + clear (narrow): stacked.
-                        if SettingsContent.narrow: Rectangle {
-                            background: Theme.current.card;
-
-                            VerticalLayout {
-                                width: 100%;
-                                padding-top: 14px;
-                                padding-bottom: 14px;
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    spacing: 3px;
-
-                                    Text {
-                                        text: @tr("Disk usage");
-                                        font-size: 14px;
-                                        font-weight: 600;
-                                        color: Theme.current.text_bright;
-                                        wrap: word-wrap;
-                                    }
-
-                                    Text {
-                                        text: @tr("Total size of downloaded P2P data on disk.");
-                                        font-size: 14px;
-                                        color: Theme.current.text_settings;
-                                        wrap: word-wrap;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    width: 100%;
-                                    spacing: 12px;
-
-                                    ValueBox {
-                                        horizontal-stretch: 1;
-                                        text: SettingsBridge.torrent_disk_usage;
-                                    }
-
-                                    PillButton {
-                                        label: @tr("Clear");
-                                        destructive: true;
-                                        btn_min_width: 92px;
-                                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 6 && SettingsBridge.kb_active;
-                                        clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 6; SettingsBridge.clear_torrent_cache(); }
-                                    }
-                                }
-                            }
-                        }
-                    } }
+                // Destructive, on its own at the end.
+                SettingsGroupBox {
+                    SettingsActionRow {
+                        label: @tr("Clear P2P data");
+                        danger: true;
+                        focused: SettingsBridge.kb_zone == 7 && SettingsContent.kb_tr == 6 && SettingsBridge.kb_active;
+                        clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 7; SettingsContent.kb_tr = 6; SettingsBridge.clear_torrent_cache(); }
+                    }
+                }
             }
         }
     }

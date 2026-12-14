@@ -1,6 +1,17 @@
-import { BackupBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
-import { PillButton, SettingsCard, SettingsHeader, SettingsRow, SectionHeader, ToggleSwitch } from "settings-controls.slint";
+import { BackupBridge, BackupOption, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+import { SettingsHeader, SettingsRow, ToggleSwitch, Segmented, SettingsNavRow, SettingsActionRow } from "settings-controls.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
 import { ScrollView } from "scrollview.slint";
+
+// Settings → Data in the More menu's look. The main page exports and
+// imports; "What to include" (presets and the data types) and "Profiles"
+// are subpages of this panel (`BackupBridge.subpage`), and deleting the
+// recovery copies keeps its own confirmation page because it cannot be
+// undone.
+//
+// Keyboard/TV: one list of stops per page walked with Up/Down/Tab, Enter
+// activates; on the preset control Left/Right pick the preset. Back (the
+// header button, Escape) returns to the main page first.
 
 component BackupChoice inherits SettingsRow {
     in property <bool> active: true;
@@ -17,7 +28,7 @@ component BackupChoice inherits SettingsRow {
 export component BackupPanel inherits Rectangle {
     min-width: 0px; min-height: 0px;
     in property <bool> active: true;
-    changed active => { if root.active { focus_timer.start(); } else { focus_timer.stop(); } }
+    changed active => { if root.active { root.page = 0; root.preset_pick = BackupBridge.importing ? -1 : 0; focus_timer.start(); } else { focus_timer.stop(); } }
     in property <int> focus-request;
     changed focus-request => { if root.active { scope.focus(); } }
     in property <length> safe-top;
@@ -28,22 +39,87 @@ export component BackupPanel inherits Rectangle {
     // The settings page remains mounted below this management flow. Blank
     // margins consume pointer/wheel events instead of editing that page.
     TouchArea { width:100%; height:100%; clicked=>{} scroll-event(event)=>{accept} }
+
+    // 0 main, 1 What to include, 2 Profiles.
+    property <int> page <=> BackupBridge.subpage;
     property <int> choice: 0;
-    property <int> profile_start: 4;
-    property <int> mapping_start: root.profile_start + BackupBridge.profiles.length;
-    property <int> mode_index: root.mapping_start + BackupBridge.mappings.length;
-    property <int> component_start: root.mode_index + (BackupBridge.importing ? 1 : 0);
-    property <int> conflict_start: root.component_start + BackupBridge.components.length;
-    property <int> preview_start: root.conflict_start + BackupBridge.conflicts.length;
+    property <bool> kb: SettingsStyle.keyboard-mode;
+    // The preset last applied here (0 everything, 1 library and viewing,
+    // 2 configuration); -1 once a data type is changed by hand. A fresh
+    // export starts from everything personal (src/app/backup/ui.rs).
+    property <int> preset_pick: 0;
+    property <bool> importing: BackupBridge.importing;
+    changed importing => { root.preset_pick = root.importing ? -1 : 0; }
+
+    // Export lists the data types in adapters::COMPONENTS order; show them in
+    // three groups by mapping positions (an import lists each profile's own,
+    // so it stays one list).
+    property <bool> grouped: !BackupBridge.importing && BackupBridge.components.length == 21
+        && BackupBridge.components[8].id == "settings" && BackupBridge.components[13].id == "addons" && BackupBridge.components[20].id == "device";
+    property <[int]> g_library: [0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 16, 19];
+    property <[int]> g_settings: [8, 9, 17, 20];
+    property <[int]> g_accounts: [13, 14, 15, 18];
+
+    // Main page stops: 0 Back, 1 What to include, 2 Profiles, (import: 3
+    // Replace), preview rows, then the actions.
+    property <int> preview_start: 3 + (BackupBridge.importing ? 1 : 0);
     property <int> action_start: root.preview_start + BackupBridge.preview_rows.length;
-    property <int> count: BackupBridge.recovery_confirmation ? BackupBridge.recovery_rows.length + 2 : root.action_start + (BackupBridge.importing && BackupBridge.preview_ready ? 6 : 5);
+    property <bool> rebuild_shown: BackupBridge.importing && BackupBridge.preview_ready;
+    property <int> action_count: root.rebuild_shown ? 5 : 4;
+    // What to include stops: 0 Back, 1 preset, data types, conflicts.
+    property <int> component_start: 2;
+    property <int> conflict_start: root.component_start + BackupBridge.components.length;
+    // Profiles stops: 0 Back, profiles, target mappings.
+    property <int> profile_start: 1;
+    property <int> mapping_start: root.profile_start + BackupBridge.profiles.length;
+    property <int> count: BackupBridge.recovery_confirmation ? BackupBridge.recovery_rows.length + 2
+        : root.page == 1 ? root.conflict_start + BackupBridge.conflicts.length
+        : root.page == 2 ? root.mapping_start + BackupBridge.mappings.length
+        : root.action_start + root.action_count;
     property <bool> confirming: BackupBridge.recovery_confirmation;
     changed confirming => { root.choice = 0; root.backward = false; if root.active { scope.focus(); } }
     property <bool> backward: false;
     property <length> review-offset;
     property <length> review-height;
-    property <bool> reviewing: root.confirming ? root.choice > 0 && root.choice <= BackupBridge.recovery_rows.length : root.choice >= root.preview_start && root.choice < root.action_start;
-    changed count => { root.choice = Math.min(root.choice,root.count - 1); }
+    property <bool> reviewing: root.confirming ? root.choice > 0 && root.choice <= BackupBridge.recovery_rows.length
+        : root.page == 0 && root.choice >= root.preview_start && root.choice < root.action_start;
+    changed count => { root.choice = Math.min(root.choice, root.count - 1); }
+    changed page => { root.choice = Math.min(root.choice, root.count - 1); scroll.content-y = 0px; }
+
+    function stop(i: int) -> bool { return root.kb && root.choice == i; }
+    // A data type's model index at a stop of What to include.
+    function component_at(position: int) -> int {
+        if !root.grouped { return position; }
+        if position < root.g_library.length { return root.g_library[position]; }
+        if position < root.g_library.length + root.g_settings.length { return root.g_settings[position - root.g_library.length]; }
+        return root.g_accounts[position - root.g_library.length - root.g_settings.length];
+    }
+    function open_page(p: int) {
+        if !root.active || BackupBridge.busy { return; }
+        root.page = p;
+        root.choice = 1;
+    }
+    function back() {
+        if !root.active || BackupBridge.busy { return; }
+        if root.page != 0 {
+            let from = root.page;
+            root.page = 0;
+            root.choice = from;
+        } else {
+            BackupBridge.closed();
+        }
+    }
+    function apply_preset(p: int) {
+        root.preset_pick = p;
+        BackupBridge.preset(p);
+    }
+    function toggle_component(position: int) {
+        let index = root.component_at(position);
+        if index >= 0 && index < BackupBridge.components.length {
+            root.preset_pick = -1;
+            BackupBridge.toggle_component(BackupBridge.components[index].id);
+        }
+    }
     function activate() {
         if !root.active || BackupBridge.busy { return; }
         if root.confirming {
@@ -51,24 +127,31 @@ export component BackupPanel inherits Rectangle {
             else if root.choice == BackupBridge.recovery_rows.length + 1 { BackupBridge.confirm_delete_recovery(); }
             return;
         }
-        if root.choice == 0 { BackupBridge.closed(); }
-        else if root.choice < 4 { BackupBridge.preset(root.choice - 1); }
-        else if root.choice < root.mapping_start { BackupBridge.toggle_profile(BackupBridge.profiles[root.choice - root.profile_start].id); }
-        else if root.choice < root.mode_index { BackupBridge.cycle_target(BackupBridge.mappings[root.choice - root.mapping_start].id); }
-        else if BackupBridge.importing && root.choice == root.mode_index { BackupBridge.mode_changed(!BackupBridge.replace); }
-        else if root.choice < root.conflict_start { BackupBridge.toggle_component(BackupBridge.components[root.choice - root.component_start].id); }
-        else if root.choice < root.preview_start { BackupBridge.toggle_conflict(BackupBridge.conflicts[root.choice - root.conflict_start].id); }
+        if root.choice == 0 { root.back(); return; }
+        if root.page == 1 {
+            if root.choice == 1 { root.apply_preset(Math.mod(Math.max(root.preset_pick, 0) + 1, 3)); }
+            else if root.choice < root.conflict_start { root.toggle_component(root.choice - root.component_start); }
+            else { BackupBridge.toggle_conflict(BackupBridge.conflicts[root.choice - root.conflict_start].id); }
+            return;
+        }
+        if root.page == 2 {
+            if root.choice < root.mapping_start { BackupBridge.toggle_profile(BackupBridge.profiles[root.choice - root.profile_start].id); }
+            else { BackupBridge.cycle_target(BackupBridge.mappings[root.choice - root.mapping_start].id); }
+            return;
+        }
+        if root.choice == 1 { root.open_page(1); }
+        else if root.choice == 2 { root.open_page(2); }
+        else if BackupBridge.importing && root.choice == 3 { BackupBridge.mode_changed(!BackupBridge.replace); }
         else if root.choice >= root.action_start {
-            let action=root.choice - root.action_start;
-            if action==0 {
+            let action = root.choice - root.action_start;
+            if action == 0 {
                 if !BackupBridge.importing { BackupBridge.export_file(); }
                 else if BackupBridge.preview_ready { BackupBridge.apply_import(); }
                 else { BackupBridge.build_preview(); }
-            } else if BackupBridge.importing && BackupBridge.preview_ready && action==1 { BackupBridge.build_preview(); }
-            else if action==(BackupBridge.importing && BackupBridge.preview_ready ? 2:1) { BackupBridge.import_file(); }
-            else if action==(BackupBridge.importing && BackupBridge.preview_ready ? 3:2) { BackupBridge.undo(); }
-            else if action==(BackupBridge.importing && BackupBridge.preview_ready ? 4:3) { BackupBridge.delete_recovery(); }
-            else { BackupBridge.closed(); }
+            } else if root.rebuild_shown && action == 1 { BackupBridge.build_preview(); }
+            else if action == (root.rebuild_shown ? 2 : 1) { BackupBridge.import_file(); }
+            else if action == (root.rebuild_shown ? 3 : 2) { BackupBridge.undo(); }
+            else { BackupBridge.delete_recovery(); }
         }
     }
     function reveal(y:length,h:length) {
@@ -97,13 +180,13 @@ export component BackupPanel inherits Rectangle {
         }
         return false;
     }
-    init => { if root.active { focus_timer.start(); } }
+    init => { if root.active { root.page = 0; focus_timer.start(); } }
     focus_timer := Timer { interval:1ms; running:false; triggered => {self.stop(); if root.active { scope.focus(); }} }
     scope := FocusScope {
         enabled: root.active;
         width:100%; height:100%;
         capture-key-pressed(e) => {
-            if e.text == Key.Escape || e.text == Key.Back { if !BackupBridge.busy {if root.confirming {BackupBridge.cancel_delete_recovery();} else {BackupBridge.closed();}} accept }
+            if e.text == Key.Escape || e.text == Key.Back { if !BackupBridge.busy {if root.confirming {BackupBridge.cancel_delete_recovery();} else {root.back();}} accept }
             else if e.text == Key.PageUp || e.text == Key.PageDown {
                 if !BackupBridge.busy { SettingsStyle.keyboard-mode=true; root.page_review(e.text == Key.PageUp); } accept
             }
@@ -116,6 +199,13 @@ export component BackupPanel inherits Rectangle {
                     }
                     scope.focus();
                 } accept
+            }
+            // The preset control: Left/Right pick the neighbouring preset.
+            else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) && !root.confirming && root.page == 1 && root.choice == 1 {
+                if !BackupBridge.busy && root.active {
+                    SettingsStyle.keyboard-mode=true;
+                    root.apply_preset(Math.mod(Math.max(root.preset_pick, 0) + (e.text == Key.LeftArrow ? 2 : 1), 3));
+                } accept
             } else {reject}
         }
         key-pressed(e) => {if e.text==Key.Return || e.text==" " {if !e.repeat {root.activate();} accept} else {reject}}
@@ -127,62 +217,251 @@ export component BackupPanel inherits Rectangle {
             height:Math.max(0px,parent.height - root.safe-top - root.safe-bottom - 36px);
             content-width:self.visible-width; content-height:body.preferred-height;
             body := VerticalLayout {
-                width:100%; spacing:16px;
-                if !root.confirming: VerticalLayout {
-                width:100%; spacing:16px;
-                SettingsHeader { title:@tr("Backup and import"); introduction:BackupBridge.importing ? @tr("Map profiles, select components and review changes before importing."):@tr("Choose the profiles and personal data to export."); back_focused:root.choice==0; back=>{if root.active && !BackupBridge.busy {BackupBridge.closed();}} changed back_focused=>{if self.back_focused {root.reveal(self.absolute-position.y,self.height);}} }
-                SectionHeader { label:@tr("Presets"); }
-                SettingsCard {
-                    SettingsRow {row-title:@tr("Everything personal");row-desc:@tr("All personal components, including credentials and profile PINs.");PillButton {label:@tr("Select");focused:root.choice==1;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.preset(0);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}}
-                    SettingsRow {row-title:@tr("Library and viewing");row-desc:@tr("Library, progress, history, collections, bookmarks and queue.");PillButton {label:@tr("Select");focused:root.choice==2;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.preset(1);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}}
-                    SettingsRow {row-title:@tr("Configuration");row-desc:@tr("Personal settings, addons, integrations and profile policy.");PillButton {label:@tr("Select");focused:root.choice==3;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.preset(2);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}}
-                }
-                SectionHeader {label:BackupBridge.importing ? @tr("Target profiles"):@tr("Profiles");}
-                SettingsCard {
-                    for row[index] in BackupBridge.profiles: BackupChoice {active:root.active;row-title:BackupBridge.importing ? @tr("Include profile: {}",row.label):row.label;row-desc:BackupBridge.importing ? @tr("Skipping keeps this profile's target, component and conflict choices for later."):"";checked:row.checked;focused:root.choice==root.profile_start+index;picked=>{root.choice=root.profile_start+index;BackupBridge.toggle_profile(row.id);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                    for row[index] in BackupBridge.mappings: SettingsRow {row-title:row.label;row-desc:row.target;PillButton {label:@tr("Change");focused:root.choice==root.mapping_start+index;enabled:root.active && !BackupBridge.busy;clicked=>{root.choice=root.mapping_start+index;BackupBridge.cycle_target(row.id);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}}
-                }
-                if BackupBridge.importing: SettingsCard {
-                    BackupChoice {active:root.active;row-title:@tr("Replace selected components");row-desc:BackupBridge.replace ? @tr("Absent records in selected components will be deleted."):@tr("Merge inserts missing records and preserves local conflicts.");checked:BackupBridge.replace;focused:root.choice==root.mode_index;picked=>{BackupBridge.mode_changed(!BackupBridge.replace);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                }
-                SectionHeader {label:@tr("Components");}
-                SettingsCard {
-                    for row[index] in BackupBridge.components: BackupChoice {active:root.active;row-title:row.label;checked:row.checked;focused:root.choice==root.component_start+index;picked=>{root.choice=root.component_start+index;BackupBridge.toggle_component(row.id);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                }
-                if BackupBridge.conflicts.length>0: SectionHeader {label:@tr("Use backup for conflicts");}
-                if BackupBridge.conflicts.length>0: SettingsCard {
-                    for row[index] in BackupBridge.conflicts: BackupChoice {active:root.active;row-title:row.label;checked:row.checked;focused:root.choice==root.conflict_start+index;picked=>{root.choice=root.conflict_start+index;BackupBridge.toggle_conflict(row.id);}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                }
-                if BackupBridge.preview_rows.length>0: SectionHeader {label:@tr("Import preview");}
-                if BackupBridge.preview_rows.length>0: Text {text:@tr("Use Up and Down to review every preview row. Long rows scroll before focus moves to the next action.");color:Theme.current.text_settings;font-size:InterfaceStyle.tv ? 20px:14px;wrap:word-wrap;}
-                if BackupBridge.preview_rows.length>0: SettingsCard {
-                    for row[index] in BackupBridge.preview_rows: SettingsRow {
-                        row-desc:row;full-width-text:true;
-                        accessible-role:text;accessible-label:row;
-                        focused:root.choice==root.preview_start+index;
-                        property <length> review-position:self.absolute-position.y - body.absolute-position.y;
-                        changed review-position=>{if self.focused {root.review-offset=self.review-position;}}
-                        changed height=>{if self.focused {root.review-height=self.height;}}
-                        border-width:self.focused ? 2px:0px;border-color:Theme.current.focus_ring;
-                        changed focused=>{if self.focused {root.review(self.absolute-position.y,self.height);}}
+                width:100%; spacing:22px; padding-bottom: 16px;
+
+                // ---- Main page ---------------------------------------
+                if !root.confirming && root.page == 0: VerticalLayout {
+                    width:100%; spacing:22px;
+                    SettingsHeader {
+                        title: @tr("Data");
+                        introduction: BackupBridge.importing ? @tr("Map profiles, select components and review changes before importing.") : @tr("Choose the profiles and personal data to export.");
+                        back_focused: root.stop(0);
+                        back => { root.back(); }
+                        changed back_focused => { if self.back_focused { root.reveal(self.absolute-position.y, self.height); } }
+                    }
+                    SettingsGroupBox {
+                        label: BackupBridge.importing ? @tr("Import") : @tr("Export");
+                        note: BackupBridge.importing ? "" : @tr("Selected configuration includes addon credentials and profile PINs.");
+                        SettingsNavRow {
+                            title: @tr("What to include");
+                            value: root.preset_pick == 0 ? @tr("Everything") : root.preset_pick == 1 ? @tr("Library") : root.preset_pick == 2 ? @tr("Settings") : @tr("Custom");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(1);
+                            clicked => { root.open_page(1); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        SettingsNavRow {
+                            title: BackupBridge.importing ? @tr("Target profiles") : @tr("Profiles");
+                            value: BackupBridge.profiles.length == 1 ? BackupBridge.profiles[0].label : "";
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(2);
+                            clicked => { root.open_page(2); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        if BackupBridge.importing: BackupChoice {
+                            active: root.active;
+                            row-title: @tr("Replace selected components");
+                            row-desc: BackupBridge.replace ? @tr("Absent records in selected components will be deleted.") : @tr("Merge inserts missing records and preserves local conflicts.");
+                            checked: BackupBridge.replace;
+                            focused: root.stop(3);
+                            picked => { root.choice = 3; BackupBridge.mode_changed(!BackupBridge.replace); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        if !BackupBridge.importing: SettingsActionRow {
+                            label: @tr("Export backup…");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start);
+                            clicked => { root.choice = root.action_start; root.activate(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if BackupBridge.preview_rows.length > 0: SettingsGroupBox {
+                        label: @tr("Import preview");
+                        note: @tr("Use Up and Down to review every preview row. Long rows scroll before focus moves to the next action.");
+                        for row[index] in BackupBridge.preview_rows: SettingsRow {
+                            row-desc: row; full-width-text: true;
+                            accessible-role: text; accessible-label: row;
+                            focused: root.choice == root.preview_start + index;
+                            property <length> review-position: self.absolute-position.y - body.absolute-position.y;
+                            changed review-position => { if self.focused { root.review-offset = self.review-position; } }
+                            changed height => { if self.focused { root.review-height = self.height; } }
+                            border-width: self.focused && root.kb ? 2px : 0px; border-color: Theme.current.focus_ring;
+                            changed focused => { if self.focused { root.review(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    SettingsGroupBox {
+                        label: BackupBridge.importing ? "" : @tr("Import");
+                        note: @tr("Imported changes sync to your paired devices. Notifications and smart downloads stay off on this device.");
+                        if BackupBridge.importing: SettingsActionRow {
+                            label: BackupBridge.preview_ready ? @tr("Import reviewed changes") : @tr("Build import preview");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start);
+                            clicked => { root.choice = root.action_start; root.activate(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        if root.rebuild_shown: SettingsActionRow {
+                            label: @tr("Rebuild import preview");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start + 1);
+                            clicked => { root.choice = root.action_start + 1; BackupBridge.build_preview(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        SettingsActionRow {
+                            label: BackupBridge.importing ? @tr("Choose another backup file…") : @tr("Choose a backup file…");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start + (root.rebuild_shown ? 2 : 1));
+                            clicked => { root.choice = root.action_start + (root.rebuild_shown ? 2 : 1); BackupBridge.import_file(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        SettingsActionRow {
+                            label: @tr("Undo last import");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start + (root.rebuild_shown ? 3 : 2));
+                            clicked => { root.choice = root.action_start + (root.rebuild_shown ? 3 : 2); BackupBridge.undo(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if BackupBridge.status != "": SettingsGroupBox {
+                        SettingsRow { row-desc: BackupBridge.status; full-width-text: true; accessible-role: text; accessible-label: BackupBridge.status; }
+                    }
+                    // Destructive, on its own at the end.
+                    SettingsGroupBox {
+                        label: @tr("Recovery copies");
+                        note: @tr("Made before each import so you can undo it.");
+                        SettingsActionRow {
+                            label: @tr("Delete recovery copies");
+                            danger: true;
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.action_start + root.action_count - 1);
+                            clicked => { root.choice = root.action_start + root.action_count - 1; BackupBridge.delete_recovery(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
                     }
                 }
-                Text {text:@tr("Selected configuration includes addon credentials and profile PINs. Imported edits sync to paired devices. Notification delivery and smart downloads stay off on this device.");color:Theme.current.text_settings;font-size:InterfaceStyle.tv ? 20px:14px;wrap:word-wrap;}
-                if BackupBridge.status!="": SettingsCard {SettingsRow {row-desc:BackupBridge.status;full-width-text:true;}}
-                // Only actions valid for the current stage participate in focus.
-                PillButton {label:!BackupBridge.importing ? @tr("Export selected data"):BackupBridge.preview_ready ? @tr("Import reviewed changes"):@tr("Build import preview");wrap_label:true;roomy:true;primary:true;focused:root.choice==root.action_start;enabled:root.active && !BackupBridge.busy;clicked=>{root.choice=root.action_start;root.activate();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                if BackupBridge.importing && BackupBridge.preview_ready: PillButton {label:@tr("Rebuild import preview");wrap_label:true;roomy:true;focused:root.choice==root.action_start+1;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.build_preview();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                PillButton {label:BackupBridge.importing ? @tr("Choose another backup file"):@tr("Choose backup file to import");wrap_label:true;roomy:true;focused:root.choice==root.action_start+(BackupBridge.importing && BackupBridge.preview_ready ? 2:1);enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.import_file();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                PillButton {label:@tr("Undo last import");wrap_label:true;roomy:true;focused:root.choice==root.action_start+(BackupBridge.importing && BackupBridge.preview_ready ? 3:2);enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.undo();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                PillButton {label:@tr("Delete recovery copies");wrap_label:true;roomy:true;destructive:true;focused:root.choice==root.action_start+(BackupBridge.importing && BackupBridge.preview_ready ? 4:3);enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.delete_recovery();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                PillButton {label:@tr("Done");wrap_label:true;roomy:true;focused:root.choice==root.action_start+(BackupBridge.importing && BackupBridge.preview_ready ? 5:4);enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.closed();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
+
+                // ---- What to include ---------------------------------
+                if !root.confirming && root.page == 1: VerticalLayout {
+                    width:100%; spacing:22px;
+                    SettingsHeader {
+                        title: @tr("What to include");
+                        introduction: BackupBridge.importing ? @tr("Choose the data to bring in from this backup.") : @tr("Choose the data to put in the backup.");
+                        back_focused: root.stop(0);
+                        back => { root.back(); }
+                        changed back_focused => { if self.back_focused { root.reveal(self.absolute-position.y, self.height); } }
+                    }
+                    SettingsGroupBox {
+                        note: root.preset_pick == 0 ? @tr("All personal components, including credentials and profile PINs.")
+                            : root.preset_pick == 1 ? @tr("Library, progress, history, collections, bookmarks and queue.")
+                            : root.preset_pick == 2 ? @tr("Personal settings, addons, integrations and profile policy.") : "";
+                        VerticalLayout {
+                            padding: 12px;
+                            preset_seg := Segmented {
+                                stretch: true;
+                                labels: [@tr("Everything"), @tr("Library"), @tr("Settings")];
+                                current_index: root.preset_pick;
+                                enabled: root.active && !BackupBridge.busy;
+                                focused: root.stop(1);
+                                picked(i) => { root.choice = 1; root.apply_preset(i); }
+                                changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                    }
+                    if root.grouped: SettingsGroupBox {
+                        label: @tr("Library and viewing");
+                        for index[j] in root.g_library: BackupChoice {
+                            property <BackupOption> option: BackupBridge.components[index];
+                            active: root.active; row-title: self.option.label; checked: self.option.checked;
+                            focused: root.stop(root.component_start + j);
+                            picked => { root.choice = root.component_start + j; root.toggle_component(j); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if root.grouped: SettingsGroupBox {
+                        label: @tr("Settings");
+                        for index[j] in root.g_settings: BackupChoice {
+                            property <BackupOption> option: BackupBridge.components[index];
+                            property <int> position: root.g_library.length + j;
+                            active: root.active; row-title: self.option.label; checked: self.option.checked;
+                            focused: root.stop(root.component_start + self.position);
+                            picked => { root.choice = root.component_start + self.position; root.toggle_component(self.position); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if root.grouped: SettingsGroupBox {
+                        label: @tr("Accounts");
+                        for index[j] in root.g_accounts: BackupChoice {
+                            property <BackupOption> option: BackupBridge.components[index];
+                            property <int> position: root.g_library.length + root.g_settings.length + j;
+                            active: root.active; row-title: self.option.label; checked: self.option.checked;
+                            focused: root.stop(root.component_start + self.position);
+                            picked => { root.choice = root.component_start + self.position; root.toggle_component(self.position); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if !root.grouped: SettingsGroupBox {
+                        label: @tr("Components");
+                        for row[index] in BackupBridge.components: BackupChoice {
+                            active: root.active; row-title: row.label; checked: row.checked;
+                            focused: root.stop(root.component_start + index);
+                            picked => { root.choice = root.component_start + index; root.toggle_component(index); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if BackupBridge.conflicts.length > 0: SettingsGroupBox {
+                        label: @tr("Use backup for conflicts");
+                        for row[index] in BackupBridge.conflicts: BackupChoice {
+                            active: root.active; row-title: row.label; checked: row.checked;
+                            focused: root.stop(root.conflict_start + index);
+                            picked => { root.choice = root.conflict_start + index; BackupBridge.toggle_conflict(row.id); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
                 }
+
+                // ---- Profiles ----------------------------------------
+                if !root.confirming && root.page == 2: VerticalLayout {
+                    width:100%; spacing:22px;
+                    SettingsHeader {
+                        title: BackupBridge.importing ? @tr("Target profiles") : @tr("Profiles");
+                        introduction: BackupBridge.importing ? @tr("Skipping keeps this profile's target, component and conflict choices for later.") : @tr("Choose the profiles to export.");
+                        back_focused: root.stop(0);
+                        back => { root.back(); }
+                        changed back_focused => { if self.back_focused { root.reveal(self.absolute-position.y, self.height); } }
+                    }
+                    SettingsGroupBox {
+                        for row[index] in BackupBridge.profiles: BackupChoice {
+                            active: root.active;
+                            row-title: BackupBridge.importing ? @tr("Include profile: {}", row.label) : row.label;
+                            checked: row.checked;
+                            focused: root.stop(root.profile_start + index);
+                            picked => { root.choice = root.profile_start + index; BackupBridge.toggle_profile(row.id); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if BackupBridge.mappings.length > 0: SettingsGroupBox {
+                        label: @tr("Import into");
+                        note: @tr("Select a profile to change where it goes.");
+                        for row[index] in BackupBridge.mappings: SettingsNavRow {
+                            title: row.label;
+                            value: row.target;
+                            trailing: 2;
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(root.mapping_start + index);
+                            clicked => { root.choice = root.mapping_start + index; BackupBridge.cycle_target(row.id); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                }
+
+                // ---- Delete recovery copies (irreversible) -----------
                 if root.confirming: VerticalLayout {
-                    width:100%;spacing:16px;
-                    SettingsHeader {title:@tr("Delete recovery copies");introduction:@tr("These local copies let you undo imports. Deleting them is permanent.");back=>{if root.active {BackupBridge.cancel_delete_recovery();}}}
-                    Text {text:@tr("Delete {n} recovery copy permanently?" | "Delete {n} recovery copies permanently?" % BackupBridge.recovery_rows.length);color:Theme.current.text_bright;font-size:InterfaceStyle.tv ? 22px:16px;wrap:word-wrap;}
-                    PillButton {label:@tr("Cancel");wrap_label:true;roomy:true;primary:true;focused:root.choice==0;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.cancel_delete_recovery();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
-                    SettingsCard {
+                    width:100%;spacing:22px;
+                    SettingsHeader {
+                        title:@tr("Delete recovery copies");
+                        introduction:@tr("These local copies let you undo imports. Deleting them is permanent.");
+                        back=>{if root.active {BackupBridge.cancel_delete_recovery();}}
+                    }
+                    SettingsGroupBox {
+                        label: @tr("Delete {n} recovery copy permanently?" | "Delete {n} recovery copies permanently?" % BackupBridge.recovery_rows.length);
+                        SettingsActionRow {
+                            label: @tr("Keep recovery copies");
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(0);
+                            clicked => { BackupBridge.cancel_delete_recovery(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+                    if BackupBridge.recovery_rows.length > 0: SettingsGroupBox {
                         for row[index] in BackupBridge.recovery_rows: SettingsRow {
                             row-desc:row;full-width-text:true;
                             accessible-role:text;accessible-label:row;
@@ -190,11 +469,20 @@ export component BackupPanel inherits Rectangle {
                             property <length> review-position:self.absolute-position.y - body.absolute-position.y;
                             changed review-position=>{if self.focused {root.review-offset=self.review-position;}}
                             changed height=>{if self.focused {root.review-height=self.height;}}
-                            border-width:self.focused ? 2px:0px;border-color:Theme.current.focus_ring;
+                            border-width:self.focused && root.kb ? 2px:0px;border-color:Theme.current.focus_ring;
                             changed focused=>{if self.focused {root.review(self.absolute-position.y,self.height);}}
                         }
                     }
-                    PillButton {label:@tr("Permanently delete recovery copies");wrap_label:true;roomy:true;destructive:true;focused:root.choice==BackupBridge.recovery_rows.length+1;enabled:root.active && !BackupBridge.busy;clicked=>{BackupBridge.confirm_delete_recovery();}changed focused=>{if self.focused {root.reveal(self.absolute-position.y,self.height);}}}
+                    SettingsGroupBox {
+                        SettingsActionRow {
+                            label: @tr("Permanently delete recovery copies");
+                            danger: true;
+                            enabled: root.active && !BackupBridge.busy;
+                            focused: root.stop(BackupBridge.recovery_rows.length + 1);
+                            clicked => { BackupBridge.confirm_delete_recovery(); }
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
                 }
             }
         }

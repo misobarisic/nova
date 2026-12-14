@@ -1,9 +1,14 @@
-import { SettingsBridge, SettingsContent, Theme, SettingsStyle } from "@NovaUiShared";
+import { SettingsBridge, SettingsContent, SettingsStyle } from "@NovaUiShared";
 
-import { ToggleSwitch, SectionHeader, SettingsRow, SettingsCard } from "../ui/settings-controls.slint";
+import { SettingsCard } from "../ui/settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow } from "@NovaUiBase/look-rows.slint";
 
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
+//
+// Keyboard rows (zone 10, `kb_anr`): 0 the master switch, then 1–5 the
+// motion options in visual order. The options stay shown (dimmed while
+// motion is off) rather than behind the Advanced fold.
 export component SettingsLookFeelModule inherits Window {
     default-font-family: "Roboto";
     background: transparent;
@@ -19,90 +24,76 @@ export component SettingsLookFeelModule inherits Window {
             SettingsContent.content_preferred_height = root.measured_preferred;
         }
     }
+    pure function kb(row: int) -> bool {
+        return SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == row && SettingsBridge.kb_active;
+    }
+    function picked(row: int) {
+        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+        SettingsBridge.kb_zone = 10;
+        SettingsContent.kb_anr = row;
+        SettingsContent.schedule_save();
+    }
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         VerticalLayout {
-
-            vertical-stretch: 0; spacing: 16px;
-            SectionHeader { label: @tr("Animations"); }
-            SettingsCard { SettingsRow {
-                    focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 0 && SettingsBridge.kb_active;
+            vertical-stretch: 0; spacing: 24px;
+            SettingsCard {
+                SettingsToggleRow {
                     setting-key: "animations";
-                    row-title: @tr("Enable animations");
-                    row-desc: @tr("Master switch. Turn off to make every transition and hover effect instant.");
-
-                    ToggleSwitch {
-                        name: @tr("Enable animations");
-                        checked <=> SettingsBridge.animations;
-                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 0 && SettingsBridge.kb_active;
-                        toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 10; SettingsContent.kb_anr = 0; SettingsContent.schedule_save(); }
-                    }
-                } }
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 16px;
-                SectionHeader { label: @tr("Motion options"); }
-                if !SettingsBridge.animations: Text { text: @tr("Enable animations to use the motion options below."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                SettingsCard { SettingsRow {
-                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 1 && SettingsBridge.kb_active;
-                        tinted: true;
-                        setting-key: "anim_transitions";
-                        row-title: @tr("Page transitions");
-                        row-desc: @tr("Slide and fade between pages, move tab indicators and rotate download chevrons.");
-
-                        ToggleSwitch {
-                            name: @tr("Page transitions");
-                            enabled: SettingsBridge.animations;
-                            checked <=> SettingsBridge.anim_transitions;
-                            focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 1 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 10; SettingsContent.kb_anr = 1; SettingsContent.schedule_save(); }
-                        }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 2 && SettingsBridge.kb_active;
-                        tinted: false;
-                        setting-key: "anim_hover";
-                        row-title: @tr("Hover effects");
-                        row-desc: @tr("Card lift and highlight fades on buttons, toggles, rows and filter pills.");
-
-                        ToggleSwitch {
-                            name: @tr("Hover effects");
-                            enabled: SettingsBridge.animations;
-                            checked <=> SettingsBridge.anim_hover;
-                            focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 2 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 10; SettingsContent.kb_anr = 2; SettingsContent.schedule_save(); }
-                        }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 3 && SettingsBridge.kb_active;
-                        tinted: true;
-                        setting-key: "anim_player";
-                        row-title: @tr("Player OSD");
-                        row-desc: @tr("Fade and slide of the player controls, close button and volume slider.");
-
-                        ToggleSwitch {
-                            name: @tr("Player OSD");
-                            enabled: SettingsBridge.animations;
-                            checked <=> SettingsBridge.anim_player;
-                            focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 3 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 10; SettingsContent.kb_anr = 3; SettingsContent.schedule_save(); }
-                        }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 4 && SettingsBridge.kb_active;
-                        tinted: false;
-                        setting-key: "anim_nav_slide";
-                        row-title: @tr("Navigation feedback");
-                        row-desc: @tr("Gently pop the selected navigation icon when switching pages.");
-
-                        ToggleSwitch {
-                            name: @tr("Navigation feedback");
-                            enabled: SettingsBridge.animations;
-                            checked <=> SettingsBridge.anim_nav_slide;
-                            focused: SettingsBridge.kb_zone == 10 && SettingsContent.kb_anr == 4 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 10; SettingsContent.kb_anr = 4; SettingsContent.schedule_save(); }
-                        }
-                    } }
-
+                    title: @tr("Animations");
+                    subtitle: @tr("Off makes every change instant");
+                    checked <=> SettingsBridge.animations;
+                    focused: root.kb(0);
+                    toggled => { root.picked(0); }
+                }
+            }
+            SettingsGroup {
+                label: @tr("Which animations");
+                note: SettingsBridge.animations ? "" : @tr("Turn on Animations to change these.");
+                SettingsToggleRow {
+                    setting-key: "anim_transitions";
+                    title: @tr("Page transitions");
+                    enabled: SettingsBridge.animations;
+                    checked <=> SettingsBridge.anim_transitions;
+                    focused: root.kb(1);
+                    toggled => { root.picked(1); }
+                }
+                SettingsToggleRow {
+                    setting-key: "anim_hover";
+                    title: @tr("Hover and press effects");
+                    enabled: SettingsBridge.animations;
+                    checked <=> SettingsBridge.anim_hover;
+                    focused: root.kb(2);
+                    toggled => { root.picked(2); }
+                }
+                SettingsToggleRow {
+                    setting-key: "anim_player";
+                    title: @tr("Player controls");
+                    enabled: SettingsBridge.animations;
+                    checked <=> SettingsBridge.anim_player;
+                    focused: root.kb(3);
+                    toggled => { root.picked(3); }
+                }
+                SettingsToggleRow {
+                    setting-key: "anim_nav_slide";
+                    title: @tr("Tab bar bounce");
+                    enabled: SettingsBridge.animations;
+                    checked <=> SettingsBridge.anim_nav_slide;
+                    focused: root.kb(4);
+                    toggled => { root.picked(4); }
+                }
+                // Artwork that arrives after a page opens (episode stills,
+                // Detail's refreshed backdrop and metadata) eases in rather
+                // than popping. Off shows it at once, for slower devices.
+                SettingsToggleRow {
+                    setting-key: "anim_content";
+                    title: @tr("Fade in loaded content");
+                    subtitle: @tr("Artwork and details ease in as they arrive");
+                    enabled: SettingsBridge.animations;
+                    checked <=> SettingsBridge.anim_content;
+                    focused: root.kb(5);
+                    toggled => { root.picked(5); }
+                }
             }
         }
     }

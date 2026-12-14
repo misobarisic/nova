@@ -3,7 +3,9 @@ import { SettingsBridge, SettingsContent, SettingsStyle, CatalogGroupingBridge, 
 import { SearchField } from "../ui/searchfield.slint";
 import { Dropdown } from "../ui/dropdown.slint";
 
-import { PillButton, ToggleSwitch, Segmented, SectionHeader, SettingsRow, SettingsCard } from "../ui/settings-controls.slint";
+import { PillButton, ToggleSwitch, SettingsRow, SettingsCard } from "../ui/settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsSegmentRow, SettingsValueRow } from "@NovaUiBase/look-rows.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
@@ -24,234 +26,157 @@ export component SettingsDisplayModule inherits Window {
     }
     function select_grouping(row:int) { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = row; }
     private property <bool> search_requested: SettingsContent.kb_edit == 9 && SettingsBridge.sel == 3;
+    pure function kb(row: int) -> bool { return SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == row && SettingsBridge.kb_active; }
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         VerticalLayout {
 
-            vertical-stretch: 0; spacing: 16px;
-            SectionHeader { label: @tr("Language"); }
-            SettingsCard {
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 5 && SettingsBridge.kb_active;
-                    tinted: true;
+            vertical-stretch: 0; spacing: 24px;
+            SettingsGroup {
+                label: @tr("Language");
+                SettingsValueRow {
                     setting-key: "language";
-                    row-title: @tr("Language");
-                    row-desc: @tr("Language of the interface.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: SettingsBridge.language_names;
-                        current-index: SettingsBridge.language_index;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 5 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 5; SettingsBridge.language_index = i; SettingsContent.schedule_save(); }
-                    }
+                    title: @tr("Language");
+                    subtitle: @tr("Language of the interface.");
+                    choices: SettingsBridge.language_names;
+                    current-index: SettingsBridge.language_index;
+                    focused: root.kb(5);
+                    picked(i) => { root.select_grouping(5); SettingsBridge.language_index = i; SettingsContent.schedule_save(); }
                 }
-
-
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
+            }
+            SettingsGroup {
+                label: @tr("Interface");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "interface_mode";
-                    row-title: @tr("Interface mode");
-                    row-desc: @tr("Automatic uses the TV interface on Android TV.");
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Automatic"), @tr("Standard"), @tr("TV")];
-                        current-index: SettingsBridge.interface_mode_index;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 7; SettingsBridge.interface_mode_index = i; SettingsContent.schedule_setting("interface_mode"); }
-                    }
+                    title: @tr("Interface mode");
+                    subtitle: @tr("Automatic uses the TV interface on Android TV.");
+                    labels: [@tr("Automatic"), @tr("Standard"), @tr("TV")];
+                    current-index: SettingsBridge.interface_mode_index;
+                    focused: root.kb(7);
+                    picked(i) => { root.select_grouping(7); SettingsBridge.interface_mode_index = i; SettingsContent.schedule_setting("interface_mode"); }
                 }
-
-            if InterfaceStyle.tv: SettingsRow {
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -3 && SettingsBridge.kb_active;
+                if InterfaceStyle.tv: SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "screen_margins";
-                    row-title: @tr("Screen margins");
-                    row-desc: @tr("Keeps text and controls inside the picture on TVs that crop the edges.");
-                    Segmented {
-                        labels: [@tr("Off"), @tr("Small"), @tr("Normal")];
-                        current-index: SettingsBridge.screen_margins_index;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -3 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = -3; SettingsBridge.screen_margins_index = i; SettingsContent.schedule_setting("screen_margins"); }
-                    }
+                    title: @tr("Screen margins");
+                    subtitle: @tr("Keeps text and controls inside the picture on TVs that crop the edges.");
+                    labels: [@tr("Off"), @tr("Small"), @tr("Normal")];
+                    current-index: SettingsBridge.screen_margins_index;
+                    focused: root.kb(-3);
+                    picked(i) => { root.select_grouping(-3); SettingsBridge.screen_margins_index = i; SettingsContent.schedule_setting("screen_margins"); }
                 }
-
-
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "reduce_effects";
-                    row-title: @tr("Reduce effects");
-                    row-desc: @tr("Less motion and no shadows, for smoother navigation on slower devices. Automatic turns it on for low-memory Android devices.");
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
-                        current-index: SettingsBridge.reduce_effects_index;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = -4; SettingsBridge.reduce_effects_index = i; SettingsContent.schedule_setting("reduce_effects"); }
-                    }
+                    title: @tr("Reduce effects");
+                    subtitle: @tr("Less motion and no shadows, for smoother navigation on slower devices. Automatic turns it on for low-memory Android devices.");
+                    labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
+                    current-index: SettingsBridge.reduce_effects_index;
+                    focused: root.kb(-4);
+                    picked(i) => { root.select_grouping(-4); SettingsBridge.reduce_effects_index = i; SettingsContent.schedule_setting("reduce_effects"); }
                 }
             }
-            SectionHeader { label: @tr("Artwork and metadata"); }
-            SettingsCard {
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    SettingsRow {
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 0 && SettingsBridge.kb_active;
-                        setting-key: "date_relative";
-                        row-title: @tr("Relative episode dates");
-                        row-desc: @tr("Show release dates as \"3 days ago\" instead of \"Mar 15, 2024\".");
-
-                        ToggleSwitch {
-                            name: @tr("Relative episode dates");
-                            checked <=> SettingsBridge.cache_date_relative;
-                            focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 0 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 0; SettingsContent.schedule_setting("date_relative"); }
-                        }
-                    }
+            SettingsGroup {
+                label: @tr("Artwork and metadata");
+                if SettingsContent.advanced_visible: SettingsToggleRow {
+                    setting-key: "date_relative";
+                    title: @tr("Relative episode dates");
+                    subtitle: @tr("Show release dates as \"3 days ago\" instead of \"Mar 15, 2024\".");
+                    checked <=> SettingsBridge.cache_date_relative;
+                    focused: root.kb(0);
+                    toggled => { root.select_grouping(0); SettingsContent.schedule_setting("date_relative"); }
                 }
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    SettingsRow {
-                        divider: true;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 1 && SettingsBridge.kb_active;
-                        tinted: true;
-                        setting-key: "prefetch_metadata";
-                        row-title: @tr("Prefetch episode metadata");
-                        row-desc: @tr("Load episode info for Discover in the background. My Library always does.");
-
-                        ToggleSwitch {
-                            name: @tr("Prefetch episode metadata");
-                            checked <=> SettingsBridge.cache_prefetch_metadata;
-                            focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 1 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 1; SettingsContent.schedule_setting("prefetch_metadata"); }
-                        }
-                    }
+                if SettingsContent.advanced_visible: SettingsToggleRow {
+                    setting-key: "prefetch_metadata";
+                    title: @tr("Prefetch episode metadata");
+                    subtitle: @tr("Load episode info for Discover in the background. My Library always does.");
+                    checked <=> SettingsBridge.cache_prefetch_metadata;
+                    focused: root.kb(1);
+                    toggled => { root.select_grouping(1); SettingsContent.schedule_setting("prefetch_metadata"); }
                 }
-                SettingsRow {
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 2 && SettingsBridge.kb_active;
-                    tinted: false;
+                SettingsToggleRow {
                     setting-key: "show_unwatched_thumbs";
-                    row-title: @tr("Show unwatched thumbnails");
-                    row-desc: @tr("Artwork for episodes you haven't started. Off shows a placeholder.");
-
-                    ToggleSwitch {
-                        name: @tr("Show unwatched thumbnails");
-                        checked <=> SettingsBridge.cache_show_unwatched_thumbs;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 2 && SettingsBridge.kb_active;
-                        toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 2; SettingsContent.schedule_setting("show_unwatched_thumbs"); }
-                    }
+                    title: @tr("Show unwatched thumbnails");
+                    subtitle: @tr("Artwork for episodes you haven't started. Off shows a placeholder.");
+                    checked <=> SettingsBridge.cache_show_unwatched_thumbs;
+                    focused: root.kb(2);
+                    toggled => { root.select_grouping(2); SettingsContent.schedule_setting("show_unwatched_thumbs"); }
                 }
-
-
-                SettingsRow {
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -1 && SettingsBridge.kb_active;
+                SettingsToggleRow {
                     setting-key: "spoiler_protection";
-                    row-title: @tr("Spoiler protection");
-                    row-desc: @tr("Hide titles, descriptions and artwork of unwatched episodes. Reveal one from its options.");
-                    ToggleSwitch {
-                        name: @tr("Spoiler protection");
-                        checked <=> SettingsBridge.spoiler_protection;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -1 && SettingsBridge.kb_active;
-                        toggled => { root.select_grouping(-1); SettingsContent.schedule_setting("spoiler_protection"); }
-                    }
+                    title: @tr("Spoiler protection");
+                    subtitle: @tr("Hide titles, descriptions and artwork of unwatched episodes. Reveal one from its options.");
+                    checked <=> SettingsBridge.spoiler_protection;
+                    focused: root.kb(-1);
+                    toggled => { root.select_grouping(-1); SettingsContent.schedule_setting("spoiler_protection"); }
                 }
-
-
-                SettingsRow {
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -2 && SettingsBridge.kb_active;
+                SettingsToggleRow {
                     setting-key: "include_specials_in_progress";
-                    row-title: @tr("Include specials in progress");
-                    row-desc: @tr("Count specials toward completion, next episodes and reminders. Each show can override this.");
-                    ToggleSwitch {
-                        name: @tr("Include specials in progress");
-                        checked <=> SettingsBridge.include_specials_in_progress;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -2 && SettingsBridge.kb_active;
-                        toggled => { root.select_grouping(-2); SettingsContent.schedule_setting("include_specials_in_progress"); }
-                    }
+                    title: @tr("Include specials in progress");
+                    subtitle: @tr("Count specials toward completion, next episodes and reminders. Each show can override this.");
+                    checked <=> SettingsBridge.include_specials_in_progress;
+                    focused: root.kb(-2);
+                    toggled => { root.select_grouping(-2); SettingsContent.schedule_setting("include_specials_in_progress"); }
                 }
             }
-            SectionHeader { label: @tr("Discover layout"); }
-            SettingsCard {
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 3 && SettingsBridge.kb_active;
-                    tinted: true;
+            SettingsGroup {
+                label: @tr("Discover layout");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "discover_min_cols";
-                    row-title: @tr("Discover grid columns");
-                    row-desc: @tr("The fewest cards across. Wider screens fit more.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: ["2", "3", "4", "5", "6"];
-                        current-index: Math.max(0, Math.min(4, SettingsBridge.discover_min_cols - 2));
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 3 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 3; SettingsBridge.discover_min_cols = i + 2; SettingsContent.schedule_setting("discover_min_cols"); }
-                    }
+                    title: @tr("Discover grid columns");
+                    subtitle: @tr("The fewest cards across. Wider screens fit more.");
+                    labels: ["2", "3", "4", "5", "6"];
+                    current-index: Math.max(0, Math.min(4, SettingsBridge.discover_min_cols - 2));
+                    focused: root.kb(3);
+                    picked(i) => { root.select_grouping(3); SettingsBridge.discover_min_cols = i + 2; SettingsContent.schedule_setting("discover_min_cols"); }
                 }
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    SettingsRow {
-                        divider: true;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 6 && SettingsBridge.kb_active;
-                        setting-key: "discover_catalog_addon_names";
-                        row-title: @tr("Show addon names in catalogs");
-                        row-desc: @tr("Prefix catalog names with their addon in Discover's All addons view.");
-                        ToggleSwitch {
-                            name: @tr("Show addon names in catalogs");
-                            checked <=> SettingsBridge.discover_catalog_addon_names;
-                            focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 6 && SettingsBridge.kb_active;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 6; SettingsContent.schedule_setting("discover_catalog_addon_names"); }
-                        }
-                    }
+                if SettingsContent.advanced_visible: SettingsToggleRow {
+                    setting-key: "discover_catalog_addon_names";
+                    title: @tr("Show addon names in catalogs");
+                    subtitle: @tr("Prefix catalog names with their addon in Discover's All addons view.");
+                    checked <=> SettingsBridge.discover_catalog_addon_names;
+                    focused: root.kb(6);
+                    toggled => { root.select_grouping(6); SettingsContent.schedule_setting("discover_catalog_addon_names"); }
                 }
             }
-            SectionHeader { label: @tr("Library layout"); }
-            SettingsCard {
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 4 && SettingsBridge.kb_active;
-                    tinted: false;
+            SettingsGroup {
+                label: @tr("Library layout");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "library_min_cols";
-                    row-title: @tr("Library grid columns");
-                    row-desc: @tr("Minimum columns in My Library. Applies automatically.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: ["2", "3", "4", "5", "6"];
-                        current-index: Math.max(0, Math.min(4, SettingsBridge.library_min_cols - 2));
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 4 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 6; SettingsContent.kb_dr = 4; SettingsBridge.library_min_cols = i + 2; SettingsContent.schedule_setting("library_min_cols"); }
-                    }
+                    title: @tr("Library grid columns");
+                    subtitle: @tr("Minimum columns in My Library. Applies automatically.");
+                    labels: ["2", "3", "4", "5", "6"];
+                    current-index: Math.max(0, Math.min(4, SettingsBridge.library_min_cols - 2));
+                    focused: root.kb(4);
+                    picked(i) => { root.select_grouping(4); SettingsBridge.library_min_cols = i + 2; SettingsContent.schedule_setting("library_min_cols"); }
                 }
-                SettingsRow {
-                    focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -5 && SettingsBridge.kb_active;
-                    tinted: true;
+                SettingsToggleRow {
                     setting-key: "library_card_facts";
-                    row-title: @tr("Show next episode under posters");
-                    row-desc: @tr("Where to resume, new episodes or the next air date. Off shows the year and type.");
-                    ToggleSwitch {
-                        name: @tr("Show next episode under posters");
-                        checked <=> SettingsBridge.library_card_facts;
-                        focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -5 && SettingsBridge.kb_active;
-                        toggled => { root.select_grouping(-5); SettingsContent.schedule_setting("library_card_facts"); }
-                    }
+                    title: @tr("Show next episode under posters");
+                    subtitle: @tr("Where to resume, new episodes or the next air date. Off shows the year and type.");
+                    checked <=> SettingsBridge.library_card_facts;
+                    focused: root.kb(-5);
+                    toggled => { root.select_grouping(-5); SettingsContent.schedule_setting("library_card_facts"); }
                 }
             }
             if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 16px;
+                vertical-stretch: 0; spacing: 24px;
                 // The editor and its focus request share this conditional scope.
                 private property <bool> search_requested: root.search_requested;
                 changed search_requested => { if self.search_requested { search_focus.start(); } else { search_focus.stop(); } }
                 init => { if self.search_requested { search_focus.start(); } }
                 search_focus := Timer { interval: 1ms; running: false; triggered => { self.stop(); if root.search_requested { grouping_search.focus(); } } }
-                SectionHeader { label: @tr("Catalog grouping"); }
-                SettingsCard {
+                // Dropdowns stay here: the grouping regression tests drive them
+                // by accessible id (tests/settings_preferences/catalog_grouping.rs).
+                SettingsGroup {
+                    label: @tr("Catalog grouping");
                     SettingsRow {
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 8 && SettingsBridge.kb_active;
                         setting-key: "catalog_grouping_default";
-                        row-title: @tr("Catalog grouping");
+                        row-title: @tr("Default grouping");
                         row-desc: @tr("How Home and Discover list addon entries: as the addon sends them, split by season, or grouped by series.");
                         grouping_default := Dropdown {
                             accessible-role: combobox; accessible-id: "catalog-grouping-default"; accessible-label: @tr("Default catalog grouping"); accessible-value: self.model[self.current-index];
@@ -293,15 +218,20 @@ export component SettingsDisplayModule inherits Window {
                             property <bool> row-focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 10 && SettingsBridge.kb_active;
                             changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y,self.height); } }
                         }
-                        if CatalogGroupingBridge.rows.length == 0: Text { text: CatalogGroupingBridge.search == "" ? @tr("No catalogs available.") : @tr("No catalogs match this search."); color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
-                        for catalog[i] in CatalogGroupingBridge.rows: SettingsCard {
-                            VerticalLayout { padding: 12px; spacing: 10px; alignment: start;
-                                Text { text: catalog.title; color: Theme.current.text_bright; font-weight: 700; wrap: word-wrap; min-width: 0px; }
-                                Text { text: catalog.addon + (catalog.media_type == "" ? "" : " · " + catalog.media_type); color: Theme.current.text_secondary; wrap: word-wrap; min-width: 0px; }
-                                if !catalog.available: Text { text: @tr("Unavailable addon"); color: Theme.current.text_muted; wrap: word-wrap; min-width: 0px; }
+                        if CatalogGroupingBridge.rows.length == 0: Text { text: CatalogGroupingBridge.search == "" ? @tr("No catalogs available.") : @tr("No catalogs match this search."); color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; }
+                    }
+                    // One block per catalog on the same card, split by the
+                    // rows' inset hairline (no card inside a card).
+                    for catalog[i] in CatalogGroupingBridge.rows: Rectangle {
+                        height: catalog_block.preferred-height;
+                        Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Cinema.line; }
+                            catalog_block := VerticalLayout { y: 0px; padding: 16px; spacing: 10px; alignment: start;
+                                Text { text: catalog.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 500; wrap: word-wrap; min-width: 0px; }
+                                Text { text: catalog.addon + (catalog.media_type == "" ? "" : " · " + catalog.media_type); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; min-width: 0px; }
+                                if !catalog.available: Text { text: @tr("Unavailable addon"); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; min-width: 0px; }
                                 for caption[surface] in [@tr("Home"), @tr("Discover")]: VerticalLayout {
                                     spacing: 4px; alignment: start; vertical-stretch: 0;
-                                    Text { text: caption; color: Theme.current.text_primary; }
+                                    Text { text: caption; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; }
                                     Dropdown {
                                         accessible-role: combobox; accessible-id: "catalog-grouping-" + surface + ":" + catalog.key; accessible-label: caption + " · " + catalog.title; accessible-value: self.model[self.current-index]; accessible-enabled: self.enabled;
                                         model: [@tr("Default"), @tr("Original"), @tr("Season"), @tr("Series")];
@@ -322,7 +252,6 @@ export component SettingsDisplayModule inherits Window {
                                     clicked => { root.select_grouping(13 + i * 3); SettingsContent.focus_shell(); CatalogGroupingBridge.override_removed(catalog.key); }
                                 }
                             }
-                        }
                     }
                 }
 

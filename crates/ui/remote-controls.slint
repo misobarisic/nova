@@ -1,11 +1,11 @@
 import { SleepTimerMenu } from "sleep-timer.slint";
 import { HomeBridge, PlayerOsdBridge, RemoteBridge, Theme, SettingsStyle, InterfaceStyle, SubtitleStyle } from "@NovaUiShared";
-import { PillButton, MiniSlider } from "settings-controls.slint";
+import { PillButton, MiniSlider, SettingsItemRow, SettingsActionRow } from "settings-controls.slint";
+import { SettingsGroup } from "@NovaUiBase/account-list.slint";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
 import { MenuRow } from "player-menu-row.slint";
 import { SessionPanel, SessionTransportButton, SessionStatus } from "session-controls.slint";
-import { IcDisplay } from "icons.slint";
 import { SubtitleControls } from "subtitle-controls.slint";
 import { SearchField } from "searchfield.slint";
 
@@ -829,21 +829,24 @@ export component RemoteDevicesPage inherits Rectangle {
     in property <length> safe-top; in property <length> safe-bottom;
     in property <length> safe-left; in property <length> safe-right;
     background: Theme.current.artwork_canvas;
-    property <int> tv-index: -1;
-    private property <bool> wide: !InterfaceStyle.tv && root.width - root.safe-left - root.safe-right >= 900px;
-    property <string> selected_device_id;
+    // TV remote stop: 0.. the devices, then Refresh (one past the last).
+    property <int> tv-index: 0;
     private property <int> device-count: RemoteBridge.devices.length;
-    // Polling may reorder rows; retain selection by identity. Membership changes
-    // return to the first peer, including when the selected peer was removed.
-    changed device-count => { root.tv-index = Math.min(root.tv-index, root.device-count - 1); root.selected_device_id = ""; }
+    // Polling may reorder rows; membership changes keep the stop in range.
+    changed device-count => { root.tv-index = Math.min(root.tv-index, root.device-count); }
+    function reveal(y: length, h: length) {
+        let top = y - devices_scroll.absolute-position.y;
+        if top < 0px { devices_scroll.content-y -= top; }
+        else if top + h > devices_scroll.visible-height { devices_scroll.content-y -= top + h - devices_scroll.visible-height; }
+    }
     FocusScope { enabled: root.active; width: 100%; height: 100%; init => { self.focus(); }
         key-pressed(e) => {
             if InterfaceStyle.tv && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
-                root.tv-index = Math.clamp(root.tv-index + (e.text == Key.UpArrow ? -1 : 1), -1, RemoteBridge.devices.length - 1);
+                root.tv-index = Math.clamp(root.tv-index + (e.text == Key.UpArrow ? -1 : 1), 0, RemoteBridge.devices.length);
                 SettingsStyle.keyboard-mode = true; accept
             } else if InterfaceStyle.tv && (e.text == Key.Return || e.text == " ") {
                 if !e.repeat {
-                    if root.tv-index < 0 { RemoteBridge.device_refresh(); }
+                    if root.tv-index >= RemoteBridge.devices.length { RemoteBridge.device_refresh(); }
                     else if RemoteBridge.devices[root.tv-index].has_session && RemoteBridge.devices[root.tv-index].ready { RemoteBridge.device_open(RemoteBridge.devices[root.tv-index].id); }
                 }
                 accept
@@ -855,89 +858,33 @@ export component RemoteDevicesPage inherits Rectangle {
         height: Math.max(0px, root.height - root.safe-top - root.safe-bottom - 36px);
         content-width: self.visible-width;
         VerticalLayout {
-            width: 100%; spacing: 16px; alignment: start;
-            HorizontalLayout {
-                spacing: 8px; vertical-stretch: 0;
-                PageHeader {
-                    min-width: 0px; horizontal-stretch: 1;
-                    title: @tr("Devices"); narrow: root.width < 700px; show-back: true;
-                    back => { root.back(); }
-                }
-                PillButton {
-                    label: @tr("Refresh"); compact: true; focused: InterfaceStyle.tv && root.tv-index == -1;
-                    horizontal-stretch: 0; vertical-stretch: 0;
-                    clicked => { if InterfaceStyle.tv { root.tv-index = -1; } RemoteBridge.device_refresh(); }
-                }
+            width: 100%; spacing: 24px; alignment: start;
+            PageHeader {
+                title: @tr("Devices"); narrow: root.width < 700px; show-back: true;
+                back => { root.back(); }
             }
-            if RemoteBridge.devices.length == 0: Text {
-                text: @tr("Pair a device in More → Sync to control its playback.");
-                color: Theme.current.text_muted; wrap: word-wrap;
-                min-width: 0px; vertical-stretch: 0;
-            }
-            devices_body := GridLayout { spacing: 16px;
-                devices_list := VerticalLayout { row: 0; col: 0; min-width: 0px; horizontal-stretch: 1; vertical-stretch: 0; spacing: 10px;
-                    for device[index] in RemoteBridge.devices: device_card := Rectangle {
-                        min-width: 0px; vertical-stretch: 0;
-                        // Explicit content height prevents spare viewport height stretching each row.
-                        height: card_content.preferred-height;
-                        background: device.ready && device.has_session ? Theme.current.settings_control : Theme.current.card;
-                        border-radius: Theme.card_corner_radius;
-                        border-width: device_focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 1px;
-                        border-color: device_focus.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : root.wide && (root.selected_device_id == device.id || (root.selected_device_id == "" && index == 0)) ? Theme.current.accent : Theme.current.border_soft;
-                        accessible-role: button; accessible-label: device.name; accessible-enabled: root.active;
-                        forward-focus: device_focus;
-                        device_focus := FocusScope {
-                            enabled: root.active && !InterfaceStyle.tv;
-                            key-pressed(e) => {
-                                SettingsStyle.keyboard-mode = true;
-                                if e.text == Key.Return || e.text == " " { if !e.repeat { root.selected_device_id = device.id; } accept } else { reject }
-                            }
-                        }
-                        TouchArea { enabled: root.active; width: 100%; height: 100%; mouse-cursor: pointer; clicked => { root.selected_device_id = device.id; } }
-                        card_content := HorizontalLayout { padding: 16px; spacing: 12px;
-                            Rectangle { width: 36px; IcDisplay { width: 30px; height: 30px; y: (parent.height - self.height) / 2; fill: device.ready ? Theme.current.accent_soft : Theme.current.text_muted; } }
-                            device_caption := VerticalLayout {
-                                spacing: 5px; min-width: 0px; horizontal-stretch: 1; alignment: center;
-                                device_name := Text {
-                                    text: device.name; color: Theme.current.text_bright;
-                                    font-weight: 700; wrap: word-wrap; min-width: 0px;
-                                }
-                                device_status := Text {
-                                    text: device.status; color: Theme.current.text_muted;
-                                    wrap: word-wrap; min-width: 0px;
-                                }
-                                if device.has_session && device.playing_title != "": Text {
-                                    text: device.playing_title; color: Theme.current.text_primary;
-                                    wrap: word-wrap; min-width: 0px;
-                                }
-                            }
-                            HorizontalLayout {
-                                alignment: start;
-                                device_controls := PillButton {
-                                    label: @tr("Controls"); compact: true; focused: InterfaceStyle.tv && root.tv-index == index;
-                                    changed focused => { if self.focused { let top = self.absolute-position.y - devices_scroll.absolute-position.y; if top < 0px { devices_scroll.content-y -= top; } else if top + self.height > devices_scroll.visible-height { devices_scroll.content-y -= top + self.height - devices_scroll.visible-height; } } }
-                                    horizontal-stretch: 0; vertical-stretch: 0;
-                                    enabled: root.active && device.has_session && device.ready;
-                                    clicked => { root.selected_device_id = device.id; if InterfaceStyle.tv { root.tv-index = index; } RemoteBridge.device_open(device.id); }
-                                }
-                            }
-                        }
-                    }
+            // One row per paired device: what it is playing, or why it
+            // cannot be controlled yet. Only a ready session opens Controls.
+            SettingsGroup {
+                note: @tr("Pair devices in Sync and devices to control them from here.");
+                for device[index] in RemoteBridge.devices: SettingsItemRow {
+                    title: device.name;
+                    subtitle: device.has_session && device.playing_title != "" ? @tr("Playing {}", device.playing_title) : device.status;
+                    current: device.has_session && device.ready;
+                    value: device.has_session && device.ready ? @tr("Control") : "";
+                    chevron: device.has_session && device.ready;
+                    enabled: root.active && device.has_session && device.ready;
+                    focused: InterfaceStyle.tv && root.tv-index == index;
+                    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                    clicked => { if InterfaceStyle.tv { root.tv-index = index; } RemoteBridge.device_open(device.id); }
                 }
-                if root.wide: selected_device_panel := VerticalLayout {
-                    row: 0; col: 1; min-width: 260px; max-width: 420px; horizontal-stretch: 1; vertical-stretch: 0;
-                    for device[index] in RemoteBridge.devices: VerticalLayout {
-                        spacing: 0px;
-                        if root.selected_device_id == device.id || (root.selected_device_id == "" && index == 0): SessionPanel {
-                            VerticalLayout { padding: 24px; spacing: 18px; alignment: start;
-                                Rectangle { height: 72px; IcDisplay { width: 64px; height: 64px; x: (parent.width - self.width) / 2; fill: Theme.current.accent_soft; } }
-                                selected_device_name := Text { text: device.name; color: Theme.current.text_bright; font-size: 24px; font-weight: 700; wrap: word-wrap; min-width: 0px; horizontal-alignment: center; }
-                                SessionStatus { label: device.status; connected: device.ready; }
-                                if device.playing_title != "": Text { text: device.playing_title; font-size: 18px; color: Theme.current.text_primary; wrap: word-wrap; min-width: 0px; }
-                                PillButton { label: @tr("Controls"); primary: true; enabled: device.has_session && device.ready && root.active; clicked => { RemoteBridge.device_open(device.id); } }
-                            }
-                        }
-                    }
+                SettingsActionRow {
+                    label: @tr("Refresh");
+                    subtitle: RemoteBridge.devices.length == 0 ? @tr("No paired devices found.") : "";
+                    enabled: root.active;
+                    focused: InterfaceStyle.tv && root.tv-index >= RemoteBridge.devices.length;
+                    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                    clicked => { if InterfaceStyle.tv { root.tv-index = RemoteBridge.devices.length; } RemoteBridge.device_refresh(); }
                 }
             }
         }

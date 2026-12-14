@@ -818,6 +818,7 @@ export component AppWindow inherits Window {
         anim_hover <=> root.anim_hover;
         anim_player <=> root.anim_player;
         anim_nav_slide <=> root.anim_nav_slide;
+        anim_content <=> root.anim_content;
         language_index <=> root.language_index;
         language_names <=> root.language_names;
         show_image_cache <=> root.show_image_cache;
@@ -1693,6 +1694,9 @@ export component AppWindow inherits Window {
     in-out property <bool> update_in_app: false;
     in-out property <bool> update_dialog_visible: false;
     in-out property <int> update_dialog_phase: 0;
+    // "Keep using Nova" hides the sheet while the download goes on; the next
+    // step (installer handoff, restart offer or a failure) brings it back.
+    changed update_dialog_phase => { if root.update_dialog_phase >= 2 { root.update_dialog_visible = true; } }
     in-out property <string> update_dialog_notes: "";
     in-out property <string> update_dialog_message: "";
     in-out property <float> update_progress: 0;
@@ -1818,6 +1822,7 @@ export component AppWindow inherits Window {
         if BackupBridge.open {
             if !BackupBridge.busy {
                 if BackupBridge.recovery_confirmation { BackupBridge.cancel_delete_recovery(); }
+                else if BackupBridge.subpage != 0 { BackupBridge.subpage = 0; }
                 else { BackupBridge.closed(); }
             }
             return;
@@ -1859,6 +1864,7 @@ export component AppWindow inherits Window {
     // selected icon pops when the bar switches pages. Keep the historical
     // property name to preserve settings and sync compatibility.
     in-out property <bool> anim_nav_slide: true;
+    in-out property <bool> anim_content: true;
     // --- Settings (display) -------------------------------------------
     // Device-local presentation preference, persisted separately from synced settings.
     in-out property <int> interface_mode_index <=> SettingsBridge.interface_mode_index;
@@ -2836,6 +2842,7 @@ export component AppWindow inherits Window {
             } else if BackupBridge.open && !MoreBridge.pin_open && !MoreBridge.policy_open && (e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused)) {
                 if !e.repeat && !BackupBridge.busy {
                     if BackupBridge.recovery_confirmation { BackupBridge.cancel_delete_recovery(); }
+                    else if BackupBridge.subpage != 0 { BackupBridge.subpage = 0; }
                     else { BackupBridge.closed(); }
                 } accept
             }
@@ -3442,6 +3449,7 @@ export component AppWindow inherits Window {
         phase: root.update_dialog_phase;
         progress: root.update_progress;
         action(index) => { root.update_dialog_action(index); }
+        keep_using => { root.update_dialog_visible = false; root.preserve_back_focus(); page_release_timer.start(); }
     }
 
     offline_pill := OfflinePill {
@@ -3466,7 +3474,10 @@ export component AppWindow inherits Window {
         message: root.undo_message;
         serial: root.undo_serial;
         armed: root.undo_visible;
-        allowed: (root.show_home || root.show_library) && !root.modal_visible && !root.player_open && !root.more_open;
+        // More offers it on the watch queue and Bookmarks (queue remove,
+        // bookmark delete).
+        allowed: !root.modal_visible && !root.player_open
+            && (root.more_open ? (QueueBridge.open || BookmarksBridge.open) : (root.show_home || root.show_library));
         focused: root.undo_focus && self.live;
         undo(serial) => { root.undo_visible = false; root.undo_pressed(serial); }
         expired(serial) => { root.undo_visible = false; root.undo_expired(serial); }

@@ -6738,3 +6738,858 @@ msgid_plural "Show {n} titles"
 msgstr[0] "Prikaži {n} naslov"
 msgstr[1] "Prikaži {n} naslova"
 msgstr[2] "Prikaži {n} naslova"
+
+msgid "Softens loud scenes"
+msgstr "Utišava glasne scene"
+
+msgid "Other"
+msgstr "Ostalo"
+
+msgid "Episodes you've started"
+msgstr "Započete epizode"
+
+msgid "Default speed"
+msgstr "Zadana brzina"
+
+msgid "Play next automatically"
+msgstr "Automatski pusti sljedeću"
+
+msgid "Also remote"
+msgstr "I na daljinu"
+
+msgid "Intros and recaps"
+msgstr "Uvodi i sažeci"
+
+msgid "Ask to skip"
+msgstr "Pitaj za preskakanje"
+
+msgid "Skip automatically"
+msgstr "Preskoči automatski"
+
+msgid "Chapters on the timeline"
+msgstr "Poglavlja na vremenskoj traci"
+
+msgid "Keep controls while paused"
+msgstr "Zadrži kontrole tijekom pauze"
+
+msgid "Fit to screen"
+msgstr "Prilagodi zaslonu"
+
+msgid "Fill screen (crop)"
+msgstr "Ispuni zaslon (obreži)"
+
+msgid "Original size"
+msgstr "Izvorna veličina"
+
+msgid "From video"
+msgstr "Iz videa"
+
+msgid "On this phone"
+msgstr "Na ovom telefonu"
+
+msgid "Resume when you come back"
+msgstr "Nastavi kad se vratiš"
+
+msgid "Rotate for playback"
+msgstr "Zakreni za reprodukciju"
+
+msgid "Sound"
+msgstr "Zvuk"
+
+msgid "Stream filters"
+msgstr "Filtri streamova"
+
+msgid "Subtitle settings apply to the built-in player."
+msgstr "Postavke titlova vrijede za ugrađeni reproduktor."
+
+msgid "Languages"
+msgstr "Jezici"
+
+msgid "Subtitles stay off if none match"
+msgstr "Titlovi ostaju isključeni ako nijedan ne odgovara"
+
+msgid "Look"
+msgstr "Izgled"
+
+msgid "Changes in the player are saved per title."
+msgstr "Promjene u reproduktoru spremaju se za svaki naslov."
+
+msgid "Colour"
+msgstr "Boja"
+
+msgid "Outline"
+msgstr "Obrub"
+
+msgid "Background"
+msgstr "Pozadina"
+
+msgid "Position"
+msgstr "Položaj"
+
+msgid "Height"
+msgstr "Visina"
+
+msgid "Side margins"
+msgstr "Bočne margine"
+
+msgid "Timing"
+msgstr "Vremenski pomak"
+
+msgid "Later is positive, earlier is negative"
+msgstr "Kasnije je pozitivno, ranije negativno"
+
+msgid "Styled subtitles"
+msgstr "Stilizirani titlovi"
+
+msgid "Use my style for styled subtitles"
+msgstr "Koristi moj stil za stilizirane titlove"
+
+msgid "Off keeps the style the file brings"
+msgstr "Isključeno zadržava stil iz datoteke"
+
+msgid "These settings apply to the built-in player."
+msgstr "Ove postavke vrijede za ugrađeni reproduktor."
+
+msgid "Decoding"
+msgstr "Dekodiranje"
+
+msgid "HW+ uses the GPU and falls back"
+msgstr "HW+ koristi GPU, uz rezervno dekodiranje"
+
+msgid "Find next episode's streams early"
+msgstr "Unaprijed pronađi streamove sljedeće epizode"
+
+msgid "Show loading details"
+msgstr "Prikaži pojedinosti učitavanja"
+
+msgid "Try another source when stuck"
+msgstr "Isprobaj drugi izvor kad zapne"
+
+msgid "After 30 s, up to two more"
+msgstr "Nakon 30 s, još najviše dva"
+
+msgid "Buffer"
+msgstr "Međuspremnik"
+
+msgid "Use stream filters"
+msgstr "Koristi filtre streamova"
+
+msgid "Applies to every addon"
+msgstr "Vrijedi za svaki dodatak"
+
+msgid "Hide"
+msgstr "Sakrij"
+
+msgid "Above"
+msgstr "Iznad"
+
+msgid "Larger than"
+msgstr "Veće od"
+
+msgid "Streams with unknown details"
+msgstr "Streamovi s nepoznatim pojedinostima"
+
+msgid "Prefer"
+msgstr "Preferiraj"
+
+msgid "My audio languages"
+msgstr "Moji jezici zvuka"
+
+msgid "Off uses the languages below"
+msgstr "Isključeno koristi jezike ispod"
+
+msgid "Accent"
+msgstr "Naglasak"
+
+msgid "Tinted"
+msgstr "Obojena"
+
+msgid "Shape"
+msgstr "Oblik"
+
+msgid "Cards"
+msgstr "Kartice"
+
+msgid "Buttons"
+msgstr "Gumbi"
+
+msgid "Compact spacing"
+msgstr "Zbijeni razmaci"
+
+msgid "Parallax scrolling"
+msgstr "Paralaksno pomicanje"
+
+msgid "Needs the blurred background"
+msgstr "Potrebna je zamućena pozadina"
+
+msgid "Backdrop size"
+msgstr "Veličina pozadinske slike"
+
+msgid "Status bar shade"
+msgstr "Sjena trake stanja"
+
+msgid "See-through navigation bar"
+msgstr "Prozirna navigacijska traka"
+
+msgid "Keep current theme"
+msgstr "Zadrži trenutnu temu"
+
+msgid "Off makes every change instant"
+msgstr "Isključeno čini svaku promjenu trenutnom"
+
+msgid "Which animations"
+msgstr "Koje animacije"
+
+msgid "Turn on Animations to change these."
+msgstr "Uključi Animacije da bi ovo promijenio."
+
+msgid "Hover and press effects"
+msgstr "Efekti prelaska i pritiska"
+
+msgid "Player controls"
+msgstr "Kontrole reproduktora"
+
+msgid "Tab bar bounce"
+msgstr "Odskakivanje trake kartica"
+
+msgid "Interface"
+msgstr "Sučelje"
+
+msgid "Default grouping"
+msgstr "Zadano grupiranje"
+
+msgid "1 min"
+msgstr "1 min"
+
+msgid "15 min"
+msgstr "15 min"
+
+msgid "30 s"
+msgstr "30 s"
+
+msgid "5 min"
+msgstr "5 min"
+
+msgid "API key"
+msgstr "API ključ"
+
+msgid "Accept only if the other device shows the same match code."
+msgstr "Prihvatite samo ako drugi uređaj prikazuje isti kod za usporedbu."
+
+msgid "Add a device"
+msgstr "Dodajte uređaj"
+
+msgid "Add a device by its ID"
+msgstr "Dodajte uređaj prema ID-u"
+
+msgid "Add a title"
+msgstr "Dodajte naslov"
+
+msgid "Add key"
+msgstr "Dodajte ključ"
+
+msgid "Allowed addons"
+msgstr "Dopušteni dodaci"
+
+msgid "Allowed titles"
+msgstr "Dopušteni naslovi"
+
+msgid "Another device can add this one by its ID."
+msgstr "Drugi uređaj može dodati ovaj prema njegovu ID-u."
+
+msgid "Approve Nova in AniList, then copy the displayed token and paste it above."
+msgstr "Odobrite Novu u AniListu, zatim kopirajte prikazani token i zalijepite ga iznad."
+
+msgid "Ask before adding a device"
+msgstr "Pitaj prije dodavanja uređaja"
+
+msgid "Ask for a rating when I finish"
+msgstr "Traži ocjenu kad završim"
+
+msgid "Ask for the PIN to open"
+msgstr "Traži PIN za otvaranje"
+
+msgid "Cancel invite {}"
+msgstr "Otkažite pozivnicu {}"
+
+msgid "Check every"
+msgstr "Provjeravaj svakih"
+
+msgid "Code"
+msgstr "Kod"
+
+msgid "Confirm with a match code"
+msgstr "Potvrda kodom za usporedbu"
+
+msgid "Connected"
+msgstr "Povezano"
+
+msgid "Control"
+msgstr "Upravljajte"
+
+msgid "Copy device ID"
+msgstr "Kopirajte ID uređaja"
+
+msgid "Create an API key in MDBList preferences and paste it above."
+msgstr "Izradite API ključ u postavkama MDBLista i zalijepite ga iznad."
+
+msgid "Current"
+msgstr "Trenutni"
+
+msgid "Delete profile"
+msgstr "Izbrišite profil"
+
+msgid "Deletes its library, history and settings on every paired device."
+msgstr "Briše njegovu biblioteku, povijest i postavke na svim uparenim uređajima."
+
+msgid "Device ID"
+msgstr "ID uređaja"
+
+msgid "Discard changes"
+msgstr "Odbacite promjene"
+
+msgid "Disconnect removes the shared sign-in from your paired devices."
+msgstr "Prekid veze uklanja dijeljenu prijavu s vaših uparenih uređaja."
+
+msgid "Each profile has its own library, history and settings. Profiles sync to paired devices."
+msgstr "Svaki profil ima vlastitu biblioteku, povijest i postavke. Profili se sinkroniziraju na uparene uređaje."
+
+msgid "Encrypted, no account or server"
+msgstr "Šifrirano, bez računa i poslužitelja"
+
+msgid "Explain reading states"
+msgstr "Objasnite stanja čitanja"
+
+msgid "Find a saved title or chapter"
+msgstr "Pronađite spremljeni naslov ili poglavlje"
+
+msgid "Find a title or episode"
+msgstr "Pronađite naslov ili epizodu"
+
+msgid "Find devices on this network"
+msgstr "Traži uređaje na ovoj mreži"
+
+msgid "Finish sign-in in your browser. Paste the full return URL above if automatic return fails."
+msgstr "Dovršite prijavu u pregledniku. Ako se automatski povratak ne dogodi, zalijepite cijeli povratni URL iznad."
+
+msgid "Full library"
+msgstr "Cijela zbirka"
+
+msgid "Full-library sync starts only when you choose Start full-library sync. It imports and exports all supported saved titles and watched episodes. Custom lists and ratings are preserved."
+msgstr "Sinkronizacija cijele zbirke počinje tek kad odaberete Pokreni sinkronizaciju cijele zbirke. Uvozi i izvozi sve podržane spremljene naslove i pogledane epizode. Prilagođeni popisi i ocjene ostaju sačuvani."
+
+msgid "Guests can control playback"
+msgstr "Gosti mogu upravljati reprodukcijom"
+
+msgid "Hide chapter explanations"
+msgstr "Sakrijte objašnjenja poglavlja"
+
+msgid "Hide stored data"
+msgstr "Sakrijte spremljene podatke"
+
+msgid "How often to check for changes while Nova is open or a download is active."
+msgstr "Koliko često tražiti promjene dok je Nova otvorena ili traje preuzimanje."
+
+msgid "Initial merge: {}"
+msgstr "Početno spajanje: {}"
+
+msgid "Invite QR code"
+msgstr "QR kod pozivnice"
+
+msgid "Invite code"
+msgstr "Kod pozivnice"
+
+msgid "Invite friends, then choose what to watch together."
+msgstr "Pozovite prijatelje, zatim zajedno odaberite što ćete gledati."
+
+msgid "Keep profile"
+msgstr "Zadržite profil"
+
+msgid "Keep tracking"
+msgstr "Zadržite praćenje"
+
+msgid "Keep your library, reading progress, history and settings in step across your devices."
+msgstr "Neka biblioteka, napredak čitanja, povijest i postavke budu usklađeni na svim vašim uređajima."
+
+msgid "Keep your library, watch history, addons and settings in step across your devices."
+msgstr "Neka biblioteka, povijest gledanja, dodaci i postavke budu usklađeni na svim vašim uređajima."
+
+msgid "Link"
+msgstr "Poveznica"
+
+msgid "Makes a new invite code"
+msgstr "Izrađuje novi kod pozivnice"
+
+msgid "Match code"
+msgstr "Kod za usporedbu"
+
+msgid "Most watched"
+msgstr "Najgledanije"
+
+msgid "Name"
+msgstr "Naziv"
+
+msgid "No matching saved chapter states."
+msgstr "Nema odgovarajućih spremljenih stanja poglavlja."
+
+msgid "No paired devices found."
+msgstr "Nije pronađen nijedan upareni uređaj."
+
+msgid "No paired devices yet. Add another device to start syncing."
+msgstr "Još nema uparenih uređaja. Dodajte drugi uređaj da biste počeli sinkronizirati."
+
+msgid "On the other device, open More, Sync and devices, then Join with an invite code. Or scan the code."
+msgstr "Na drugom uređaju otvorite Više, Sinkronizacija i uređaji, zatim Pridružite se s kodom pozivnice. Ili skenirajte kod."
+
+msgid "Open the last profile on start"
+msgstr "Pri pokretanju otvori zadnji profil"
+
+msgid "PIN and limits"
+msgstr "PIN i ograničenja"
+
+msgid "Pair devices in Sync and devices to control them from here."
+msgstr "Uparite uređaje u odjeljku Sinkronizacija i uređaji da biste njima upravljali odavde."
+
+msgid "Paired devices"
+msgstr "Upareni uređaji"
+
+msgid "Paired devices can see and control playback here. Sync keeps working when this is off."
+msgstr "Upareni uređaji mogu vidjeti reprodukciju na ovom uređaju i upravljati njome. Sinkronizacija radi i kad je ovo isključeno."
+
+msgid "Paste an invite"
+msgstr "Zalijepite pozivnicu"
+
+msgid "Paste the other device's ID from its Sync and devices page."
+msgstr "Zalijepite ID drugog uređaja s njegove stranice Sinkronizacija i uređaji."
+
+msgid "Playing {}"
+msgstr "Reproducira se {}"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Range"
+msgstr "Razdoblje"
+
+msgid "Ratings"
+msgstr "Ocjene"
+
+msgid "Reading states"
+msgstr "Stanja čitanja"
+
+msgid "Recent"
+msgstr "Nedavno"
+
+msgid "Reset tracking"
+msgstr "Poništite praćenje"
+
+msgid "Reset tracking on this device"
+msgstr "Poništite praćenje na ovom uređaju"
+
+msgid "Save changes"
+msgstr "Spremite promjene"
+
+msgid "Save name"
+msgstr "Spremite naziv"
+
+msgid "Show stored data"
+msgstr "Prikažite spremljene podatke"
+
+msgid "Sign-ins sync to your paired devices. Resetting clears this device's links and queued updates only."
+msgstr "Prijave se sinkroniziraju na vaše uparene uređaje. Poništavanje briše samo poveznice i ažuriranja na čekanju na ovom uređaju."
+
+msgid "Signing in"
+msgstr "Prijava u tijeku"
+
+msgid "Similar titles and Because you watched"
+msgstr "Slični naslovi i Jer ste gledali"
+
+msgid "Start a party"
+msgstr "Pokrenite zajedničko gledanje"
+
+msgid "Stats are per profile and sync between devices using it. Dates use UTC. Time counts active playback, excluding pauses, buffering and seek jumps. A title counts as finished at 90%. Caught up means every known released episode is watched."
+msgstr "Statistika se vodi po profilu i sinkronizira se između uređaja koji ga koriste. Datumi su u UTC-u. Vrijeme broji samo aktivnu reprodukciju, bez pauza, učitavanja i preskakanja. Naslov se smatra završenim na 90 %. Pogledano do kraja znači da su pogledane sve poznate objavljene epizode."
+
+msgid "Switch to this profile"
+msgstr "Prebacite se na ovaj profil"
+
+msgid "Sync across devices"
+msgstr "Sinkronizacija između uređaja"
+
+msgid "Sync in the background"
+msgstr "Sinkronizacija u pozadini"
+
+msgid "Sync only titles you explicitly enable from their Tracking page. Your selected titles and exclusions are kept when you change modes."
+msgstr "Sinkroniziraju se samo naslovi koje izričito uključite na njihovoj stranici Praćenje. Odabrani naslovi i iznimke ostaju sačuvani kad promijenite način."
+
+msgid "This is the current profile on this device."
+msgstr "Ovo je trenutni profil na ovom uređaju."
+
+msgid "Time watched"
+msgstr "Vrijeme gledanja"
+
+msgid "Totals"
+msgstr "Ukupno"
+
+msgid "Turn off on faulty Wi-Fi that chokes on multicast traffic."
+msgstr "Isključite na neispravnom Wi-Fiju koji zapinje na multicast prometu."
+
+msgid "Up to 80 most recently changed matching chapters. Details describe saved reading state, not a full event history."
+msgstr "Do 80 nedavno promijenjenih odgovarajućih poglavlja. Pojedinosti opisuju spremljeno stanje čitanja, a ne cijelu povijest događaja."
+
+msgid "Watch together on your own devices. Everyone picks their own stream."
+msgstr "Gledajte zajedno, svatko na svom uređaju. Svatko bira svoj stream."
+
+msgid "What syncs"
+msgstr "Što se sinkronizira"
+
+msgid "What this device holds for the current profile, pending local application and chapter reading states."
+msgstr "Što ovaj uređaj čuva za trenutni profil, što čeka lokalnu primjenu i stanja čitanja poglavlja."
+
+msgid "What this device holds for the current profile, pending local application and why an episode counts as watched."
+msgstr "Što ovaj uređaj čuva za trenutni profil, što čeka lokalnu primjenu i zašto se epizoda smatra pogledanom."
+
+msgid "When on, only the titles and addons below are available. Empty lists allow nothing; a removed library title stays unavailable until it is added again."
+msgstr "Kad je uključeno, dostupni su samo naslovi i dodaci u nastavku. Prazni popisi ne dopuštaju ništa; uklonjeni naslov iz biblioteke ostaje nedostupan dok ga ponovno ne dodate."
+
+msgid "While Nova is closed. Android schedules it and may delay it, often 15–60 min."
+msgstr "Dok je Nova zatvorena. Android je raspoređuje i može je odgoditi, često 15–60 min."
+
+msgid "Why is it watched?"
+msgstr "Zašto je pogledano?"
+
+msgid "Add an addon"
+msgstr "Dodavanje dodatka"
+
+msgid "Addon install URL"
+msgstr "URL za instalaciju dodatka"
+
+msgid "Backdrops"
+msgstr "Pozadine"
+
+msgid "Choose another backup file…"
+msgstr "Odaberite drugu sigurnosnu kopiju…"
+
+msgid "Choose the data to bring in from this backup."
+msgstr "Odaberite podatke koje želite uvesti iz ove sigurnosne kopije."
+
+msgid "Choose the data to put in the backup."
+msgstr "Odaberite podatke koje želite spremiti u sigurnosnu kopiju."
+
+msgid "Choose the profiles to export."
+msgstr "Odaberite profile za izvoz."
+
+msgid "Cleanup"
+msgstr "Čišćenje"
+
+msgid "Clear P2P data"
+msgstr "Izbriši P2P podatke"
+
+msgid "Clear image cache"
+msgstr "Očisti predmemoriju slika"
+
+msgid "Clear log"
+msgstr "Očisti zapisnik"
+
+msgid "Compress new images"
+msgstr "Komprimiraj nove slike"
+
+msgid "Copy log"
+msgstr "Kopiraj zapisnik"
+
+msgid "Custom"
+msgstr "Prilagođeno"
+
+msgid "Decoded images"
+msgstr "Dekodirane slike"
+
+msgid "Delete watched episodes"
+msgstr "Briši odgledane epizode"
+
+msgid "Deleting removes the file from this device. Press Delete again to confirm."
+msgstr "Brisanjem se datoteka uklanja s ovog uređaja. Za potvrdu ponovno pritisnite Izbrišite."
+
+msgid "Download limit"
+msgstr "Ograničenje preuzimanja"
+
+msgid "Episode images"
+msgstr "Slike epizoda"
+
+msgid "Everything"
+msgstr "Sve"
+
+msgid "Existing images"
+msgstr "Postojeće slike"
+
+msgid "Export"
+msgstr "Izvoz"
+
+msgid "Export backup…"
+msgstr "Izvezi sigurnosnu kopiju…"
+
+msgid "Images on this device"
+msgstr "Slike na ovom uređaju"
+
+msgid "Import"
+msgstr "Uvoz"
+
+msgid "Import into"
+msgstr "Uvezi u"
+
+msgid "Imported changes sync to your paired devices. Notifications and smart downloads stay off on this device."
+msgstr "Uvezene promjene sinkroniziraju se s uparenim uređajima. Obavijesti i pametna preuzimanja ostaju isključeni na ovom uređaju."
+
+msgid "Install from a ZIP file…"
+msgstr "Instaliraj iz ZIP datoteke…"
+
+msgid "Installed · {}"
+msgstr "Instalirano · {}"
+
+msgid "Keep images on this device"
+msgstr "Čuvaj slike na ovom uređaju"
+
+msgid "Keep recovery copies"
+msgstr "Zadrži kopije za oporavak"
+
+msgid "Kept up to date from a rule, like unwatched sci-fi under two hours."
+msgstr "Ažuriraju se prema pravilu, npr. neodgledana znanstvena fantastika kraća od dva sata."
+
+msgid "Largest image size"
+msgstr "Najveća veličina slike"
+
+msgid "Latest lines"
+msgstr "Najnoviji retci"
+
+msgid "Less network use"
+msgstr "Manje prometa na mreži"
+
+msgid "Limit {}"
+msgstr "Ograničenje {}"
+
+msgid "Made before each import so you can undo it."
+msgstr "Izrađuju se prije svakog uvoza kako biste ga mogli poništiti."
+
+msgid "Memory kept for images on screen, separate from the disk cache."
+msgstr "Memorija za slike na zaslonu, odvojena od predmemorije na disku."
+
+msgid "Memory only"
+msgstr "Samo u memoriji"
+
+msgid "More actions for {}"
+msgstr "Više radnji za {}"
+
+msgid "Movies are never removed"
+msgstr "Filmovi se nikad ne brišu"
+
+msgid "No addons installed yet. Paste an addon install URL below and select Add."
+msgstr "Još nema instaliranih dodataka. Ispod zalijepite URL za instalaciju dodatka i odaberite Dodajte."
+
+msgid "No size limit"
+msgstr "Bez ograničenja veličine"
+
+msgid "Nothing is written to disk. Downloads you start still use it. Applies to new streams."
+msgstr "Ništa se ne zapisuje na disk. Preuzimanja koja sami pokrenete i dalje ga koriste. Vrijedi za nove prijenose."
+
+msgid "Off shows the show's poster"
+msgstr "Kad je isključeno, prikazuje se plakat serije"
+
+msgid "P2P data on this device"
+msgstr "P2P podaci na ovom uređaju"
+
+msgid "P2P streams"
+msgstr "P2P prijenosi"
+
+msgid "Paste the link from an addon's install page."
+msgstr "Zalijepite poveznicu sa stranice za instalaciju dodatka."
+
+msgid "Play them in the built-in player"
+msgstr "Reproduciraj ih u ugrađenom reproduktoru"
+
+msgid "Player backdrops"
+msgstr "Pozadine u reproduktoru"
+
+msgid "Posters"
+msgstr "Plakati"
+
+msgid "Re-encode existing images"
+msgstr "Ponovno kodiraj postojeće slike"
+
+msgid "Re-encoding"
+msgstr "Ponovno kodiranje"
+
+msgid "Recovery copies"
+msgstr "Kopije za oporavak"
+
+msgid "Select a profile to change where it goes."
+msgstr "Odaberite profil kako biste promijenili kamo se uvozi."
+
+msgid "Selected configuration includes addon credentials and profile PINs."
+msgstr "Odabrana konfiguracija uključuje vjerodajnice dodataka i PIN-ove profila."
+
+msgid "Share log"
+msgstr "Podijeli zapisnik"
+
+msgid "Size limit"
+msgstr "Ograničenje veličine"
+
+msgid "Stop re-encoding"
+msgstr "Zaustavi ponovno kodiranje"
+
+msgid "Tap an addon to configure, reorder, copy its link or remove it."
+msgstr "Dodirnite dodatak da biste ga konfigurirali, premjestili, kopirali njegovu poveznicu ili uklonili."
+
+msgid "The most memory P2P playback may use with Memory only on, not the whole app. Slow torrents buffer more; healthy ones start sooner."
+msgstr "Najviše memorije koju P2P reprodukcija smije koristiti kad je uključeno Samo u memoriji, a ne cijela aplikacija. Spori torrenti više međuspremaju, a zdravi kreću brže."
+
+msgid "What to include"
+msgstr "Što uključiti"
+
+msgid "Movie and series catalogs and metadata, no streams"
+msgstr "Katalozi i metapodaci za filmove i serije, bez prijenosa"
+
+msgid "Queue options"
+msgstr "Mogućnosti reda"
+
+msgid "Add a movie from its page, or an episode from its options."
+msgstr "Dodajte film s njegove stranice ili epizodu iz njezinih mogućnosti."
+
+msgid "Nothing queued yet"
+msgstr "Red je još prazan"
+
+msgid "Line up movies and episodes from different shows, then play them in order."
+msgstr "Složite filmove i epizode različitih serija pa ih gledajte redom."
+
+msgid "Everything here is watched"
+msgstr "Sve je ovdje pogledano"
+
+msgid "Autoplay the next item"
+msgstr "Automatski pokreni sljedeću stavku"
+
+msgid "Starts the next title when one ends"
+msgstr "Pokreće sljedeći naslov kad prethodni završi"
+
+msgid "In the queue · {}"
+msgstr "U redu · {}"
+
+msgid "Now playing"
+msgstr "Sada se reproducira"
+
+msgid "Options for {}"
+msgstr "Mogućnosti za {}"
+
+msgid "Start the queue from here"
+msgstr "Pokreni red odavde"
+
+msgid "Left and Right pick an action. The queue syncs to your other devices."
+msgstr "Lijevo i desno biraju radnju. Red se sinkronizira s vašim drugim uređajima."
+
+msgid "Tap a title for its options. The queue syncs to your other devices."
+msgstr "Dodirnite naslov za njegove mogućnosti. Red se sinkronizira s vašim drugim uređajima."
+
+msgid "Skip to the next item"
+msgstr "Preskoči na sljedeću stavku"
+
+msgid "Stop the queue"
+msgstr "Zaustavi red"
+
+msgid "Play from {}"
+msgstr "Reproduciraj od {}"
+
+msgid "Add a note"
+msgstr "Dodaj bilješku"
+
+msgid "Options for the scene at {}"
+msgstr "Mogućnosti za scenu na {}"
+
+msgid "Try a title, an episode or a word from a note."
+msgstr "Pokušajte s naslovom, epizodom ili riječju iz bilješke."
+
+msgid "Tap a picture to play from that moment."
+msgstr "Dodirnite sliku za reprodukciju od tog trenutka."
+
+msgid "Checking…"
+msgstr "Provjera…"
+
+msgid "Try again later"
+msgstr "Pokušajte kasnije"
+
+msgid "Check now"
+msgstr "Provjeri sada"
+
+msgid "Nova {} is ready"
+msgstr "Nova {} je spremna"
+
+msgid "See what’s new"
+msgstr "Pogledajte što je novo"
+
+msgid "Check automatically"
+msgstr "Provjeravaj automatski"
+
+msgid "Crates and media components in this build"
+msgstr "Paketi i medijske komponente u ovoj verziji"
+
+msgid "Nova is licensed under GPL-3.0-or-later."
+msgstr "Nova je licencirana pod GPL-3.0-or-later."
+
+msgid "Data sources"
+msgstr "Izvori podataka"
+
+msgid "Posters, backdrops and descriptions"
+msgstr "Plakati, pozadine i opisi"
+
+msgid "Update now"
+msgstr "Ažuriraj sada"
+
+msgid "Keep using Nova"
+msgstr "Nastavi koristiti Novu"
+
+msgid "Nova {}"
+msgstr "Nova {}"
+
+msgid "Downloading update"
+msgstr "Preuzimanje ažuriranja"
+
+msgid "One more step"
+msgstr "Još jedan korak"
+
+msgid "Ready to install"
+msgstr "Spremno za instalaciju"
+
+msgid "Update didn’t finish"
+msgstr "Ažuriranje nije dovršeno"
+
+msgid "Update from the release page"
+msgstr "Ažurirajte sa stranice izdanja"
+
+msgid "Nova {} is installed"
+msgstr "Nova {} je instalirana"
+
+msgid "You have {}"
+msgstr "Imate {}"
+
+msgid "Nova {} · keep using Nova meanwhile"
+msgstr "Nova {} · u međuvremenu nastavite koristiti Novu"
+
+msgid "Restart to finish"
+msgstr "Ponovno pokrenite za dovršetak"
+
+msgid "What’s new"
+msgstr "Što je novo"
+
+msgid "Downloading · {}"
+msgstr "Preuzimanje · {}"
+
+msgid "Queues new episodes of shows you follow"
+msgstr "Dodaje nove epizode serija koje pratite"
+
+msgid "Downloads play offline from this device only."
+msgstr "Preuzimanja se reproduciraju izvan mreže samo na ovom uređaju."
+
+msgid "Fade in loaded content"
+msgstr "Postupno prikaži učitani sadržaj"
+
+msgid "Artwork and details ease in as they arrive"
+msgstr "Slike i pojedinosti glatko se pojavljuju kad stignu"
+
+msgid "Resolution, size, codec and language rules"
+msgstr "Pravila za rezoluciju, veličinu, kodek i jezik"

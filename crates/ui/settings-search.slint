@@ -155,6 +155,8 @@ export global SettingsSearch {
                 if self.matches(osd) { return osd; }
                 let navigation = self.candidate("anim_nav_slide", @tr("Navigation feedback"), "Navigation feedback", 10, 4);
                 if self.matches(navigation) { return navigation; }
+                let content = self.candidate("anim_content", @tr("Fade in loaded content"), "Fade in loaded content images artwork episode thumbnails backdrop metadata ease in speed performance instant", 10, 5);
+                if self.matches(content) { return content; }
             }
             if section == 2 {
                 let disk = self.candidate("cache_images", @tr("Disk caching"), "Disk caching Storage", 5, 0);

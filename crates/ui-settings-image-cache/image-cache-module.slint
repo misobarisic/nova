@@ -1,10 +1,16 @@
-import { Dropdown } from "@NovaUiBase/dropdown.slint";
 import { SettingsBridge, SettingsContent, Theme, SettingsStyle } from "@NovaUiShared";
 
-import { CacheDiskLimit, CacheQualityControl, CacheResolutionControl, CacheMemoryControl, CacheClearControl } from "@NovaUiBase/cache-settings-controls.slint";
+import { CacheDiskLimit, CacheQualityControl, CacheResolutionControl, CacheMemoryControl, CacheFormatControl } from "@NovaUiBase/cache-settings-controls.slint";
 
-import { PillButton, SectionHeader, SettingsRow, SettingsCard, CacheDiskToggle, CacheCompressionToggle } from "../ui/settings-controls.slint";
+import { SettingsRow, CacheDiskToggle, CacheCompressionToggle, SettingsMeterRow, SettingsActionRow } from "../ui/settings-controls.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
 
+// Settings → Caches (image cache) in the More menu's look: how full the
+// cache is, then its settings by group, and clearing it alone at the end.
+// Keyboard rows (zone 5, order in the shell's kb_cache_next): 0 disk
+// caching, 11 size limit, 1 compression, 2 format, 3 quality, 4-7 largest
+// sizes, 8 decoded images, 9 re-encode, 10 clear.
+//
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
 export component SettingsImageCacheModule inherits Window {
@@ -13,6 +19,10 @@ export component SettingsImageCacheModule inherits Window {
     width: SettingsContent.slot_width; height: SettingsContent.slot_height;
     private property <length> measured_min: body_layout.min-height;
     private property <length> measured_preferred: body_layout.preferred-height;
+    // nova_config::DISK_CACHE_LIMITS in MiB, by `cache_disk_limit_index`
+    // (0 = unlimited; a custom stored limit past the list reads as 0 too).
+    private property <[int]> limit_mb: [0, 256, 512, 1024, 2048, 4096, 8192];
+    private property <int> limit: root.limit_mb[SettingsBridge.cache_disk_limit_index];
     changed measured_min => { root.publish_size(); }
     changed measured_preferred => { root.publish_size(); }
     init => { root.publish_size(); }
@@ -22,150 +32,177 @@ export component SettingsImageCacheModule inherits Window {
             SettingsContent.content_preferred_height = root.measured_preferred;
         }
     }
+    function quality_text() -> string {
+        return Math.round(SettingsBridge.cache_format_index == 3 ? SettingsBridge.cache_jxl_quality : SettingsBridge.cache_format_index == 2 ? SettingsBridge.cache_avif_quality : SettingsBridge.cache_quality);
+    }
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         VerticalLayout {
+            vertical-stretch: 0; spacing: 22px;
 
-            vertical-stretch: 0; spacing: 16px;
-            SectionHeader { label: @tr("Storage"); }
-            SettingsCard {
+            SettingsGroupBox {
+                label: @tr("Image cache");
+                SettingsMeterRow {
+                    title: @tr("Images on this device");
+                    value: SettingsBridge.cache_disk_usage != "" ? SettingsBridge.cache_disk_usage : "…";
+                    subtitle: root.limit > 0 && SettingsBridge.cache_images
+                        ? @tr("Limit {}", SettingsBridge.cache_disk_limit_names[SettingsBridge.cache_disk_limit_index])
+                        : !SettingsBridge.cache_images ? @tr("Disk caching is off.") : @tr("No size limit");
+                    fraction: root.limit > 0 && SettingsBridge.cache_disk_used_mb > 0 ? SettingsBridge.cache_disk_used_mb / root.limit : 0;
+                }
                 SettingsRow {
                     focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 0;
                     setting-key: "cache_images";
-                    row-title: @tr("Disk caching");
-                    row-desc: @tr("Keep downloaded artwork on this device to reduce network use.");
+                    row-title: @tr("Keep images on this device");
+                    row-desc: @tr("Less network use");
                     CacheDiskToggle {
-                        name: @tr("Disk caching"); checked <=> SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
+                        name: @tr("Keep images on this device"); checked <=> SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
                         focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 0;
-                        toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 0; SettingsContent.schedule_save(); } }
+                        toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 0; SettingsContent.schedule_save(); }
+                    }
                 }
-
-
                 SettingsRow {
                     focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 11;
                     setting-key: "image_disk_cache_limit_mb";
-                    row-title: @tr("Image disk-cache limit");
+                    row-title: @tr("Size limit");
                     row-desc: @tr("Remove older browsing artwork first, retaining Library artwork where possible. Cleanup runs when the limit is exceeded.");
-                    CacheDiskLimit { model: SettingsBridge.cache_disk_limit_names; current-index <=> SettingsBridge.cache_disk_limit_index;
+                    CacheDiskLimit {
+                        width: 150px;
+                        name: @tr("Size limit");
+                        model: SettingsBridge.cache_disk_limit_names; current-index <=> SettingsBridge.cache_disk_limit_index;
                         disk-enabled: SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
-                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 11; SettingsContent.schedule_setting("image_disk_cache_limit_mb"); } }
+                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 11; SettingsContent.schedule_setting("image_disk_cache_limit_mb"); }
+                    }
                 }
-
-            if !SettingsContent.advanced_visible: SettingsRow {
+                // Simple view: what the Advanced rows are set to.
+                if !SettingsContent.advanced_visible: SettingsRow {
                     full-width-text: true;
                     row-title: @tr("Image storage");
                     row-desc: !SettingsBridge.cache_images ? @tr("Disk caching is off.")
                         : !SettingsBridge.cache_enabled ? @tr("Compression") + " · " + @tr("Off")
-                        : SettingsBridge.cache_format_names[SettingsBridge.cache_format_index] + " · " + @tr("Quality") + " " + Math.round(SettingsBridge.cache_format_index == 3 ? SettingsBridge.cache_jxl_quality : SettingsBridge.cache_format_index == 2 ? SettingsBridge.cache_avif_quality : SettingsBridge.cache_quality);
+                        : SettingsBridge.cache_format_names[SettingsBridge.cache_format_index] + " · " + @tr("Quality") + " " + root.quality_text();
                 }
             }
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 16px;
-                SectionHeader { label: @tr("Compression"); }
-                SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 1;
-                        setting-key: "enabled";
-                        row-title: @tr("Compress images");
-                        row-desc: @tr("Compress new downloads. Existing files change only when requested.");
-                        CacheCompressionToggle {
-                            name: @tr("Compress images"); checked <=> SettingsBridge.cache_enabled; disk-enabled: SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 1;
-                            toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 1; SettingsContent.schedule_save(); } }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 2;
-                        setting-key: "format";
-                        row-title: @tr("Format");
-                        row-desc: @tr("JPEG, WebP, AVIF or JPEG XL for compressed artwork.");
-                        cache_format := Dropdown {
-                            width: Math.min(252px, Math.max(0px, SettingsContent.slot_width - 32px));
-                            roomy: true; model: SettingsBridge.cache_format_names;
-                            current-index <=> SettingsBridge.cache_format_index;
-                            enabled: SettingsBridge.cache_images && SettingsBridge.cache_enabled && !SettingsBridge.cache_busy;
-                            border-color: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 2 ? Theme.current.focus_ring : Theme.current.control_border;
-                            selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 2; SettingsContent.schedule_save(); }
-                        }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
-                        setting-key: SettingsBridge.cache_format_index == 3 ? "jxl_quality" : SettingsBridge.cache_format_index == 2 ? "avif_quality" : "quality";
-                        row-title: SettingsBridge.cache_format_index == 3 ? @tr("JPEG XL quality") : SettingsBridge.cache_format_index == 2 ? @tr("AVIF quality") : @tr("Quality"); row-desc: @tr("Higher values retain more detail and use more disk space.");
-                        if SettingsBridge.cache_format_index < 2: cache_quality := CacheQualityControl { value <=> SettingsBridge.cache_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
-                            changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_save(); } }
-                        if SettingsBridge.cache_format_index == 2: cache_avif_quality := CacheQualityControl { value <=> SettingsBridge.cache_avif_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
-                            changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_setting("avif_quality"); } }
-                        if SettingsBridge.cache_format_index == 3: cache_jxl_quality := CacheQualityControl { value <=> SettingsBridge.cache_jxl_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
-                            changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_setting("jxl_quality"); } }
-                    }
-                }
-                if !SettingsBridge.cache_enabled || !SettingsBridge.cache_images: Text { text: @tr("Enable disk caching and compression to adjust format and quality."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                SectionHeader { label: @tr("Image resolution"); }
-                Text { text: @tr("Limit the longest side without stretching or enlarging images. Original keeps the source dimensions."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 4;
-                        setting-key: "detail_poster_max_side"; row-title: @tr("Detail posters"); row-desc: @tr("Maximum size of show and movie posters in Detail.");
-                        CacheResolutionControl { width: 100%; model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.detail_poster_resolution_index; busy: SettingsBridge.cache_busy;
-                            selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 4; SettingsContent.schedule_setting("detail_poster_max_side"); } }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 5;
-                        setting-key: "detail_backdrop_max_side"; row-title: @tr("Detail backdrops"); row-desc: @tr("Maximum size of wide show and movie banners in Detail.");
-                        CacheResolutionControl { width: 100%; model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.detail_backdrop_resolution_index; busy: SettingsBridge.cache_busy;
-                            selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 5; SettingsContent.schedule_setting("detail_backdrop_max_side"); } }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 6;
-                        setting-key: "episode_thumbnail_max_side"; row-title: @tr("Episode thumbnails"); row-desc: @tr("Maximum size of episode-list and season-picker images.");
-                        CacheResolutionControl { width: 100%; model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.episode_thumbnail_resolution_index; busy: SettingsBridge.cache_busy;
-                            selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 6; SettingsContent.schedule_setting("episode_thumbnail_max_side"); } }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 7;
-                        setting-key: "player_episode_backdrop_max_side"; row-title: @tr("Player episode backdrops"); row-desc: @tr("Maximum size of episode artwork while the player loads.");
-                        CacheResolutionControl { width: 100%; model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.player_episode_backdrop_resolution_index; busy: SettingsBridge.cache_busy;
-                            selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 7; SettingsContent.schedule_setting("player_episode_backdrop_max_side"); } }
-                    }
-                }
-                SectionHeader { label: @tr("Memory"); }
-                SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 8;
-                        setting-key: "lru_cache_mb";
-                        row-title: @tr("Decoded-image budget"); row-desc: @tr("Memory available for decoded artwork, independent of disk caching.");
-                        CacheMemoryControl { value <=> SettingsBridge.cache_lru_mb;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 8;
-                            changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 8; SettingsContent.schedule_save(); } }
-                    }
-                }
 
-            }
-            SectionHeader { label: @tr("Maintenance"); }
-            SettingsCard {
-                SettingsRow { row-title: @tr("Disk usage"); row-desc: SettingsBridge.cache_disk_usage;
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 10;
-                    CacheClearControl { busy: SettingsBridge.cache_busy;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 10;
-                        clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.clear_cache(); } }
-                }
-                if SettingsContent.advanced_visible || SettingsBridge.cache_rewriting: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    SettingsRow { row-title: @tr("Convert existing images"); row-desc: @tr("Rebuild cached images with the current compression and resolution settings. This downloads the source images again.");
-                        divider: true;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 9;
-                        PillButton { label: SettingsBridge.cache_rewriting ? @tr("Stop") : @tr("Re-encode now"); primary: !SettingsBridge.cache_rewriting;
-                            enabled: SettingsBridge.cache_rewriting || (!SettingsBridge.cache_busy && SettingsBridge.cache_images);
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 9;
-                            clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; if (SettingsBridge.cache_rewriting) { SettingsBridge.cancel_reencode(); } else { SettingsBridge.reencode_cache(); } } }
+            if SettingsContent.advanced_visible: SettingsGroupBox {
+                label: @tr("Compression");
+                note: !SettingsBridge.cache_enabled || !SettingsBridge.cache_images ? @tr("Enable disk caching and compression to adjust format and quality.") : "";
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 1;
+                    setting-key: "enabled";
+                    row-title: @tr("Compress new images");
+                    row-desc: @tr("Compress new downloads. Existing files change only when requested.");
+                    CacheCompressionToggle {
+                        name: @tr("Compress new images"); checked <=> SettingsBridge.cache_enabled; disk-enabled: SettingsBridge.cache_images; busy: SettingsBridge.cache_busy;
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 1;
+                        toggled => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 1; SettingsContent.schedule_save(); }
                     }
                 }
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 2;
+                    setting-key: "format";
+                    row-title: @tr("Format");
+                    CacheFormatControl {
+                        labels: SettingsBridge.cache_format_names;
+                        current_index: SettingsBridge.cache_format_index;
+                        disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 2;
+                        picked(i) => { SettingsBridge.cache_format_index = i; SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 2; SettingsContent.schedule_save(); }
+                    }
+                }
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
+                    setting-key: SettingsBridge.cache_format_index == 3 ? "jxl_quality" : SettingsBridge.cache_format_index == 2 ? "avif_quality" : "quality";
+                    row-title: SettingsBridge.cache_format_index == 3 ? @tr("JPEG XL quality") : SettingsBridge.cache_format_index == 2 ? @tr("AVIF quality") : @tr("Quality");
+                    row-desc: @tr("Higher values retain more detail and use more disk space.");
+                    if SettingsBridge.cache_format_index < 2: CacheQualityControl { value <=> SettingsBridge.cache_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
+                        changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_save(); } }
+                    if SettingsBridge.cache_format_index == 2: CacheQualityControl { value <=> SettingsBridge.cache_avif_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
+                        changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_setting("avif_quality"); } }
+                    if SettingsBridge.cache_format_index == 3: CacheQualityControl { value <=> SettingsBridge.cache_jxl_quality; disk-enabled: SettingsBridge.cache_images; compression-enabled: SettingsBridge.cache_enabled; busy: SettingsBridge.cache_busy;
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 3;
+                        changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 3; SettingsContent.schedule_setting("jxl_quality"); } }
+                }
             }
-            if SettingsBridge.cache_status != "": Text { text: SettingsBridge.cache_status; color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-            if SettingsBridge.cache_busy && SettingsContent.advanced_visible: Text { text: @tr("Storage and compression controls are locked during maintenance. Memory remains available."); color: Theme.current.text_settings; font-size: 14px; wrap: word-wrap; min-width: 0px; }
+
+            if SettingsContent.advanced_visible: SettingsGroupBox {
+                label: @tr("Largest image size");
+                note: @tr("Limit the longest side without stretching or enlarging images. Original keeps the source dimensions.");
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 4;
+                    setting-key: "detail_poster_max_side"; row-title: @tr("Posters"); row-desc: @tr("Maximum size of show and movie posters in Detail.");
+                    CacheResolutionControl { width: 150px; name: @tr("Posters"); model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.detail_poster_resolution_index; busy: SettingsBridge.cache_busy;
+                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 4; SettingsContent.schedule_setting("detail_poster_max_side"); } }
+                }
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 5;
+                    setting-key: "detail_backdrop_max_side"; row-title: @tr("Backdrops"); row-desc: @tr("Maximum size of wide show and movie banners in Detail.");
+                    CacheResolutionControl { width: 150px; name: @tr("Backdrops"); model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.detail_backdrop_resolution_index; busy: SettingsBridge.cache_busy;
+                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 5; SettingsContent.schedule_setting("detail_backdrop_max_side"); } }
+                }
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 6;
+                    setting-key: "episode_thumbnail_max_side"; row-title: @tr("Episode thumbnails"); row-desc: @tr("Maximum size of episode-list and season-picker images.");
+                    CacheResolutionControl { width: 150px; name: @tr("Episode thumbnails"); model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.episode_thumbnail_resolution_index; busy: SettingsBridge.cache_busy;
+                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 6; SettingsContent.schedule_setting("episode_thumbnail_max_side"); } }
+                }
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 7;
+                    setting-key: "player_episode_backdrop_max_side"; row-title: @tr("Player backdrops"); row-desc: @tr("Maximum size of episode artwork while the player loads.");
+                    CacheResolutionControl { width: 150px; name: @tr("Player backdrops"); model: SettingsBridge.image_resolution_names; current-index <=> SettingsBridge.player_episode_backdrop_resolution_index; busy: SettingsBridge.cache_busy;
+                        selected(_) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 7; SettingsContent.schedule_setting("player_episode_backdrop_max_side"); } }
+                }
+            }
+
+            if SettingsContent.advanced_visible: SettingsGroupBox {
+                label: @tr("Memory");
+                SettingsRow {
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 8;
+                    setting-key: "lru_cache_mb";
+                    row-title: @tr("Decoded images"); row-desc: @tr("Memory kept for images on screen, separate from the disk cache.");
+                    CacheMemoryControl { value <=> SettingsBridge.cache_lru_mb;
+                        name: @tr("Decoded images");
+                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 8;
+                        changed(v) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 8; SettingsContent.schedule_save(); } }
+                }
+            }
+
+            // Rebuilding the cache with the current settings. It stays on the
+            // simple view while it runs, so it can be stopped from there.
+            if SettingsContent.advanced_visible || SettingsBridge.cache_rewriting: SettingsGroupBox {
+                label: @tr("Existing images");
+                note: SettingsBridge.cache_rewriting ? "" : @tr("Rebuild cached images with the current compression and resolution settings. This downloads the source images again.");
+                if SettingsBridge.cache_rewriting && SettingsBridge.cache_total > 0: SettingsMeterRow {
+                    title: @tr("Re-encoding");
+                    value: SettingsBridge.cache_processed + " / " + SettingsBridge.cache_total;
+                    fraction: SettingsBridge.cache_processed / Math.max(1, SettingsBridge.cache_total);
+                }
+                SettingsActionRow {
+                    label: SettingsBridge.cache_rewriting ? @tr("Stop re-encoding") : @tr("Re-encode existing images");
+                    enabled: SettingsBridge.cache_rewriting || (!SettingsBridge.cache_busy && SettingsBridge.cache_images);
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 9;
+                    clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 9; if (SettingsBridge.cache_rewriting) { SettingsBridge.cancel_reencode(); } else { SettingsBridge.reencode_cache(); } }
+                }
+            }
+
+            if SettingsBridge.cache_status != "" || (SettingsBridge.cache_busy && SettingsContent.advanced_visible): VerticalLayout {
+                spacing: 8px;
+                if SettingsBridge.cache_status != "": SettingsGroupNote { text: SettingsBridge.cache_status; }
+                if SettingsBridge.cache_busy && SettingsContent.advanced_visible: SettingsGroupNote { text: @tr("Storage and compression controls are locked during maintenance. Memory remains available."); }
+            }
+
+            // Destructive, on its own at the end.
+            SettingsGroupBox {
+                SettingsActionRow {
+                    label: @tr("Clear image cache");
+                    danger: true;
+                    busy: SettingsBridge.cache_busy;
+                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 5 && SettingsContent.kb_hr == 10;
+                    clicked => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 5; SettingsContent.kb_hr = 10; SettingsBridge.clear_cache(); }
+                }
+            }
         }
     }
 }

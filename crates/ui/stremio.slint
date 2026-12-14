@@ -1,107 +1,107 @@
-import { MoreBridge, SettingsBridge, SettingsContent, Theme } from "@NovaUiShared";
-import { PillButton, ToggleSwitch, SettingsRow } from "settings-controls.slint";
+import { MoreBridge, SettingsBridge, SettingsContent, Theme, InterfaceStyle } from "@NovaUiShared";
+import { SettingsRow, Segmented, SettingsActionRow, SettingsItemRow, SettingsInfoRow, SettingsNavRow } from "settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow } from "@NovaUiBase/account-list.slint";
 import { TrackingAccountCard } from "tracking-account-card.slint";
-import { Dropdown } from "dropdown.slint";
 
 // Embedded in Tracking; the compiled submenu owns measurement and scrolling.
+// Tracking keyboard zone: this card is rows 20–27: 21 Connect, 22 Open
+// browser, 23 Cancel sign-in, 24 What syncs, 25 Automatic sync, 26 Sync
+// now (24–26 share one condition, so their order is the page's), 27
+// Disconnect.
 export component StremioSettings inherits TrackingAccountCard {
     title: "Stremio";
     status: SettingsBridge.stremio_account != "" ? SettingsBridge.stremio_account : @tr("Not connected");
+    action: SettingsBridge.stremio_connected ? "" : SettingsBridge.stremio_link_code != "" ? @tr("Signing in") : @tr("Connect");
     logo: @image-url("../../assets/icons/services/stremio.svg");
-    brand_color: #7953d6;
-    brand_dark: #372367;
-    // Tracking keyboard zone: this card is rows 20–27.
     kb-card: 2;
     property <string> sign_in_code: SettingsBridge.stremio_link_code;
     changed sign_in_code => { if root.sign_in_code != "" { root.expanded = true; } }
     min-width: 0px;
     vertical-stretch: 0;
-    // Zero stretch alone still grows every child when the layout has spare
-    // space. Start alignment keeps labels at their wrapped content height.
-    body_layout := VerticalLayout {
-        alignment: start;
-        spacing: 14px;
-        Text {
-            text: SettingsBridge.stremio_mode_index == 1 ? @tr("Sync only titles you explicitly enable from their Tracking page.") : @tr("Merge both libraries first, then keep library changes and watch progress in sync. The latest change wins conflicts.");
-            color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
+    SettingsGroup {
+        note: SettingsBridge.stremio_status;
+        SettingsItemRow {
+            title: SettingsBridge.stremio_account != "" ? SettingsBridge.stremio_account : @tr("Not connected");
+            subtitle: SettingsBridge.stremio_connected ? @tr("Connected") : "";
+            chevron: false; enabled: false;
         }
-        if SettingsBridge.stremio_status != "": Text {
-            text: SettingsBridge.stremio_status;
-            color: Theme.current.text_tracking_notice; wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
-        }
-        if !SettingsBridge.stremio_connected && SettingsBridge.stremio_link_code == "": PillButton {
-            label: @tr("Connect Stremio"); primary: true;
+        if !SettingsBridge.stremio_connected && SettingsBridge.stremio_link_code == "": SettingsActionRow {
+            label: @tr("Connect Stremio");
             focused: SettingsContent.trk_focused(21); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } }
             enabled: !SettingsBridge.stremio_busy;
-            wrap_label: true;
             clicked => { SettingsBridge.stremio_connect(); }
         }
-        // Keep conditional leaves in this persistent layout: conditional
-        // layout wrappers measure wrapped text at a natural width rather
-        // than the live card width and leave unused height below controls.
-        if SettingsBridge.stremio_link_code != "": Text { text: @tr("Open the link in your browser and enter this code to sign in to Stremio."); color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_link_code != "": Text { text: SettingsBridge.stremio_link_code; color: Theme.current.text_bright; font-weight: 700; font-size: 24px; wrap: char-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_link_code != "": Text { text: SettingsBridge.stremio_link_url; color: Theme.current.text_settings; wrap: char-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_link_code != "": PillButton { label: @tr("Open browser"); focused: SettingsContent.trk_focused(22); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } } enabled: SettingsBridge.stremio_link_url != ""; wrap_label: true; clicked => { SettingsBridge.stremio_open_link(); } }
-        if SettingsBridge.stremio_link_code != "": PillButton { label: @tr("Cancel sign-in"); focused: SettingsContent.trk_focused(23); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } } wrap_label: true; clicked => { SettingsBridge.stremio_cancel(); } }
-        if SettingsBridge.stremio_connected && SettingsBridge.stremio_preview != "": Text {
-            text: @tr("Initial merge"); color: Theme.current.text_bright; font-weight: 700; wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
+    }
+    if SettingsBridge.stremio_link_code != "": SettingsGroup {
+        label: @tr("Sign in");
+        note: @tr("Open the link in your browser and enter this code to sign in to Stremio.");
+        SettingsInfoRow { label: @tr("Code"); value: SettingsBridge.stremio_link_code; }
+        SettingsInfoRow { label: @tr("Link"); value: SettingsBridge.stremio_link_url; stacked: true; }
+        SettingsNavRow {
+            title: @tr("Open browser"); trailing: 1;
+            enabled: SettingsBridge.stremio_link_url != "";
+            focused: SettingsContent.trk_focused(22); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } }
+            clicked => { SettingsBridge.stremio_open_link(); }
         }
-        if SettingsBridge.stremio_connected && SettingsBridge.stremio_preview != "": Text {
-            text: SettingsBridge.stremio_preview; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
+        SettingsActionRow {
+            label: @tr("Cancel sign-in");
+            focused: SettingsContent.trk_focused(23); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } }
+            clicked => { SettingsBridge.stremio_cancel(); }
         }
-        // Retain one action across the preview transition so native
-        // pointer and keyboard focus remain attached to the same control.
-        if SettingsBridge.stremio_connected: PillButton {
+    }
+    if SettingsBridge.stremio_connected: SettingsGroup {
+        label: @tr("Sync");
+        note: SettingsBridge.stremio_mode_index == 1 ? @tr("Sync only titles you explicitly enable from their Tracking page.") : @tr("Merge both libraries first, then keep library changes and watch progress in sync. The latest change wins conflicts.");
+        SettingsRow {
+            row-title: @tr("What syncs");
+            stretch-controls: true;
+            focused: SettingsContent.trk_focused(24);
+            // Keyboard: Enter or Left/Right steps the mode (two choices).
+            property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
+            changed act => { if self.focused && !SettingsBridge.stremio_busy { SettingsBridge.stremio_mode_changed(1 - SettingsBridge.stremio_mode_index); } }
+            Segmented {
+                stretch: true;
+                labels: [@tr("Full library"), @tr("Selected titles")];
+                current_index: SettingsBridge.stremio_mode_index;
+                enabled: !SettingsBridge.stremio_busy;
+                focused: SettingsContent.trk_focused(24);
+                picked(i) => { if i != SettingsBridge.stremio_mode_index { SettingsBridge.stremio_mode_changed(i); } }
+            }
+        }
+        SettingsToggleRow {
+            title: @tr("Automatic sync");
+            focused: SettingsContent.trk_focused(25);
+            property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
+            changed act => { if self.focused && self.enabled { self.checked = !self.checked; self.toggled(self.checked); } }
+            checked: SettingsBridge.stremio_automatic;
+            enabled: !SettingsBridge.stremio_busy;
+            toggled(on) => {
+                SettingsBridge.stremio_automatic_changed(on);
+                // A refused change opens the PIN gate; show the saved value again.
+                if MoreBridge.pin_open { self.checked = SettingsBridge.stremio_automatic; }
+            }
+        }
+        // One action across the preview transition, so focus stays on it.
+        SettingsActionRow {
             label: SettingsBridge.stremio_preview == "" ? @tr("Sync now") : @tr("Start sync");
-            primary: true; wrap_label: true;
-            focused: SettingsContent.trk_focused(24); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } }
-            enabled: !SettingsBridge.stremio_busy && (SettingsBridge.stremio_preview == "" || SettingsBridge.stremio_merge_ready);
+            subtitle: SettingsBridge.stremio_preview != "" ? @tr("Initial merge: {}", SettingsBridge.stremio_preview) : "";
+            busy: SettingsBridge.stremio_busy;
+            enabled: SettingsBridge.stremio_preview == "" || SettingsBridge.stremio_merge_ready;
+            focused: SettingsContent.trk_focused(26); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled && !self.busy { self.clicked(); } }
             clicked => {
                 if SettingsBridge.stremio_preview == "" { SettingsBridge.stremio_sync(); }
                 else { SettingsBridge.stremio_start(); }
             }
         }
-        if SettingsBridge.stremio_connected: SettingsRow {
-            row-title: @tr("Sync mode");
-            focused: SettingsContent.trk_focused(25);
-            // Keyboard: Enter or Left/Right steps the mode (two choices).
-            property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
-            changed act => { if self.focused && !SettingsBridge.stremio_busy { SettingsBridge.stremio_mode_changed(1 - SettingsBridge.stremio_mode_index); } }
-            Dropdown {
-                model: [@tr("Full library sync"), @tr("Selected titles")];
-                current-index: SettingsBridge.stremio_mode_index;
-                roomy: true;
-                enabled: !SettingsBridge.stremio_busy;
-                selected(_) => {
-                    SettingsBridge.stremio_mode_changed(self.current-index);
-                    // A refused change opens the PIN gate; show the saved value again.
-                    if MoreBridge.pin_open { self.current-index = SettingsBridge.stremio_mode_index; }
-                }
-            }
-        }
-        if SettingsBridge.stremio_connected: SettingsRow {
-            row-title: @tr("Automatic sync");
-            focused: SettingsContent.trk_focused(26);
-            ToggleSwitch {
-                name: @tr("Automatic sync");
-                focused: SettingsContent.trk_focused(26);
-                property <int> act: SettingsContent.kb_trk_act + SettingsContent.kb_trk_side;
-                changed act => { if self.focused && self.enabled { self.checked = !self.checked; self.toggled(); } }
-                checked: SettingsBridge.stremio_automatic;
-                enabled: !SettingsBridge.stremio_busy;
-                toggled => {
-                    SettingsBridge.stremio_automatic_changed(self.checked);
-                    // A refused change opens the PIN gate; show the saved value again.
-                    if MoreBridge.pin_open { self.checked = SettingsBridge.stremio_automatic; }
-                }
-            }
-        }
-        if SettingsBridge.stremio_connected && SettingsBridge.stremio_pending != "": pending_heading := Text { text: @tr("Pending mappings"); color: Theme.current.text_bright; font-weight: 700; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_connected && SettingsBridge.stremio_pending != "": pending_explanation := Text { text: @tr("Some titles need compatible metadata addons or confirmed episode mappings."); color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_connected && SettingsBridge.stremio_pending != "": pending_titles := Text { text: SettingsBridge.stremio_pending; color: Theme.current.text_settings; wrap: char-wrap; min-width: 0px; vertical-stretch: 0; }
-        if SettingsBridge.stremio_connected || SettingsBridge.stremio_account != "": PillButton {
-            label: @tr("Disconnect"); destructive: true; wrap_label: true;
+    }
+    if SettingsBridge.stremio_connected && SettingsBridge.stremio_pending != "": SettingsGroup {
+        label: @tr("Pending mappings");
+        note: @tr("Some titles need compatible metadata addons or confirmed episode mappings.");
+        SettingsInfoRow { label: @tr("Titles"); value: SettingsBridge.stremio_pending; stacked: true; }
+    }
+    if SettingsBridge.stremio_connected || SettingsBridge.stremio_account != "": SettingsGroup {
+        SettingsActionRow {
+            label: @tr("Disconnect"); danger: true;
             focused: SettingsContent.trk_focused(27); property <int> act: SettingsContent.kb_trk_act; changed act => { if self.focused && self.enabled { self.clicked(); } }
             clicked => { SettingsBridge.stremio_disconnect(); }
         }

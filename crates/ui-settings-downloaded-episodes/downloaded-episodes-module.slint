@@ -1,7 +1,16 @@
-import { SettingsBridge, SettingsContent, Theme, Anim, SettingsStyle } from "@NovaUiShared";
+import { SettingsBridge, SettingsContent, Theme, Anim, SettingsStyle, InterfaceStyle } from "@NovaUiShared";
 
-import { PillButton, SettingsRow } from "../ui/settings-controls.slint";
+import { PillButton } from "../ui/settings-controls.slint";
+import { SettingsGroupLabel } from "@NovaUiBase/settings-list.slint";
+import { SettingsCardSlice, SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
+// Settings → Downloads → Downloaded episodes: one group per show (its name
+// above the card), one plain row per episode with its delete button. The
+// rows come from one flat model with a show's episodes next to each other
+// (src/app/downloads.rs keeps them together), so a group starts wherever
+// the show changes.
+//
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
 // only while this section is selected, so outgoing instances cannot resize it.
 export component SettingsDownloadedEpisodesModule inherits Window {
@@ -19,6 +28,12 @@ export component SettingsDownloadedEpisodesModule inherits Window {
             SettingsContent.content_preferred_height = root.measured_preferred;
         }
     }
+    function group_starts(i: int) -> bool {
+        return i == 0 || SettingsBridge.downloads_rows[i - 1].title != SettingsBridge.downloads_rows[i].title;
+    }
+    function group_ends(i: int) -> bool {
+        return i + 1 >= SettingsBridge.downloads_rows.length || SettingsBridge.downloads_rows[i + 1].title != SettingsBridge.downloads_rows[i].title;
+    }
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         Rectangle {
@@ -31,60 +46,85 @@ export component SettingsDownloadedEpisodesModule inherits Window {
             // so this is the only open transition it gets.
             dl_inner := VerticalLayout {
                 width: 100%;
-                spacing: 18px;
+                spacing: 0px;
                 x: SettingsContent.dl_revealed ? 0px : 0.28 * SettingsContent.shell_width;
                 opacity: SettingsContent.dl_revealed ? 1.0 : 0.0;
                 animate x { duration: Anim.transition_slide; easing: ease-out; }
                 animate opacity { duration: Anim.transition_fade; }
 
-                if SettingsBridge.downloads_rows.length == 0: Rectangle {
-                    background: Theme.current.card;
-                    border-radius: 16px;
-                    min-height: 56px;
-
-                    Text {
-                        x: 16px;
-                        y: (parent.height - self.height) / 2;
-                        width: parent.width - 32px;
-                        text: @tr("No downloaded episodes. Download an episode from its stream list to see it here.");
-                        font-size: 14px;
-                        color: Theme.current.text_settings;
-                        wrap: word-wrap;
+                if SettingsBridge.downloads_rows.length == 0: SettingsGroupBox {
+                    Rectangle {
+                        min-height: empty_text.preferred-height + 32px;
+                        empty_text := Text {
+                            x: 16px; y: 16px;
+                            width: parent.width - 32px;
+                            text: @tr("No downloaded episodes. Download an episode from its stream list to see it here.");
+                            font-size: 14px;
+                            color: Theme.current.text_settings;
+                            wrap: word-wrap;
+                        }
                     }
                 }
 
-                Rectangle {
-                    visible: SettingsBridge.downloads_rows.length > 0;
-                    background: Theme.current.card;
-                    border-radius: 16px;
-                    border-width: 1px;
-                    border-color: Theme.current.border_soft;
-                    clip: true;
-
-                    VerticalLayout {
-                        spacing: 0px;
-
-                        for dl[i] in SettingsBridge.downloads_rows: SettingsRow {
-                            focused: SettingsBridge.kb_zone == 13 && SettingsContent.kb_dlr == i && SettingsBridge.kb_active;
-                            tinted: Math.mod(i, 2) == 0;
-                            row-title: dl.title;
-                            row-desc: dl.subtitle + (dl.details == "" ? "" : "\n" + dl.details);
-
-                            PillButton {
-                                label: SettingsContent.dl_remove_confirm == dl.id ? @tr("Confirm delete") : @tr("Delete"); destructive: true;
-                                focused: SettingsBridge.kb_zone == 13 && SettingsContent.kb_dlr == i && SettingsBridge.kb_active;
-                                clicked => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 13;
-                                    SettingsContent.kb_dlr = i;
-                                    // Second press confirms; the file cannot be recovered.
-                                    if SettingsContent.dl_remove_confirm == dl.id {
-                                        SettingsContent.dl_remove_confirm = "";
-                                        SettingsBridge.download_list_remove(dl.id);
-                                    } else { SettingsContent.dl_remove_confirm = dl.id; }
+                for dl[i] in SettingsBridge.downloads_rows: VerticalLayout {
+                    property <bool> first: root.group_starts(i);
+                    property <bool> last: root.group_ends(i);
+                    property <bool> confirming: SettingsContent.dl_remove_confirm == dl.id;
+                    property <bool> kb_here: SettingsBridge.kb_zone == 13 && SettingsContent.kb_dlr == i && SettingsBridge.kb_active;
+                    spacing: 0px;
+                    // Space between groups, then the show's name.
+                    if first && i > 0: Rectangle { height: 22px; }
+                    if first: VerticalLayout {
+                        padding-left: 6px; padding-right: 6px; padding-bottom: 8px;
+                        SettingsGroupLabel { text: dl.title; }
+                    }
+                    SettingsCardSlice {
+                        first: first;
+                        last: last;
+                        min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, ep_row.preferred-height);
+                        if !first: Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Cinema.line; }
+                        ep_row := HorizontalLayout {
+                            padding-left: 16px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                                Text {
+                                    text: dl.subtitle; color: Theme.current.text_bright;
+                                    font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 500;
+                                    wrap: word-wrap; min-width: 0px;
+                                }
+                                if dl.details != "": Text {
+                                    text: dl.details; color: Theme.current.text_settings;
+                                    font-size: InterfaceStyle.tv ? 18px : 13px;
+                                    wrap: word-wrap; min-width: 0px;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                PillButton {
+                                    label: confirming ? @tr("Confirm delete") : @tr("Delete");
+                                    destructive: true;
+                                    roomy: true;
+                                    focused: kb_here;
+                                    clicked => {
+                                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+                                        SettingsBridge.kb_zone = 13;
+                                        SettingsContent.kb_dlr = i;
+                                        // Second press confirms; the file cannot be recovered.
+                                        if SettingsContent.dl_remove_confirm == dl.id {
+                                            SettingsContent.dl_remove_confirm = "";
+                                            SettingsBridge.download_list_remove(dl.id);
+                                        } else { SettingsContent.dl_remove_confirm = dl.id; }
+                                    }
                                 }
                             }
                         }
+                    }
+                }
+                if SettingsBridge.downloads_rows.length > 0: VerticalLayout {
+                    padding-top: 8px;
+                    SettingsGroupNote {
+                        text: @tr("Deleting removes the file from this device. Press Delete again to confirm.");
                     }
                 }
             }

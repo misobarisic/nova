@@ -7,6 +7,9 @@ export global BackupBridge {
     in-out property <bool> preview_ready;
     in-out property <bool> replace;
     in-out property <bool> recovery_confirmation;
+    // Data's own subpage: 0 the main page, 1 What to include, 2 Profiles.
+    // UI-only; Back returns to the main page first (crates/ui/backup.slint).
+    in-out property <int> subpage;
     in-out property <[string]> recovery_rows;
     in-out property <string> status;
     in-out property <[BackupOption]> profiles;

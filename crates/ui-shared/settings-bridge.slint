@@ -112,6 +112,8 @@ export global SettingsBridge {
     in-out property <string> home_catalog_add_error: "";
     in-out property <bool> cache_images: true;
     in-out property <string> cache_disk_usage: "";
+    // The same scan in MiB, for the Caches storage meter; -1 until scanned.
+    in-out property <float> cache_disk_used_mb: -1;
     in-out property <bool> cache_enabled: true;
     in-out property <int> cache_format_index: 1;
     in-out property <float> cache_quality: 50.0;
@@ -245,6 +247,7 @@ export global SettingsBridge {
     in-out property <bool> anim_hover: true;
     in-out property <bool> anim_player: true;
     in-out property <bool> anim_nav_slide: true;
+    in-out property <bool> anim_content: true;
     in-out property <int> interface_mode_index: 0;
     // TV screen margins (device-local): 0 Off, 1 Small, 2 Normal.
     in-out property <int> screen_margins_index: 2;
@@ -261,6 +264,8 @@ export global SettingsBridge {
     in-out property <bool> torrent_no_cache: false;
     in-out property <float> torrent_ram_buffer_mb: 256.0;
     in-out property <string> torrent_disk_usage: "";
+    // The same scan in MiB, for the Network storage meter; -1 until scanned.
+    in-out property <float> torrent_disk_used_mb: -1;
     in-out property <bool> download_auto_delete_watched: false;
     in-out property <[DownloadRow]> downloads_rows: [];
     in-out property <bool> sync_inspector_active: false;

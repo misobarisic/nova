@@ -1,6 +1,7 @@
 import { CastBridge, NovaTheme } from "@NovaUiShared";
 import { NvFocusRing } from "nv-controls.slint";
 import { SettingsSectionHost } from "settings-section-host.slint";
+import { PlayerKeys } from "../ui-settings-player/player-keys.slint";
 import { SettingsSearch } from "settings-search.slint";
 import { BackupBridge, LogsBridge } from "@NovaUiShared";
 import { InterfaceStyle, SmartCollectionsBridge, CatalogGroupingBridge, StreamFiltersBridge, SubtitleStyle, SettingsBridge, SettingsContent, SettingsSync, Theme, PluginSettingRow, TrackingAccountRow, AddonRow, CategoryRow, HomeCatalogRow, SyncPeer, SyncInvite, DownloadRow, NavMetrics, NavState, Anim, Effects, SliderGesture, SettingsStyle, SettingsDestinations } from "@NovaUiShared";
@@ -403,7 +404,7 @@ export component SettingsPage {
         } else if (root.kb_zone == 6 && root.kb_dr < 8) {
             root.settings_edited(["date_relative", "prefetch_metadata", "show_unwatched_thumbs", "discover_min_cols", "library_min_cols", "language", "discover_catalog_addon_names", "interface_mode"][root.kb_dr]);
         } else if (root.kb_zone == 10) {
-            root.settings_edited(["animations", "anim_transitions", "anim_hover", "anim_player", "anim_nav_slide"][root.kb_anr]);
+            root.settings_edited(["animations", "anim_transitions", "anim_hover", "anim_player", "anim_nav_slide", "anim_content"][root.kb_anr]);
         } else {
             root.save_settings();
         }
@@ -644,7 +645,7 @@ export component SettingsPage {
     property <int> kb_tr <=> SettingsContent.kb_tr; // torrent rows 0..6 (only 0 when streaming is off)
     property <int> kb_pr <=> SettingsContent.kb_pr; // player rows (see kb_player_n)
     property <bool> player_language_input_focused <=> SettingsContent.player_language_input_focused;
-    property <int> kb_anr <=> SettingsContent.kb_anr; // look-and-feel rows 0..4
+    property <int> kb_anr <=> SettingsContent.kb_anr; // look-and-feel rows 0..5
     property <int> kb_theme <=> SettingsContent.kb_theme; // accent, background style, card style, button style, spacing, episode titles, Detail background, background scrolling, status fade, Home/Detail size, title alignment, bottom bar, reset
     property <int> kb_dl <=> SettingsContent.kb_dl; // downloads rows 0 delete-after-watched, 1 episodes
     property <int> kb_dlr <=> SettingsContent.kb_dlr; // downloaded-episodes list row
@@ -699,9 +700,9 @@ export component SettingsPage {
         if (id == 5) { return true; }
         if (id == 7) { return true; }
         if (id == 8 || id == 9 || id == 12 || id == 13 || id == 14 || id == 15) { return true; }
-        // Index-only rows: Subtitles, Player internals, Sync details; Logs
-        // opens its own page.
-        if (id == 16 || id == 17 || id == 18 || id == 19) { return true; }
+        // Player subpages (Subtitles, Player internals, Stream filters), the
+        // index-only Sync details row, and Logs (its own page).
+        if (id == 16 || id == 17 || id == 18 || id == 19 || id == 20) { return true; }
         return (id >= 0 && id <= 3) || id == 6;
     }
 
@@ -802,7 +803,7 @@ export component SettingsPage {
         if (root.sel == 2) { return 5; }
         if (root.sel == 3) { return 6; }
         if (root.sel == 4) { return 7; }
-        if (root.sel == 5) { return 9; }
+        if (root.sel == 5 || root.sel == 16 || root.sel == 17 || root.sel == 20) { return 9; }
         if (root.sel == 6) { return 10; }
         if (root.sel == 7) { return 11; }
         if (root.sel == 12) { return 20; }
@@ -835,6 +836,7 @@ export component SettingsPage {
         root.kb_clamp_all();
         root.kb_zone = root.page_first_zone();
         if id == 7 { root.kb_sync = root.kb_sync_first(); }
+        if id == 8 { root.kb_dl = 1; }
         if id == 12 { root.kb_trk = root.kb_trk_first(); }
     }
 
@@ -849,17 +851,22 @@ export component SettingsPage {
     function apply_search_target(id: int) {
         let target = SettingsSearch.target(id);
         if target.key != "" {
+            // Player matches can live on a Player subpage (Subtitles, Player
+            // internals, Stream filters): open the page that shows the row.
+            if id == 5 && target.zone == 9 && PlayerKeys.page_of(target.row) != root.sel {
+                root.open_page(PlayerKeys.page_of(target.row));
+            }
             root.kb_zone = target.zone;
             if target.zone == 9 { root.kb_pr = target.row; }
             else if target.zone == 6 { root.kb_dr = target.row; }
             else if target.zone == 10 { root.kb_anr = target.row; }
             else if target.zone == 5 { root.kb_hr = target.row; }
             else if target.zone == 7 { root.kb_tr = target.row; }
-            SettingsContent.search_target_section = id;
+            SettingsContent.search_target_section = id == 5 ? root.sel : id;
             SettingsContent.search_target_key = target.key;
             SettingsContent.search_target_pending = true;
         } else if SettingsContent.index_reveal_key != "" {
-            // An index-only row (Subtitles, Player internals, Sync details).
+            // An index-only row (Sync details).
             let key = SettingsContent.index_reveal_key;
             let row = SettingsContent.index_reveal_row;
             if row >= 0 && id == 5 { root.kb_zone = 9; root.kb_pr = row; }
@@ -881,6 +888,10 @@ export component SettingsPage {
         // Nested pages return to their parent rather than the landing menu.
         if (root.sel == 9) {
             root.open_page(8);
+            return;
+        }
+        if (root.sel == 16 || root.sel == 17 || root.sel == 20) {
+            root.open_page(5);
             return;
         }
         root.page_scrolls[root.sel] = root.scroll_y;
@@ -949,6 +960,10 @@ export component SettingsPage {
                 SettingsStyle.keyboard-mode = false;
             }
             nav_scope.focus();
+        } else if (root.sel == 12 && SettingsContent.kb_trk_open != 0) {
+            // An opened tracking service closes back to the service list.
+            SettingsContent.kb_trk_open = 0;
+            root.kb_trk = Math.floor(root.kb_trk / 10) * 10;
         } else if (root.standalone_sync) {
             root.back_picked();
         } else if (root.two_pane && root.kb_zone == 8) {
@@ -1275,7 +1290,7 @@ export component SettingsPage {
             return;
         }
         if (root.kb_zone == 17) {
-            if (root.kb_theme > 0) { root.kb_theme = !SettingsContent.advanced_visible ? Math.min(7, root.kb_theme - 1) : !root.phone_layout && root.kb_theme == 13 ? 11 : root.kb_theme - 1; }
+            if (root.kb_theme > 0) { root.kb_theme = root.kb_theme_prev(root.kb_theme); }
             else { root.kb_zone = 0; }
             return;
         }
@@ -1301,8 +1316,9 @@ export component SettingsPage {
             let previous = root.land_prev(root.kb_land);
             if (previous == root.kb_land) { root.kb_zone = 0; land_scroll.content-y = 0px; } else { root.kb_land = previous; }
         } else if (root.kb_zone == 12) {
-            if (root.kb_dl > 0) {
-                root.kb_dl -= 1;
+            // Visual order 1 (Downloaded episodes), 0, 2.
+            if (root.kb_dl != 1) {
+                root.kb_dl = root.kb_dl == 2 ? 0 : 1;
                 root.kb_nudge(50px);
             } else {
                 root.kb_zone = 0;
@@ -1319,14 +1335,14 @@ export component SettingsPage {
             }
         } else if (root.kb_zone == 10) {
             if (root.kb_anr > 0) {
-                root.kb_anr = SettingsContent.advanced_visible ? root.kb_anr - 1 : 0;
+                root.kb_anr = root.kb_anr - 1;
                 root.kb_nudge(50px);
             } else {
                 root.kb_zone = 0;
                 root.kb_nudge(150px);
             }
         } else if (root.kb_zone == 9) {
-            if (root.kb_pr > 0) {
+            if (root.kb_player_previous(root.kb_pr) != root.kb_pr) {
                 root.kb_pr = root.kb_player_previous(root.kb_pr);
                 root.kb_nudge(50px);
             } else {
@@ -1373,11 +1389,12 @@ export component SettingsPage {
                 root.kb_ar -= 1;
                 root.kb_nudge(50px);
             } else {
-                root.kb_zone = 1;
+                root.kb_zone = 18;
                 root.kb_nudge(150px);
             }
         } else if (root.kb_zone == 1) {
-            root.kb_zone = 18;
+            if (root.kb_has_addons()) { root.kb_zone = 2; root.kb_ar = root.addon_rows.length - 1; }
+            else { root.kb_zone = 18; }
             root.kb_nudge(150px);
         }
     }
@@ -1389,6 +1406,8 @@ export component SettingsPage {
     // control answers itself (see the cards).
     property <int> kb_trk <=> SettingsContent.kb_trk;
     function kb_trk_avail(r: int) -> bool {
+        // An opened service is a page of its own: only its rows are reachable.
+        if SettingsContent.kb_trk_open != 0 && (r >= 70 || !SettingsContent.trk_open(Math.floor(r / 10))) { return false; }
         if r >= 70 { return r == 70 || r == 71 || ((r == 72 || r == 73) && SettingsContent.tracking_reset_confirm); }
         let card = Math.floor(r / 10);
         let k = Math.mod(r, 10);
@@ -1500,17 +1519,54 @@ export component SettingsPage {
         if r >= 60 && r < 60 + root.sync_peer_n { return true; }
         return false;
     }
+    // Visual order of the redesigned page: pairing prompt (0, 1), Enable
+    // (2), Sync now (6), peers (60 + i), Create invite (11), Copy code (12),
+    // invites (20 + i), device name (4), remote control (3), background (8),
+    // discovery (9), Copy ID (5), ask before accepting (10), invite code (40),
+    // Join (41), Scan QR (42), then the Advanced rows 7, 43, 44.
     function kb_sync_pos(r: int) -> int {
-        if r <= 12 { return r; }
-        if r < 40 { return 13 + r - 20; }
-        if r < 60 { return 13 + root.sync_invite_n + r - 40; }
-        return 18 + root.sync_invite_n + r - 60;
+        let p = root.sync_peer_n;
+        let b = 6 + p + root.sync_invite_n;
+        if r <= 2 { return r; }
+        if r == 6 { return 3; }
+        if r >= 60 { return 4 + r - 60; }
+        if r == 11 { return 4 + p; }
+        if r == 12 { return 5 + p; }
+        if r >= 20 && r < 40 { return 6 + p + r - 20; }
+        if r == 4 { return b; }
+        if r == 3 { return b + 1; }
+        if r == 8 { return b + 2; }
+        if r == 9 { return b + 3; }
+        if r == 5 { return b + 4; }
+        if r == 10 { return b + 5; }
+        if r == 40 { return b + 6; }
+        if r == 41 { return b + 7; }
+        if r == 42 { return b + 8; }
+        if r == 7 { return b + 9; }
+        if r == 43 { return b + 10; }
+        return b + 11;
     }
     function kb_sync_at(p: int) -> int {
-        if p <= 12 { return p; }
-        if p < 13 + root.sync_invite_n { return 20 + p - 13; }
-        if p < 18 + root.sync_invite_n { return 40 + p - 13 - root.sync_invite_n; }
-        return 60 + p - 18 - root.sync_invite_n;
+        let n = root.sync_peer_n;
+        let b = 6 + n + root.sync_invite_n;
+        if p <= 2 { return p; }
+        if p == 3 { return 6; }
+        if p < 4 + n { return 60 + p - 4; }
+        if p == 4 + n { return 11; }
+        if p == 5 + n { return 12; }
+        if p < b { return 20 + p - 6 - n; }
+        if p == b { return 4; }
+        if p == b + 1 { return 3; }
+        if p == b + 2 { return 8; }
+        if p == b + 3 { return 9; }
+        if p == b + 4 { return 5; }
+        if p == b + 5 { return 10; }
+        if p == b + 6 { return 40; }
+        if p == b + 7 { return 41; }
+        if p == b + 8 { return 42; }
+        if p == b + 9 { return 7; }
+        if p == b + 10 { return 43; }
+        return 44;
     }
     // Next available row from `r` in `dir`, or -1. Gaps are at most a few
     // rows (Advanced rows, Copy code, Scan QR), so a short unroll suffices.
@@ -1570,12 +1626,11 @@ export component SettingsPage {
             SettingsContent.sync_remove_prompt_visible = true;
         }
     }
-    // Left/Right: Accept ⇄ Deny and Copy ⇄ Sync now sit side by side; the
+    // Left/Right: Accept ⇄ Deny and Join ⇄ its field sit side by side; the
     // interval steps its segments; switches flip as on the other pages.
     function kb_sync_side(dir: int) {
         let r = root.kb_sync;
         if r == 0 || r == 1 { root.kb_sync = dir > 0 ? 1 : 0; }
-        else if r == 5 || r == 6 { root.kb_sync = dir > 0 ? 6 : 5; }
         else if r == 40 || r == 41 { root.kb_sync = dir > 0 ? 41 : 40; }
         else if r == 43 || r == 44 { root.kb_sync = dir > 0 ? 44 : 43; }
         else if r == 7 { root.kb_sync_interval(dir, false); }
@@ -1595,10 +1650,9 @@ export component SettingsPage {
     // Set when Enter closed the section from the disclosure (see `kb_up`).
     property <bool> kb_adv_closed: false;
     property <bool> adv_shown: !InterfaceStyle.tv && root.sub_open && SettingsContent.search_target_key == ""
-        && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 7 || root.sel == 14);
+        && (root.sel == 2 || root.sel == 3 || root.sel == 7);
     // Zones whose rows the disclosure follows.
-    property <bool> adv_zone: (root.sel == 7 && root.kb_zone == 11) || (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6)
-        || (root.sel == 5 && root.kb_zone == 9) || (root.sel == 6 && root.kb_zone == 10) || (root.sel == 14 && root.kb_zone == 17);
+    property <bool> adv_zone: (root.sel == 7 && root.kb_zone == 11) || (root.sel == 2 && root.kb_zone == 5) || (root.sel == 3 && root.kb_zone == 6);
     property <bool> kb_adv_focused: root.kb_active && root.adv_shown && root.adv_zone
         && (root.kb_adv || (root.kb_zone == 9 && !SettingsContent.advanced_visible && root.kb_pr == SettingsContent.kb_player_stream_filters_row()));
     changed kb_zone => { root.kb_adv = false; }
@@ -1620,7 +1674,7 @@ export component SettingsPage {
     function kb_zone_first_row() {
         if root.kb_zone == 5 { root.kb_hr = 0; }
         else if root.kb_zone == 6 { root.kb_dr = 5; }
-        else if root.kb_zone == 9 { root.kb_pr = 0; }
+        else if root.kb_zone == 9 { root.kb_pr = root.kb_player_first(); }
         else if root.kb_zone == 10 { root.kb_anr = 0; }
         else if root.kb_zone == 17 { root.kb_theme = 0; }
         else if root.kb_zone == 11 { root.kb_sync = root.kb_sync_first(); }
@@ -1650,7 +1704,10 @@ export component SettingsPage {
     function kb_down_rows() {
         if SettingsBridge.advanced { SettingsContent.clear_search_target(); }
         if root.kb_zone == 18 {
-            root.kb_zone = SettingsBridge.addon_browser_tab == 1 ? 19 : 1;
+            // Installed tab: the addon list sits above the install field.
+            if SettingsBridge.addon_browser_tab == 1 { root.kb_zone = 19; }
+            else if root.kb_has_addons() { root.kb_zone = 2; root.kb_ar = 0; }
+            else { root.kb_zone = 1; }
             SettingsBridge.addon_browser_control = 0;
             return;
         }
@@ -1670,7 +1727,7 @@ export component SettingsPage {
             let next = root.kb_sync_step(root.kb_sync, 1);
             if (next >= 0) { root.kb_sync = next; }
         } else if (root.kb_zone == 17) {
-            root.kb_theme = !SettingsContent.advanced_visible ? Math.min(7, root.kb_theme + 1) : !root.phone_layout && root.kb_theme == 11 ? 13 : Math.min(13, root.kb_theme + 1);
+            root.kb_theme = root.kb_theme_next(root.kb_theme);
         } else if (root.kb_zone == 16) {
             if (root.kb_home + 1 < root.kb_home_n()) {
                 root.kb_home += 1;
@@ -1689,15 +1746,14 @@ export component SettingsPage {
             root.kb_land = root.land_next(root.kb_land);
             root.kb_nudge(-50px);
         } else if (root.kb_zone == 1) {
-            if (root.kb_has_addons()) {
-                root.kb_zone = 2;
-                root.kb_ar = 0;
-            }
-            root.kb_nudge(-150px);
+            // The install field is the last stop.
         } else if (root.kb_zone == 2) {
             if (root.kb_ar + 1 < root.addon_rows.length) {
                 root.kb_ar += 1;
                 root.kb_nudge(-50px);
+            } else {
+                root.kb_zone = 1;
+                root.kb_nudge(-150px);
             }
         } else if (root.kb_zone == 3) {
             if (root.kb_category_action_count() > 0) {
@@ -1728,8 +1784,8 @@ export component SettingsPage {
                 root.kb_nudge(-50px);
             }
         } else if (root.kb_zone == 12) {
-            if (root.kb_dl < 2) {
-                root.kb_dl += 1;
+            if (root.kb_dl != 2) {
+                root.kb_dl = root.kb_dl == 1 ? 0 : 2;
             }
             root.kb_nudge(-50px);
         } else if (root.kb_zone == 13) {
@@ -1739,12 +1795,12 @@ export component SettingsPage {
                 root.kb_nudge(-50px);
             }
         } else if (root.kb_zone == 9) {
-            if (root.kb_pr + 1 < root.kb_player_n()) {
+            if (root.kb_player_next(root.kb_pr) != root.kb_pr) {
                 root.kb_pr = root.kb_player_next(root.kb_pr);
                 root.kb_nudge(-50px);
             }
         } else if (root.kb_zone == 10) {
-            if (SettingsContent.advanced_visible && root.animations && root.kb_anr < 4) {
+            if (root.animations && root.kb_anr < 5) {
                 root.kb_anr += 1;
                 root.kb_nudge(-50px);
             }
@@ -1753,36 +1809,24 @@ export component SettingsPage {
 
     // Addon-row columns, skipping Configure when the addon has none.
     // 4 = move up, 5 = move down, 6 = copy link.
+    // Addon row controls in the redesigned row's order: 0 switch,
+    // 1 Configure (when offered), 5, 6, then 2, 3, 4 in the overflow.
     function kb_ac_right() {
-        if (root.kb_ac == 0) {
-            root.kb_ac = root.kb_ac_has_config() ? 1 : 2;
-        } else if (root.kb_ac == 1) {
-            root.kb_ac = 2;
-        } else if (root.kb_ac == 2) {
-            root.kb_ac = 3;
-        } else if (root.kb_ac == 3) {
-            root.kb_ac = 4;
-        } else if (root.kb_ac == 4) {
-            root.kb_ac = 5;
-        } else if (root.kb_ac == 5) {
-            root.kb_ac = 6;
-        }
+        if (root.kb_ac == 0) { root.kb_ac = root.kb_ac_has_config() ? 1 : 5; }
+        else if (root.kb_ac == 1) { root.kb_ac = 5; }
+        else if (root.kb_ac == 5) { root.kb_ac = 6; }
+        else if (root.kb_ac == 6) { root.kb_ac = 2; }
+        else if (root.kb_ac == 2) { root.kb_ac = 3; }
+        else if (root.kb_ac == 3) { root.kb_ac = 4; }
     }
 
     function kb_ac_left() {
-        if (root.kb_ac == 6) {
-            root.kb_ac = 5;
-        } else if (root.kb_ac == 5) {
-            root.kb_ac = 4;
-        } else if (root.kb_ac == 4) {
-            root.kb_ac = 3;
-        } else if (root.kb_ac == 3) {
-            root.kb_ac = 2;
-        } else if (root.kb_ac == 2) {
-            root.kb_ac = root.kb_ac_has_config() ? 1 : 0;
-        } else if (root.kb_ac == 1) {
-            root.kb_ac = 0;
-        }
+        if (root.kb_ac == 4) { root.kb_ac = 3; }
+        else if (root.kb_ac == 3) { root.kb_ac = 2; }
+        else if (root.kb_ac == 2) { root.kb_ac = 6; }
+        else if (root.kb_ac == 6) { root.kb_ac = 5; }
+        else if (root.kb_ac == 5) { root.kb_ac = root.kb_ac_has_config() ? 1 : 0; }
+        else if (root.kb_ac == 1) { root.kb_ac = 0; }
     }
 
     function kb_toggle_addon(i: int) {
@@ -1913,6 +1957,27 @@ export component SettingsPage {
         return root.player_backend_index == 0 ? (root.desktop_decoder_available ? 5 : 4) : -1;
     }
 
+    // Appearance rows in visual order (crates/ui-settings-theme/theme-module.slint):
+    // 0–7, 10, 8, 9, 11, 12 (phone only), 13.
+    function kb_theme_next(r: int) -> int {
+        if r < 7 { return r + 1; }
+        if r == 7 { return 10; }
+        if r == 10 { return 8; }
+        if r == 8 { return 9; }
+        if r == 9 { return 11; }
+        if r == 11 { return root.phone_layout ? 12 : 13; }
+        return 13;
+    }
+    function kb_theme_prev(r: int) -> int {
+        if r <= 7 { return Math.max(0, r - 1); }
+        if r == 10 { return 7; }
+        if r == 8 { return 10; }
+        if r == 9 { return 8; }
+        if r == 11 { return 9; }
+        if r == 12 { return 11; }
+        return root.phone_layout ? 12 : 11;
+    }
+
     public function kb_player_audio_language_row() -> int {
         if (root.player_backend_index != 0) { return -1; }
         return root.is_android ? 6 : root.desktop_decoder_available ? 3 : 2;
@@ -1925,40 +1990,53 @@ export component SettingsPage {
 
     function kb_player_existing_n() -> int { return SettingsContent.kb_player_stream_filters_row(); }
     function kb_player_n() -> int { return root.kb_player_existing_n() + SettingsContent.kb_stream_filter_count(); }
-    function kb_player_visible(row: int) -> bool {
-        if SettingsContent.advanced_visible { return true; }
-        if row == root.kb_player_existing_n() { return true; }
-        if row > root.kb_player_existing_n() { return false; }
-        if CastBridge.available && row == root.kb_player_existing_n() - 1 { return false; }
-        if root.player_backend_index != 0 { return true; }
-        if row == 2 && (root.is_android || root.desktop_decoder_available) { return false; }
-        if row >= root.kb_player_speed_row() + 1 && row < root.kb_player_speed_row() + (root.screenshot_format_index == 1 || root.screenshot_format_index == 3 || root.screenshot_format_index == 4 || root.screenshot_format_index == 6 ? 5 : 4) { return false; }
-        if row == SettingsContent.kb_player_paused_controls_row() - 4 || row == SettingsContent.kb_player_paused_controls_row() - 1 { return false; }
-        return row != SettingsContent.kb_player_loading_text_row() && row != SettingsContent.kb_player_recovery_row();
-    }
+    // The Player pages (5 Player, 16 Subtitles, 17 Player internals, 20 Stream
+    // filters) keep zone-9 row numbers; PlayerKeys gives each page's visual
+    // order (crates/ui-settings-player/player-keys.slint).
+    function kb_player_page() -> int { return root.sel == 16 || root.sel == 17 || root.sel == 20 ? root.sel : 5; }
+    function kb_player_visible(row: int) -> bool { return PlayerKeys.pos(root.kb_player_page(), row) >= 0; }
     property <int> player_candidate;
-    function kb_player_previous(row: int) -> int {
-        if SettingsContent.advanced_visible { return Math.max(0, row - 1); }
-        root.player_candidate = Math.min(row - 1, root.kb_player_existing_n() - 1);
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        if root.player_candidate > 0 && !root.kb_player_visible(root.player_candidate) { root.player_candidate -= 1; }
-        return Math.max(0, root.player_candidate);
+    // The first row shown on the current Player page.
+    function kb_player_first() -> int {
+        let page = root.kb_player_page();
+        root.player_candidate = 0;
+        if PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        return Math.max(0, PlayerKeys.at(page, root.player_candidate));
     }
+    // The row above `row` on this page, or `row` itself at the top.
+    function kb_player_previous(row: int) -> int {
+        let page = root.kb_player_page();
+        let p = PlayerKeys.pos(page, row);
+        if p <= 0 { return row; }
+        root.player_candidate = p - 1;
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        if root.player_candidate > 0 && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate -= 1; }
+        let r = PlayerKeys.at(page, root.player_candidate);
+        return r >= 0 ? r : row;
+    }
+    // The row below `row` on this page, or `row` itself at the bottom.
     function kb_player_next(row: int) -> int {
-        if SettingsContent.advanced_visible { return Math.min(root.kb_player_n() - 1, row + 1); }
-        if row >= root.kb_player_existing_n() { return row == root.kb_player_existing_n() ? row : root.kb_player_previous(row); }
-        root.player_candidate = row + 1;
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        if root.player_candidate < root.kb_player_existing_n() && !root.kb_player_visible(root.player_candidate) { root.player_candidate += 1; }
-        return root.player_candidate <= root.kb_player_existing_n() ? root.player_candidate : row;
+        let page = root.kb_player_page();
+        let n = PlayerKeys.count(page);
+        let p = PlayerKeys.pos(page, row);
+        if p < 0 { return root.kb_player_first(); }
+        root.player_candidate = p + 1;
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate < n && PlayerKeys.at(page, root.player_candidate) < 0 { root.player_candidate += 1; }
+        if root.player_candidate >= n { return row; }
+        let r = PlayerKeys.at(page, root.player_candidate);
+        return r >= 0 ? r : row;
     }
     private property <int> filter_row_count: SettingsContent.kb_stream_filter_count();
     changed filter_row_count => { root.kb_player_clamp(); }
@@ -2030,7 +2108,7 @@ export component SettingsPage {
         else if row == SettingsContent.kb_stream_filter_audio_source() { StreamFiltersBridge.edited(17, (activate ? !StreamFiltersBridge.use_preferred_audio_languages : d > 0) ? "true" : "false"); }
         else if !StreamFiltersBridge.use_preferred_audio_languages && row == SettingsContent.kb_stream_filter_audio_picker() && activate { root.kb_edit = 8; }
         else if row == SettingsContent.kb_stream_filter_require() { StreamFiltersBridge.edited(8, (activate ? !StreamFiltersBridge.require_audio : d > 0) ? "true" : "false"); }
-        else if row == SettingsContent.kb_stream_filter_unknown() { StreamFiltersBridge.edited(9, (activate ? !StreamFiltersBridge.retain_unknown : d > 0) ? "true" : "false"); }
+        else if row == SettingsContent.kb_stream_filter_unknown() { StreamFiltersBridge.edited(9, (activate ? !StreamFiltersBridge.retain_unknown : d < 0) ? "true" : "false"); }  // the row reads "hide": Right hides
         else if row >= SettingsContent.kb_stream_filter_sort_start() && row < SettingsContent.kb_stream_filter_reset() {
             if !activate { SettingsContent.stream_filter_sort_column = Math.clamp(SettingsContent.stream_filter_sort_column + d, 0, 2); }
             else {
@@ -2058,7 +2136,8 @@ export component SettingsPage {
 
     function kb_player_step(d: int) {
         if !root.kb_player_visible(root.kb_pr) { return; }
-        if !SettingsContent.advanced_visible && root.kb_pr == root.kb_player_existing_n() { return; }
+        // Rows that open a subpage (Subtitles, Stream filters, Player internals).
+        if PlayerKeys.nav(root.kb_player_page(), root.kb_pr) >= 0 { return; }
         if root.kb_pr >= root.kb_player_existing_n() { root.kb_stream_filter_step(d, false); }
         else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_recovery_row() {
             SettingsBridge.auto_retry_streams = d > 0;
@@ -2207,8 +2286,10 @@ export component SettingsPage {
             root.anim_hover = !root.anim_hover;
         } else if (r == 3) {
             root.anim_player = !root.anim_player;
-        } else {
+        } else if (r == 4) {
             root.anim_nav_slide = !root.anim_nav_slide;
+        } else {
+            SettingsBridge.anim_content = !SettingsBridge.anim_content;
         }
         root.schedule_save();
     }
@@ -2219,7 +2300,7 @@ export component SettingsPage {
         if root.tv_rail && root.kb_zone == 8 { root.kb_zone = 0; return; }
         if root.kb_zone == 11 { root.kb_sync_side(-1); return; }
         if root.kb_zone == 20 { root.kb_trk_tick_side(-1); return; }
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 7)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) ) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 0; return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 0; SettingsBridge.addon_browser_load(false); }
@@ -2300,7 +2381,7 @@ export component SettingsPage {
         if root.tv_rail && root.kb_zone == 0 { root.tv_enter_page(); return; }
         if root.kb_zone == 11 { root.kb_sync_side(1); return; }
         if root.kb_zone == 20 { root.kb_trk_tick_side(1); return; }
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 7)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) ) { return; }
         if root.kb_zone == 18 { SettingsBridge.addon_browser_tab = 1; SettingsBridge.addon_browser_load(false); return; }
         if root.kb_zone == 19 {
             if SettingsBridge.addon_browser_control == 0 { SettingsBridge.addon_browser_source = 1; SettingsBridge.addon_browser_filter_changed(); }
@@ -2381,7 +2462,7 @@ export component SettingsPage {
         if root.kb_adv { root.kb_adv_activate(); return; }
         if root.kb_zone == 11 { root.kb_sync_enter(); return; }
         if root.kb_zone == 20 { SettingsContent.kb_trk_act += 1; return; }
-        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr)) || (root.kb_zone == 10 && root.kb_anr > 0) || (root.kb_zone == 17 && root.kb_theme > 7)) { return; }
+        if !SettingsContent.advanced_visible && ((root.kb_zone == 6 && (root.kb_dr == 0 || root.kb_dr == 1 || root.kb_dr == 6 || root.kb_dr >= 8)) || (root.kb_zone == 9 && !root.kb_player_visible(root.kb_pr))) { return; }
         if root.kb_zone == 18 {
             if SettingsBridge.addon_browser_tab == 1 { SettingsBridge.addon_browser_load(false); }
             root.kb_down(); return;
@@ -2480,9 +2561,8 @@ export component SettingsPage {
                 root.kb_torrent_flip(root.kb_tr);
             }
         } else if (root.kb_zone == 9) {
-            if !SettingsContent.advanced_visible && root.kb_pr == root.kb_player_existing_n() {
-                SettingsBridge.advanced = true;
-                SettingsBridge.view_changed(true);
+            if PlayerKeys.nav(root.kb_player_page(), root.kb_pr) >= 0 {
+                root.open_page(PlayerKeys.nav(root.kb_player_page(), root.kb_pr));
                 return;
             }
             if root.kb_pr >= root.kb_player_existing_n() { root.kb_stream_filter_step(1, true); }
@@ -3018,7 +3098,7 @@ export component SettingsPage {
                                     slot_width: self.width; slot_height: self.height;
                                 }
 
-                                if root.sel == 5: SettingsSectionHost {
+                                if root.sel == 5 || root.sel == 16 || root.sel == 17 || root.sel == 20: SettingsSectionHost {
                                     factory: SettingsContent.player_factory;
                                     slot_width: self.width; slot_height: self.height;
                                 }
@@ -3055,7 +3135,7 @@ export component SettingsPage {
                                 // Pages with power-user rows end in a collapsed
                                 // Advanced section (player internals, caches,
                                 // grid and fade tuning). TV shows every row.
-                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 5 || root.sel == 6 || root.sel == 7 || root.sel == 14) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
+                                if !InterfaceStyle.tv && (root.sel == 2 || root.sel == 3 || root.sel == 7) && SettingsContent.search_target_key == "": advanced_toggle := Rectangle {
                                     // What this page keeps behind Advanced.
                                     property <string> summary: root.sel == 2 ? @tr("Storage limits, formats and compression")
                                         : root.sel == 3 ? @tr("Grid columns, grouping and catalog names")

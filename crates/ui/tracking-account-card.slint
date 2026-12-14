@@ -1,12 +1,26 @@
-import { Theme, Anim, InterfaceStyle, SettingsContent, SettingsStyle } from "@NovaUiShared";
-import { ControlTouchArea } from "control-input.slint";
-import { IcChevronDown, IcChevronUp } from "icons.slint";
+import { Theme, Anim, InterfaceStyle, SettingsBridge, SettingsContent, SettingsStyle } from "@NovaUiShared";
+import { SettingsNavRow } from "settings-controls.slint";
+import { PageHeader } from "page-header.slint";
 
-// One disclosure shell for account services. Start alignment is essential:
-// zero stretch alone still distributes spare height among wrapped labels.
+// One tracking service in Settings → Tracking services. Closed, it is a row
+// of the services list (title, Connected / Not connected, the next step and
+// a chevron); open, it is the service's own page (a back header and the
+// service's groups, the children) and every other service hides.
+//
+// The services share one card: each row rounds its own corners, so the
+// first and the last service close the card. Which service is open is
+// published on `SettingsContent.kb_trk_open`; that also tells the Tracking
+// keyboard zone which rows exist.
 export component TrackingAccountCard inherits Rectangle {
     in property <string> title;
+    // List subtitle: the account, or Not connected.
     in property <string> status;
+    // Subtitle ink: 0 normal, 1 accent (connected), 2 warning.
+    in property <int> status-tone: 0;
+    // The next step shown at the row's end ("Connect", "Add key"); empty
+    // once connected.
+    in property <string> action;
+    // Kept for callers; the redesigned rows carry no logos or brand washes.
     in property <image> logo;
     in property <bool> show_watermark: true;
     in property <color> brand_color: #2e51a2;
@@ -14,126 +28,86 @@ export component TrackingAccountCard inherits Rectangle {
     in-out property <bool> expanded: false;
     callback toggled();
     // Card index in the Tracking keyboard zone (row kb-card * 10 is this
-    // header); -1 outside it. The card publishes whether it is open so the
-    // shell can skip its hidden rows, and toggles itself on Enter.
+    // row, and the back button of the open page); -1 outside it.
     in property <int> kb-card: -1;
+    // The services card's first and last rows round its corners.
+    in property <bool> first: root.kb-card == 0;
+    in property <bool> last: root.kb-card == 6;
     private property <bool> kb-header: root.kb-card >= 0 && SettingsContent.trk_focused(root.kb-card * 10);
     private property <int> kb-act: SettingsContent.kb_trk_act;
     changed kb-act => { if root.kb-header { root.toggle(); } }
-    changed expanded => { SettingsContent.trk_set_open(root.kb-card, root.expanded); }
+    changed expanded => {
+        SettingsContent.trk_set_open(root.kb-card, root.expanded);
+        if root.expanded { root.page-shown = false; page_in.start(); }
+    }
     init => { SettingsContent.trk_set_open(root.kb-card, root.expanded); }
-    changed kb-header => { if root.kb-header { SettingsStyle.reveal_control(header.absolute-position.y, header.height, false); } }
-
-    // Animate the disclosure, not the measured content height: status updates,
-    // wrapped text and pending mappings must still resize an open card directly.
-    private property <float> reveal: root.expanded ? 1.0 : 0.0;
-    animate reveal { duration: Anim.transition_slide; easing: ease-out; }
-    private property <float> progress: Anim.enabled && Anim.transitions
-        ? root.reveal : (root.expanded ? 1.0 : 0.0);
-
-    min-width: 0px;
-    vertical-stretch: 0;
-    border-radius: 20px;
-    border-width: header_focus.has-focus || root.kb-header ? (InterfaceStyle.tv ? 3px : 2px) : 1px;
-    border-color: header_focus.has-focus || root.kb-header ? Theme.current.focus_ring : #ffffff26;
-    background: @linear-gradient(105deg, root.brand_color 0%, root.brand_dark 100%);
-    clip: true;
+    // Another service's page is open: this one takes no room.
+    private property <bool> hidden: SettingsContent.kb_trk_open != 0 && !root.expanded;
+    // Leaving the page with the keyboard (Up from its back button, Down
+    // past its last row) returns to the list.
+    private property <bool> kb-outside: SettingsBridge.kb_zone == 20 && SettingsBridge.kb_active
+        && Math.floor(SettingsContent.kb_trk / 10) != root.kb-card;
+    changed kb-outside => { if root.kb-outside && root.expanded { root.expanded = false; root.toggled(); } }
+    // The shell can close every page at once (Back) by clearing the set.
+    private property <bool> published-open: SettingsContent.trk_open(root.kb-card);
+    changed published-open => { if !root.published-open && root.expanded { root.expanded = false; root.toggled(); } }
 
     function toggle() {
         root.expanded = !root.expanded;
+        if root.expanded && root.kb-card >= 0 { SettingsContent.kb_trk = root.kb-card * 10; }
         root.toggled();
     }
 
-    VerticalLayout {
-        spacing: 0px;
-        alignment: start;
-        header := Rectangle {
-            min-width: 0px;
-            height: Math.max(96px, labels.preferred-height + 32px);
-            vertical-stretch: 0;
-            background: header_touch.feedback-active ? #ffffff0b : transparent;
-            accessible-role: button;
-            accessible-label: root.title;
-            forward-focus: header_focus;
+    // The page fades and slides in like a pushed page.
+    private property <bool> page-shown: true;
+    page_in := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.page-shown = true; reveal_page.start(); } }
+    reveal_page := Timer {
+        interval: 40ms; running: false;
+        triggered => { self.stop(); if root.expanded { SettingsStyle.reveal_control(page.absolute-position.y, Math.min(page.height, 120px), false); } }
+    }
+    private property <bool> page-motion: Anim.enabled && Anim.transitions;
 
-            if root.show_watermark: Image {
-                x: parent.width - 158px;
-                y: (parent.height - self.height) / 2;
-                width: 120px; height: 120px;
-                source: root.logo;
-                image-fit: contain;
-                opacity: 0.09;
-            }
-            Image {
-                x: 16px; y: (parent.height - self.height) / 2;
-                width: 40px; height: 40px;
-                source: root.logo;
-                image-fit: contain;
-            }
-            labels := VerticalLayout {
-                x: 72px; y: (parent.height - self.height) / 2;
-                width: Math.max(1px, parent.width - 124px);
-                height: self.preferred-height;
-                spacing: 4px;
-                alignment: start;
-                Text {
-                    text: root.title; color: white;
-                    font-size: 22px; font-weight: 700;
-                    wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
-                }
-                Text {
-                    text: root.status; color: #ffffffd9;
-                    font-size: 14px;
-                    wrap: word-wrap; min-width: 0px; vertical-stretch: 0;
-                }
-            }
-            IcChevronUp {
-                x: parent.width - 40px; y: (parent.height - self.height) / 2;
-                width: 24px; height: 24px; fill: #ffffffe6;
-                opacity: root.progress;
-            }
-            IcChevronDown {
-                x: parent.width - 40px; y: (parent.height - self.height) / 2;
-                width: 24px; height: 24px; fill: #ffffffe6;
-                opacity: 1.0 - root.progress;
-            }
-            header_focus := FocusScope {
-                key-pressed(event) => {
-                    if event.text == Key.Return || event.text == " " {
-                        root.toggle(); accept
-                    } else { reject }
-                }
-            }
-            header_touch := ControlTouchArea {
-                mouse-cursor: pointer;
-                clicked => { header_focus.focus(); root.toggle(); }
-            }
+    min-width: 0px;
+    vertical-stretch: 0;
+    visible: !root.hidden;
+    height: root.hidden ? 0px : root.expanded ? page.preferred-height : (InterfaceStyle.tv ? 72px : root.status != "" ? 64px : 52px);
+
+    if !root.expanded && !root.hidden: Rectangle {
+        clip: true;
+        background: Theme.current.card;
+        border-top-left-radius: root.first ? Theme.card_corner_radius : 0px;
+        border-top-right-radius: root.first ? Theme.card_corner_radius : 0px;
+        border-bottom-left-radius: root.last ? Theme.card_corner_radius : 0px;
+        border-bottom-right-radius: root.last ? Theme.card_corner_radius : 0px;
+        SettingsNavRow {
+            width: 100%; height: 100%;
+            title: root.title;
+            subtitle: root.status;
+            subtitle-tone: root.status-tone;
+            value: root.action;
+            divider: !root.first;
+            focused: root.kb-header;
+            changed focused => { if self.focused { SettingsStyle.reveal_control(self.absolute-position.y, self.height, true); } }
+            clicked => { root.toggle(); }
         }
-        // Slint forbids @children under an `if`. Retain this clipped slot until
-        // closing finishes, with content laid out at its full intrinsic height.
-        body := Rectangle {
-            visible: root.expanded || root.progress > 0;
-            background: Theme.current.card;
-            height: root.progress * body_layout.preferred-height;
-            opacity: root.progress;
-            min-width: 0px; vertical-stretch: 0;
-            clip: true;
-            FocusScope {
-                width: 100%; height: 100%;
-                capture-key-pressed(event) => {
-                    if !root.expanded { header_focus.focus(); accept } else { reject }
-                }
-                capture-key-released(event) => { if !root.expanded { accept } else { reject } }
-                body_layout := VerticalLayout {
-                    width: 100%; height: self.preferred-height;
-                    alignment: start;
-                    spacing: 12px;
-                    padding: 16px;
-                    @children
-                }
-            }
-            // Outgoing controls remain painted, but cannot trigger an action.
-            if !root.expanded: TouchArea { width: 100%; height: 100%; }
+    }
+    page := VerticalLayout {
+        visible: root.expanded;
+        width: root.width;
+        height: root.expanded ? self.preferred-height : 0px;
+        x: root.page-motion && !root.page-shown ? 24px : 0px;
+        opacity: root.page-shown || !root.page-motion ? 1 : 0;
+        animate x, opacity { duration: root.page-motion ? Anim.transition_slide : 0ms; easing: ease-out; }
+        alignment: start;
+        spacing: 24px;
+        PageHeader {
+            title: root.title;
+            narrow: true;
+            show-back: true;
+            back-focused: root.kb-header && SettingsStyle.keyboard-mode;
+            back => { root.toggle(); }
         }
+        // Outgoing controls cannot act while the page is closed.
+        @children
     }
 }

@@ -1,57 +1,49 @@
-import { CastBridge, StreamFiltersBridge, SettingsBridge, SettingsContent, SettingsSync, Theme, SettingsStyle, InterfaceStyle, Anim, Effects } from "@NovaUiShared";
-import { SettingSyncBadge } from "../ui/settings-sync.slint";
+import { CastBridge, StreamFiltersBridge, SettingsBridge, SettingsContent, Theme, SettingsStyle, InterfaceStyle, Anim, Effects } from "@NovaUiShared";
 
 import { KbMark } from "../ui/kbnav.slint";
 
-import { SubtitleControls } from "../ui/subtitle-controls.slint";
-
 import { SpeedControl } from "../ui/speedcontrol.slint";
 
-import { ToggleSwitch, Segmented, SectionHeader, SettingsRow, SettingsSearchHighlight, SettingsCard, NumericSetting, AddonIconButton, PillButton } from "../ui/settings-controls.slint";
+import { SettingsRow, SettingsCard, AddonIconButton, PillButton, SettingsActionRow } from "../ui/settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsSegmentRow, SettingsSliderRow, SettingsValueRow } from "@NovaUiBase/look-rows.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 import { Dropdown } from "../ui/dropdown.slint";
 
 import { PlaybackLanguagePicker } from "../ui/playback-language-picker.slint";
-import { IcChevronDown } from "../ui/icons.slint";
+import { PlayerKeys } from "player-keys.slint";
 
-// Codec sets share one logical scope; independent limits and policies have
-// their own ordinary Settings comparison and device-override badges.
-component StreamRuleToggle inherits SettingsRow {
-    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() + root.rule-row;
+// One module, four Settings sections (`SettingsBridge.sel`): 5 Player,
+// 16 Subtitles, 17 Player internals and 20 Stream filters. Every control
+// keeps its zone-9 keyboard row; player-keys.slint lists each page's
+// keyboard order for the shell.
+
+// Stream rules share one logical scope per field; each switch reports its
+// field to the bridge.
+component StreamRuleToggle inherits SettingsToggleRow {
     in property <int> rule-field;
     in property <int> rule-row;
-    in-out property <bool> checked;
-    ToggleSwitch {
-        name: root.row-title;
-        checked <=> root.checked;
-        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() + root.rule-row;
-        toggled => {
-            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-            SettingsBridge.kb_zone = 9;
-            SettingsContent.kb_pr = SettingsContent.kb_player_stream_filters_row() + root.rule-row;
-            StreamFiltersBridge.edited(root.rule-field, self.checked ? "true" : "false");
-        }
+    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() + root.rule-row;
+    toggled => {
+        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+        SettingsBridge.kb_zone = 9;
+        SettingsContent.kb_pr = SettingsContent.kb_player_stream_filters_row() + root.rule-row;
+        StreamFiltersBridge.edited(root.rule-field, root.checked ? "true" : "false");
     }
 }
 
 // Keep a true two-way link so OSD and keyboard edits update a switch even
 // after its own pointer handler has assigned checked.
-component ListeningToggle inherits SettingsRow {
-    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_listening_row() + root.effect;
+component ListeningToggle inherits SettingsToggleRow {
     in property <int> effect;
-    in-out property <bool> checked;
+    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_listening_row() + root.effect;
     setting-key: SettingsBridge.listening_key(root.effect);
-    row-title: SettingsBridge.listening_label(root.effect);
-    row-desc: SettingsBridge.listening_description(root.effect);
-    ToggleSwitch {
-        name: root.row-title;
-        checked <=> root.checked;
-        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_listening_row() + root.effect;
-        toggled => {
-            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-            SettingsBridge.kb_zone = 9;
-            SettingsContent.kb_pr = SettingsContent.kb_player_listening_row() + root.effect;
-            SettingsBridge.listening_set(root.effect, self.checked);
-        }
+    title: SettingsBridge.listening_label(root.effect);
+    subtitle: root.effect == 2 ? @tr("Softens loud scenes") : "";
+    toggled => {
+        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+        SettingsBridge.kb_zone = 9;
+        SettingsContent.kb_pr = SettingsContent.kb_player_listening_row() + root.effect;
+        SettingsBridge.listening_set(root.effect, root.checked);
     }
 }
 
@@ -65,14 +57,35 @@ component StreamRuleHeading inherits SettingsRow {
     full-width-text: true;
 }
 
+// The editor under a value row: it slides open, and draws the hairline that
+// splits it from the row above.
+component Expander inherits Rectangle {
+    in property <bool> open;
+    private property <bool> motion: Anim.enabled && !Effects.reduced;
+    height: root.open ? inner.preferred-height : 0px;
+    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    clip: true;
+    visible: self.height > 0px;
+    background: Theme.current.card;
+    inner := VerticalLayout {
+        y: 0px; width: 100%;
+        spacing: 0px;
+        opacity: root.open ? 1 : 0;
+        animate opacity { duration: root.motion ? 200ms : 0ms; }
+        @children
+    }
+    Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Cinema.line; }
+}
+
 // Resolution exclusions and preferences use the same padded rows and actions
 // as codec preferences. Exact heights remain native values, not tier guesses.
-component ResolutionRules inherits SettingsCard {
+component ResolutionRules inherits VerticalLayout {
     in property <bool> preferred;
     private property <[int]> heights: root.preferred ? StreamFiltersBridge.resolution_priority_order : StreamFiltersBridge.excluded_resolutions;
     private property <int> field: root.preferred ? 20 : 19;
     private property <int> picker-row: root.preferred ? SettingsContent.kb_stream_filter_resolution_picker() : SettingsContent.kb_stream_filter_resolution_exclude_picker();
     private property <int> rows-start: root.preferred ? SettingsContent.kb_stream_filter_resolution_priority_start() : SettingsContent.kb_stream_filter_resolution_excluded_start();
+    spacing: 0px;
     pure function focused(row: int) -> bool {
         return SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() + row;
     }
@@ -89,8 +102,8 @@ component ResolutionRules inherits SettingsCard {
         SettingsContent.focus_shell();
     }
     StreamRuleHeading {
+        divider: false;
         title: root.preferred ? @tr("Preferred resolutions") : @tr("Excluded resolutions");
-        setting-key: root.preferred ? "stream_filters_resolution_priority" : "stream_filters_excluded_resolutions";
         description: root.preferred ? @tr("Use this order when sorting by Resolution. Unlisted resolutions follow the numerical sort direction.") : @tr("Excluded resolutions stay hidden even when they are preferred.");
     }
     SettingsRow {
@@ -147,88 +160,81 @@ component ResolutionRules inherits SettingsCard {
     }
     if root.preferred: StreamRuleToggle {
         setting-key: "stream_filters_require_resolution";
-        row-title: @tr("Only preferred resolutions");
-        row-desc: @tr("Hide other advertised resolutions. An empty list allows every resolution; unknown details follow the setting below.");
+        title: @tr("Only preferred resolutions");
+        subtitle: @tr("Hide other advertised resolutions. An empty list allows every resolution; unknown details follow the setting below.");
         rule-field: 21; rule-row: SettingsContent.kb_stream_filter_require_resolution(); checked <=> StreamFiltersBridge.require_preferred_resolution;
     }
 }
 
 // The shell owns scrolling and transitions. Report intrinsic layout sizes
-// only while this section is selected, so outgoing instances cannot resize it.
-// A row's current choice with a chevron that turns when the editor under
-// the row is open (the language lists).
-component ExpandValue inherits Rectangle {
-    in property <string> value;
-    in property <bool> open: false;
-    callback toggled();
-    accessible-role: button;
-    accessible-label: root.value;
-    accessible-action-default => { root.toggled(); }
-    min-width: 0px;
-    preferred-width: value_row.preferred-width;
-    height: InterfaceStyle.tv ? 56px : 40px;
-    border-radius: 8px;
-    background: value_touch.has-hover ? Theme.current.hover_subtle : transparent;
-    animate background { duration: Anim.hover_fast; }
-    value_row := HorizontalLayout {
-        padding-left: 10px; padding-right: 6px;
-        spacing: 6px;
-        alignment: end;
-        Text {
-            text: root.value;
-            font-size: InterfaceStyle.tv ? 20px : 14px;
-            color: Theme.current.text_settings;
-            vertical-alignment: center;
-            overflow: elide;
-            min-width: 0px;
-            max-width: 280px;
-        }
-        Rectangle {
-            width: InterfaceStyle.tv ? 24px : 18px;
-            IcChevronDown {
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                width: parent.width; height: self.width;
-                fill: Theme.current.text_settings;
-                transform-rotation: root.open ? 180deg : 0deg;
-                animate transform-rotation { duration: Anim.enabled && !Effects.reduced ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-            }
-        }
-    }
-    value_touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; root.toggled(); }
-    }
-}
-
+// only while one of this module's sections is selected, so outgoing
+// instances cannot resize it.
 export component SettingsPlayerModule inherits Window {
     default-font-family: "Roboto";
     background: transparent;
     width: SettingsContent.slot_width; height: SettingsContent.slot_height;
-    // Language editors open from their summary rows.
+    // Which section to draw; anything else (an outgoing instance) keeps Player.
+    private property <int> page: SettingsBridge.sel == 16 || SettingsBridge.sel == 17 || SettingsBridge.sel == 20 ? SettingsBridge.sel : 5;
+    changed page => { root.publish_size(); }
+    private property <bool> builtin: SettingsBridge.player_backend_index == 0;
+    // Zone-9 row numbers (see player-keys.slint).
+    private property <int> a-row: SettingsContent.kb_player_audio_language_row();
+    private property <int> s-row: SettingsContent.kb_player_speed_row();
+    private property <int> q-row: PlayerKeys.style_row();
+    private property <int> f-row: SettingsContent.kb_player_stream_filters_row();
+    // Editors open from their summary rows, or while the keyboard is inside them.
     in-out property <bool> audio_languages_open: false;
     in-out property <bool> subtitle_languages_open: false;
+    in-out property <bool> speed_open: false;
+    in-out property <bool> excluded_resolutions_open: false;
+    in-out property <bool> excluded_codecs_open: false;
+    in-out property <bool> preferred_resolutions_open: false;
+    in-out property <bool> preferred_codecs_open: false;
     property <bool> audio_languages_shown: root.audio_languages_open || SettingsContent.kb_edit == 4;
     property <bool> subtitle_languages_shown: root.subtitle_languages_open || SettingsContent.kb_edit == 5;
-    property <bool> motion: Anim.enabled && !Effects.reduced;
+    property <bool> excluded_resolutions_shown: root.excluded_resolutions_open
+        || root.kb_in(SettingsContent.kb_stream_filter_resolution_exclude_picker(), SettingsContent.kb_stream_filter_resolution_picker() - 1);
+    property <bool> excluded_codecs_shown: root.excluded_codecs_open
+        || root.kb_in(SettingsContent.kb_stream_filter_codec_start(), SettingsContent.kb_stream_filter_codec_start() + 9);
+    property <bool> preferred_resolutions_shown: root.preferred_resolutions_open
+        || root.kb_in(SettingsContent.kb_stream_filter_resolution_picker(), SettingsContent.kb_stream_filter_codec_start() - 1);
+    property <bool> preferred_codecs_shown: root.preferred_codecs_open
+        || root.kb_in(SettingsContent.kb_stream_filter_codec_picker(), SettingsContent.kb_stream_filter_require_codec());
     private property <length> measured_min: body_layout.min-height;
     private property <length> measured_preferred: body_layout.preferred-height;
     changed measured_min => { root.publish_size(); }
     changed measured_preferred => { root.publish_size(); }
     init => { root.publish_size(); StreamFiltersBridge.language_search(""); }
     function publish_size() {
-        if SettingsBridge.sel == 5 {
+        if SettingsBridge.sel == 5 || SettingsBridge.sel == 16 || SettingsBridge.sel == 17 || SettingsBridge.sel == 20 {
             SettingsContent.content_min_height = root.measured_min;
             SettingsContent.content_preferred_height = root.measured_preferred;
         }
     }
-    function select_filter(row: int) {
+    pure function kb(row: int) -> bool {
+        return SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == row;
+    }
+    // Keyboard selection inside a stream-filter editor (offsets from F).
+    pure function kb_in(first: int, last: int) -> bool {
+        return SettingsBridge.kb_active && SettingsBridge.kb_zone == 9
+            && SettingsContent.kb_pr >= root.f-row + first && SettingsContent.kb_pr <= root.f-row + last;
+    }
+    function select(row: int) {
         SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
         SettingsBridge.kb_zone = 9;
-        SettingsContent.kb_pr = SettingsContent.kb_player_stream_filters_row() + row;
+        SettingsContent.kb_pr = row;
     }
-    pure function filter_focused(row: int) -> bool {
-        return SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() + row;
+    function select_filter(row: int) { root.select(root.f-row + row); }
+    pure function filter_focused(row: int) -> bool { return root.kb(root.f-row + row); }
+    function open_subpage(row: int, id: int) {
+        root.select(row);
+        SettingsContent.focus_shell();
+        SettingsContent.open_page(id);
+    }
+    function style(index: int, value: float) {
+        root.select(root.q-row + index);
+        SettingsBridge.subtitle_style_changed(index, value);
+        SettingsContent.schedule_setting("subtitle_style");
     }
     function priority_action(codec: int, index: int, action: int) {
         root.select_filter(SettingsContent.kb_stream_filter_codec_priority_start() + index);
@@ -243,326 +249,151 @@ export component SettingsPlayerModule inherits Window {
         root.select_filter(SettingsContent.kb_stream_filter_sort_start() + index + (action == 0 ? -1 : action == 1 ? 1 : 0));
         SettingsContent.focus_shell();
     }
-    function edit_simple_filters() {
-        SettingsContent.focus_shell();
-        SettingsContent.clear_search_target();
-        SettingsBridge.advanced = true;
-        SettingsBridge.view_changed(true);
-        reveal_filters.start();
+    pure function speed_label(v: float) -> string { return (Math.round(v * 100) / 100) + "×"; }
+    pure function timing_label(v: float) -> string {
+        let tenths = Math.round(Math.abs(v) * 10);
+        return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.floor(tenths / 10) + "." + Math.mod(tenths, 10) + " s";
     }
-    // Wait for the existing rule editor to mount and publish its actual height.
-    reveal_filters := Timer {
-        interval: 32ms; running: false;
-        triggered => {
-            self.stop();
-            if SettingsContent.advanced_visible && SettingsBridge.sel == 5 {
-                SettingsContent.reveal_detail_control(full_filters.absolute-position.y, Math.min(120px, full_filters.height));
-            }
-        }
+    pure function px_label(v: float) -> string { return (Math.round(v * 100) / 100) + " px"; }
+    // "None", or up to three heights and how many more.
+    pure function heights_summary(list: [int]) -> string {
+        if list.length == 0 { return @tr("None"); }
+        if list.length == 1 { return list[0] + "p"; }
+        if list.length == 2 { return list[0] + "p, " + list[1] + "p"; }
+        return list[0] + "p, " + list[1] + "p, " + list[2] + "p" + (list.length > 3 ? " +" + (list.length - 3) : "");
     }
+    pure function codecs_summary(list: [int]) -> string {
+        if list.length == 0 { return @tr("None"); }
+        if list.length == 1 { return SettingsContent.stream_filter_codec_label(list[0]); }
+        return SettingsContent.stream_filter_codec_label(list[0]) + ", " + SettingsContent.stream_filter_codec_label(list[1]) + (list.length > 2 ? " +" + (list.length - 2) : "");
+    }
+    // Excluded codecs by name, in the switches' order.
+    pure function excluded_codecs_summary() -> string {
+        let a = StreamFiltersBridge.block_avc ? "H.264" : "";
+        let b = StreamFiltersBridge.block_hevc ? (a == "" ? "HEVC" : a + ", HEVC") : a;
+        let c = StreamFiltersBridge.block_av1 ? (b == "" ? "AV1" : b + ", AV1") : b;
+        let d = StreamFiltersBridge.block_vp9 ? (c == "" ? "VP9" : c + ", VP9") : c;
+        let e = StreamFiltersBridge.block_other ? (d == "" ? @tr("Other") : d + ", " + @tr("Other")) : d;
+        return e == "" ? @tr("None") : e;
+    }
+    private property <[string]> screenshot-formats: [@tr("PNG (lossless)"), @tr("JPEG"), @tr("WebP (lossless)"), @tr("WebP (lossy)"), @tr("AVIF"), @tr("JPEG XL (lossless)"), @tr("JPEG XL (lossy)")];
+
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px; alignment: start;
-        VerticalLayout {
 
-            vertical-stretch: 0; spacing: 16px; alignment: start;
-            SectionHeader { label: @tr("Playback"); }
-            SettingsCard {
-
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 0 && SettingsBridge.kb_active;
+        // ---- Player (5) ----------------------------------------------
+        if root.page == 5: VerticalLayout {
+            vertical-stretch: 0; spacing: 24px; alignment: start;
+            SettingsGroup {
+                label: @tr("Playback");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "player_external";
-                    row-title: @tr("Player");
-                    row-desc: SettingsBridge.is_android ? @tr("Built-in plays streams inside the app. External hands them to another video app.") : @tr("External playback is currently unavailable on desktop.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Built-in"), @tr("External")];
-                        disabled_index: SettingsBridge.is_android ? -1 : 1;
-                        current_index: SettingsBridge.player_backend_index;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 0 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 0; SettingsBridge.player_backend_index = SettingsBridge.is_android ? i : 0; SettingsContent.schedule_setting("player_external"); }
-                    }
+                    title: @tr("Player");
+                    subtitle: SettingsBridge.is_android ? "" : @tr("External playback is currently unavailable on desktop.");
+                    labels: [@tr("Built-in"), @tr("External")];
+                    disabled-index: SettingsBridge.is_android ? -1 : 1;
+                    current-index: SettingsBridge.player_backend_index;
+                    focused: root.kb(0);
+                    picked(i) => { root.select(0); SettingsBridge.player_backend_index = SettingsBridge.is_android ? i : 0; SettingsContent.schedule_setting("player_external"); }
                 }
-
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 1 && SettingsBridge.kb_active;
-                    tinted: true;
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "episode_start_behavior";
-                    row-title: @tr("Episode playback");
-                    row-desc: @tr("Choose how episodes with saved playback history start.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Start over"), @tr("Resume"), @tr("Ask")];
-                        current_index: SettingsBridge.episode_start_index;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 1 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 1; SettingsBridge.episode_start_index = i; SettingsContent.schedule_setting("episode_start_behavior"); }
-                    }
+                    title: @tr("Episodes you've started");
+                    labels: [@tr("Start over"), @tr("Resume"), @tr("Ask")];
+                    current-index: SettingsBridge.episode_start_index;
+                    focused: root.kb(1);
+                    picked(i) => { root.select(1); SettingsBridge.episode_start_index = i; SettingsContent.schedule_setting("episode_start_behavior"); }
                 }
-            }
-            SectionHeader { label: @tr("Playback controls"); }
-            SettingsCard {
-
-                if !SettingsBridge.is_android && SettingsBridge.player_backend_index == 1: SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                    tinted: true;
+                if !SettingsBridge.is_android && !root.builtin: SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "desktop_external_app";
-                    row-title: @tr("External app");
-                    row-desc: @tr("Which app opens the stream. System default uses whatever handles video URLs.");
-
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("System default"), "VLC", "mpv"];
-                        current_index: SettingsBridge.desktop_external_app_index;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 2; SettingsBridge.desktop_external_app_index = i; SettingsContent.schedule_setting("desktop_external_app"); }
-                    }
+                    title: @tr("External app");
+                    subtitle: @tr("Which app opens the stream. System default uses whatever handles video URLs.");
+                    labels: [@tr("System default"), "VLC", "mpv"];
+                    current-index: SettingsBridge.desktop_external_app_index;
+                    focused: root.kb(2);
+                    picked(i) => { root.select(2); SettingsBridge.desktop_external_app_index = i; SettingsContent.schedule_setting("desktop_external_app"); }
                 }
-
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
-                        stretch-controls: SettingsContent.narrow;
-                        divider: true;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                        tinted: true;
-                        setting-key: "android_hwdec";
-                        row-title: @tr("Video decoder");
-                        row-desc: @tr("HW+ keeps decoded frames on the GPU and is fastest; it falls back to HW, then SW. HW falls back to SW.");
-
-                        Segmented {
-                            stretch: SettingsContent.narrow;
-                            labels: ["HW+", "HW", "SW"];
-                            current_index: SettingsBridge.android_hwdec_index;
-                            focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                            picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 2; SettingsBridge.android_hwdec_index = i; SettingsContent.schedule_setting("android_hwdec"); }
-                        }
-                    }
-                }
-
-                if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 3 && SettingsBridge.kb_active;
-                    row-title: @tr("When returning to playback");
-                    row-desc: @tr("Outside picture in picture, pause in the background. Automatically continue only if the video was playing before you left.");
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Stay paused"), @tr("Auto continue")];
-                        current_index: SettingsBridge.android_auto_continue ? 1 : 0;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 3 && SettingsBridge.kb_active;
-                        picked(i) => { SettingsBridge.kb_active = SettingsStyle.keyboard-mode; SettingsBridge.kb_zone = 9; SettingsContent.kb_pr = 3; SettingsBridge.android_auto_continue = i == 1; SettingsContent.schedule_setting("android_auto_continue"); }
-                    }
-                }
-
-                if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 4 && SettingsBridge.kb_active;
-                    row-title: @tr("Picture in picture");
-                    row-desc: @tr("Play video in a floating window when leaving Nova. Disabled keeps playback paused in the background.");
-                    ToggleSwitch {
-                        name: @tr("Picture in picture");
-                        checked <=> SettingsBridge.android_pip_enabled;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 4 && SettingsBridge.kb_active;
-                        toggled => {
-                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 9;
-                            SettingsContent.kb_pr = 4;
-                            SettingsContent.schedule_setting("android_pip_enabled");
-                        }
-                    }
-                }
-
-                if SettingsBridge.is_android && SettingsBridge.player_backend_index == 0: SettingsRow {
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 5 && SettingsBridge.kb_active;
-                    row-title: @tr("Auto-rotate for playback");
-                    row-desc: @tr("Open videos in landscape, then follow how you hold your phone.");
-                    ToggleSwitch {
-                        name: @tr("Auto-rotate for playback");
-                        checked <=> SettingsBridge.android_auto_rotate;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 5 && SettingsBridge.kb_active;
-                        toggled => {
-                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 9;
-                            SettingsContent.kb_pr = 5;
-                            SettingsContent.schedule_setting("android_auto_rotate");
-                        }
-                    }
-                }
-
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    if SettingsBridge.desktop_decoder_available && SettingsBridge.player_backend_index == 0: SettingsRow {
-                        stretch-controls: SettingsContent.narrow;
-                        divider: true;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                        tinted: true;
-                        setting-key: "desktop_hwdec";
-                        row-title: @tr("Video decoder");
-                        row-desc: SettingsBridge.hw_plus_available
-                            ? @tr("HW+ tries direct GPU decoding, with copy-back and software fallbacks. HW uses copy-back decoding. SW uses software decoding.")
-                            : @tr("HW uses copy-back decoding with a software fallback. SW uses software decoding.");
-                        Segmented {
-                            stretch: SettingsContent.narrow;
-                            labels: ["HW+", "HW", "SW"];
-                            current_index: SettingsBridge.desktop_hwdec_index;
-                            disabled_index: SettingsBridge.hw_plus_available ? -1 : 0;
-                            focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == 2 && SettingsBridge.kb_active;
-                            picked(i) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = 2;
-                                SettingsBridge.desktop_hwdec_index = i;
-                                SettingsContent.schedule_setting("desktop_hwdec");
-                            }
-                        }
-                    }
-                }
-
-                if SettingsBridge.player_backend_index == 0: SettingsRow {
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_audio_language_row();
+                if root.builtin: SettingsValueRow {
                     setting-key: "default_audio_language";
-                    row-title: @tr("Preferred audio languages");
-                    row-desc: @tr("Add languages in preference order. The player uses the first available language.");
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        KbMark { on: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_audio_language_row(); active: SettingsBridge.kb_active; }
-                        ExpandValue {
-                            value: SettingsBridge.audio_language_label != "" ? SettingsBridge.audio_language_label : @tr("Not set");
-                            open: root.audio_languages_shown;
-                            toggled => { root.audio_languages_open = !root.audio_languages_open; }
-                        }
-                    }
+                    title: @tr("Audio languages");
+                    value: SettingsBridge.audio_language_label != "" ? SettingsBridge.audio_language_label : @tr("Not set");
+                    expandable: true;
+                    open: root.audio_languages_shown;
+                    focused: root.kb(root.a-row);
+                    clicked => { root.select(root.a-row); root.audio_languages_open = !root.audio_languages_open; }
                 }
                 // The editor slides open under its row (or when the keyboard
                 // starts editing), so the row itself only shows the choice.
-                if SettingsBridge.player_backend_index == 0: Rectangle {
-                    height: root.audio_languages_shown ? audio_picker.preferred-height + 14px : 0px;
-                    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-                    clip: true;
-                    visible: self.height > 0px;
-                    audio_picker := PlaybackLanguagePicker {
-                        x: 16px; y: 0px; width: parent.width - 32px;
-                        opacity: root.audio_languages_shown ? 1 : 0;
-                        animate opacity { duration: root.motion ? 200ms : 0ms; }
-                        multiple: true;
-                        selected-codes: SettingsBridge.audio_language_selected_codes;
-                        selected-names: SettingsBridge.audio_language_selected_names;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        subtitle: false;
-                        edit-requested: SettingsContent.kb_edit == 4;
-                        keyboard-mode: SettingsBridge.kb_active;
-                        current-label: SettingsBridge.audio_language_label;
-                        codes: SettingsBridge.audio_language_codes;
-                        names: SettingsBridge.audio_language_names;
-                        current-index <=> SettingsBridge.audio_language_choice_index;
-                        search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
-                        picked(code, is_subtitle) => {
-                            SettingsBridge.playback_language_picked(code, is_subtitle);
-                            SettingsBridge.default_audio_language = code;
-                            SettingsContent.schedule_setting("default_audio_language");
-                        }
-                        edited(code, action, is_subtitle) => {
-                            SettingsBridge.playback_language_edited(code, action, is_subtitle);
-                            SettingsContent.schedule_setting("default_audio_language");
-                        }
-                        focus_changed(focused) => {
-                            SettingsContent.player_language_input_focused = focused;
-                            if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
-                        }
-                        accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
-                    }
-                }
-
-                if SettingsBridge.player_backend_index == 0: SettingsRow {
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_subtitle_language_row();
-                    tinted: true;
-                    setting-key: "default_subtitle_language";
-                    row-title: @tr("Preferred subtitle languages");
-                    row-desc: @tr("Add languages in preference order. Subtitles stay off if none are available.");
-
+                if root.builtin: Expander {
+                    open: root.audio_languages_shown;
                     HorizontalLayout {
-                        spacing: 8px;
-                        KbMark { on: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_subtitle_language_row(); active: SettingsBridge.kb_active; }
-                        ExpandValue {
-                            value: SettingsBridge.subtitle_language_label != "" ? SettingsBridge.subtitle_language_label : @tr("Not set");
-                            open: root.subtitle_languages_shown;
-                            toggled => { root.subtitle_languages_open = !root.subtitle_languages_open; }
+                        padding: 16px; padding-top: 12px;
+                        PlaybackLanguagePicker {
+                            multiple: true;
+                            selected-codes: SettingsBridge.audio_language_selected_codes;
+                            selected-names: SettingsBridge.audio_language_selected_names;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            subtitle: false;
+                            edit-requested: SettingsContent.kb_edit == 4;
+                            keyboard-mode: SettingsBridge.kb_active;
+                            current-label: SettingsBridge.audio_language_label;
+                            codes: SettingsBridge.audio_language_codes;
+                            names: SettingsBridge.audio_language_names;
+                            current-index <=> SettingsBridge.audio_language_choice_index;
+                            search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
+                            picked(code, is_subtitle) => {
+                                SettingsBridge.playback_language_picked(code, is_subtitle);
+                                SettingsBridge.default_audio_language = code;
+                                SettingsContent.schedule_setting("default_audio_language");
+                            }
+                            edited(code, action, is_subtitle) => {
+                                SettingsBridge.playback_language_edited(code, action, is_subtitle);
+                                SettingsContent.schedule_setting("default_audio_language");
+                            }
+                            focus_changed(focused) => {
+                                SettingsContent.player_language_input_focused = focused;
+                                if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
+                            }
+                            accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
                         }
                     }
                 }
-                // The editor slides open under its row (or when the keyboard
-                // starts editing), so the row itself only shows the choice.
-                if SettingsBridge.player_backend_index == 0: Rectangle {
-                    height: root.subtitle_languages_shown ? subtitle_picker.preferred-height + 14px : 0px;
-                    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-                    clip: true;
-                    visible: self.height > 0px;
-                    subtitle_picker := PlaybackLanguagePicker {
-                        x: 16px; y: 0px; width: parent.width - 32px;
-                        opacity: root.subtitle_languages_shown ? 1 : 0;
-                        animate opacity { duration: root.motion ? 200ms : 0ms; }
-                        multiple: true;
-                        selected-codes: SettingsBridge.subtitle_language_selected_codes;
-                        selected-names: SettingsBridge.subtitle_language_selected_names;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        subtitle: true;
-                        edit-requested: SettingsContent.kb_edit == 5;
-                        keyboard-mode: SettingsBridge.kb_active;
-                        current-label: SettingsBridge.subtitle_language_label;
-                        codes: SettingsBridge.subtitle_language_codes;
-                        names: SettingsBridge.subtitle_language_names;
-                        current-index <=> SettingsBridge.subtitle_language_choice_index;
-                        search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
-                        picked(code, is_subtitle) => {
-                            SettingsBridge.playback_language_picked(code, is_subtitle);
-                            SettingsBridge.default_subtitle_language = code;
-                            SettingsContent.schedule_setting("default_subtitle_language");
-                        }
-                        edited(code, action, is_subtitle) => {
-                            SettingsBridge.playback_language_edited(code, action, is_subtitle);
-                            SettingsContent.schedule_setting("default_subtitle_language");
-                        }
-                        focus_changed(focused) => {
-                            SettingsContent.player_language_input_focused = focused;
-                            if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
-                        }
-                        accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
-                    }
+                if root.builtin: SettingsValueRow {
+                    title: @tr("Subtitles");
+                    value: SettingsBridge.subtitle_language_label != "" ? SettingsBridge.subtitle_language_label : @tr("Not set");
+                    focused: root.kb(root.a-row + 1);
+                    clicked => { root.open_subpage(root.a-row + 1, 16); }
                 }
-
-                // Global default rate for the built-in player;
-                // its OSD title override is a separate setting.
-                // ± steps by 0.05, quantized by the backend.
-                if !SettingsContent.narrow && SettingsBridge.player_backend_index == 0: SettingsRow {
-                    focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() && SettingsBridge.kb_active;
-                    // Alternate with the row above: the
-                    // Android decoder row (built-in) is
-                    // already tinted.
-                    tinted: !SettingsBridge.is_android;
+                // Global default rate for the built-in player; its OSD title
+                // override is a separate setting. ± steps by 0.05, quantized
+                // by the backend.
+                if root.builtin: SettingsValueRow {
                     setting-key: "playback_speed";
-                    row-title: @tr("Default playback speed");
-                    row-desc: @tr("Rate the built-in player starts at. The slider covers 0.5×–2.0×; ± moves in 0.05× steps.");
-
-                    VerticalLayout {
-                        width: 240px;
-                        // Slider row + preset row.
-                        height: 96px;
-                        alignment: center;
-
-                        speed_control := SpeedControl {
+                    title: @tr("Default speed");
+                    value: root.speed_label(SettingsBridge.playback_speed);
+                    expandable: true;
+                    open: root.speed_open;
+                    focused: root.kb(root.s-row);
+                    clicked => { root.select(root.s-row); root.speed_open = !root.speed_open; }
+                }
+                if root.builtin: Expander {
+                    open: root.speed_open;
+                    HorizontalLayout {
+                        padding: 16px; padding-top: 8px;
+                        alignment: start;
+                        SpeedControl {
+                            width: Math.min(320px, Math.max(1px, SettingsContent.slot_width - 32px));
+                            height: 96px;
                             roomy: true; keyboard-mode <=> SettingsBridge.kb_active;
                             speed <=> SettingsBridge.playback_speed;
-                            focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() && SettingsBridge.kb_active;
+                            focused: root.kb(root.s-row);
                             changed(v) => {
                                 SettingsBridge.playback_speed = v;
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_speed_row();
+                                root.select(root.s-row);
                                 SettingsContent.schedule_setting("playback_speed");
                             }
                             stepped(d) => {
@@ -572,793 +403,709 @@ export component SettingsPlayerModule inherits Window {
                         }
                     }
                 }
-
-                // Narrow: the slider column would push the page
-                // sideways, so the control stacks under the
-                // text (same split as the cache sliders).
-                if SettingsContent.narrow && SettingsBridge.player_backend_index == 0: Rectangle {
-                    background: Theme.current.card;
-                    accessible-role: groupbox;
-                    accessible-id: "setting:playback_speed";
-                    SettingsSearchHighlight { setting-key: "playback_speed"; }
-                    // Hairline like the SettingsRow above it.
-                    Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Theme.current.border_subtle; }
-
-                    VerticalLayout {
-                        width: 100%;
-                        padding-top: 14px;
-                        padding-bottom: 14px;
-                        padding-left: 16px;
-                        padding-right: 16px;
-                        spacing: 10px;
-
-                        VerticalLayout {
-                            spacing: 3px;
-
-                            speed_title_line := Rectangle {
-                                // Match ordinary settings rows without forcing
-                                // translated titles and badges onto one line.
-                                property <bool> inline-badge: SettingsSync.enabled && speed_title_natural.preferred-width + speed_scope_badge.preferred-width + 8px <= self.width;
-                                height: self.inline-badge ? Math.max(speed_title.preferred-height, 26px) : speed_title.preferred-height + (SettingsSync.enabled ? 29px : 0px);
-
-                                Rectangle {
-                                    width: 0px; height: 0px; clip: true;
-                                    speed_title_natural := Text { width: 0px; height: 0px; text: @tr("Default playback speed"); font-size: 14px; font-weight: 600; }
-                                }
-                                speed_title := Text {
-                                    // Plain Rectangle children center by default.
-                                    // Anchor the title before the inline scope badge.
-                                    x: 0px;
-                                    text: @tr("Default playback speed");
-                                    font-size: 14px;
-                                    font-weight: 600;
-                                    color: Theme.current.text_bright;
-                                    wrap: word-wrap;
-                                    min-width: 0px;
-                                    width: speed_title_line.inline-badge ? speed_title_natural.preferred-width : parent.width;
-                                    height: self.preferred-height;
-                                    y: speed_title_line.inline-badge ? (parent.height - self.height) / 2 : 0px;
-                                }
-                                speed_scope_badge := SettingSyncBadge {
-                                    setting_key: "playback_speed";
-                                    setting_title: @tr("Default playback speed");
-                                    width: Math.min(self.preferred-width, parent.width);
-                                    x: speed_title_line.inline-badge ? speed_title_natural.preferred-width + 8px : 0px;
-                                    y: speed_title_line.inline-badge ? (parent.height - self.height) / 2 : speed_title.preferred-height + 3px;
-                                }
-                            }
-
-                            Text {
-                                text: @tr("Rate the built-in player starts at. The slider covers 0.5×–2.0×; ± moves in 0.05× steps.");
-                                font-size: 14px;
-                                color: Theme.current.text_settings;
-                                wrap: word-wrap;
-                            }
-                        }
-
-                        speed_control_n := SpeedControl {
-                            roomy: true; keyboard-mode <=> SettingsBridge.kb_active;
-                            speed <=> SettingsBridge.playback_speed;
-                            focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() && SettingsBridge.kb_active;
-                            changed(v) => {
-                                SettingsBridge.playback_speed = v;
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_speed_row();
-                                SettingsContent.schedule_setting("playback_speed");
-                            }
-                            stepped(d) => {
-                                SettingsBridge.playback_speed_stepped(d);
-                                SettingsContent.schedule_setting("playback_speed");
-                            }
-                        }
-                    }
-                }
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 0px;
-                    if SettingsBridge.player_backend_index == 0: SettingsRow {
-                        stretch-controls: SettingsContent.narrow;
-                        divider: true;
-                        focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 1 && SettingsBridge.kb_active;
-                        setting-key: "prefetch_next_episode_streams";
-                        row-title: @tr("Prefetch next episode streams");
-                        row-desc: @tr("Look up available sources shortly before the next episode buttons appear. Sources stay in memory; playback starts only after you choose.");
-                        Segmented {
-                            stretch: SettingsContent.narrow;
-                            labels: [@tr("Off"), @tr("On")];
-                            current_index: SettingsBridge.prefetch_next_episode_streams ? 1 : 0;
-                            focused: SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 1 && SettingsBridge.kb_active;
-                            picked(i) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 1;
-                                SettingsBridge.prefetch_next_episode_streams = i == 1;
-                                SettingsContent.schedule_setting("prefetch_next_episode_streams");
-                            }
-                        }
-                    }
-                }
             }
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 16px;
-                if SettingsBridge.player_backend_index == 0: VerticalLayout {
-                    spacing: 16px;
-                    SectionHeader { label: @tr("Screenshots"); }
-                    SettingsCard {
-                        SettingsRow {
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 2;
-                            setting-key: "screenshot_format";
-                            row-title: @tr("Screenshot format");
-                            row-desc: @tr("PNG, lossless WebP and lossless JPEG XL preserve every pixel. Lossy formats use the quality setting.");
-                            screenshot_format := Dropdown {
-                                width: Math.min(252px, Math.max(0px, SettingsContent.slot_width - 32px));
-                                model: [@tr("PNG (lossless)"), @tr("JPEG"), @tr("WebP (lossless)"), @tr("WebP (lossy)"), @tr("AVIF"), @tr("JPEG XL (lossless)"), @tr("JPEG XL (lossy)")];
-                                current-index <=> SettingsBridge.screenshot_format_index;
-                                roomy: true;
-                                border-color: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 2 ? Theme.current.focus_ring : Theme.current.control_border;
-                                selected(_) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 2;
-                                    SettingsContent.schedule_setting("screenshot_format");
-                                }
-                            }
-                        }
-                        SettingsRow {
-                            stretch-controls: SettingsContent.narrow;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 3;
-                            setting-key: "screenshot_show_folder";
-                            row-title: @tr("Screenshot folder");
-                            row-desc: @tr("Save in Pictures/Nova or group captures by show.");
-                            Segmented {
-                                stretch: SettingsContent.narrow;
-                                labels: [@tr("Nova"), @tr("Show folders")];
-                                current_index: SettingsBridge.screenshot_show_folder ? 1 : 0;
-                                focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 3;
-                                picked(i) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 3;
-                                    SettingsBridge.screenshot_show_folder = i == 1;
-                                    SettingsContent.schedule_setting("screenshot_show_folder");
-                                }
-                            }
-                        }
-                        if SettingsBridge.screenshot_format_index == 1: SettingsRow {
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                            setting-key: "screenshot_jpeg_quality";
-                            row-title: @tr("JPEG quality");
-                            row-desc: @tr("Higher values retain more detail and create larger files.");
-                            jpeg_quality := NumericSetting {
-                                value <=> SettingsBridge.screenshot_jpeg_quality;
-                                minimum: 1; maximum: 100; step: 1; suffix: "%";
-                                focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                                changed(_) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 4;
-                                    SettingsContent.schedule_setting("screenshot_jpeg_quality");
-                                }
-                            }
-                        }
-                        if SettingsBridge.screenshot_format_index == 3: SettingsRow {
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                            setting-key: "screenshot_webp_quality";
-                            row-title: @tr("WebP quality");
-                            row-desc: @tr("Higher values retain more detail and create larger files.");
-                            webp_quality := NumericSetting {
-                                value <=> SettingsBridge.screenshot_webp_quality;
-                                minimum: 1; maximum: 100; step: 1; suffix: "%";
-                                focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                                changed(_) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 4;
-                                    SettingsContent.schedule_setting("screenshot_webp_quality");
-                                }
-                            }
-                        }
-                        if SettingsBridge.screenshot_format_index == 4: SettingsRow {
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                            setting-key: "screenshot_avif_quality";
-                            row-title: @tr("AVIF quality");
-                            row-desc: @tr("Higher values retain more detail and create larger files.");
-                            avif_quality := NumericSetting {
-                                value <=> SettingsBridge.screenshot_avif_quality;
-                                minimum: 1; maximum: 100; step: 1; suffix: "%";
-                                focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                                changed(_) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 4;
-                                    SettingsContent.schedule_setting("screenshot_avif_quality");
-                                }
-                            }
-                        }
-                        if SettingsBridge.screenshot_format_index == 6: SettingsRow {
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                            setting-key: "screenshot_jxl_quality";
-                            row-title: @tr("JPEG XL quality");
-                            row-desc: @tr("Higher values retain more detail and create larger files.");
-                            jxl_quality := NumericSetting {
-                                value <=> SettingsBridge.screenshot_jxl_quality;
-                                minimum: 1; maximum: 100; step: 1; suffix: "%";
-                                focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + 4;
-                                changed(_) => {
-                                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                    SettingsBridge.kb_zone = 9;
-                                    SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + 4;
-                                    SettingsContent.schedule_setting("screenshot_jxl_quality");
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if SettingsBridge.player_backend_index == 0: VerticalLayout {
-                spacing: 16px;
-                SectionHeader { label: @tr("Subtitle appearance and timing"); }
-                SettingsCard {
-                    VerticalLayout {
-                        padding: 16px; spacing: 12px;
-                        SettingSyncBadge { setting_key: "subtitle_style"; setting_title: @tr("Subtitle appearance and timing"); visible: SettingsSync.enabled; }
-                        Text { text: @tr("Global defaults. Player changes are saved per title; unedited controls keep using these defaults."); font-size: 14px; color: Theme.current.text_settings; wrap: word-wrap; min-width: 0px; }
-                        SubtitleControls {
-                            vertical-stretch: 0;
-                            values: SettingsBridge.subtitle_style;
-                            focused_idx: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 ? SettingsContent.kb_pr - SettingsContent.kb_player_speed_row() - (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) : -1;
-                            edited(i, v) => {
-                                SettingsBridge.subtitle_style_changed(i, v);
-                                SettingsContent.schedule_setting("subtitle_style");
-                            }
-                            reveal(y, h) => { SettingsContent.reveal_detail_control(y, h); }
-                        }
-                    }
-                }
-            }
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if SettingsBridge.player_backend_index == 0: SettingsCard {
-                    SettingsRow {
-                        stretch-controls: SettingsContent.narrow;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 8;
-                        setting-key: "show_chapters";
-                        row-title: @tr("Show chapters on timeline");
-                        row-desc: @tr("Show chapter cutouts and the current chapter name below the seek bar. Tap the name to choose a chapter.");
-                        Segmented {
-                            stretch: SettingsContent.narrow;
-                            labels: [@tr("Off"), @tr("On")];
-                            current_index: SettingsBridge.show_chapters ? 1 : 0;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 8;
-                            picked(i) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 8;
-                                SettingsBridge.show_chapters = i == 1;
-                                SettingsContent.schedule_setting("show_chapters");
-                            }
-                        }
-                    }
-                }
-            }
-            if SettingsBridge.player_backend_index == 0: SettingsCard {
-                SettingsRow {
-                    stretch-controls: SettingsContent.narrow;
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 9;
+
+            if root.builtin: SettingsGroup {
+                label: @tr("Next episode");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
                     setting-key: "auto_next_episode";
-                    row-title: @tr("Automatically play next episode");
-                    row-desc: @tr("At the end, preview the recommended source with eight seconds to cancel. Incl. remote also continues playback started from another device's remote controls.");
-                    Segmented {
-                        stretch: SettingsContent.narrow;
-                        labels: [@tr("Off"), @tr("On"), @tr("Incl. remote")];
-                        current_index: !SettingsBridge.auto_next_episode ? 0 : SettingsBridge.auto_next_episode_remote ? 2 : 1;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 9;
-                        picked(i) => {
-                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 9;
-                            SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 9;
-                            SettingsBridge.auto_next_episode = i > 0;
-                            SettingsBridge.auto_next_episode_remote = i == 2;
-                            SettingsContent.schedule_setting("auto_next_episode");
-                            SettingsContent.schedule_setting("auto_next_episode_remote");
-                        }
+                    title: @tr("Play next automatically");
+                    labels: [@tr("Off"), @tr("On"), @tr("Also remote")];
+                    current-index: !SettingsBridge.auto_next_episode ? 0 : SettingsBridge.auto_next_episode_remote ? 2 : 1;
+                    focused: root.kb(root.q-row + 9);
+                    picked(i) => {
+                        root.select(root.q-row + 9);
+                        SettingsBridge.auto_next_episode = i > 0;
+                        SettingsBridge.auto_next_episode_remote = i == 2;
+                        SettingsContent.schedule_setting("auto_next_episode");
+                        SettingsContent.schedule_setting("auto_next_episode_remote");
                     }
                 }
-            }
-            if SettingsBridge.player_backend_index == 0: SettingsCard {
-                SettingsRow {
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 10;
+                // Each show can override this default.
+                SettingsValueRow {
                     setting-key: "intro_skip_mode";
-                    row-title: @tr("Intro skipping");
-                    row-desc: @tr("Choose whether matching intro and recap timings show a prompt or skip automatically. Each show can override this default.");
-                    Dropdown {
-                        width: Math.min(252px, Math.max(0px, SettingsContent.slot_width - 32px));
-                        model: [@tr("Off"), @tr("Show skip prompt"), @tr("Auto skip")];
-                        current-index <=> SettingsBridge.intro_skip_mode_index;
-                        roomy: true;
-                        border-color: SettingsBridge.kb_zone == 9 && SettingsBridge.kb_active && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 10 ? Theme.current.focus_ring : Theme.current.control_border;
-                        selected(_) => {
-                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 9;
-                            SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 10;
-                            SettingsContent.schedule_setting("intro_skip_mode");
-                        }
-                    }
-                }
-            }
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if SettingsBridge.player_backend_index == 0: SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 11;
-                        setting-key: "intro_skip_confidence";
-                        row-title: @tr("Automatic skip confidence");
-                        row-desc: @tr("Minimum confidence for automatic intro and recap skips. Lower-confidence timings still offer a manual prompt. Applies to providers that report confidence.");
-                        confidence_preset := Dropdown {
-                            width: Math.min(252px, Math.max(0px, SettingsContent.slot_width - 32px));
-                            model: [@tr("Any (0%)"), @tr("Low (25%)"), @tr("Balanced (50%)"), @tr("High (80%)"), @tr("Very high (95%)")];
-                            current-index <=> SettingsBridge.intro_skip_confidence_index;
-                            roomy: true;
-                            border-color: SettingsBridge.kb_zone == 9 && SettingsBridge.kb_active && SettingsContent.kb_pr == SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 11 ? Theme.current.focus_ring : Theme.current.control_border;
-                            selected(_) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_speed_row() + (SettingsBridge.screenshot_format_index == 1 || SettingsBridge.screenshot_format_index == 3 || SettingsBridge.screenshot_format_index == 4 || SettingsBridge.screenshot_format_index == 6 ? 5 : 4) + 11;
-                                SettingsContent.schedule_setting("intro_skip_confidence");
-                            }
-                        }
+                    title: @tr("Intros and recaps");
+                    choices: [@tr("Off"), @tr("Ask to skip"), @tr("Skip automatically")];
+                    current-index: SettingsBridge.intro_skip_mode_index;
+                    focused: root.kb(root.q-row + 10);
+                    picked(i) => {
+                        root.select(root.q-row + 10);
+                        SettingsBridge.intro_skip_mode_index = i;
+                        SettingsContent.schedule_setting("intro_skip_mode");
                     }
                 }
             }
 
-            if SettingsBridge.player_backend_index == 0: SettingsCard {
-                SettingsRow {
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_paused_controls_row();
+            if root.builtin: SettingsGroup {
+                label: @tr("Controls");
+                SettingsToggleRow {
+                    setting-key: "show_chapters";
+                    title: @tr("Chapters on the timeline");
+                    checked <=> SettingsBridge.show_chapters;
+                    focused: root.kb(root.q-row + 8);
+                    toggled => { root.select(root.q-row + 8); SettingsContent.schedule_setting("show_chapters"); }
+                }
+                SettingsToggleRow {
                     setting-key: "keep_controls_visible_while_paused";
-                    row-title: @tr("Keep controls visible while paused");
-                    row-desc: @tr("When off, controls fade after five seconds of inactivity. Input shows them again.");
-                    ToggleSwitch {
-                        name: @tr("Keep controls visible while paused");
-                        checked <=> SettingsBridge.keep_controls_visible_while_paused;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_paused_controls_row();
-                        toggled => {
-                            SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                            SettingsBridge.kb_zone = 9;
-                            SettingsContent.kb_pr = SettingsContent.kb_player_paused_controls_row();
-                            SettingsContent.schedule_setting("keep_controls_visible_while_paused");
-                        }
-                    }
+                    title: @tr("Keep controls while paused");
+                    checked <=> SettingsBridge.keep_controls_visible_while_paused;
+                    focused: root.kb(root.q-row + 12);
+                    toggled => { root.select(root.q-row + 12); SettingsContent.schedule_setting("keep_controls_visible_while_paused"); }
+                }
+                // Changes made from the player's Picture button are kept for
+                // that series or movie.
+                SettingsValueRow {
+                    setting-key: "picture_scale";
+                    title: @tr("Picture");
+                    choices: [@tr("Fit to screen"), @tr("Fill screen (crop)"), @tr("Stretch"), @tr("Original size")];
+                    current-index: SettingsBridge.picture_scale_index;
+                    focused: root.kb(root.q-row + 19);
+                    picked(i) => { root.select(root.q-row + 19); SettingsBridge.picture_scale_index = i; SettingsContent.schedule_setting("picture_scale"); }
+                }
+                SettingsValueRow {
+                    setting-key: "picture_aspect";
+                    title: @tr("Aspect ratio");
+                    choices: [@tr("From video"), "16:9", "4:3", "21:9", "2.39:1", "1.85:1", "1:1"];
+                    current-index: SettingsBridge.picture_aspect_index;
+                    focused: root.kb(root.q-row + 20);
+                    picked(i) => { root.select(root.q-row + 20); SettingsBridge.picture_aspect_index = i; SettingsContent.schedule_setting("picture_aspect"); }
+                }
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "control_bar";
+                    title: @tr("Control bar");
+                    labels: [@tr("Full"), @tr("Compact")];
+                    current-index: SettingsBridge.control_bar_index;
+                    focused: root.kb(root.q-row + 21);
+                    picked(i) => { root.select(root.q-row + 21); SettingsBridge.control_bar_index = i; SettingsContent.schedule_setting("control_bar"); }
                 }
             }
 
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if SettingsBridge.player_backend_index == 0: SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_loading_text_row();
-                        setting-key: "show_stream_loading_text";
-                        row-title: @tr("Show loading status text");
-                        row-desc: @tr("Show connection and buffering messages while a stream starts. Errors always remain visible.");
-                        ToggleSwitch {
-                            name: @tr("Show loading status text");
-                            checked <=> SettingsBridge.show_stream_loading_text;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_loading_text_row();
-                            toggled => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_loading_text_row();
-                                SettingsContent.schedule_setting("show_stream_loading_text");
-                            }
-                        }
-                    }
+            if SettingsBridge.is_android && root.builtin: SettingsGroup {
+                label: @tr("On this phone");
+                // Outside picture in picture, playback pauses in the
+                // background; this continues it only if it was playing.
+                SettingsToggleRow {
+                    title: @tr("Resume when you come back");
+                    checked <=> SettingsBridge.android_auto_continue;
+                    focused: root.kb(3);
+                    toggled => { root.select(3); SettingsContent.schedule_setting("android_auto_continue"); }
+                }
+                SettingsToggleRow {
+                    title: @tr("Picture in picture");
+                    checked <=> SettingsBridge.android_pip_enabled;
+                    focused: root.kb(4);
+                    toggled => { root.select(4); SettingsContent.schedule_setting("android_pip_enabled"); }
+                }
+                SettingsToggleRow {
+                    title: @tr("Rotate for playback");
+                    checked <=> SettingsBridge.android_auto_rotate;
+                    focused: root.kb(5);
+                    toggled => { root.select(5); SettingsContent.schedule_setting("android_auto_rotate"); }
                 }
             }
 
-            if SettingsBridge.player_backend_index == 0: VerticalLayout {
-                spacing: 16px;
-                SectionHeader { label: @tr("Night listening and dialogue"); }
-                Text {
-                    text: @tr("Saved on this device. Applies to built-in playback; external players and casting use their own audio settings.");
-                    wrap: word-wrap; color: Theme.current.text_secondary; font-size: 13px;
-                }
-                SettingsCard {
+            if root.builtin: VerticalLayout {
+                spacing: 8px;
+                SettingsGroup {
+                    label: @tr("Sound");
+                    note: @tr("Saved on this device. Applies to built-in playback; external players and casting use their own audio settings.");
                     ListeningToggle { effect: 0; checked <=> SettingsBridge.dialogue_boost; }
                     ListeningToggle { effect: 1; checked <=> SettingsBridge.loudness_normalization; }
                     ListeningToggle { effect: 2; checked <=> SettingsBridge.night_mode; }
                     ListeningToggle { effect: 3; checked <=> SettingsBridge.stereo_downmix; }
                 }
-                Text {
-                    text: SettingsBridge.audio_processing_status;
-                    wrap: word-wrap; color: Theme.current.text_secondary; font-size: 13px;
-                }
-            }
-
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if SettingsBridge.player_backend_index == 0: SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_recovery_row();
-                        setting-key: "auto_retry_streams";
-                        row-title: @tr("Automatically try another source");
-                        row-desc: @tr("After 30 seconds without progress, try up to two different sources. Saved on this device. Pause or cancel to stop automatic retries.");
-                        ToggleSwitch {
-                            name: @tr("Automatically try another source");
-                            checked <=> SettingsBridge.auto_retry_streams;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_recovery_row();
-                            toggled => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_recovery_row();
-                                SettingsContent.schedule_setting("auto_retry_streams");
-                            }
-                        }
+                if SettingsBridge.audio_processing_status != "": HorizontalLayout {
+                    padding-left: 6px; padding-right: 6px;
+                    Text {
+                        text: SettingsBridge.audio_processing_status;
+                        wrap: word-wrap; min-width: 0px;
+                        color: Theme.current.text_settings;
+                        font-size: InterfaceStyle.tv ? 18px : 13px;
                     }
                 }
             }
 
-            if SettingsBridge.player_backend_index == 0: SettingsCard {
-                VerticalLayout {
-                    spacing: 0px;
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_picture_row();
-                        setting-key: "picture_scale";
-                        row-title: @tr("Picture");
-                        row-desc: @tr("How video fills the player. Changes made from the player's Picture button are kept for that series or movie.");
-                        Dropdown {
-                            width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px));
-                            model: [@tr("Fit to screen"), @tr("Fill screen (crop)"), @tr("Stretch"), @tr("Original size")];
-                            accessible-role: combobox;
-                            accessible-label: @tr("Picture scaling");
-                            accessible-value: self.model[self.current-index];
-                            current-index <=> SettingsBridge.picture_scale_index;
-                            roomy: true;
-                            private property <bool> row-focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_picture_row();
-                            changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                            border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                            selected(_) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_picture_row();
-                                SettingsContent.schedule_setting("picture_scale");
+            SettingsGroup {
+                label: @tr("More");
+                // PNG, lossless WebP and lossless JPEG XL preserve every
+                // pixel; lossy formats use the quality setting below.
+                if root.builtin: SettingsValueRow {
+                    setting-key: "screenshot_format";
+                    title: @tr("Screenshots");
+                    choices: root.screenshot-formats;
+                    current-index: SettingsBridge.screenshot_format_index;
+                    focused: root.kb(root.s-row + 2);
+                    picked(i) => { root.select(root.s-row + 2); SettingsBridge.screenshot_format_index = i; SettingsContent.schedule_setting("screenshot_format"); }
+                }
+                if root.builtin: SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "screenshot_show_folder";
+                    title: @tr("Screenshot folder");
+                    subtitle: @tr("Save in Pictures/Nova or group captures by show.");
+                    labels: [@tr("Nova"), @tr("Show folders")];
+                    current-index: SettingsBridge.screenshot_show_folder ? 1 : 0;
+                    focused: root.kb(root.s-row + 3);
+                    picked(i) => { root.select(root.s-row + 3); SettingsBridge.screenshot_show_folder = i == 1; SettingsContent.schedule_setting("screenshot_show_folder"); }
+                }
+                if root.builtin && SettingsBridge.screenshot_format_index == 1: SettingsSliderRow {
+                    setting-key: "screenshot_jpeg_quality";
+                    title: @tr("JPEG quality");
+                    value-text: Math.round(SettingsBridge.screenshot_jpeg_quality) + "%";
+                    value: SettingsBridge.screenshot_jpeg_quality;
+                    minimum: 1; maximum: 100; step: 1;
+                    focused: root.kb(root.s-row + 4);
+                    changed(v) => { root.select(root.s-row + 4); SettingsBridge.screenshot_jpeg_quality = v; SettingsContent.schedule_setting("screenshot_jpeg_quality"); }
+                }
+                if root.builtin && SettingsBridge.screenshot_format_index == 3: SettingsSliderRow {
+                    setting-key: "screenshot_webp_quality";
+                    title: @tr("WebP quality");
+                    value-text: Math.round(SettingsBridge.screenshot_webp_quality) + "%";
+                    value: SettingsBridge.screenshot_webp_quality;
+                    minimum: 1; maximum: 100; step: 1;
+                    focused: root.kb(root.s-row + 4);
+                    changed(v) => { root.select(root.s-row + 4); SettingsBridge.screenshot_webp_quality = v; SettingsContent.schedule_setting("screenshot_webp_quality"); }
+                }
+                if root.builtin && SettingsBridge.screenshot_format_index == 4: SettingsSliderRow {
+                    setting-key: "screenshot_avif_quality";
+                    title: @tr("AVIF quality");
+                    value-text: Math.round(SettingsBridge.screenshot_avif_quality) + "%";
+                    value: SettingsBridge.screenshot_avif_quality;
+                    minimum: 1; maximum: 100; step: 1;
+                    focused: root.kb(root.s-row + 4);
+                    changed(v) => { root.select(root.s-row + 4); SettingsBridge.screenshot_avif_quality = v; SettingsContent.schedule_setting("screenshot_avif_quality"); }
+                }
+                if root.builtin && SettingsBridge.screenshot_format_index == 6: SettingsSliderRow {
+                    setting-key: "screenshot_jxl_quality";
+                    title: @tr("JPEG XL quality");
+                    value-text: Math.round(SettingsBridge.screenshot_jxl_quality) + "%";
+                    value: SettingsBridge.screenshot_jxl_quality;
+                    minimum: 1; maximum: 100; step: 1;
+                    focused: root.kb(root.s-row + 4);
+                    changed(v) => { root.select(root.s-row + 4); SettingsBridge.screenshot_jxl_quality = v; SettingsContent.schedule_setting("screenshot_jxl_quality"); }
+                }
+                SettingsValueRow {
+                    title: @tr("Stream filters");
+                    subtitle: StreamFiltersBridge.enabled ? StreamFiltersBridge.summary : "";
+                    value: StreamFiltersBridge.enabled ? @tr("On") : @tr("Off");
+                    focused: root.kb(root.f-row);
+                    clicked => { root.open_subpage(root.f-row, 20); }
+                }
+                if PlayerKeys.internals_available(): SettingsValueRow {
+                    title: @tr("Player internals");
+                    focused: root.kb(root.f-row + 1);
+                    clicked => { root.open_subpage(root.f-row + 1, 17); }
+                }
+            }
+        }
+
+        // ---- Subtitles (16) ------------------------------------------
+        if root.page == 16 && !root.builtin: SettingsCard {
+            SettingsRow { row-title: @tr("Subtitle settings apply to the built-in player."); full-width-text: true; }
+        }
+        if root.page == 16 && root.builtin: VerticalLayout {
+            vertical-stretch: 0; spacing: 24px; alignment: start;
+            SettingsCard {
+                SettingsValueRow {
+                    setting-key: "default_subtitle_language";
+                    title: @tr("Languages");
+                    subtitle: @tr("Subtitles stay off if none match");
+                    value: SettingsBridge.subtitle_language_label != "" ? SettingsBridge.subtitle_language_label : @tr("Not set");
+                    expandable: true;
+                    open: root.subtitle_languages_shown;
+                    focused: root.kb(root.a-row + 1);
+                    clicked => { root.select(root.a-row + 1); root.subtitle_languages_open = !root.subtitle_languages_open; }
+                }
+                Expander {
+                    open: root.subtitle_languages_shown;
+                    HorizontalLayout {
+                        padding: 16px; padding-top: 12px;
+                        PlaybackLanguagePicker {
+                            multiple: true;
+                            selected-codes: SettingsBridge.subtitle_language_selected_codes;
+                            selected-names: SettingsBridge.subtitle_language_selected_names;
+                            horizontal-stretch: 1;
+                            min-width: 0px;
+                            subtitle: true;
+                            edit-requested: SettingsContent.kb_edit == 5;
+                            keyboard-mode: SettingsBridge.kb_active;
+                            current-label: SettingsBridge.subtitle_language_label;
+                            codes: SettingsBridge.subtitle_language_codes;
+                            names: SettingsBridge.subtitle_language_names;
+                            current-index <=> SettingsBridge.subtitle_language_choice_index;
+                            search(query, is_subtitle) => { SettingsBridge.playback_language_search(query, is_subtitle); }
+                            picked(code, is_subtitle) => {
+                                SettingsBridge.playback_language_picked(code, is_subtitle);
+                                SettingsBridge.default_subtitle_language = code;
+                                SettingsContent.schedule_setting("default_subtitle_language");
                             }
-                        }
-                    }
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_picture_row() + 1;
-                        setting-key: "picture_aspect";
-                        row-title: @tr("Aspect ratio");
-                        row-desc: @tr("Override the video's own shape, for files that report it wrongly.");
-                        Dropdown {
-                            width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px));
-                            model: [@tr("From video"), "16:9", "4:3", "21:9", "2.39:1", "1.85:1", "1:1"];
-                            accessible-role: combobox;
-                            accessible-label: @tr("Aspect ratio");
-                            accessible-value: self.model[self.current-index];
-                            current-index <=> SettingsBridge.picture_aspect_index;
-                            roomy: true;
-                            private property <bool> row-focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_picture_row() + 1;
-                            changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                            border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                            selected(_) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_picture_row() + 1;
-                                SettingsContent.schedule_setting("picture_aspect");
+                            edited(code, action, is_subtitle) => {
+                                SettingsBridge.playback_language_edited(code, action, is_subtitle);
+                                SettingsContent.schedule_setting("default_subtitle_language");
                             }
-                        }
-                    }
-                    SettingsRow {
-                        stretch-controls: SettingsContent.narrow;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();
-                        setting-key: "control_bar";
-                        row-title: @tr("Control bar");
-                        row-desc: @tr("Full keeps every control on the bar; Compact moves Picture and Screenshot into the gear.");
-                        Segmented {
-                            stretch: SettingsContent.narrow;
-                            labels: [@tr("Full"), @tr("Compact")];
-                            current_index: SettingsBridge.control_bar_index;
-                            focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_control_bar_row();
-                            picked(i) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_control_bar_row();
-                                SettingsBridge.control_bar_index = i;
-                                SettingsContent.schedule_setting("control_bar");
+                            focus_changed(focused) => {
+                                SettingsContent.player_language_input_focused = focused;
+                                if (focused && SettingsBridge.kb_active) { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
                             }
+                            accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
                         }
                     }
                 }
             }
-
-            if SettingsContent.advanced_visible: VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if CastBridge.available: SettingsCard {
-                    SettingsRow {
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() - 1;
-                        setting-key: "casting_remux_buffer";
-                        row-title: @tr("Casting remux buffer");
-                        row-desc: @tr("Maximum memory for retained media segments when casting needs remuxing. Processing uses additional memory. Applies to the next casting session.");
-                        remux_buffer := Dropdown {
-                            width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px));
-                            model: ["32 MiB", "64 MiB", "128 MiB", "256 MiB"];
-                            accessible-role: combobox;
-                            accessible-label: @tr("Casting remux buffer");
-                            accessible-value: self.model[self.current-index];
-                            current-index <=> SettingsBridge.casting_remux_buffer_index;
-                            roomy: true;
-                            private property <bool> row-focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row() - 1;
-                            changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                            border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                            selected(_) => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 9;
-                                SettingsContent.kb_pr = SettingsContent.kb_player_stream_filters_row() - 1;
-                                SettingsContent.schedule_setting("casting_remux_buffer");
-                            }
-                        }
-                    }
+            // Global defaults: style indexes 0 timing, 1 size, 2 side
+            // margins, 3 vertical position, 4 outline, 5 colour, 6 embedded
+            // styling, 7 background. Sizes use a 720p canvas and scale with
+            // the video. The one sync scope ("subtitle_style") sits on Size.
+            SettingsGroup {
+                label: @tr("Look");
+                note: @tr("Changes in the player are saved per title.");
+                SettingsSliderRow {
+                    setting-key: "subtitle_style";
+                    title: @tr("Size");
+                    value-text: Math.round(SettingsBridge.subtitle_style[1]) + " px";
+                    value: SettingsBridge.subtitle_style[1];
+                    minimum: 16; maximum: 100; step: 1;
+                    focused: root.kb(root.q-row + 1);
+                    changed(v) => { root.style(1, v); }
+                }
+                SettingsSegmentRow {
+                    title: @tr("Colour");
+                    labels: [@tr("White"), @tr("Yellow"), @tr("Cyan")];
+                    current-index: Math.round(SettingsBridge.subtitle_style[5]);
+                    focused: root.kb(root.q-row + 5);
+                    picked(i) => { root.style(5, i); }
+                }
+                SettingsSliderRow {
+                    title: @tr("Outline");
+                    value-text: root.px_label(SettingsBridge.subtitle_style[4]);
+                    value: SettingsBridge.subtitle_style[4];
+                    minimum: 0; maximum: 10; step: 0.05;
+                    focused: root.kb(root.q-row + 4);
+                    changed(v) => { root.style(4, v); }
+                }
+                // A translucent black backdrop behind styled text subtitles.
+                SettingsSliderRow {
+                    title: @tr("Background");
+                    value-text: Math.round(SettingsBridge.subtitle_style[7]) + "%";
+                    value: SettingsBridge.subtitle_style[7];
+                    minimum: 0; maximum: 100; step: 1;
+                    focused: root.kb(root.q-row + 7);
+                    changed(v) => { root.style(7, v); }
                 }
             }
-
-            if !SettingsContent.advanced_visible: SettingsCard {
+            SettingsGroup {
+                label: @tr("Position");
+                // 0% top, 100% bottom.
+                SettingsSliderRow {
+                    title: @tr("Height");
+                    value-text: Math.round(SettingsBridge.subtitle_style[3]) + "%";
+                    value: SettingsBridge.subtitle_style[3];
+                    minimum: 0; maximum: 100; step: 1;
+                    focused: root.kb(root.q-row + 3);
+                    changed(v) => { root.style(3, v); }
+                }
+                SettingsSliderRow {
+                    title: @tr("Side margins");
+                    value-text: root.px_label(SettingsBridge.subtitle_style[2]);
+                    value: SettingsBridge.subtitle_style[2];
+                    minimum: 0; maximum: 200; step: 1;
+                    focused: root.kb(root.q-row + 2);
+                    changed(v) => { root.style(2, v); }
+                }
+                // Tenth-of-a-second steps: a slider over ±60 s is too coarse.
                 SettingsRow {
-                    focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row();
-                    row-title: @tr("Universal stream filters");
-                    row-desc: StreamFiltersBridge.summary == "" ? (StreamFiltersBridge.enabled ? @tr("On") : @tr("Off")) : StreamFiltersBridge.summary;
-                    PillButton {
-                        label: @tr("Edit filters"); wrap_label: true;
-                        focused: SettingsBridge.kb_active && SettingsBridge.kb_zone == 9 && SettingsContent.kb_pr == SettingsContent.kb_player_stream_filters_row();
-                        clicked => { root.edit_simple_filters(); }
+                    row-title: @tr("Timing");
+                    row-desc: @tr("Later is positive, earlier is negative");
+                    focused: root.kb(root.q-row);
+                    HorizontalLayout {
+                        spacing: 6px;
+                        PillButton {
+                            label: "−"; compact: true; btn_min_width: 44px; roomy: true;
+                            accessible-label: @tr("Decrease") + " " + @tr("Timing");
+                            clicked => { root.style(0, SettingsBridge.subtitle_style[0] - 0.1); }
+                        }
+                        Text {
+                            width: 64px;
+                            text: root.timing_label(SettingsBridge.subtitle_style[0]);
+                            color: Theme.current.text_settings;
+                            font-size: InterfaceStyle.tv ? 20px : Cinema.fs-body;
+                            horizontal-alignment: center; vertical-alignment: center;
+                        }
+                        PillButton {
+                            label: "+"; compact: true; btn_min_width: 44px; roomy: true;
+                            accessible-label: @tr("Increase") + " " + @tr("Timing");
+                            clicked => { root.style(0, SettingsBridge.subtitle_style[0] + 0.1); }
+                        }
                     }
                 }
             }
-            // The reveal timer needs a stable anchor across the mode change.
-            full_filters := VerticalLayout {
-                vertical-stretch: 0; spacing: 0px;
-                if SettingsContent.advanced_visible: VerticalLayout {
-                    vertical-stretch: 0; spacing: 16px;
-                    SectionHeader { label: @tr("Universal stream filters"); }
-                    SettingsCard {
-                        StreamRuleToggle {
-                            setting-key: "stream_filters_enabled";
-                            row-title: @tr("Use stream rules");
-                            row-desc: @tr("These rules apply to every addon. Each preference can sync or stay on this device.");
-                            rule-field: 0; rule-row: 0; checked <=> StreamFiltersBridge.enabled;
-                        }
-                    }
-                    SectionHeader { label: @tr("Limits"); }
-                    SettingsCard {
-                        SettingsRow {
-                            focused: root.filter_focused(1);
-                            setting-key: "stream_filters_resolution";
-                            row-title: @tr("Maximum resolution");
-                            Dropdown {
-                                accessible-role: combobox; accessible-label: @tr("Maximum resolution");
-                                accessible-value: self.model[self.current-index];
-                                width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px));
-                                model: [@tr("Any resolution"), "480p", "720p", "1080p", "1440p", "2160p", "4320p"];
-                                current-index <=> StreamFiltersBridge.max_resolution_index; roomy: true;
-                                property <bool> row-focused: root.filter_focused(1);
-                                changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                                border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                                selected(_) => { root.select_filter(1); StreamFiltersBridge.edited(1, "" + self.current-index); }
-                            }
-                        }
-                        SettingsRow {
-                            focused: root.filter_focused(2);
-                            setting-key: "stream_filters_size";
-                            row-title: @tr("Maximum size");
-                            Dropdown {
-                                accessible-role: combobox; accessible-label: @tr("Maximum size");
-                                accessible-value: self.model[self.current-index];
-                                width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px));
-                                model: [@tr("Any size"), "1 GiB", "2 GiB", "4 GiB", "8 GiB", "16 GiB", "32 GiB", "64 GiB", "128 GiB"];
-                                current-index <=> StreamFiltersBridge.max_size_index; roomy: true;
-                                property <bool> row-focused: root.filter_focused(2);
-                                changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                                border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                                selected(_) => { root.select_filter(2); StreamFiltersBridge.edited(2, "" + self.current-index); }
-                            }
-                        }
-                    }
-                    SectionHeader { label: @tr("Resolutions"); }
-                    ResolutionRules { preferred: false; }
-                    ResolutionRules { preferred: true; }
-                    SectionHeader { label: @tr("Video codecs"); }
-                    SettingsCard {
-                        StreamRuleHeading {
-                            title: @tr("Allowed video codecs"); setting-key: "stream_filters_allowed_codecs";
-                            description: @tr("All codecs when none selected");
-                        }
-                        StreamRuleToggle { row-title: "H.264 / AVC"; rule-field: 3; rule-row: SettingsContent.kb_stream_filter_codec_start() + 0; checked <=> StreamFiltersBridge.allow_avc; }
-                        StreamRuleToggle { row-title: "H.265 / HEVC"; rule-field: 4; rule-row: SettingsContent.kb_stream_filter_codec_start() + 1; checked <=> StreamFiltersBridge.allow_hevc; }
-                        StreamRuleToggle { row-title: "AV1"; rule-field: 5; rule-row: SettingsContent.kb_stream_filter_codec_start() + 2; checked <=> StreamFiltersBridge.allow_av1; }
-                        StreamRuleToggle { row-title: "VP9"; rule-field: 6; rule-row: SettingsContent.kb_stream_filter_codec_start() + 3; checked <=> StreamFiltersBridge.allow_vp9; }
-                        StreamRuleToggle { row-title: @tr("Other video codecs"); rule-field: 10; rule-row: SettingsContent.kb_stream_filter_codec_start() + 4; checked <=> StreamFiltersBridge.allow_other; }
-                    }
-                    SettingsCard {
-                        StreamRuleHeading {
-                            title: @tr("Excluded video codecs"); setting-key: "stream_filters_excluded_codecs";
-                            description: @tr("Excluded codecs stay hidden even when they are also allowed.");
-                        }
-                        StreamRuleToggle { row-title: @tr("Exclude H.264 / AVC"); rule-field: 11; rule-row: SettingsContent.kb_stream_filter_codec_start() + 5; checked <=> StreamFiltersBridge.block_avc; }
-                        StreamRuleToggle { row-title: @tr("Exclude H.265 / HEVC"); rule-field: 12; rule-row: SettingsContent.kb_stream_filter_codec_start() + 6; checked <=> StreamFiltersBridge.block_hevc; }
-                        StreamRuleToggle { row-title: @tr("Exclude AV1"); rule-field: 13; rule-row: SettingsContent.kb_stream_filter_codec_start() + 7; checked <=> StreamFiltersBridge.block_av1; }
-                        StreamRuleToggle { row-title: @tr("Exclude VP9"); rule-field: 14; rule-row: SettingsContent.kb_stream_filter_codec_start() + 8; checked <=> StreamFiltersBridge.block_vp9; }
-                        StreamRuleToggle { row-title: @tr("Exclude other video codecs"); rule-field: 15; rule-row: SettingsContent.kb_stream_filter_codec_start() + 9; checked <=> StreamFiltersBridge.block_other; }
-                    }
-                    SettingsCard {
-                        StreamRuleHeading {
-                            title: @tr("Preferred video codecs"); setting-key: "stream_filters_codec_priority";
-                            description: @tr("Use this preference order when sorting by Video codec. Unlisted codecs keep their existing order.");
-                        }
-                        SettingsRow {
-                            focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_picker());
-                            row-title: @tr("Add codec preference");
-                            row-desc: StreamFiltersBridge.codec_priority_order.length == 0 ? @tr("No codec preference") : "";
-                            Dropdown {
-                                width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px)); roomy: true;
-                                model: ["H.264 / AVC", "H.265 / HEVC", "AV1", "VP9", @tr("Other video codecs")];
-                                current-index <=> SettingsContent.stream_filter_codec_choice;
-                                accessible-role: combobox; accessible-label: @tr("Add codec preference"); accessible-value: self.model[self.current-index];
-                                property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_picker());
-                                changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
-                                border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
-                                selected(_) => { root.select_filter(SettingsContent.kb_stream_filter_codec_picker()); StreamFiltersBridge.edited(16, "add:" + SettingsContent.stream_filter_codec_key(self.current-index)); }
-                            }
-                        }
-                        for codec[index] in StreamFiltersBridge.codec_priority_order: SettingsRow {
-                            focused: self.row-focused;
-                            property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index);
-                            changed row-focused => { if self.row-focused {
-                                SettingsContent.reveal_detail_control(self.absolute-position.y, self.height);
-                                if StreamFiltersBridge.codec_priority_order.length == 1 { SettingsContent.stream_filter_priority_column = 2; }
-                                else if index == 0 && SettingsContent.stream_filter_priority_column == 0 { SettingsContent.stream_filter_priority_column = 1; }
-                                else if index + 1 == StreamFiltersBridge.codec_priority_order.length && SettingsContent.stream_filter_priority_column == 1 { SettingsContent.stream_filter_priority_column = 0; }
-                            } }
-                            row-title: (index + 1) + ". " + SettingsContent.stream_filter_codec_label(codec);
-                            HorizontalLayout {
-                                spacing: 8px; height: self.preferred-height;
-                                AddonIconButton {
-                                    name: @tr("Move up") + ": " + SettingsContent.stream_filter_codec_label(codec);
-                                    enabled: index > 0; focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 0;
-                                    Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-up.svg"); colorize: Theme.current.text_settings; }
-                                    clicked => { root.priority_action(codec, index, 0); }
-                                }
-                                AddonIconButton {
-                                    name: @tr("Move down") + ": " + SettingsContent.stream_filter_codec_label(codec);
-                                    enabled: index + 1 < StreamFiltersBridge.codec_priority_order.length; focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 1;
-                                    Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-down.svg"); colorize: Theme.current.text_settings; }
-                                    clicked => { root.priority_action(codec, index, 1); }
-                                }
-                                AddonIconButton {
-                                    name: @tr("Remove") + ": " + SettingsContent.stream_filter_codec_label(codec);
-                                    focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 2;
-                                    Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/player/x.svg"); colorize: Theme.current.text_settings; }
-                                    clicked => { root.priority_action(codec, index, 2); }
-                                }
-                            }
-                        }
-                        StreamRuleToggle {
-                            setting-key: "stream_filters_require_codec";
-                            row-title: @tr("Only preferred video codecs");
-                            row-desc: @tr("Hide streams with other advertised video codecs. An empty preference list allows every codec.");
-                            rule-field: 18; rule-row: SettingsContent.kb_stream_filter_require_codec(); checked <=> StreamFiltersBridge.require_preferred_codec;
-                        }
-                    }
-                    SectionHeader { label: @tr("Audio languages"); }
-                    SettingsCard {
-                        StreamRuleToggle {
-                            setting-key: "stream_filters_audio";
-                            row-title: @tr("Use preferred audio languages");
-                            row-desc: @tr("Follow Preferred audio languages.") + " " + StreamFiltersBridge.preferred_audio_languages;
-                            rule-field: 17; rule-row: SettingsContent.kb_stream_filter_audio_source(); checked <=> StreamFiltersBridge.use_preferred_audio_languages;
-                        }
-                        if !StreamFiltersBridge.use_preferred_audio_languages: SettingsRow {
-                            focused: SettingsBridge.kb_active && root.filter_focused(SettingsContent.kb_stream_filter_audio_picker());
-                            setting-key: "stream_filters_audio";
-                            row-title: @tr("Custom audio languages");
-                            row-desc: @tr("Search and add languages in preference order. Changes apply immediately.");
-                            HorizontalLayout {
-                                width: 100%; height: self.preferred-height; spacing: 8px;
-                                KbMark { on: root.filter_focused(SettingsContent.kb_stream_filter_audio_picker()); active: SettingsBridge.kb_active; }
-                                filter_languages := PlaybackLanguagePicker {
-                                    multiple: true; min-width: 0px; horizontal-stretch: 1;
-                                    dropdown-width: Math.min(180px, Math.max(100px, SettingsContent.slot_width * 0.4));
-                                    codes: StreamFiltersBridge.language_codes; names: StreamFiltersBridge.language_names;
-                                    selected-codes: StreamFiltersBridge.selected_language_codes; selected-names: StreamFiltersBridge.selected_language_names;
-                                    current-label: @tr("Add language");
-                                    keyboard-mode: SettingsBridge.kb_active; edit-requested: SettingsContent.kb_edit == 8;
-                                    search(query, _) => { StreamFiltersBridge.language_search(query); }
-                                    edited(code, action, _) => { root.select_filter(SettingsContent.kb_stream_filter_audio_picker()); StreamFiltersBridge.language_edited(code, action); }
-                                    focus_changed(focused) => { SettingsContent.player_language_input_focused = focused; if focused { root.select_filter(SettingsContent.kb_stream_filter_audio_picker()); } }
-                                    reveal(y, h) => { SettingsContent.reveal_detail_control(y, h); }
-                                    accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
-                                }
-                            }
-                        }
-                        StreamRuleToggle {
-                            setting-key: "stream_filters_require_audio";
-                            row-title: @tr("Require one of these audio languages");
-                            row-desc: @tr("Hide streams with other advertised audio languages. An empty preference list allows every language.");
-                            rule-field: 8; rule-row: SettingsContent.kb_stream_filter_require(); checked <=> StreamFiltersBridge.require_audio;
-                        }
-                        if StreamFiltersBridge.notice != "": Rectangle {
-                            height: filter_notice.preferred-height + 28px; vertical-stretch: 0;
-                            filter_notice := Text { x: 16px; y: 14px; width: Math.max(1px, parent.width - 32px); text: StreamFiltersBridge.notice; font-size: 13px; color: Theme.current.text_destructive; wrap: word-wrap; }
-                        }
-                    }
-                    SectionHeader { label: @tr("Unknown details"); }
-                    SettingsCard {
-                        StreamRuleToggle {
-                            setting-key: "stream_filters_retain_unknown";
-                            row-title: @tr("Keep streams with unknown details");
-                            row-desc: @tr("Keep offers whose resolution, size, codec or audio languages are not advertised.");
-                            rule-field: 9; rule-row: SettingsContent.kb_stream_filter_unknown(); checked <=> StreamFiltersBridge.retain_unknown;
-                        }
-                    }
-                    SettingsCard {
-                        StreamRuleHeading {
-                            title: @tr("Sort order"); setting-key: "stream_filters_sort_order";
-                            description: @tr("Move any criterion, including audio and codec, to set its priority. Unknown values always stay last.");
-                        }
-                        for criterion[index] in StreamFiltersBridge.sort_order: SettingsRow {
-                            focused: self.row-focused;
-                            property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index);
-                            changed row-focused => { if self.row-focused {
-                                SettingsContent.reveal_detail_control(self.absolute-position.y, self.height);
-                                if index == 0 && SettingsContent.stream_filter_sort_column == 0 { SettingsContent.stream_filter_sort_column = 1; }
-                                else if index + 1 == StreamFiltersBridge.sort_order.length && SettingsContent.stream_filter_sort_column == 1 { SettingsContent.stream_filter_sort_column = 0; }
-                            } }
-                            row-title: (index + 1) + ". " + SettingsContent.stream_filter_sort_label(criterion);
-                            row-desc: criterion == "subtitle" ? @tr("Uses Preferred subtitle languages.") : criterion == "resolution" && StreamFiltersBridge.resolution_priority_order.length > 0 ? @tr("Uses preferred resolutions first; direction orders the remaining resolutions.") : "";
-                            sort_actions := Rectangle {
-                                width: Math.min(420px, Math.max(1px, SettingsContent.slot_width - 32px));
-                                private property <string> direction: SettingsContent.stream_filter_sort_direction(criterion, StreamFiltersBridge.sort_ascending[index]);
-                                private property <length> direction_width: Math.min(direction_measure.preferred-width + 28px, self.width);
-                                private property <bool> inline: self.width >= sort_up.width + sort_down.width + self.direction_width + 16px;
-                                height: self.inline ? Math.max(sort_up.height, sort_direction.height) : sort_up.height + 8px + sort_direction.height;
-                                direction_measure := Text { width: 0px; height: 0px; text: parent.direction; font-size: InterfaceStyle.tv ? 20px : 13px; }
-                                sort_up := AddonIconButton {
-                                    x: 0px; y: 0px;
-                                    name: @tr("Move up") + ": " + SettingsContent.stream_filter_sort_label(criterion); enabled: index > 0;
-                                    focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 0;
-                                    Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-up.svg"); colorize: Theme.current.text_settings; }
-                                    clicked => { root.sort_action(criterion, index, 0); }
-                                }
-                                sort_down := AddonIconButton {
-                                    x: sort_up.width + 8px; y: 0px;
-                                    name: @tr("Move down") + ": " + SettingsContent.stream_filter_sort_label(criterion); enabled: index + 1 < StreamFiltersBridge.sort_order.length;
-                                    focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 1;
-                                    Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-down.svg"); colorize: Theme.current.text_settings; }
-                                    clicked => { root.sort_action(criterion, index, 1); }
-                                }
-                                sort_direction := PillButton {
-                                    x: sort_actions.inline ? sort_down.x + sort_down.width + 8px : 0px;
-                                    y: sort_actions.inline ? 0px : sort_up.height + 8px;
-                                    width: sort_actions.direction_width; wrap_label: true;
-                                    label: sort_actions.direction;
-                                    accessible-label: @tr("Sort direction") + ": " + SettingsContent.stream_filter_sort_label(criterion);
-                                    focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 2;
-                                    clicked => { root.sort_action(criterion, index, 2); }
-                                }
-                            }
-                        }
-                    }
-                    SettingsCard {
-                        SettingsRow {
-                            focused: root.filter_focused(SettingsContent.kb_stream_filter_reset());
-                            row-title: @tr("Reset rules");
-                            PillButton {
-                                label: @tr("Reset"); focused: root.filter_focused(SettingsContent.kb_stream_filter_reset());
-                                clicked => {
-                                    root.select_filter(0); StreamFiltersBridge.reset();
-                                    SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell();
-                                }
-                            }
-                        }
-                    }
+            // Restyling ASS subtitles can change signs and positioning; image
+            // subtitles keep their original look either way.
+            SettingsGroup {
+                label: @tr("Styled subtitles");
+                SettingsToggleRow {
+                    title: @tr("Use my style for styled subtitles");
+                    subtitle: @tr("Off keeps the style the file brings");
+                    checked: SettingsBridge.subtitle_style[6] >= 0.5;
+                    focused: root.kb(root.q-row + 6);
+                    toggled => { root.style(6, self.checked ? 1 : 0); }
+                }
+            }
+        }
 
+        // ---- Player internals (17) -----------------------------------
+        if root.page == 17: VerticalLayout {
+            vertical-stretch: 0; spacing: 24px; alignment: start;
+            if !PlayerKeys.internals_available(): SettingsCard {
+                SettingsRow { row-title: @tr("These settings apply to the built-in player."); full-width-text: true; }
+            }
+            if root.builtin && SettingsBridge.is_android: SettingsGroup {
+                label: @tr("Decoding");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "android_hwdec";
+                    title: @tr("Video decoder");
+                    subtitle: @tr("HW+ uses the GPU and falls back");
+                    labels: ["HW+", "HW", "SW"];
+                    current-index: SettingsBridge.android_hwdec_index;
+                    focused: root.kb(2);
+                    picked(i) => { root.select(2); SettingsBridge.android_hwdec_index = i; SettingsContent.schedule_setting("android_hwdec"); }
+                }
+            }
+            if root.builtin && !SettingsBridge.is_android && SettingsBridge.desktop_decoder_available: SettingsGroup {
+                label: @tr("Decoding");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "desktop_hwdec";
+                    title: @tr("Video decoder");
+                    subtitle: SettingsBridge.hw_plus_available ? @tr("HW+ uses the GPU and falls back")
+                        : @tr("HW uses copy-back decoding with a software fallback. SW uses software decoding.");
+                    labels: ["HW+", "HW", "SW"];
+                    disabled-index: SettingsBridge.hw_plus_available ? -1 : 0;
+                    current-index: SettingsBridge.desktop_hwdec_index;
+                    focused: root.kb(2);
+                    picked(i) => { root.select(2); SettingsBridge.desktop_hwdec_index = i; SettingsContent.schedule_setting("desktop_hwdec"); }
+                }
+            }
+            if root.builtin: SettingsGroup {
+                label: @tr("Streams");
+                // Sources stay in memory; playback starts only after a choice.
+                SettingsToggleRow {
+                    setting-key: "prefetch_next_episode_streams";
+                    title: @tr("Find next episode's streams early");
+                    checked <=> SettingsBridge.prefetch_next_episode_streams;
+                    focused: root.kb(root.s-row + 1);
+                    toggled => { root.select(root.s-row + 1); SettingsContent.schedule_setting("prefetch_next_episode_streams"); }
+                }
+                // Errors always stay visible.
+                SettingsToggleRow {
+                    setting-key: "show_stream_loading_text";
+                    title: @tr("Show loading details");
+                    checked <=> SettingsBridge.show_stream_loading_text;
+                    focused: root.kb(root.q-row + 13);
+                    toggled => { root.select(root.q-row + 13); SettingsContent.schedule_setting("show_stream_loading_text"); }
+                }
+                // Saved on this device; pausing or cancelling stops retries.
+                SettingsToggleRow {
+                    setting-key: "auto_retry_streams";
+                    title: @tr("Try another source when stuck");
+                    subtitle: @tr("After 30 s, up to two more");
+                    checked <=> SettingsBridge.auto_retry_streams;
+                    focused: root.kb(root.q-row + 18);
+                    toggled => { root.select(root.q-row + 18); SettingsContent.schedule_setting("auto_retry_streams"); }
+                }
+            }
+            if root.builtin: SettingsGroup {
+                label: @tr("Intro skipping");
+                SettingsValueRow {
+                    setting-key: "intro_skip_confidence";
+                    title: @tr("Automatic skip confidence");
+                    subtitle: @tr("Minimum confidence for automatic intro and recap skips. Lower-confidence timings still offer a manual prompt. Applies to providers that report confidence.");
+                    choices: [@tr("Any (0%)"), @tr("Low (25%)"), @tr("Balanced (50%)"), @tr("High (80%)"), @tr("Very high (95%)")];
+                    current-index: SettingsBridge.intro_skip_confidence_index;
+                    focused: root.kb(root.q-row + 11);
+                    picked(i) => { root.select(root.q-row + 11); SettingsBridge.intro_skip_confidence_index = i; SettingsContent.schedule_setting("intro_skip_confidence"); }
+                }
+            }
+            // Memory for retained media segments when casting needs
+            // remuxing; applies to the next casting session.
+            if CastBridge.available: SettingsGroup {
+                label: @tr("Casting");
+                SettingsSegmentRow {
+                    setting-key: "casting_remux_buffer";
+                    title: @tr("Buffer");
+                    labels: ["32 MiB", "64 MiB", "128 MiB", "256 MiB"];
+                    current-index: SettingsBridge.casting_remux_buffer_index;
+                    focused: root.kb(root.f-row - 1);
+                    picked(i) => { root.select(root.f-row - 1); SettingsBridge.casting_remux_buffer_index = i; SettingsContent.schedule_setting("casting_remux_buffer"); }
+                }
+            }
+        }
+
+        // ---- Stream filters (20) -------------------------------------
+        if root.page == 20: VerticalLayout {
+            vertical-stretch: 0; spacing: 24px; alignment: start;
+            SettingsCard {
+                StreamRuleToggle {
+                    setting-key: "stream_filters_enabled";
+                    title: @tr("Use stream filters");
+                    subtitle: @tr("Applies to every addon");
+                    rule-field: 0; rule-row: 0; checked <=> StreamFiltersBridge.enabled;
+                }
+            }
+            SettingsGroup {
+                label: @tr("Hide");
+                SettingsValueRow {
+                    setting-key: "stream_filters_resolution";
+                    title: @tr("Above");
+                    choices: [@tr("Any resolution"), "480p", "720p", "1080p", "1440p", "2160p", "4320p"];
+                    current-index: StreamFiltersBridge.max_resolution_index;
+                    focused: root.filter_focused(1);
+                    picked(i) => { root.select_filter(1); StreamFiltersBridge.max_resolution_index = i; StreamFiltersBridge.edited(1, "" + i); }
+                }
+                SettingsValueRow {
+                    setting-key: "stream_filters_size";
+                    title: @tr("Larger than");
+                    choices: [@tr("Any size"), "1 GiB", "2 GiB", "4 GiB", "8 GiB", "16 GiB", "32 GiB", "64 GiB", "128 GiB"];
+                    current-index: StreamFiltersBridge.max_size_index;
+                    focused: root.filter_focused(2);
+                    picked(i) => { root.select_filter(2); StreamFiltersBridge.max_size_index = i; StreamFiltersBridge.edited(2, "" + i); }
+                }
+                SettingsValueRow {
+                    setting-key: "stream_filters_excluded_resolutions";
+                    title: @tr("Resolutions");
+                    value: root.heights_summary(StreamFiltersBridge.excluded_resolutions);
+                    expandable: true;
+                    open: root.excluded_resolutions_shown;
+                    clicked => { root.excluded_resolutions_open = !root.excluded_resolutions_open; }
+                }
+                Expander {
+                    open: root.excluded_resolutions_shown;
+                    ResolutionRules { preferred: false; }
+                }
+                SettingsValueRow {
+                    setting-key: "stream_filters_excluded_codecs";
+                    title: @tr("Video codecs");
+                    value: root.excluded_codecs_summary();
+                    expandable: true;
+                    open: root.excluded_codecs_shown;
+                    clicked => { root.excluded_codecs_open = !root.excluded_codecs_open; }
+                }
+                Expander {
+                    open: root.excluded_codecs_shown;
+                    StreamRuleHeading {
+                        divider: false;
+                        title: @tr("Allowed video codecs"); setting-key: "stream_filters_allowed_codecs";
+                        description: @tr("All codecs when none selected");
+                    }
+                    StreamRuleToggle { title: "H.264 / AVC"; rule-field: 3; rule-row: SettingsContent.kb_stream_filter_codec_start() + 0; checked <=> StreamFiltersBridge.allow_avc; }
+                    StreamRuleToggle { title: "H.265 / HEVC"; rule-field: 4; rule-row: SettingsContent.kb_stream_filter_codec_start() + 1; checked <=> StreamFiltersBridge.allow_hevc; }
+                    StreamRuleToggle { title: "AV1"; rule-field: 5; rule-row: SettingsContent.kb_stream_filter_codec_start() + 2; checked <=> StreamFiltersBridge.allow_av1; }
+                    StreamRuleToggle { title: "VP9"; rule-field: 6; rule-row: SettingsContent.kb_stream_filter_codec_start() + 3; checked <=> StreamFiltersBridge.allow_vp9; }
+                    StreamRuleToggle { title: @tr("Other video codecs"); rule-field: 10; rule-row: SettingsContent.kb_stream_filter_codec_start() + 4; checked <=> StreamFiltersBridge.allow_other; }
+                    StreamRuleHeading {
+                        title: @tr("Excluded video codecs");
+                        description: @tr("Excluded codecs stay hidden even when they are also allowed.");
+                    }
+                    StreamRuleToggle { title: @tr("Exclude H.264 / AVC"); rule-field: 11; rule-row: SettingsContent.kb_stream_filter_codec_start() + 5; checked <=> StreamFiltersBridge.block_avc; }
+                    StreamRuleToggle { title: @tr("Exclude H.265 / HEVC"); rule-field: 12; rule-row: SettingsContent.kb_stream_filter_codec_start() + 6; checked <=> StreamFiltersBridge.block_hevc; }
+                    StreamRuleToggle { title: @tr("Exclude AV1"); rule-field: 13; rule-row: SettingsContent.kb_stream_filter_codec_start() + 7; checked <=> StreamFiltersBridge.block_av1; }
+                    StreamRuleToggle { title: @tr("Exclude VP9"); rule-field: 14; rule-row: SettingsContent.kb_stream_filter_codec_start() + 8; checked <=> StreamFiltersBridge.block_vp9; }
+                    StreamRuleToggle { title: @tr("Exclude other video codecs"); rule-field: 15; rule-row: SettingsContent.kb_stream_filter_codec_start() + 9; checked <=> StreamFiltersBridge.block_other; }
+                }
+                // Shown as "hide"; the stored rule keeps offers whose
+                // resolution, size, codec or audio languages are unknown.
+                SettingsToggleRow {
+                    setting-key: "stream_filters_retain_unknown";
+                    title: @tr("Streams with unknown details");
+                    checked: !StreamFiltersBridge.retain_unknown;
+                    focused: root.filter_focused(SettingsContent.kb_stream_filter_unknown());
+                    toggled => {
+                        root.select_filter(SettingsContent.kb_stream_filter_unknown());
+                        StreamFiltersBridge.edited(9, self.checked ? "false" : "true");
+                    }
+                }
+            }
+            SettingsGroup {
+                label: @tr("Prefer");
+                SettingsValueRow {
+                    setting-key: "stream_filters_resolution_priority";
+                    title: @tr("Resolutions");
+                    value: root.heights_summary(StreamFiltersBridge.resolution_priority_order);
+                    expandable: true;
+                    open: root.preferred_resolutions_shown;
+                    clicked => { root.preferred_resolutions_open = !root.preferred_resolutions_open; }
+                }
+                Expander {
+                    open: root.preferred_resolutions_shown;
+                    ResolutionRules { preferred: true; }
+                }
+                SettingsValueRow {
+                    setting-key: "stream_filters_codec_priority";
+                    title: @tr("Video codecs");
+                    value: root.codecs_summary(StreamFiltersBridge.codec_priority_order);
+                    expandable: true;
+                    open: root.preferred_codecs_shown;
+                    clicked => { root.preferred_codecs_open = !root.preferred_codecs_open; }
+                }
+                Expander {
+                    open: root.preferred_codecs_shown;
+                    StreamRuleHeading {
+                        divider: false;
+                        title: @tr("Preferred video codecs");
+                        description: @tr("Use this preference order when sorting by Video codec. Unlisted codecs keep their existing order.");
+                    }
+                    SettingsRow {
+                        focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_picker());
+                        row-title: @tr("Add codec preference");
+                        row-desc: StreamFiltersBridge.codec_priority_order.length == 0 ? @tr("No codec preference") : "";
+                        Dropdown {
+                            width: Math.min(252px, Math.max(1px, SettingsContent.slot_width - 32px)); roomy: true;
+                            model: ["H.264 / AVC", "H.265 / HEVC", "AV1", "VP9", @tr("Other video codecs")];
+                            current-index <=> SettingsContent.stream_filter_codec_choice;
+                            accessible-role: combobox; accessible-label: @tr("Add codec preference"); accessible-value: self.model[self.current-index];
+                            property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_picker());
+                            changed row-focused => { if self.row-focused { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); } }
+                            border-color: self.row-focused ? Theme.current.focus_ring : Theme.current.control_border;
+                            selected(_) => { root.select_filter(SettingsContent.kb_stream_filter_codec_picker()); StreamFiltersBridge.edited(16, "add:" + SettingsContent.stream_filter_codec_key(self.current-index)); }
+                        }
+                    }
+                    for codec[index] in StreamFiltersBridge.codec_priority_order: SettingsRow {
+                        focused: self.row-focused;
+                        property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index);
+                        changed row-focused => { if self.row-focused {
+                            SettingsContent.reveal_detail_control(self.absolute-position.y, self.height);
+                            if StreamFiltersBridge.codec_priority_order.length == 1 { SettingsContent.stream_filter_priority_column = 2; }
+                            else if index == 0 && SettingsContent.stream_filter_priority_column == 0 { SettingsContent.stream_filter_priority_column = 1; }
+                            else if index + 1 == StreamFiltersBridge.codec_priority_order.length && SettingsContent.stream_filter_priority_column == 1 { SettingsContent.stream_filter_priority_column = 0; }
+                        } }
+                        row-title: (index + 1) + ". " + SettingsContent.stream_filter_codec_label(codec);
+                        HorizontalLayout {
+                            spacing: 8px; height: self.preferred-height;
+                            AddonIconButton {
+                                name: @tr("Move up") + ": " + SettingsContent.stream_filter_codec_label(codec);
+                                enabled: index > 0; focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 0;
+                                Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-up.svg"); colorize: Theme.current.text_settings; }
+                                clicked => { root.priority_action(codec, index, 0); }
+                            }
+                            AddonIconButton {
+                                name: @tr("Move down") + ": " + SettingsContent.stream_filter_codec_label(codec);
+                                enabled: index + 1 < StreamFiltersBridge.codec_priority_order.length; focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 1;
+                                Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-down.svg"); colorize: Theme.current.text_settings; }
+                                clicked => { root.priority_action(codec, index, 1); }
+                            }
+                            AddonIconButton {
+                                name: @tr("Remove") + ": " + SettingsContent.stream_filter_codec_label(codec);
+                                focused: root.filter_focused(SettingsContent.kb_stream_filter_codec_priority_start() + index) && SettingsContent.stream_filter_priority_column == 2;
+                                Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/player/x.svg"); colorize: Theme.current.text_settings; }
+                                clicked => { root.priority_action(codec, index, 2); }
+                            }
+                        }
+                    }
+                    StreamRuleToggle {
+                        setting-key: "stream_filters_require_codec";
+                        title: @tr("Only preferred video codecs");
+                        subtitle: @tr("Hide streams with other advertised video codecs. An empty preference list allows every codec.");
+                        rule-field: 18; rule-row: SettingsContent.kb_stream_filter_require_codec(); checked <=> StreamFiltersBridge.require_preferred_codec;
+                    }
+                }
+                StreamRuleToggle {
+                    setting-key: "stream_filters_audio";
+                    title: @tr("My audio languages");
+                    subtitle: StreamFiltersBridge.use_preferred_audio_languages ? StreamFiltersBridge.preferred_audio_languages : @tr("Off uses the languages below");
+                    rule-field: 17; rule-row: SettingsContent.kb_stream_filter_audio_source(); checked <=> StreamFiltersBridge.use_preferred_audio_languages;
+                }
+                if !StreamFiltersBridge.use_preferred_audio_languages: SettingsRow {
+                    focused: root.filter_focused(SettingsContent.kb_stream_filter_audio_picker());
+                    row-title: @tr("Custom audio languages");
+                    row-desc: @tr("Search and add languages in preference order. Changes apply immediately.");
+                    HorizontalLayout {
+                        width: 100%; height: self.preferred-height; spacing: 8px;
+                        KbMark { on: root.filter_focused(SettingsContent.kb_stream_filter_audio_picker()); active: SettingsBridge.kb_active; }
+                        PlaybackLanguagePicker {
+                            multiple: true; min-width: 0px; horizontal-stretch: 1;
+                            dropdown-width: Math.min(180px, Math.max(100px, SettingsContent.slot_width * 0.4));
+                            codes: StreamFiltersBridge.language_codes; names: StreamFiltersBridge.language_names;
+                            selected-codes: StreamFiltersBridge.selected_language_codes; selected-names: StreamFiltersBridge.selected_language_names;
+                            current-label: @tr("Add language");
+                            keyboard-mode: SettingsBridge.kb_active; edit-requested: SettingsContent.kb_edit == 8;
+                            search(query, _) => { StreamFiltersBridge.language_search(query); }
+                            edited(code, action, _) => { root.select_filter(SettingsContent.kb_stream_filter_audio_picker()); StreamFiltersBridge.language_edited(code, action); }
+                            focus_changed(focused) => { SettingsContent.player_language_input_focused = focused; if focused { root.select_filter(SettingsContent.kb_stream_filter_audio_picker()); } }
+                            reveal(y, h) => { SettingsContent.reveal_detail_control(y, h); }
+                            accepted => { SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell(); }
+                        }
+                    }
+                }
+                StreamRuleToggle {
+                    setting-key: "stream_filters_require_audio";
+                    title: @tr("Require one of these audio languages");
+                    subtitle: @tr("Hide streams with other advertised audio languages. An empty preference list allows every language.");
+                    rule-field: 8; rule-row: SettingsContent.kb_stream_filter_require(); checked <=> StreamFiltersBridge.require_audio;
+                }
+                if StreamFiltersBridge.notice != "": Rectangle {
+                    background: Theme.current.card;
+                    height: filter_notice.preferred-height + 28px; vertical-stretch: 0;
+                    Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Cinema.line; }
+                    filter_notice := Text { x: 16px; y: 14px; width: Math.max(1px, parent.width - 32px); text: StreamFiltersBridge.notice; font-size: InterfaceStyle.tv ? 18px : 13px; color: Theme.current.text_destructive; wrap: word-wrap; }
+                }
+            }
+            SettingsGroup {
+                label: @tr("Sort by");
+                note: @tr("Move any criterion, including audio and codec, to set its priority. Unknown values always stay last.");
+                for criterion[index] in StreamFiltersBridge.sort_order: SettingsRow {
+                    focused: self.row-focused;
+                    setting-key: index == 0 ? "stream_filters_sort_order" : "";
+                    property <bool> row-focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index);
+                    changed row-focused => { if self.row-focused {
+                        SettingsContent.reveal_detail_control(self.absolute-position.y, self.height);
+                        if index == 0 && SettingsContent.stream_filter_sort_column == 0 { SettingsContent.stream_filter_sort_column = 1; }
+                        else if index + 1 == StreamFiltersBridge.sort_order.length && SettingsContent.stream_filter_sort_column == 1 { SettingsContent.stream_filter_sort_column = 0; }
+                    } }
+                    row-title: (index + 1) + ". " + SettingsContent.stream_filter_sort_label(criterion);
+                    row-desc: criterion == "subtitle" ? @tr("Uses Preferred subtitle languages.") : criterion == "resolution" && StreamFiltersBridge.resolution_priority_order.length > 0 ? @tr("Uses preferred resolutions first; direction orders the remaining resolutions.") : "";
+                    sort_actions := Rectangle {
+                        width: Math.min(420px, Math.max(1px, SettingsContent.slot_width - 32px));
+                        private property <string> direction: SettingsContent.stream_filter_sort_direction(criterion, StreamFiltersBridge.sort_ascending[index]);
+                        private property <length> direction_width: Math.min(direction_measure.preferred-width + 28px, self.width);
+                        private property <bool> inline: self.width >= sort_up.width + sort_down.width + self.direction_width + 16px;
+                        height: self.inline ? Math.max(sort_up.height, sort_direction.height) : sort_up.height + 8px + sort_direction.height;
+                        direction_measure := Text { width: 0px; height: 0px; text: parent.direction; font-size: InterfaceStyle.tv ? 20px : 13px; }
+                        sort_up := AddonIconButton {
+                            x: 0px; y: 0px;
+                            name: @tr("Move up") + ": " + SettingsContent.stream_filter_sort_label(criterion); enabled: index > 0;
+                            focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 0;
+                            Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-up.svg"); colorize: Theme.current.text_settings; }
+                            clicked => { root.sort_action(criterion, index, 0); }
+                        }
+                        sort_down := AddonIconButton {
+                            x: sort_up.width + 8px; y: 0px;
+                            name: @tr("Move down") + ": " + SettingsContent.stream_filter_sort_label(criterion); enabled: index + 1 < StreamFiltersBridge.sort_order.length;
+                            focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 1;
+                            Image { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; source: @image-url("../../assets/icons/addons/arrow-down.svg"); colorize: Theme.current.text_settings; }
+                            clicked => { root.sort_action(criterion, index, 1); }
+                        }
+                        sort_direction := PillButton {
+                            x: sort_actions.inline ? sort_down.x + sort_down.width + 8px : 0px;
+                            y: sort_actions.inline ? 0px : sort_up.height + 8px;
+                            width: sort_actions.direction_width; wrap_label: true;
+                            label: sort_actions.direction;
+                            accessible-label: @tr("Sort direction") + ": " + SettingsContent.stream_filter_sort_label(criterion);
+                            focused: root.filter_focused(SettingsContent.kb_stream_filter_sort_start() + index) && SettingsContent.stream_filter_sort_column == 2;
+                            clicked => { root.sort_action(criterion, index, 2); }
+                        }
+                    }
+                }
+            }
+            SettingsCard {
+                SettingsActionRow {
+                    label: @tr("Reset filters");
+                    focused: root.filter_focused(SettingsContent.kb_stream_filter_reset());
+                    clicked => {
+                        root.select_filter(0); StreamFiltersBridge.reset();
+                        SettingsContent.kb_edit = 0; SettingsContent.player_language_input_focused = false; SettingsContent.focus_shell();
+                    }
                 }
             }
         }

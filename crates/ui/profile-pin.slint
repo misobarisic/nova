@@ -1,50 +1,9 @@
 import { MoreBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
-import { PillButton, SettingsInput, ToggleSwitch, SettingsHeader, SectionHeader, SettingsCard, SettingsRow } from "settings-controls.slint";
+import { PillButton, SettingsInput, SettingsActionRow } from "settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsFieldRow } from "@NovaUiBase/account-list.slint";
+import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
-import { IcCheck } from "icons.slint";
 import { Anim } from "@NovaUiShared";
-
-// One allow-list entry: an SVG check in a filled circle when allowed, an
-// empty ring when not, instead of text check and circle prefixes.
-component PolicyCheckRow inherits Rectangle {
-    in property <string> label;
-    in property <bool> checked;
-    in property <bool> focused;
-    callback clicked();
-    height: Math.max(InterfaceStyle.tv ? 56px : 48px, row_text.preferred-height + 20px);
-    border-radius: Math.min(Theme.button_corner_radius, 24px);
-    border-width: root.focused ? (InterfaceStyle.tv ? 3px : 2px) : 1px;
-    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_medium;
-    background: touch.has-hover ? Theme.current.control_hover : Theme.current.hero_control;
-    animate background { duration: Anim.hover_fast; }
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: root.checked;
-    accessible-label: root.label;
-    accessible-action-default => { root.clicked(); }
-    mark := Rectangle {
-        x: 16px; y: (parent.height - self.height) / 2;
-        width: 22px; height: 22px; border-radius: 11px;
-        border-width: root.checked ? 0px : 2px;
-        border-color: Theme.current.border_strong;
-        background: root.checked ? Theme.current.accent : transparent;
-        animate background { duration: Anim.control_state; }
-        IcCheck {
-            x: 3px; y: 3px; width: 16px; height: 16px;
-            fill: Theme.current.on_accent;
-            opacity: root.checked ? 1 : 0;
-            transform-scale: root.checked ? 1.0 : 0.6;
-            animate opacity, transform-scale { duration: Anim.control_state; easing: ease-out; }
-        }
-    }
-    row_text := Text {
-        x: 50px; width: parent.width - 66px; height: parent.height;
-        text: root.label; wrap: word-wrap; vertical-alignment: center;
-        color: Theme.current.text_primary;
-        font-size: InterfaceStyle.tv ? 20px : 15px;
-    }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
-}
 
 export component ProfilePinGate inherits Rectangle {
     in property <length> safe-top;
@@ -127,6 +86,8 @@ export component ProfilePinGate inherits Rectangle {
     }
 }
 
+// PIN and limits for one profile. The page edits a draft the backend
+// loaded (policy_edit); Save applies it, Back or Cancel drops it.
 export component ProfilePolicyEditor inherits Rectangle {
     in property <length> safe-top;
     in property <length> safe-bottom;
@@ -139,14 +100,19 @@ export component ProfilePolicyEditor inherits Rectangle {
     changed focus-request => { scope.focus(); }
     property <bool> pin_selected: root.choice == 0 && SettingsStyle.keyboard-mode;
     changed pin_selected => { if root.pin_selected { root.reveal(pin_input.absolute-position.y, pin_input.height); } }
-    property <int> count: 6 + MoreBridge.policy_titles.length + MoreBridge.policy_addons.length;
+    private property <int> title-count: MoreBridge.policy_titles.length;
+    private property <int> addon-count: MoreBridge.policy_addons.length;
+    // Keyboard stops in visual order: 0 PIN field, 1 Ask for the PIN,
+    // 2 Restricted mode, 3.. titles, Add a title, addons, Save, Cancel.
+    property <int> count: 6 + root.title-count + root.addon-count;
+    private property <int> add-title-stop: 3 + root.title-count;
     function activate() {
         if root.choice == 0 { pin_input.focus_at_end(); }
         else if root.choice == 1 { MoreBridge.policy_entry = !MoreBridge.policy_entry; }
         else if root.choice == 2 { MoreBridge.policy_restricted = !MoreBridge.policy_restricted; }
-        else if root.choice == 3 { MoreBridge.policy_search_titles(); }
-        else if root.choice < 4 + MoreBridge.policy_titles.length { MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[root.choice - 4]); }
-        else if root.choice < 4 + MoreBridge.policy_titles.length + MoreBridge.policy_addons.length { MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[root.choice - 4 - MoreBridge.policy_titles.length]); }
+        else if root.choice < root.add-title-stop { MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[root.choice - 3]); }
+        else if root.choice == root.add-title-stop { MoreBridge.policy_search_titles(); }
+        else if root.choice < root.add-title-stop + 1 + root.addon-count { MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[root.choice - root.add-title-stop - 1]); }
         else if root.choice == root.count - 2 { MoreBridge.policy_save(); }
         else { MoreBridge.management_closed(); }
     }
@@ -165,22 +131,78 @@ export component ProfilePolicyEditor inherits Rectangle {
             x: root.safe-left + Math.max(16px,(parent.width - root.safe-left - root.safe-right - 720px) / 2); y: root.safe-top + 20px; width: Math.max(1px,Math.min(720px,parent.width - root.safe-left - root.safe-right - 32px)); height: Math.max(1px,parent.height - root.safe-top - root.safe-bottom - 40px);
             content-width: self.visible-width; content-height: body.preferred-height;
             body := VerticalLayout {
-                width: 100%; spacing: 14px;
-                SettingsHeader { title: @tr("Profile PIN and restrictions"); introduction: @tr("Use 4–8 digits; leave empty to remove the PIN."); back => { MoreBridge.management_closed(); } }
-                pin_input := SettingsInput { text <=> MoreBridge.policy_pin; placeholder-text: @tr("Profile PIN"); input-type: InputType.number; text-size: InterfaceStyle.tv ? 22px : 16px; height: InterfaceStyle.tv ? 56px : 44px; border-color: root.pin_selected || self.has-focus ? Theme.current.focus_ring : Theme.current.control_border; changed has-focus => { if self.has-focus { root.choice = 0; root.reveal(self.absolute-position.y,self.height); } } }
-                SettingsCard { VerticalLayout { spacing: 1px;
-                    SettingsRow { row-title: @tr("Require PIN to open"); focused: root.choice == 1; ToggleSwitch { name: @tr("Require PIN to open"); checked <=> MoreBridge.policy_entry; focused: root.choice == 1; changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } } }
-                    SettingsRow { row-title: @tr("Restricted mode"); focused: root.choice == 2; ToggleSwitch { name: @tr("Restricted mode"); checked <=> MoreBridge.policy_restricted; focused: root.choice == 2; changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } } }
-                } }
-                SectionHeader { label: @tr("Allowed library titles"); }
-                Text { text: @tr("Empty lists allow no content. Removed library titles stay unavailable until added again."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 14px; wrap: word-wrap; }
-                PillButton { label: @tr("Add title"); focused: root.choice == 3; changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } clicked => { MoreBridge.policy_search_titles(); } }
-                for title[index] in MoreBridge.policy_titles: PolicyCheckRow { width: parent.width; label: title; checked: MoreBridge.policy_title_checks[index]; focused: root.choice == index + 4; clicked => { root.choice = index + 4; MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
-                SectionHeader { label: @tr("Allowed source addons"); }
-                for addon[index] in MoreBridge.policy_addons: PolicyCheckRow { width: parent.width; label: addon; checked: MoreBridge.policy_addon_checks[index]; focused: root.choice == index + 4 + MoreBridge.policy_titles.length; clicked => { root.choice = index + 4 + MoreBridge.policy_titles.length; MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[index]); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
-                Text { text: MoreBridge.pin_error; font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_destructive; wrap: word-wrap; }
-                PillButton { label: @tr("Save"); focused: root.choice == root.count - 2; clicked => { MoreBridge.policy_save(); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
-                PillButton { label: @tr("Cancel"); focused: root.choice == root.count - 1; clicked => { MoreBridge.management_closed(); } changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } } }
+                width: 100%; spacing: 24px; alignment: start;
+                PageHeader { title: @tr("PIN and limits"); narrow: root.width < 700px; show-back: true; back => { MoreBridge.management_closed(); } }
+                SettingsGroup {
+                    label: @tr("PIN");
+                    note: @tr("Use 4–8 digits; leave empty to remove the PIN.");
+                    SettingsFieldRow {
+                        pin_input := SettingsInput {
+                            horizontal-stretch: 1;
+                            text <=> MoreBridge.policy_pin; placeholder-text: @tr("Profile PIN"); input-type: InputType.number;
+                            text-size: InterfaceStyle.tv ? 22px : 16px; height: InterfaceStyle.tv ? 56px : 44px;
+                            border-color: root.pin_selected || self.has-focus ? Theme.current.focus_ring : Theme.current.control_border;
+                            changed has-focus => { if self.has-focus { root.choice = 0; root.reveal(self.absolute-position.y,self.height); } }
+                        }
+                    }
+                    SettingsToggleRow {
+                        title: @tr("Ask for the PIN to open");
+                        checked <=> MoreBridge.policy_entry;
+                        focused: root.choice == 1;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                    }
+                }
+                SettingsGroup {
+                    label: @tr("Limits");
+                    note: @tr("When on, only the titles and addons below are available. Empty lists allow nothing; a removed library title stays unavailable until it is added again.");
+                    SettingsToggleRow {
+                        title: @tr("Restricted mode");
+                        checked <=> MoreBridge.policy_restricted;
+                        focused: root.choice == 2;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                    }
+                }
+                SettingsGroup {
+                    label: @tr("Allowed titles");
+                    for title[index] in MoreBridge.policy_titles: SettingsToggleRow {
+                        title: title;
+                        checked: MoreBridge.policy_title_checks[index];
+                        focused: root.choice == index + 3;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        toggled => { root.choice = index + 3; MoreBridge.policy_title_toggle(MoreBridge.policy_title_keys[index]); }
+                    }
+                    SettingsActionRow {
+                        label: @tr("Add a title");
+                        focused: root.choice == root.add-title-stop;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        clicked => { root.choice = root.add-title-stop; MoreBridge.policy_search_titles(); }
+                    }
+                }
+                if root.addon-count > 0: SettingsGroup {
+                    label: @tr("Allowed addons");
+                    for addon[index] in MoreBridge.policy_addons: SettingsToggleRow {
+                        title: addon;
+                        checked: MoreBridge.policy_addon_checks[index];
+                        focused: root.choice == root.add-title-stop + 1 + index;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        toggled => { root.choice = root.add-title-stop + 1 + index; MoreBridge.policy_addon_toggle(MoreBridge.policy_addon_keys[index]); }
+                    }
+                }
+                if MoreBridge.pin_error != "": Text { text: MoreBridge.pin_error; font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
+                SettingsGroup {
+                    SettingsActionRow {
+                        label: @tr("Save changes");
+                        focused: root.choice == root.count - 2;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        clicked => { MoreBridge.policy_save(); }
+                    }
+                    SettingsActionRow {
+                        label: @tr("Discard changes");
+                        focused: root.choice == root.count - 1;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        clicked => { MoreBridge.management_closed(); }
+                    }
+                }
             }
         }
     }

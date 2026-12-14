@@ -1,13 +1,16 @@
 // Settings → Advanced → Logs (src/app/logs.rs): the saved log's last lines in
-// a monospace, scrollable list (newest at the bottom), plus Copy, Share
-// (Android) or Open folder (desktop) and Clear. Mounted by AppWindow over
-// Settings, like the Data page.
+// a monospace, scrollable list (newest at the bottom), then Copy and Share
+// (Android) or Open folder (desktop) as rows, and Clear alone in the
+// destructive ink at the end. Mounted by AppWindow over Settings, like the
+// Data page. Short windows (landscape phones) keep the actions as one line
+// of buttons above the log so the log keeps its room.
 //
 // Keyboard/TV: one zone of actions (Back, Copy, Share/Open folder, Clear)
 // walked with Left/Right/Tab; Up/Down scroll the log by a few lines and
 // PageUp/PageDown by most of a screen. Enter/Space activates the action.
 import { LogsBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
-import { PillButton, SettingsHeader } from "settings-controls.slint";
+import { PillButton, SettingsHeader, SettingsActionRow, SettingsGroupLabel } from "settings-controls.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
 import { ListView } from "std-widgets.slint";
 
 export component LogsPanel inherits Rectangle {
@@ -26,6 +29,13 @@ export component LogsPanel inherits Rectangle {
     property <bool> kb: SettingsStyle.keyboard-mode;
     property <length> log-font-size: InterfaceStyle.tv ? 18px : 13px;
     property <length> step: root.log-font-size * 4;
+    property <length> page-height: Math.max(0px, root.height - root.safe-top - root.safe-bottom - 36px);
+    // Rows need about 260px under the log; below this the actions go inline.
+    property <bool> compact: root.page-height < 600px;
+    property <string> share-label: LogsBridge.share_is_android ? @tr("Share log") : @tr("Open folder");
+    property <bool> can-copy: root.active && !LogsBridge.busy && LogsBridge.lines.length > 0;
+    property <bool> can-share: root.active && !LogsBridge.busy && (!LogsBridge.share_is_android || LogsBridge.lines.length > 0);
+    property <bool> can-clear: root.active && !LogsBridge.busy;
 
     changed focus-request => { if root.active { scope.focus(); } }
     changed active => { if root.active { focus_timer.start(); } else { focus_timer.stop(); } }
@@ -89,8 +99,8 @@ export component LogsPanel inherits Rectangle {
         VerticalLayout {
             x: root.safe-left + 18px; y: root.safe-top + 18px;
             width: Math.max(0px, parent.width - root.safe-left - root.safe-right - 36px);
-            height: Math.max(0px, parent.height - root.safe-top - root.safe-bottom - 36px);
-            spacing: 12px;
+            height: root.page-height;
+            spacing: root.compact ? 12px : 22px;
 
             SettingsHeader {
                 title: @tr("Logs");
@@ -98,51 +108,84 @@ export component LogsPanel inherits Rectangle {
                 back_focused: root.kb && root.choice == 0;
                 back => { if root.active { LogsBridge.closed(); } }
             }
-            HorizontalLayout {
+            // Short windows: the actions as one line of buttons.
+            if root.compact: HorizontalLayout {
                 spacing: 12px; alignment: start;
-                PillButton { label: @tr("Copy"); primary: true; focused: root.kb && root.choice == 1; enabled: root.active && !LogsBridge.busy && LogsBridge.lines.length > 0; clicked => { root.choice = 1; LogsBridge.copy(); } }
-                PillButton { label: LogsBridge.share_is_android ? @tr("Share") : @tr("Open folder"); focused: root.kb && root.choice == 2; enabled: root.active && !LogsBridge.busy && (!LogsBridge.share_is_android || LogsBridge.lines.length > 0); clicked => { root.choice = 2; LogsBridge.share(); } }
-                PillButton { label: @tr("Clear"); destructive: true; focused: root.kb && root.choice == 3; enabled: root.active && !LogsBridge.busy; clicked => { root.choice = 3; LogsBridge.clear(); } }
+                PillButton { label: @tr("Copy log"); primary: true; focused: root.kb && root.choice == 1; enabled: root.can-copy; clicked => { root.choice = 1; LogsBridge.copy(); } }
+                PillButton { label: root.share-label; focused: root.kb && root.choice == 2; enabled: root.can-share; clicked => { root.choice = 2; LogsBridge.share(); } }
+                PillButton { label: @tr("Clear log"); destructive: true; focused: root.kb && root.choice == 3; enabled: root.can-clear; clicked => { root.choice = 3; LogsBridge.clear(); } }
             }
-            if LogsBridge.status != "": Text {
-                text: LogsBridge.status;
-                color: Theme.current.text_settings;
-                font-size: InterfaceStyle.tv ? 20px : 14px;
-                wrap: word-wrap;
-            }
-            Rectangle {
+            if root.compact && LogsBridge.status != "": SettingsGroupNote { text: LogsBridge.status; }
+            VerticalLayout {
                 vertical-stretch: 1;
-                background: Theme.current.card;
-                border-radius: Theme.card_corner_radius;
-                clip: true;
-                if LogsBridge.lines.length == 0: Text {
-                    x: 14px; y: 12px; width: parent.width - 28px;
-                    text: LogsBridge.busy ? @tr("Loading…") : @tr("The log is empty.");
-                    color: Theme.current.text_settings;
-                    font-size: InterfaceStyle.tv ? 20px : 14px;
-                    wrap: word-wrap;
+                spacing: 8px;
+                VerticalLayout {
+                    padding-left: 6px; padding-right: 6px;
+                    SettingsGroupLabel { text: @tr("Latest lines"); }
                 }
-                // One row per line: the ListView only instantiates what is
-                // visible, which matters with 500 wrapped lines on TV boxes.
-                log_list := ListView {
-                    x: 10px; y: 8px;
-                    width: parent.width - 20px; height: parent.height - 16px;
-                    horizontal-scrollbar-policy: always-off;
-                    vertical-scrollbar-policy: always-off;
-                    mouse-drag-pan-enabled: root.active;
-                    content-width: self.visible-width;
-                    for line in LogsBridge.lines: Rectangle {
-                        width: log_list.visible-width;
-                        height: line_text.preferred-height;
-                        line_text := Text {
-                            x: 0px; width: parent.width;
-                            text: line;
-                            font-family: "monospace";
-                            font-size: root.log-font-size;
-                            color: Theme.current.text_bright;
-                            wrap: word-wrap;
+                // The card the log scrolls in (its own surface, never a card
+                // inside another).
+                Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 96px;
+                    background: Theme.current.card;
+                    border-radius: Theme.card_corner_radius;
+                    border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+                    clip: true;
+                    if LogsBridge.lines.length == 0: Text {
+                        x: 16px; y: 14px; width: parent.width - 32px;
+                        text: LogsBridge.busy ? @tr("Loading…") : @tr("The log is empty.");
+                        color: Theme.current.text_settings;
+                        font-size: InterfaceStyle.tv ? 20px : 14px;
+                        wrap: word-wrap;
+                    }
+                    // One row per line: the ListView only instantiates what is
+                    // visible, which matters with 500 wrapped lines on TV boxes.
+                    log_list := ListView {
+                        x: 12px; y: 10px;
+                        width: parent.width - 24px; height: parent.height - 20px;
+                        horizontal-scrollbar-policy: always-off;
+                        vertical-scrollbar-policy: always-off;
+                        mouse-drag-pan-enabled: root.active;
+                        content-width: self.visible-width;
+                        for line in LogsBridge.lines: Rectangle {
+                            width: log_list.visible-width;
+                            height: line_text.preferred-height;
+                            line_text := Text {
+                                x: 0px; width: parent.width;
+                                text: line;
+                                font-family: "monospace";
+                                font-size: root.log-font-size;
+                                color: Theme.current.text_bright;
+                                wrap: word-wrap;
+                            }
                         }
                     }
+                }
+            }
+            if !root.compact: SettingsGroupBox {
+                note: LogsBridge.status;
+                SettingsActionRow {
+                    label: @tr("Copy log");
+                    enabled: root.can-copy;
+                    focused: root.kb && root.choice == 1;
+                    clicked => { root.choice = 1; LogsBridge.copy(); }
+                }
+                SettingsActionRow {
+                    label: root.share-label;
+                    enabled: root.can-share;
+                    focused: root.kb && root.choice == 2;
+                    clicked => { root.choice = 2; LogsBridge.share(); }
+                }
+            }
+            // Destructive, on its own at the end.
+            if !root.compact: SettingsGroupBox {
+                SettingsActionRow {
+                    label: @tr("Clear log");
+                    danger: true;
+                    enabled: root.can-clear;
+                    focused: root.kb && root.choice == 3;
+                    clicked => { root.choice = 3; LogsBridge.clear(); }
                 }
             }
         }

@@ -32,24 +32,25 @@ export global IndexValue {
         if id == 3 { return 5; }
         if id == 5 { return 6; }
         if id == 16 { return 7; }
-        if id == 0 { return 8; }
-        if id == 1 { return 9; }
-        if id == 8 { return 10; }
-        if id == 9 { return 11; }
-        if id == 15 { return 12; }
-        if id == 17 { return 13; }
-        if id == 2 { return 14; }
-        if id == 4 { return 15; }
-        if id == 18 { return 16; }
-        if id == 19 { return 17; }
+        if id == 20 { return 8; }
+        if id == 0 { return 9; }
+        if id == 1 { return 10; }
+        if id == 8 { return 11; }
+        if id == 9 { return 12; }
+        if id == 15 { return 13; }
+        if id == 17 { return 14; }
+        if id == 2 { return 15; }
+        if id == 4 { return 16; }
+        if id == 18 { return 17; }
+        if id == 19 { return 18; }
         return 0;
     }
     // Advanced sections (the preview's collapsed group).
     pure public function advanced(id: int) -> bool { return id == 17 || id == 2 || id == 4 || id == 18 || id == 19; }
-    // Index-only rows open an existing section: Subtitles and Player
-    // internals open Player, Sync details opens Sync.
+    // Index-only rows open an existing section: Sync details opens Sync.
+    // Subtitles, Player internals and Stream filters are Player subpages
+    // with their own section ids.
     pure public function section_of(id: int) -> int {
-        if id == 16 || id == 17 { return 5; }
         if id == 18 { return 7; }
         return id;
     }
@@ -57,19 +58,11 @@ export global IndexValue {
     // search reveal, see `SettingsContent.index_reveal_*`). "" = none;
     // a key without a row (Sync details) still shows the Advanced rows.
     pure public function reveal_key(id: int) -> string {
-        if id == 16 { return "default_subtitle_language"; }
-        if id == 17 {
-            if SettingsBridge.player_backend_index == 0 && SettingsBridge.is_android { return "android_hwdec"; }
-            if SettingsBridge.player_backend_index == 0 && SettingsBridge.desktop_decoder_available { return "desktop_hwdec"; }
-            return "index:player-internals";
-        }
         if id == 18 { return "index:sync-details"; }
         return "";
     }
     // Keyboard zone and row of that reveal in the section.
     pure public function reveal_row(id: int) -> int {
-        if id == 16 { return SettingsContent.kb_player_subtitle_language_row(); }
-        if id == 17 { return IndexValue.reveal_key(17) == "index:player-internals" ? -1 : 2; }
         return -1;
     }
     // Ask the Settings shell to reveal an index-only entry's row when its

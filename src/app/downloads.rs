@@ -3371,9 +3371,17 @@ impl Bridge {
                 .map(|job| job.id.clone())
                 .collect()
         };
-        let rows = completed_episode_download_rows(jobs, read_episodes_cache_for, |job| {
+        let mut rows = completed_episode_download_rows(jobs, read_episodes_cache_for, |job| {
             protected_jobs.contains(&job.id)
         });
+        // The page groups a show's episodes under its name, starting a group
+        // wherever the show changes: keep each show where its first episode
+        // is and its episodes together (a stable sort keeps their order).
+        let mut first_seen: HashMap<SharedString, usize> = HashMap::new();
+        for (index, row) in rows.iter().enumerate() {
+            first_seen.entry(row.title.clone()).or_insert(index);
+        }
+        rows.sort_by_key(|row| first_seen[&row.title]);
         if let Some(app) = self.app() {
             app.set_downloads_rows(Rc::new(VecModel::from(rows)).into());
         }

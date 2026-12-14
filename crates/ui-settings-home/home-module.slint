@@ -2,7 +2,8 @@ import { SettingsBridge, SettingsContent, Theme, SettingsStyle, InterfaceStyle, 
 
 import { ControlTouchArea } from "../ui/control-input.slint";
 
-import { PillButton, ToggleSwitch, SectionHeader, SettingsRow, SettingsCard, Segmented } from "../ui/settings-controls.slint";
+import { PillButton, ToggleSwitch, SettingsRow, SettingsActionRow } from "../ui/settings-controls.slint";
+import { SettingsGroup, SettingsToggleRow, SettingsSegmentRow } from "@NovaUiBase/look-rows.slint";
 
 // Same pill treatment and native keyboard focus as other Settings actions.
 // Only reorder controls hide their caption; their delayed tooltip is painted by
@@ -67,297 +68,191 @@ export component SettingsHomeModule inherits Window {
             SettingsContent.content_preferred_height = root.measured_preferred;
         }
     }
+    // Keyboard rows (zone 16, `kb_home`): four per Home catalog (switch, up,
+    // down, remove), then Add catalog, the three card rows, Top of Home, one
+    // per featured catalog, Add catalog, Calendar and the loading screen.
+    private property <int> n: SettingsBridge.home_row_catalog_rows.length * 4;
+    private property <int> m: SettingsBridge.home_catalog_rows.length;
+    pure function kb(row: int) -> bool { return SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == row && SettingsBridge.kb_active; }
+    function select(row: int) {
+        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = row;
+        root.tip_label = "";
+    }
     body_layout := VerticalLayout {
         width: 100%; height: 100%; spacing: 0px;
         VerticalLayout {
-
             vertical-stretch: 0;
-            spacing: 18px;
+            spacing: 24px;
 
-            SectionHeader { icon-kind: 4; label: @tr("Home catalogs"); }
-            Text {
-                width: 100%; wrap: word-wrap;
-                text: @tr("Built-in and addon catalogs appear in this order on Home. Hide, move or remove any catalog.");
-                font-size: 14px; color: Theme.current.text_settings;
-            }
-            if SettingsBridge.home_row_catalog_rows.length == 0: Text {
-                width: 100%; wrap: word-wrap;
-                text: @tr("No Home catalogs selected. Add a built-in or addon catalog.");
-                font-size: 14px; color: Theme.current.text_settings;
-            }
-            for home_row[i] in SettingsBridge.home_row_catalog_rows: Rectangle {
-                background: Theme.current.card;
-                border-radius: 16px; border-width: 1px;
-                border-color: Theme.current.border_soft;
-                clip: true;
-                VerticalLayout {
-                    spacing: 0px;
-                    SettingsRow {
-                        setting-key: "home_rows";
-                        row-title: home_row.title;
-                        row-desc: home_row.builtin ? @tr("Built-in")
-                            : home_row.addon + " · " + home_row.media_type
-                                + " · " + (home_row.genre == "" ? @tr("All genres") : home_row.genre)
-                                + (home_row.available ? (home_row.enabled ? "" : " · " + @tr("Addon disabled")) : " · " + @tr("Unavailable addon"));
-                    }
+            SettingsGroup {
+                label: @tr("Home catalogs");
+                note: @tr("Built-in and addon catalogs appear in this order on Home. Hide, move or remove any catalog.");
+                if SettingsBridge.home_row_catalog_rows.length == 0: SettingsRow {
+                    row-title: @tr("No Home catalogs selected. Add a built-in or addon catalog.");
+                    full-width-text: true;
+                }
+                for home_row[i] in SettingsBridge.home_row_catalog_rows: SettingsRow {
+                    setting-key: "home_rows";
+                    row-title: home_row.title;
+                    row-desc: home_row.builtin ? @tr("Built-in")
+                        : home_row.addon + " · " + home_row.media_type
+                            + " · " + (home_row.genre == "" ? @tr("All genres") : home_row.genre)
+                            + (home_row.available ? (home_row.enabled ? "" : " · " + @tr("Addon disabled")) : " · " + @tr("Unavailable addon"));
                     HorizontalLayout {
-                        padding-left: 16px; padding-right: 16px;
-                        padding-bottom: 12px; spacing: 8px;
+                        spacing: 8px;
+                        alignment: end;
                         ToggleSwitch {
                             name: home_row.title;
                             checked: home_row.visible;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == i * 4 && SettingsBridge.kb_active;
-                            toggled => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 16; SettingsContent.kb_home = i * 4;
-                                root.tip_label = "";
-                                SettingsBridge.home_row_catalog_action(i, 0);
-                            }
+                            focused: root.kb(i * 4);
+                            toggled => { root.select(i * 4); SettingsBridge.home_row_catalog_action(i, 0); }
                         }
-                        Rectangle { horizontal-stretch: 1; }
                         HomeCatalogAction {
                             caption: @tr("Move up"); icon-only: true; icon: @image-url("../../assets/icons/addons/arrow-up.svg");
                             tip(label,x,y) => { root.show_tip(label,x,y); }
                             btn_min_width: 44px; compact: true;
                             enabled: i > 0;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == i * 4 + 1 && SettingsBridge.kb_active;
-                            clicked => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 16; SettingsContent.kb_home = (i - 1) * 4 + 1;
-                                root.tip_label = "";
-                                SettingsBridge.home_row_catalog_action(i, 1);
-                            }
+                            focused: root.kb(i * 4 + 1);
+                            clicked => { root.select((i - 1) * 4 + 1); SettingsBridge.home_row_catalog_action(i, 1); }
                         }
                         HomeCatalogAction {
                             caption: @tr("Move down"); icon-only: true; icon: @image-url("../../assets/icons/addons/arrow-down.svg");
                             tip(label,x,y) => { root.show_tip(label,x,y); }
                             btn_min_width: 44px; compact: true;
                             enabled: i + 1 < SettingsBridge.home_row_catalog_rows.length;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == i * 4 + 2 && SettingsBridge.kb_active;
-                            clicked => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 16; SettingsContent.kb_home = (i + 1) * 4 + 2;
-                                root.tip_label = "";
-                                SettingsBridge.home_row_catalog_action(i, 2);
-                            }
+                            focused: root.kb(i * 4 + 2);
+                            clicked => { root.select((i + 1) * 4 + 2); SettingsBridge.home_row_catalog_action(i, 2); }
                         }
                         HomeCatalogAction {
-                            caption: @tr("Remove"); icon: @image-url("../../assets/icons/player/trash.svg"); destructive: true; compact: true;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == i * 4 + 3 && SettingsBridge.kb_active;
-                            clicked => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 16; SettingsContent.kb_home = i * 4 + 3;
-                                root.tip_label = "";
-                                SettingsBridge.home_row_catalog_action(i, 3);
-                            }
+                            caption: @tr("Remove"); icon-only: true; icon: @image-url("../../assets/icons/player/trash.svg"); destructive: true;
+                            tip(label,x,y) => { root.show_tip(label,x,y); }
+                            btn_min_width: 44px; compact: true;
+                            focused: root.kb(i * 4 + 3);
+                            clicked => { root.select(i * 4 + 3); SettingsBridge.home_row_catalog_action(i, 3); }
                         }
                     }
                 }
-            }
-            PillButton {
-                label: @tr("Add catalog"); primary: true; roomy: true;
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 && SettingsBridge.kb_active;
-                clicked => {
-                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                    SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4;
-                    SettingsBridge.home_row_catalog_add_requested();
+                SettingsActionRow {
+                    label: @tr("Add catalog");
+                    focused: root.kb(root.n);
+                    clicked => { root.select(root.n); SettingsBridge.home_row_catalog_add_requested(); }
                 }
             }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 1 && SettingsBridge.kb_active;
-                setting-key: "home_episode_artwork";
-                row-title: @tr("Episode artwork on Home");
-                row-desc: @tr("Episode thumbnails in Continue Watching and Upcoming instead of show posters.");
-                ToggleSwitch {
-                    name: @tr("Episode artwork on Home");
+
+            SettingsGroup {
+                label: @tr("Cards");
+                SettingsToggleRow {
+                    setting-key: "home_episode_artwork";
+                    title: @tr("Episode artwork on Home");
+                    subtitle: @tr("Episode thumbnails in Continue Watching and Upcoming instead of show posters.");
                     checked <=> SettingsBridge.home_episode_artwork;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 1 && SettingsBridge.kb_active;
-                    toggled => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 1;
-                        SettingsContent.schedule_setting("home_episode_artwork");
-                    }
+                    focused: root.kb(root.n + 1);
+                    toggled => { root.select(root.n + 1); SettingsContent.schedule_setting("home_episode_artwork"); }
                 }
-            }
-             SettingsRow {
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
-                setting-key: "home_landscape_cards";
-                row-title: @tr("Card shape");
-                row-desc: @tr("Continue Watching, New episodes and Upcoming as posters or wide stills.");
-                Segmented {
+                // Keyboard row between Episode artwork and devices, in visual
+                // order (see `kb_home_activate` in settings.slint).
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "home_landscape_cards";
+                    title: @tr("Card shape");
+                    subtitle: @tr("Continue Watching, New episodes and Upcoming as posters or wide stills.");
                     labels: [@tr("Portrait"), @tr("Landscape")];
-                    current_index: SettingsBridge.home_landscape_cards ? 1 : 0;
-                    // Keyboard row between Episode artwork and devices, in
-                    // visual order (see `kb_home_activate` in settings.slint).
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
+                    current-index: SettingsBridge.home_landscape_cards ? 1 : 0;
+                    focused: root.kb(root.n + 2);
                     picked(i) => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 2;
+                        root.select(root.n + 2);
                         SettingsBridge.home_landscape_cards = i == 1;
                         SettingsContent.schedule_setting("home_landscape_cards");
                     }
                 }
-            }
-             SettingsRow {
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
-                setting-key: "home_devices_enabled";
-                row-title: @tr("Playing on your devices");
-                row-desc: @tr("Show paired-device playback controls on Home.");
-                ToggleSwitch {
-                    name: @tr("Playing on your devices");
+                SettingsToggleRow {
+                    setting-key: "home_devices_enabled";
+                    title: @tr("Playing on your devices");
+                    subtitle: @tr("Show paired-device playback controls on Home.");
                     checked <=> SettingsBridge.home_devices_enabled;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 3 && SettingsBridge.kb_active;
-                    toggled => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 3;
-                        SettingsContent.schedule_setting("home_devices_enabled");
-                    }
+                    focused: root.kb(root.n + 3);
+                    toggled => { root.select(root.n + 3); SettingsContent.schedule_setting("home_devices_enabled"); }
                 }
-            } }
-
-            SectionHeader {
-                icon-kind: 4;
-                label: @tr("Featured showcase");
             }
 
             // What leads Home: the featured banner (default) or the title in
             // progress. Either falls back to the other when it has nothing to
             // show, so the top of Home is never empty.
-            SettingsCard { SettingsRow {
-                stretch-controls: SettingsContent.narrow;
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
-                setting-key: "home_resume_hero";
-                row-title: @tr("Top of Home");
-                row-desc: @tr("Featured catalogs or the title you're watching. If one is empty, the other shows.");
-                Segmented {
-                    stretch: SettingsContent.narrow;
+            SettingsGroup {
+                label: @tr("Featured showcase");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "home_resume_hero";
+                    title: @tr("Top of Home");
+                    subtitle: @tr("Featured catalogs or the title you're watching. If one is empty, the other shows.");
                     labels: [@tr("Featured catalogs"), @tr("Title in progress")];
-                    current_index: SettingsBridge.home_resume_hero ? 1 : 0;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
+                    current-index: SettingsBridge.home_resume_hero ? 1 : 0;
+                    focused: root.kb(root.n + 4);
                     picked(i) => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16; SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + 4;
+                        root.select(root.n + 4);
                         SettingsBridge.home_resume_hero = i == 1;
                         SettingsContent.schedule_setting("home_resume_hero");
                     }
                 }
-            } }
-
-            Text {
-                width: 100%;
-                text: @tr("Choose addon catalogs and optional genres for the rotating banner. Each selection contributes up to five titles.");
-                font-size: 14px;
-                color: Theme.current.text_settings;
-                wrap: word-wrap;
             }
 
-            Rectangle {
-                background: Theme.current.card;
-                border-radius: 16px;
-                border-width: 1px;
-                border-color: Theme.current.border_soft;
-                clip: true;
-
-                VerticalLayout {
-                    spacing: 0px;
-
-                    if SettingsBridge.home_catalog_rows.length == 0: Rectangle {
-                        background: Theme.current.card;
-                        min-height: 64px;
-
-                        Text {
-                            x: 16px;
-                            y: (parent.height - self.height) / 2;
-                            width: parent.width - 32px;
-                            text: @tr("No featured catalogs selected. Add one to choose its genre.");
-                            font-size: 14px;
-                            color: Theme.current.text_settings;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    for home[i] in SettingsBridge.home_catalog_rows: SettingsRow {
-                        focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 5 && SettingsBridge.kb_active;
-                        tinted: Math.mod(i, 2) == 0;
-                        setting-key: "home_catalog_sources";
-                        row-title: home.title;
-                        row-desc: home.addon + " · " + home.media_type
+            SettingsGroup {
+                note: @tr("Choose addon catalogs and optional genres for the rotating banner. Each selection contributes up to five titles.");
+                if SettingsBridge.home_catalog_rows.length == 0: SettingsRow {
+                    row-title: @tr("No featured catalogs selected. Add one to choose its genre.");
+                    full-width-text: true;
+                }
+                for home[i] in SettingsBridge.home_catalog_rows: SettingsRow {
+                    setting-key: "home_catalog_sources";
+                    row-title: home.title;
+                    row-desc: home.addon + " · " + home.media_type
                         + " · " + (home.genre == "" ? @tr("All genres") : home.genre)
                         + (home.available ? (home.enabled ? "" : " · " + @tr("Addon disabled")) : " · " + @tr("Unavailable addon"));
-
-                        home_catalog_remove := HomeCatalogAction {
-                            caption: @tr("Remove"); icon: @image-url("../../assets/icons/player/trash.svg");
-                            destructive: true;
-                            roomy: true;
-                            focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + i + 5 && SettingsBridge.kb_active;
-                            clicked => {
-                                SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                                SettingsBridge.kb_zone = 16;
-                                SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + i + 5;
-                                root.tip_label = "";
-                                SettingsBridge.home_catalog_removed(i);
-                            }
-                        }
+                    home_catalog_remove := HomeCatalogAction {
+                        caption: @tr("Remove"); icon-only: true; icon: @image-url("../../assets/icons/player/trash.svg");
+                        tip(label,x,y) => { root.show_tip(label,x,y); }
+                        destructive: true;
+                        btn_min_width: 44px; compact: true;
+                        focused: root.kb(root.n + i + 5);
+                        clicked => { root.select(root.n + i + 5); SettingsBridge.home_catalog_removed(i); }
                     }
                 }
-            }
-
-            home_catalog_add := PillButton {
-                label: @tr("Add catalog");
-                primary: true;
-                roomy: true;
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5 && SettingsBridge.kb_active;
-                clicked => {
-                    SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                    SettingsBridge.kb_zone = 16;
-                    SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 5;
-                    SettingsBridge.home_catalog_add_requested();
+                home_catalog_add := SettingsActionRow {
+                    label: @tr("Add catalog");
+                    focused: root.kb(root.n + root.m + 5);
+                    clicked => { root.select(root.n + root.m + 5); SettingsBridge.home_catalog_add_requested(); }
                 }
             }
 
             // Calendar has no settings page of its own; its artwork choice
             // sits with Home's (same "series poster or episode image" choice).
-            SectionHeader { label: @tr("Calendar"); }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
-                setting-key: "calendar_episode_artwork";
-                row-title: @tr("Episode artwork in Calendar");
-                row-desc: @tr("Images of released episodes. Upcoming and spoiler-protected ones keep the poster.");
-                ToggleSwitch {
-                    name: @tr("Episode artwork in Calendar");
+            SettingsGroup {
+                label: @tr("Calendar");
+                SettingsToggleRow {
+                    setting-key: "calendar_episode_artwork";
+                    title: @tr("Episode artwork in Calendar");
+                    subtitle: @tr("Images of released episodes. Upcoming and spoiler-protected ones keep the poster.");
                     checked <=> SettingsBridge.calendar_episode_artwork;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
-                    toggled => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16;
-                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6;
-                        SettingsContent.schedule_setting("calendar_episode_artwork");
-                    }
+                    focused: root.kb(root.n + root.m + 6);
+                    toggled => { root.select(root.n + root.m + 6); SettingsContent.schedule_setting("calendar_episode_artwork"); }
                 }
-            } }
+            }
 
             // The player's loading screen has no artwork row on the Player
             // page; its "series poster or episode image" choice joins
             // Calendar's here, with the other per-surface artwork choices.
-            SectionHeader { label: @tr("Player loading screen"); }
-            SettingsCard { SettingsRow {
-                focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 7 && SettingsBridge.kb_active;
-                setting-key: "player_episode_artwork";
-                row-title: @tr("Episode artwork while loading");
-                row-desc: @tr("The episode's image while a stream loads, instead of the show poster.");
-                ToggleSwitch {
-                    name: @tr("Episode artwork while loading");
+            SettingsGroup {
+                label: @tr("Player loading screen");
+                SettingsToggleRow {
+                    setting-key: "player_episode_artwork";
+                    title: @tr("Episode artwork while loading");
+                    subtitle: @tr("The episode's image while a stream loads, instead of the show poster.");
                     checked <=> SettingsBridge.player_episode_artwork;
-                    focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 7 && SettingsBridge.kb_active;
-                    toggled => {
-                        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
-                        SettingsBridge.kb_zone = 16;
-                        SettingsContent.kb_home = SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 7;
-                        SettingsContent.schedule_setting("player_episode_artwork");
-                    }
+                    focused: root.kb(root.n + root.m + 7);
+                    toggled => { root.select(root.n + root.m + 7); SettingsContent.schedule_setting("player_episode_artwork"); }
                 }
-            } }
-
+            }
         }
     }
     if root.tip_label != "": Rectangle {
