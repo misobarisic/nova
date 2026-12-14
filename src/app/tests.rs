@@ -689,7 +689,7 @@ mod playback_tests {
                 ..Default::default()
             },
         );
-        let (watched, progress, _) = Bridge::episode_watch_state(&map, "series", "episode");
+        let (watched, progress) = Bridge::episode_watch_state(&map, "series", "episode");
         assert!(watched);
         assert_eq!(progress, 0.0, "a manual watched mark has no playback rail");
         let saved = map.get_mut(&key).unwrap();
@@ -708,27 +708,18 @@ mod playback_tests {
     }
 
     #[test]
-    fn episode_details_counts_resume_suffix_in_budget() {
-        // The resume suffix rides outside truncate_synopsis, so the
-        // combined string must still fit the 150-char card budget:
-        // otherwise the suffix alone could push a borderline
-        // synopsis onto a 4th line that the card clips mid-glyph.
-        let suffix = " · ▶ Resume 1:23:45";
+    fn episode_details_bound_the_overview_without_a_resume_suffix() {
+        // Resume progress lives on the card's meta line and rail, never in
+        // the synopsis (the old "▶ Resume" suffix drew as an emoji).
         let long = "word ".repeat(50); // 250 chars
-        let details = Bridge::episode_details(Some(long.as_str()), suffix);
-        assert!(details.ends_with(suffix));
+        let details = Bridge::episode_details(Some(long.as_str()));
         assert!(details.chars().count() <= 150);
-        // The truncation ellipsis lands at a word boundary before
-        // the suffix, so no mid-word cut abuts the resume text.
-        let body = &details[..details.len() - suffix.len()];
-        assert!(body.ends_with('…'));
-        // No overview at all: just the suffix, no ellipsis.
-        assert_eq!(Bridge::episode_details(None, suffix), suffix);
-        // Short overview that fits together with the suffix stays
-        // whole (no ellipsis added).
-        let short = Bridge::episode_details(Some("short overview"), suffix);
-        assert_eq!(short, format!("short overview{suffix}"));
-        assert!(!short.contains('…'));
+        assert!(details.ends_with('…'));
+        assert_eq!(Bridge::episode_details(None), "");
+        assert_eq!(
+            Bridge::episode_details(Some("short overview")),
+            "short overview"
+        );
     }
 
     #[test]

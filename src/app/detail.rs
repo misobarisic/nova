@@ -1792,16 +1792,14 @@ impl Bridge {
         }
     }
 
-    /// Bound the episode overview and resume suffix together before the UI
-    /// wraps and elides them inside the card's two-line synopsis viewport.
-    pub(super) fn episode_details(overview: Option<&str>, resume_suffix: &str) -> String {
+    /// Bound the episode overview before the UI wraps and elides it inside
+    /// the card's two-line synopsis viewport. Resume progress is not added:
+    /// the card's meta line ("· 62%") and progress rail already carry it.
+    pub(super) fn episode_details(overview: Option<&str>) -> String {
         const EPISODE_SYNOPSIS_CHARS: usize = 150;
-        let budget = EPISODE_SYNOPSIS_CHARS.saturating_sub(resume_suffix.chars().count());
-        let mut details = overview
-            .map(|o| Self::truncate_synopsis(o, budget))
-            .unwrap_or_default();
-        details.push_str(resume_suffix);
-        details
+        overview
+            .map(|o| Self::truncate_synopsis(o, EPISODE_SYNOPSIS_CHARS))
+            .unwrap_or_default()
     }
 
     /// Whether a series is finished, from the meta `status` field
@@ -1813,36 +1811,22 @@ impl Bridge {
         status.is_some_and(|s| s.eq_ignore_ascii_case("ended"))
     }
 
-    /// Watched/progress/resume-suffix triple for one episode, shared by row
-    /// rendering and thumbnail queueing so both agree on what "started" means.
+    /// Watched/progress pair for one episode, shared by row rendering and
+    /// thumbnail queueing so both agree on what "started" means.
     pub(super) fn episode_watch_state(
         map: &HashMap<String, EpisodeProgress>,
         series_id: &str,
         episode_id: &str,
-    ) -> (bool, f32, String) {
+    ) -> (bool, f32) {
         match map.get(&progress_map_key(series_id, episode_id)) {
             Some(p) if p.watched => (
                 true,
                 // A manual watched mark has no playback position. Keep its
                 // checkmark without inventing a completed playback rail.
                 if p.position_secs > 0.0 { 1.0 } else { 0.0 },
-                String::new(),
             ),
-            Some(p) if resumable_position(p.position_secs, p.duration_secs, p.watched) => (
-                false,
-                progress_fraction(p.position_secs, p.duration_secs),
-                format!(
-                    " · {} {}",
-                    text::tr("▶ Resume"),
-                    crate::player::format_time(p.position_secs)
-                ),
-            ),
-            Some(p) => (
-                false,
-                progress_fraction(p.position_secs, p.duration_secs),
-                String::new(),
-            ),
-            None => (false, 0.0, String::new()),
+            Some(p) => (false, progress_fraction(p.position_secs, p.duration_secs)),
+            None => (false, 0.0),
         }
     }
 
@@ -1903,7 +1887,7 @@ impl Bridge {
                 .skip(page * EPISODE_PAGE_SIZE)
                 .take(EPISODE_PAGE_SIZE)
                 .map(|v| {
-                    let (watched, progress, resume_suffix) =
+                    let (watched, progress) =
                         Self::episode_watch_state(&state.progress, &m.id, &v.id);
                     let protected = spoiler::hidden(&state, &m.type_, &m.id, &v.id);
                     let label = if protected {
@@ -1917,14 +1901,11 @@ impl Bridge {
                     // The artwork card keeps release metadata separate from
                     // its two-line synopsis. Bound the supplied overview before
                     // Slint elides it at the current card width.
-                    let details = Self::episode_details(
-                        if protected {
-                            None
-                        } else {
-                            v.overview.as_deref()
-                        },
-                        &resume_suffix,
-                    );
+                    let details = Self::episode_details(if protected {
+                        None
+                    } else {
+                        v.overview.as_deref()
+                    });
                     let date = v
                         .released
                         .as_deref()
@@ -2089,7 +2070,7 @@ impl Bridge {
                     continue;
                 };
                 let old = row.clone();
-                let (watched, progress, suffix) =
+                let (watched, progress) =
                     Self::episode_watch_state(&state.progress, &modal.id, &video.id);
                 row.watched = watched;
                 row.progress = progress;
@@ -2100,14 +2081,11 @@ impl Bridge {
                     episode_row_label(video)
                 }
                 .into();
-                row.details = Self::episode_details(
-                    if protected {
-                        None
-                    } else {
-                        video.overview.as_deref()
-                    },
-                    &suffix,
-                )
+                row.details = Self::episode_details(if protected {
+                    None
+                } else {
+                    video.overview.as_deref()
+                })
                 .into();
                 row.lines = (Self::estimate_stream_lines(&row.text)
                     + if row.details.is_empty() {

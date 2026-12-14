@@ -723,7 +723,7 @@ impl Bridge {
                     .skip(m.episode_page * EPISODE_PAGE_SIZE)
                     .take(EPISODE_PAGE_SIZE)
                 {
-                    let (watched, progress, _) =
+                    let (watched, progress) =
                         Self::episode_watch_state(&state.progress, &m.id, &v.id);
                     if !spoiler::hidden(&state, &m.type_, &m.id, &v.id)
                         && Self::episode_thumb_visible(
@@ -901,8 +901,7 @@ impl Bridge {
                 if v.thumbnail.as_deref() != Some(&job.url) {
                     continue;
                 }
-                let (watched, progress, _) =
-                    Self::episode_watch_state(&state.progress, &m.id, &v.id);
+                let (watched, progress) = Self::episode_watch_state(&state.progress, &m.id, &v.id);
                 if !spoiler::hidden(&state, &m.type_, &m.id, &v.id)
                     && Self::episode_thumb_visible(
                         state.cache_settings.show_unwatched_thumbs,
