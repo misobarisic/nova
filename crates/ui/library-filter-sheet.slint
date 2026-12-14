@@ -205,6 +205,8 @@ export component LibraryFilterSheet inherits Rectangle {
             PillButton {
                 primary: true;
                 roomy: true;
+                // The sheet's one action spans it, in thumb reach.
+                btn_min_width: root.sheet ? root.panel_w - 24px : 0px;
                 label: @tr("Show {n} title" | "Show {n} titles" % root.shown);
                 clicked => { root.closed(); }
             }

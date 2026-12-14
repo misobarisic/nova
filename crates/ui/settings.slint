@@ -1134,7 +1134,9 @@ export component SettingsPage {
         let start = group == 0 ? 1 : group == 1 ? 2 : group == 2 ? 8 : 10;
         let first = root.land_step(start - 1, 1);
         if (first >= 0) { root.kb_land = first; }
-        root.kb_zone = 8; root.kb_active = true; root.reveal_request += 1; nav_scope.focus();
+        // A tap scrolls to the group but leaves keyboard focus off, so touch
+        // screens don't get a ring on the group's first row.
+        root.kb_zone = 8; root.kb_active = SettingsStyle.keyboard-mode; root.reveal_request += 1; nav_scope.focus();
     }
     private property <int> grouping_count: CatalogGroupingBridge.rows.length;
     changed grouping_count => { root.kb_dr = Math.min(root.kb_dr,10 + root.grouping_count * 3); }
@@ -2814,6 +2816,7 @@ export component SettingsPage {
                                                 dense: root.two_pane;
                                                 selected: root.two_pane && root.sel == entry.id;
                                                 focused: root.kb_active && root.kb_zone == 8 && root.kb_land == entry.id;
+                                                reveal-target: root.kb_zone == 8 && root.kb_land == entry.id;
                                                 interactive: !root.sub_open || root.two_pane;
                                                 picked => { root.kb_active = SettingsStyle.keyboard-mode; root.kb_land = entry.id; root.land_activate(entry.id); }
                                                 reveal-request: root.reveal_request;
@@ -2909,7 +2912,7 @@ export component SettingsPage {
                             placeholder-text: @tr("Search settings");
                             focus_changed(f) => { root.input_focused = f; }
                             edited(q) => { root.kb_land = root.land_first(); }
-                            accepted(q) => { root.kb_land = root.land_first(); root.kb_zone = 8; root.kb_active = true; nav_scope.focus(); }
+                            accepted(q) => { root.kb_land = root.land_first(); root.kb_zone = 8; root.kb_active = !SettingsBridge.is_android || SettingsStyle.keyboard-mode; nav_scope.focus(); }
                         }
 
                         HorizontalLayout {

@@ -123,7 +123,10 @@ export component IndexRow inherits Rectangle {
     // selection lands on it, so the host can scroll it into view.
     callback reveal(length, length);
     in property <int> reveal-request;
-    changed reveal-request => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
+    // The row a touch jump (Settings' group chips) scrolls to without
+    // drawing keyboard focus on it.
+    in property <bool> reveal-target: false;
+    changed reveal-request => { if root.focused || root.reveal-target { root.reveal(root.absolute-position.y, root.height); } }
     changed focused => { if root.focused { root.reveal(root.absolute-position.y, root.height); } }
 
     // Dense rows in the wide index column (the preview's 330px list);

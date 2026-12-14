@@ -1729,8 +1729,8 @@ pub fn tr(english: &str) -> &str {
         }
         "Catalog grouping" => "Grupiranje kataloga",
         "Infer series grouping" => "Izvedi grupiranje serija",
-        "Use explicit season relationships and a confirmed series anchor when a provider has no parent mapping. Episode numbering and progress stay unchanged." => {
-            "Koristi izričite veze između sezona i potvrđenu seriju kao uporište kada pružatelj nema podatak o pripadnosti seriji. Brojevi epizoda i napredak ostaju nepromijenjeni."
+        "Group seasons into their series when the addon doesn't. Numbering and progress stay the same." => {
+            "Grupira sezone u njihovu seriju kada to dodatak ne radi. Brojevi epizoda i napredak ostaju isti."
         }
         "Inferred grouping" => "Izvedeno grupiranje",
         "Catalog overrides" => "Iznimke kataloga",

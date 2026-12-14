@@ -167,7 +167,7 @@ export component SettingsHomeModule inherits Window {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 1 && SettingsBridge.kb_active;
                 setting-key: "home_episode_artwork";
                 row-title: @tr("Episode artwork on Home");
-                row-desc: @tr("Use episode thumbnails in Continue Watching and Upcoming. Turn off to use show posters.");
+                row-desc: @tr("Episode thumbnails in Continue Watching and Upcoming instead of show posters.");
                 ToggleSwitch {
                     name: @tr("Episode artwork on Home");
                     checked <=> SettingsBridge.home_episode_artwork;
@@ -183,7 +183,7 @@ export component SettingsHomeModule inherits Window {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 2 && SettingsBridge.kb_active;
                 setting-key: "home_landscape_cards";
                 row-title: @tr("Card shape");
-                row-desc: @tr("Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills.");
+                row-desc: @tr("Continue Watching, New episodes and Upcoming as posters or wide stills.");
                 Segmented {
                     labels: [@tr("Portrait"), @tr("Landscape")];
                     current_index: SettingsBridge.home_landscape_cards ? 1 : 0;
@@ -228,7 +228,7 @@ export component SettingsHomeModule inherits Window {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + 4 && SettingsBridge.kb_active;
                 setting-key: "home_resume_hero";
                 row-title: @tr("Top of Home");
-                row-desc: @tr("Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place.");
+                row-desc: @tr("Featured catalogs or the title you're watching. If one is empty, the other shows.");
                 Segmented {
                     stretch: SettingsContent.narrow;
                     labels: [@tr("Featured catalogs"), @tr("Title in progress")];
@@ -322,7 +322,7 @@ export component SettingsHomeModule inherits Window {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 6 && SettingsBridge.kb_active;
                 setting-key: "calendar_episode_artwork";
                 row-title: @tr("Episode artwork in Calendar");
-                row-desc: @tr("Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster.");
+                row-desc: @tr("Images of released episodes. Upcoming and spoiler-protected ones keep the poster.");
                 ToggleSwitch {
                     name: @tr("Episode artwork in Calendar");
                     checked <=> SettingsBridge.calendar_episode_artwork;
@@ -344,7 +344,7 @@ export component SettingsHomeModule inherits Window {
                 focused: SettingsBridge.kb_zone == 16 && SettingsContent.kb_home == SettingsBridge.home_row_catalog_rows.length * 4 + SettingsBridge.home_catalog_rows.length + 7 && SettingsBridge.kb_active;
                 setting-key: "player_episode_artwork";
                 row-title: @tr("Episode artwork while loading");
-                row-desc: @tr("Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading.");
+                row-desc: @tr("The episode's image while a stream loads, instead of the show poster.");
                 ToggleSwitch {
                     name: @tr("Episode artwork while loading");
                     checked <=> SettingsBridge.player_episode_artwork;

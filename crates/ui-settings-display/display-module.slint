@@ -54,7 +54,7 @@ export component SettingsDisplayModule inherits Window {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 7 && SettingsBridge.kb_active;
                     setting-key: "interface_mode";
                     row-title: @tr("Interface mode");
-                    row-desc: @tr("Automatic uses the TV interface on Android TV. This choice applies only to this device.");
+                    row-desc: @tr("Automatic uses the TV interface on Android TV.");
                     Segmented {
                         stretch: SettingsContent.narrow;
                         labels: [@tr("Automatic"), @tr("Standard"), @tr("TV")];
@@ -68,7 +68,7 @@ export component SettingsDisplayModule inherits Window {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -3 && SettingsBridge.kb_active;
                     setting-key: "screen_margins";
                     row-title: @tr("Screen margins");
-                    row-desc: @tr("Keeps text and controls inside the picture on TVs that crop its edges. This choice applies only to this device.");
+                    row-desc: @tr("Keeps text and controls inside the picture on TVs that crop the edges.");
                     Segmented {
                         labels: [@tr("Off"), @tr("Small"), @tr("Normal")];
                         current-index: SettingsBridge.screen_margins_index;
@@ -83,7 +83,7 @@ export component SettingsDisplayModule inherits Window {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -4 && SettingsBridge.kb_active;
                     setting-key: "reduce_effects";
                     row-title: @tr("Reduce effects");
-                    row-desc: @tr("Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device.");
+                    row-desc: @tr("Less motion and no shadows, for smoother navigation on slower devices. Automatic turns it on for low-memory Android devices.");
                     Segmented {
                         stretch: SettingsContent.narrow;
                         labels: [@tr("Automatic"), @tr("On"), @tr("Off")];
@@ -119,7 +119,7 @@ export component SettingsDisplayModule inherits Window {
                         tinted: true;
                         setting-key: "prefetch_metadata";
                         row-title: @tr("Prefetch episode metadata");
-                        row-desc: @tr("Download season/episode info in the background for items in Discover. My Library is always prefetched.");
+                        row-desc: @tr("Load episode info for Discover in the background. My Library always does.");
 
                         ToggleSwitch {
                             name: @tr("Prefetch episode metadata");
@@ -134,7 +134,7 @@ export component SettingsDisplayModule inherits Window {
                     tinted: false;
                     setting-key: "show_unwatched_thumbs";
                     row-title: @tr("Show unwatched thumbnails");
-                    row-desc: @tr("Show artwork for episodes you haven't started. When off, unwatched episodes show a placeholder instead.");
+                    row-desc: @tr("Artwork for episodes you haven't started. Off shows a placeholder.");
 
                     ToggleSwitch {
                         name: @tr("Show unwatched thumbnails");
@@ -149,7 +149,7 @@ export component SettingsDisplayModule inherits Window {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -1 && SettingsBridge.kb_active;
                     setting-key: "spoiler_protection";
                     row-title: @tr("Spoiler protection");
-                    row-desc: @tr("Hide unwatched episode titles, descriptions and artwork on this profile. Reveal an episode from its options.");
+                    row-desc: @tr("Hide titles, descriptions and artwork of unwatched episodes. Reveal one from its options.");
                     ToggleSwitch {
                         name: @tr("Spoiler protection");
                         checked <=> SettingsBridge.spoiler_protection;
@@ -163,7 +163,7 @@ export component SettingsDisplayModule inherits Window {
                     focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == -2 && SettingsBridge.kb_active;
                     setting-key: "include_specials_in_progress";
                     row-title: @tr("Include specials in progress");
-                    row-desc: @tr("Count specials toward show completion, next episodes and release reminders. Individual shows can override this.");
+                    row-desc: @tr("Count specials toward completion, next episodes and reminders. Each show can override this.");
                     ToggleSwitch {
                         name: @tr("Include specials in progress");
                         checked <=> SettingsBridge.include_specials_in_progress;
@@ -180,7 +180,7 @@ export component SettingsDisplayModule inherits Window {
                     tinted: true;
                     setting-key: "discover_min_cols";
                     row-title: @tr("Discover grid columns");
-                    row-desc: @tr("Minimum columns in the Discover grid. More columns show smaller cards — e.g. 3 across on a phone.");
+                    row-desc: @tr("The fewest cards across. Wider screens fit more.");
 
                     Segmented {
                         stretch: SettingsContent.narrow;
@@ -230,7 +230,7 @@ export component SettingsDisplayModule inherits Window {
                     tinted: true;
                     setting-key: "library_card_facts";
                     row-title: @tr("Show next episode under posters");
-                    row-desc: @tr("One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type.");
+                    row-desc: @tr("Where to resume, new episodes or the next air date. Off shows the year and type.");
                     ToggleSwitch {
                         name: @tr("Show next episode under posters");
                         checked <=> SettingsBridge.library_card_facts;
@@ -252,7 +252,7 @@ export component SettingsDisplayModule inherits Window {
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 8 && SettingsBridge.kb_active;
                         setting-key: "catalog_grouping_default";
                         row-title: @tr("Catalog grouping");
-                        row-desc: @tr("Choose how Home and Discover organize catalog entries. Original keeps addon entries, Season separates confirmed seasons, and Series groups confirmed entries for the same show. Playback and Library identity stay unchanged.");
+                        row-desc: @tr("How Home and Discover list addon entries: as the addon sends them, split by season, or grouped by series.");
                         grouping_default := Dropdown {
                             accessible-role: combobox; accessible-id: "catalog-grouping-default"; accessible-label: @tr("Default catalog grouping"); accessible-value: self.model[self.current-index];
                             model: [@tr("Original"), @tr("Season"), @tr("Series")]; current-index <=> CatalogGroupingBridge.default_index; roomy: true;
@@ -267,7 +267,7 @@ export component SettingsDisplayModule inherits Window {
                         focused: SettingsBridge.kb_zone == 6 && SettingsContent.kb_dr == 9 && SettingsBridge.kb_active;
                         setting-key: "catalog_grouping_infer_series";
                         row-title: @tr("Infer series grouping");
-                        row-desc: @tr("Use explicit season relationships and a confirmed series anchor when a provider has no parent mapping. Episode numbering and progress stay unchanged.");
+                        row-desc: @tr("Group seasons into their series when the addon doesn't. Numbering and progress stay the same.");
                         ToggleSwitch {
                             accessible-id: "catalog-grouping-infer-series";
                             name: @tr("Infer series grouping");
@@ -281,7 +281,7 @@ export component SettingsDisplayModule inherits Window {
                     SettingsRow {
                         setting-key: "catalog_grouping_overrides";
                         row-title: @tr("Catalog overrides");
-                        row-desc: @tr("Set Home and Discover independently for each catalog. Default follows the choice above; every genre uses its catalog's rule.");
+                        row-desc: @tr("Group each catalog its own way. Default follows the choice above.");
                     }
                     VerticalLayout { padding: 16px; spacing: 12px; alignment: start;
                         grouping_search := SearchField {

@@ -88,8 +88,8 @@ msgstr "Prikažite redak „Uskoro” na Početnoj stranici."
 msgid "Episode artwork on Home"
 msgstr "Slike epizoda na Početnoj stranici"
 
-msgid "Use episode thumbnails in Continue Watching and Upcoming. Turn off to use show posters."
-msgstr "Prikažite minijature epizoda u redcima „Nastavak gledanja” i „Uskoro”. Isključite za prikaz plakata serija."
+msgid "Episode thumbnails in Continue Watching and Upcoming instead of show posters."
+msgstr "Minijature epizoda u redcima „Nastavak gledanja” i „Uskoro” umjesto postera serija."
 
 msgid "Episode artwork"
 msgstr "Slike epizoda"
@@ -610,20 +610,20 @@ msgstr "Prikažite datume objave kao „prije 3 dana“ umjesto „15. ožu 2024
 msgid "Prefetch episode metadata"
 msgstr "Unaprijed dohvatite metapodatke epizoda"
 
-msgid "Download season/episode info in the background for items in Discover. My Library is always prefetched."
-msgstr "Preuzimajte podatke o sezonama i epizodama u pozadini za stavke na stranici „Otkrijte“. Moja biblioteka uvijek se dohvaća unaprijed."
+msgid "Load episode info for Discover in the background. My Library always does."
+msgstr "Učitava podatke o epizodama za Otkrijte u pozadini. Moja biblioteka to uvijek radi."
 
 msgid "Show unwatched thumbnails"
 msgstr "Prikažite sličice nepogledanih epizoda"
 
-msgid "Show artwork for episodes you haven't started. When off, unwatched episodes show a placeholder instead."
-msgstr "Prikažite slike za epizode koje niste počeli gledati. Kad je isključeno, nepogledane epizode prikazuju zamjensku sliku."
+msgid "Artwork for episodes you haven't started. Off shows a placeholder."
+msgstr "Slike epizoda koje niste počeli gledati. Isključeno prikazuje zamjensku sliku."
 
 msgid "Discover grid columns"
 msgstr "Stupci mreže na stranici Discover"
 
-msgid "Minimum columns in the Discover grid. More columns show smaller cards — e.g. 3 across on a phone."
-msgstr "Najmanji broj stupaca u mreži stranice „Otkrijte“. Više stupaca znači manje kartice — npr. 3 u redu na telefonu."
+msgid "The fewest cards across. Wider screens fit more."
+msgstr "Najmanji broj kartica u redu. Širi zasloni prikazuju više."
 
 msgid "Library grid columns"
 msgstr "Stupci mreže biblioteke"
@@ -3131,8 +3131,8 @@ msgstr "Način sučelja"
 msgid "Standard"
 msgstr "Standardno"
 
-msgid "Automatic uses the TV interface on Android TV. This choice applies only to this device."
-msgstr "Automatski koristi TV sučelje na Android TV uređajima. Ovaj izbor vrijedi samo za ovaj uređaj."
+msgid "Automatic uses the TV interface on Android TV."
+msgstr "Automatski koristi TV sučelje na Android TV uređajima."
 
 msgid "Automatic"
 msgstr "Automatski"
@@ -3701,8 +3701,8 @@ msgstr "Prikaži razmake između poglavlja i naziv trenutačnog poglavlja ispod 
 msgid "Auto-rotate for playback"
 msgstr "Automatsko zakretanje pri reprodukciji"
 
-msgid "Open videos in landscape. When leaving the player, follow how you hold your phone. Applies only to this device."
-msgstr "Otvori videozapise vodoravno. Pri izlasku iz reproduktora prati kako držiš telefon. Vrijedi samo za ovaj uređaj."
+msgid "Open videos in landscape, then follow how you hold your phone."
+msgstr "Otvori videozapise vodoravno, zatim prati kako držiš telefon."
 
 
 # Viewing journal, evening queue, playback tools and sync inspector.
@@ -4514,11 +4514,11 @@ msgstr "Sve sezone"
 msgid "Continue loading"
 msgstr "Nastavi učitavanje"
 
-msgid "Choose how Home and Discover organize catalog entries. Original keeps addon entries, Season separates confirmed seasons, and Series groups confirmed entries for the same show. Playback and Library identity stay unchanged."
-msgstr "Odaberite kako Početna i Istraži organiziraju stavke kataloga. Izvorno zadržava stavke dodatka, Sezona odvaja potvrđene sezone, a Serija grupira potvrđene stavke iste serije. Reprodukcija i identitet u zbirci ostaju nepromijenjeni."
+msgid "How Home and Discover list addon entries: as the addon sends them, split by season, or grouped by series."
+msgstr "Kako Početna i Otkrijte prikazuju stavke dodataka: kako ih dodatak šalje, po sezonama ili grupirano po seriji."
 
-msgid "Set Home and Discover independently for each catalog. Default follows the choice above; every genre uses its catalog's rule."
-msgstr "Postavite Početnu i Istraži neovisno za svaki katalog. Zadano slijedi gornji odabir; svaki žanr koristi pravilo svojeg kataloga."
+msgid "Group each catalog its own way. Default follows the choice above."
+msgstr "Grupirajte svaki katalog na svoj način. Zadano slijedi gornji odabir."
 
 msgid "Unavailable catalog"
 msgstr "Nedostupan katalog"
@@ -4565,8 +4565,8 @@ msgstr "Najprije koristi željene rezolucije; smjer određuje redoslijed ostalih
 msgid "Infer series grouping"
 msgstr "Izvedi grupiranje serija"
 
-msgid "Use explicit season relationships and a confirmed series anchor when a provider has no parent mapping. Episode numbering and progress stay unchanged."
-msgstr "Koristi izričite veze između sezona i potvrđenu seriju kao uporište kada pružatelj nema podatak o pripadnosti seriji. Brojevi epizoda i napredak ostaju nepromijenjeni."
+msgid "Group seasons into their series when the addon doesn't. Numbering and progress stay the same."
+msgstr "Grupira sezone u njihovu seriju kada to dodatak ne radi. Brojevi epizoda i napredak ostaju isti."
 
 msgid "Inferred grouping"
 msgstr "Izvedeno grupiranje"
@@ -5659,8 +5659,8 @@ msgstr "Nastaviti od {}?"
 msgid "Spoiler protection"
 msgstr "Zaštita od spojlera"
 
-msgid "Hide unwatched episode titles, descriptions and artwork on this profile. Reveal an episode from its options."
-msgstr "Sakrij naslove, opise i slike neodgledanih epizoda na ovom profilu. Otkrij epizodu u njezinim opcijama."
+msgid "Hide titles, descriptions and artwork of unwatched episodes. Reveal one from its options."
+msgstr "Sakrij naslove, opise i slike neodgledanih epizoda. Otkrij epizodu u njezinim opcijama."
 
 msgid "Reveal episode spoilers"
 msgstr "Otkrij spojlere epizode"
@@ -5795,8 +5795,8 @@ msgstr "Uredite filtre"
 msgid "Include specials in progress"
 msgstr "Uključi specijalne epizode u napredak"
 
-msgid "Count specials toward show completion, next episodes and release reminders. Individual shows can override this."
-msgstr "Računaj specijalne epizode pri dovršavanju serije, odabiru sljedeće epizode i podsjetnicima na izdanja. Pojedine serije mogu imati drukčiji odabir."
+msgid "Count specials toward completion, next episodes and reminders. Each show can override this."
+msgstr "Računaj specijalne epizode u dovršenost, sljedeće epizode i podsjetnike. Svaka serija to može promijeniti."
 
 msgid "Progress options"
 msgstr "Opcije napretka"
@@ -5936,8 +5936,8 @@ msgstr "Sljedeće"
 msgid "Screen margins"
 msgstr "Rubovi zaslona"
 
-msgid "Keeps text and controls inside the picture on TVs that crop its edges. This choice applies only to this device."
-msgstr "Drži tekst i kontrole unutar slike na televizorima koji režu rubove. Ovaj izbor vrijedi samo za ovaj uređaj."
+msgid "Keeps text and controls inside the picture on TVs that crop the edges."
+msgstr "Drži tekst i kontrole unutar slike na televizorima koji režu rubove."
 
 msgid "Normal"
 msgstr "Normalno"
@@ -5978,8 +5978,8 @@ msgstr "Preuzmite"
 msgid "Card shape"
 msgstr "Oblik kartica"
 
-msgid "Show Continue Watching, New episodes and Upcoming as portrait posters or wide landscape stills."
-msgstr "Prikaži Nastavak gledanja, Nove epizode i Uskoro kao uspravne postere ili široke položene sličice."
+msgid "Continue Watching, New episodes and Upcoming as posters or wide stills."
+msgstr "Nastavak gledanja, Nove epizode i Uskoro kao posteri ili široke sličice."
 
 msgid "Portrait"
 msgstr "Uspravno"
@@ -6029,8 +6029,8 @@ msgstr "Prikaži slike epizoda na prijenosima i preuzetim epizodama. Isključite
 msgid "Episode artwork in Calendar"
 msgstr "Slike epizoda u Kalendaru"
 
-msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
-msgstr "Prikaži slike objavljenih epizoda u Kalendaru. Nadolazeće epizode i one zaštićene od spojlera zadržavaju poster serije."
+msgid "Images of released episodes. Upcoming and spoiler-protected ones keep the poster."
+msgstr "Slike objavljenih epizoda. Nadolazeće i one zaštićene od spojlera zadržavaju poster."
 
 msgid "Ready to watch"
 msgstr "Spremno za gledanje"
@@ -6065,14 +6065,14 @@ msgstr "Istaknuti katalozi"
 msgid "Title in progress"
 msgstr "Naslov u tijeku"
 
-msgid "Show the featured catalogs below or the title you are watching at the top of Home. When one has nothing to show, the other takes its place."
-msgstr "Na vrhu početne stranice prikaži istaknute kataloge u nastavku ili naslov koji gledate. Kad jedan nema što prikazati, prikazuje se drugi."
+msgid "Featured catalogs or the title you're watching. If one is empty, the other shows."
+msgstr "Istaknuti katalozi ili naslov koji gledate. Ako je jedno prazno, prikazuje se drugo."
 
 msgid "Reduce effects"
 msgstr "Smanji efekte"
 
-msgid "Swaps artwork without fades and drops shadows, focus zoom and scrolling motion for smoother navigation on slower devices. Automatic turns this on for low-memory Android devices. This choice applies only to this device."
-msgstr "Mijenja slike bez prijelaza te uklanja sjene, uvećanje fokusa i animirano pomicanje za glađe kretanje na sporijim uređajima. Automatski se uključuje na Android uređajima s malo memorije. Ovaj izbor vrijedi samo za ovaj uređaj."
+msgid "Less motion and no shadows, for smoother navigation on slower devices. Automatic turns it on for low-memory Android devices."
+msgstr "Manje animacija i bez sjena, za glađe kretanje na sporijim uređajima. Automatski se uključuje na Android uređajima s malo memorije."
 msgid "Keep watching"
 msgstr "Nastavi gledati"
 
@@ -6142,8 +6142,8 @@ msgstr "Sljedeća za {} s"
 msgid "Search online…"
 msgstr "Pretraži na mreži…"
 
-msgid "Show the episode's image while a stream loads, on the next-episode card and in the watch party. Turn off to keep the show poster while loading."
-msgstr "Prikaži sliku epizode dok se izvor učitava, na kartici sljedeće epizode i u zajedničkom gledanju. Isključite za poster serije tijekom učitavanja."
+msgid "The episode's image while a stream loads, instead of the show poster."
+msgstr "Slika epizode dok se izvor učitava, umjesto postera serije."
 msgid "Already use Nova on another device?"
 msgstr "Već koristite Novu na drugom uređaju?"
 
@@ -6376,8 +6376,8 @@ msgstr "Oznaka: naslovi zadržavaju svoj status i prikazuju se i pod ovim filtro
 msgid "Show next episode under posters"
 msgstr "Prikaži sljedeću epizodu ispod postera"
 
-msgid "One line under each poster: where to resume, new episodes or the next air date. When off, posters show the year and type."
-msgstr "Jedan redak ispod svakog postera: gdje nastaviti, nove epizode ili datum sljedeće epizode. Kad je isključeno, prikazuju se godina i vrsta."
+msgid "Where to resume, new episodes or the next air date. Off shows the year and type."
+msgstr "Gdje nastaviti, nove epizode ili datum sljedeće epizode. Isključeno prikazuje godinu i vrstu."
 
 msgid "Download for this profile"
 msgstr "Preuzimaj za ovaj profil"

@@ -74,19 +74,19 @@ i-slint-compiler = { path = "vendor/i-slint-compiler" }
 librqbit-utp = { git = "https://github.com/ikatson/librqbit-utp", rev = "f19f77e38562e7e373bc58bbbb20b68e58c71fef" }
 
 [workspace.dependencies]
-nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
+nova-sync = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
 # Shared kit crates; local development aliases opt into the sibling checkout.
-nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-addons = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899", default-features = false }
-nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
-nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "09113f02e3b86ac9fb4c8d73163136f042d8d899" }
+nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+addons = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5", default-features = false }
+nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-storage = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-net = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-backup = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-android = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
+nova-update = { git = "https://github.com/misobarisic/nova-kit", rev = "a6b3b4df9b3d1a79825a7f8ec9ddaa8e7f8449a5" }
 
 # Slint GUI toolkit: single source of truth for the version. Crates opt into
 # backend/renderer features through the root package; avoid Slint's default
