@@ -12,6 +12,8 @@ export struct CompletionDestination {
 export struct DetailActionRow {
     title: string, subtitle: string, target: string,
     poster: image, is_loaded: bool,
+    /// Similar titles: already saved in the library.
+    in_library: bool,
 }
 /// A short fact chip ("Dub EN · to E8", "Subs EN · HR"); `accent` marks a dub.
 export struct AudioChip {

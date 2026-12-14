@@ -30,6 +30,8 @@ pub(super) struct RelatedDetailReturn {
     selected_index: i32,
     child_token: Arc<()>,
     expanded: [bool; 3],
+    // The Detail tab the title was left on (More like this, Episodes, ...).
+    tab: i32,
 }
 
 fn clean(value: &str) -> String {
@@ -298,9 +300,10 @@ impl Bridge {
         content.set_synopsis_expanded(previous.expanded[0]);
         content.set_hero_expanded(previous.expanded[1]);
         content.set_trailers_expanded(previous.expanded[2]);
-        // Similar cards live in Overview; preserve its mounted body until
-        // layout has consumed the restored models before restoring the offset.
-        app.set_detail_tab(0);
+        // Return to the tab the similar title was picked from (More like
+        // this on phones); its body stays mounted until layout has consumed
+        // the restored models before restoring the offset.
+        app.set_detail_tab(previous.tab);
         self.load_detail_similar();
         self.load_detail_age_rating();
         let bridge = self.clone();
@@ -422,6 +425,10 @@ impl Bridge {
                                 .into(),
                             is_loaded: pixels.is_some(),
                             poster: pixels.map(Image::from_rgba8).unwrap_or_default(),
+                            in_library: state
+                                .entries
+                                .iter()
+                                .any(|e| e.id == preview.id && e.type_ == preview.type_),
                         }
                     })
                     .collect::<Vec<_>>(),
@@ -546,6 +553,7 @@ impl Bridge {
                         content.get_trailers_expanded(),
                     ];
                     let selected_index = app.get_selected_index();
+                    let tab = app.get_detail_tab();
                     self.open_preview_inner(preview, 0, false, None, false, true);
                     app.set_detail_tab(0);
                     self.load_detail_similar();
@@ -562,6 +570,7 @@ impl Bridge {
                             selected_index,
                             child_token,
                             expanded,
+                            tab,
                         });
                     }
                     // Related picks reuse the mounted Detail shell. Return to
@@ -570,6 +579,27 @@ impl Bridge {
                     (*app)
                         .global::<nova_ui_shared::DetailContent>()
                         .invoke_scroll_list_to_top(-1_000_000.0);
+                }
+            }
+            // The similar title's card menu: save it, or mark it watched,
+            // without leaving this title.
+            3 | 4 => {
+                let Some(preview) = details
+                    .related
+                    .iter()
+                    .find(|preview| {
+                        serde_json::to_string(&(&preview.type_, &preview.id))
+                            .is_ok_and(|key| key == target)
+                    })
+                    .cloned()
+                else {
+                    return;
+                };
+                if kind == 3 {
+                    self.add_preview_to_library(&preview);
+                    self.publish_detail_extras();
+                } else {
+                    self.watch_history_action(&preview.type_, &preview.id, 4);
                 }
             }
             _ => {}

@@ -1,8 +1,9 @@
 import { DetailInfo, DetailActionRow, DetailContent, Theme, InterfaceStyle, Anim } from "@NovaUiShared";
 import { PillButton } from "settings-controls.slint";
-import { IcPlay, IcChevronRight } from "icons.slint";
+import { IcPlay, IcChevronRight, IcCheck } from "icons.slint";
 import { NvFocusRing } from "nv-controls.slint";
 import { TvFocus } from "tv-focus.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 
 component DetailActionTile inherits Rectangle {
     in property <DetailActionRow> entry;
@@ -89,7 +90,12 @@ component DetailPeople inherits Rectangle {
 
 component DetailRelatedPosterCard inherits Rectangle {
     in property <DetailActionRow> entry;
+    // Touch platforms open the card menu with a stationary hold; a
+    // right-click opens it everywhere (as on Home and Library cards).
+    in property <bool> touch_menus: false;
     callback picked();
+    // Window coordinates of the press, for a menu grown from it.
+    callback menu_requested(length, length);
     height: self.width * 1.5 + (InterfaceStyle.tv ? 88px : 64px);
     min-width: 0px;
     border-radius: Theme.card_corner_radius;
@@ -100,8 +106,18 @@ component DetailRelatedPosterCard inherits Rectangle {
     art := Rectangle {
         x: 1px; y: 1px; width: parent.width - 2px; height: parent.width * 1.5;
         background: Theme.current.home_artwork_placeholder;
-        if root.entry.is_loaded: Image { source: root.entry.poster; width: 100%; height: 100%; image-fit: cover; }
+        FadeInImage { source: root.entry.is_loaded ? root.entry.poster : @image-url(""); width: 100%; height: 100%; image-fit: cover; }
         if !root.entry.is_loaded: IcPlay { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 30px; height: 30px; fill: Theme.current.text_disabled; }
+        // Already in the library: a small check badge, like the TV hero's.
+        if root.entry.in_library: Rectangle {
+            x: 8px; y: 8px;
+            width: InterfaceStyle.tv ? 32px : 24px; height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.current.accent;
+            border-width: 1px; border-color: Theme.current.artwork_canvas.with-alpha(0.5);
+            accessible-role: image; accessible-label: @tr("In library");
+            IcCheck { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: parent.width * 0.66; height: self.width; fill: #ffffff; }
+        }
     }
     title := Text {
         x: 10px; y: art.height + 8px; width: parent.width - 20px;
@@ -124,10 +140,21 @@ component DetailRelatedPosterCard inherits Rectangle {
     touch := TouchArea {
         accessible-role: button; accessible-label: root.entry.title;
         property <bool> dragged: false;
+        property <bool> menu_suppress: false;
         mouse-cursor: pointer;
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down { touch.dragged = false; }
-            if event.kind == PointerEventKind.cancel { touch.dragged = true; }
+            if event.kind == PointerEventKind.down {
+                touch.dragged = false;
+                touch.menu_suppress = false;
+                if root.touch_menus && event.button == PointerEventButton.left { hold_t.stop(); hold_t.start(); }
+            }
+            if event.kind == PointerEventKind.cancel { touch.dragged = true; hold_t.stop(); }
+            if event.kind == PointerEventKind.up {
+                hold_t.stop();
+                if event.button == PointerEventButton.right {
+                    root.menu_requested(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
+                }
+            }
         }
         // A page scroll can release over the same card without the Flickable
         // claiming it. Travel must suppress that pending click too.
@@ -135,10 +162,23 @@ component DetailRelatedPosterCard inherits Rectangle {
             if Math.abs(touch.mouse-x - touch.pressed-x)
                 + Math.abs(touch.mouse-y - touch.pressed-y) > 12px {
                 touch.dragged = true;
+                hold_t.stop();
             }
         }
         clicked => {
-            if !touch.dragged { focus.focus(); root.picked(); }
+            hold_t.stop();
+            if !touch.dragged && !touch.menu_suppress { focus.focus(); root.picked(); }
+            touch.menu_suppress = false;
+        }
+    }
+    // A 600ms stationary hold opens the menu (the Library cards' timing);
+    // the release that follows must not open the title too.
+    hold_t := Timer {
+        interval: 600ms; running: false;
+        triggered => {
+            self.stop();
+            touch.menu_suppress = true;
+            root.menu_requested(touch.absolute-position.x + touch.pressed-x, touch.absolute-position.y + touch.pressed-y);
         }
     }
 }
@@ -151,7 +191,9 @@ component DetailRelatedPoster inherits Rectangle {
     // cards (TvFocus.card-scale is 1.0 under Reduce effects) and wears the
     // shared ring outside the clipped card.
     in property <bool> tv_focused: false;
+    in property <bool> touch_menus: false;
     callback picked();
+    callback menu_requested(length, length);
     callback reveal_focus(length, length);
     changed tv_focused => { if self.tv_focused { root.reveal_focus(self.absolute-position.y, self.height); } }
     height: self.width * 1.5 + (InterfaceStyle.tv ? 88px : 64px);
@@ -165,7 +207,9 @@ component DetailRelatedPoster inherits Rectangle {
         animate opacity { duration: root.reveal ? Anim.transition_fade : 0ms; delay: root.reveal ? root.reveal-delay : 0ms; }
         animate y { duration: root.reveal ? Anim.transition_slide : 0ms; delay: root.reveal ? root.reveal-delay : 0ms; }
         entry: root.entry;
+        touch_menus: root.touch_menus;
         picked => { root.picked(); }
+        menu_requested(x, y) => { root.menu_requested(x, y); }
     }
     if root.tv_focused: NvFocusRing { visible-focus: true; radius: Theme.card_corner_radius; target-width: root.width; target-height: root.height; }
 }
@@ -203,6 +247,10 @@ export component DetailExtrasPanel inherits Rectangle {
         triggered => { self.stop(); root.related_revealed = true; }
     }
     callback picked(int,string);
+    in property <bool> touch_menus: false;
+    // A similar title's menu: its index in `info.related` and the window
+    // point to grow from.
+    callback related_menu(int, length, length);
     property <bool> trailers_expanded <=> DetailContent.trailers_expanded;
     // TV lists every trailer: the D-pad walks them instead of a More stop.
     property <float> trailer_reveal: root.trailers_expanded || InterfaceStyle.tv ? 1.0 : 0.0;
@@ -283,7 +331,9 @@ export component DetailExtrasPanel inherits Rectangle {
                     reveal_focus(y, h) => { root.reveal(y, h); }
                     reveal: root.related_revealed || !Anim.enabled || !Anim.transitions;
                     reveal-delay: Anim.enabled && Anim.transitions ? Math.min(i, 12) * 30ms : 0ms;
+                    touch_menus: root.touch_menus;
                     picked => { root.picked(2, title.target); }
+                    menu_requested(x, y) => { root.related_menu(i, x, y); }
                 }
             }
             if root.info.related_tmdb: Text {
