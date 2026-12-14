@@ -17,7 +17,7 @@ import { ArtworkScrim } from "artwork-scrim.slint";
 import { Effects } from "@NovaUiShared";
 
 import { TvFocus, TvLegend } from "tv-focus.slint";
-import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcSearch, IcAdd, IcCheck, IcHistory, IcExplore } from "icons.slint";
+import { IcChevronLeft, IcChevronRight, IcPlay, IcStarBorder, IcSchedule, IcDisplay, IcAdd, IcCheck, IcHistory, IcExplore } from "icons.slint";
 import { EmptyState } from "empty-state.slint";
 
 // Small "Next up" pill pinned to a Continue card's poster top-right. Shown
@@ -2154,7 +2154,7 @@ export component HomePage {
             return true;
         }
         let index = root.view >= 3 ? root.catalog_sections[root.view - 3].first_card + root.kb_idx : root.kb_idx;
-        if ((root.view >= 3 || (root.view == 0 && root.kb_zone == 3))
+        if (((root.view >= 3 && root.kb_idx < root.catalog_sections[root.view - 3].card_count) || (root.view == 0 && root.kb_zone == 3))
             && index >= 0 && index < root.catalog_cards.length
             && (root.catalog_cards[index].history_action != "" || root.catalog_cards[index].recommendation)) {
             root.open_history_menu(root.catalog_cards[index]);
@@ -2330,10 +2330,14 @@ export component HomePage {
 
     // Number of cards in the list the keyboard cursor is on (Continue on the
     // landing, whichever grid the subpage shows).
+    // The Watch history See all grid ends with the same "View all history"
+    // tile as the Home row, so the full history is reachable from both.
+    property <bool> grid_history_tile: root.view >= 3 && root.view - 3 < root.catalog_sections.length
+        && root.catalog_sections[root.view - 3].is_history && root.history_archive_cards.length > 0;
     function active_len() -> int {
         if (root.view == -4) { return root.history_archive_cards.length; }
         if (root.view >= 3) {
-            return root.catalog_sections[root.view - 3].card_count;
+            return root.catalog_sections[root.view - 3].card_count + (root.grid_history_tile ? 1 : 0);
         }
         if (root.view == 0 && root.kb_zone == 3) {
             return root.catalog_cards.length;
@@ -2375,9 +2379,10 @@ export component HomePage {
 
     function kb_up() {
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, -1, false); return; }
-        if root.kb_zone == 9 { if !InterfaceStyle.tv { root.kb_zone = 8; } return; }
-        if root.view == 0 && root.kb_zone == 0 { root.kb_zone = 8; return; }
-        if root.kb_zone == 8 { root.kb_zone = 0; return; }
+        // Up from the top row reaches the cast button (Home has no search of
+        // its own: Discover is one tab away).
+        if root.kb_zone == 9 { if !InterfaceStyle.tv && CastBridge.available { root.kb_zone = 7; } return; }
+        if root.view == 0 && root.kb_zone == 0 { if CastBridge.available { root.kb_zone = 7; } return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_open_rail(); return; }
         if (root.view == 2 && root.cal_open) {
             // Calendar: a week back.
@@ -2394,8 +2399,7 @@ export component HomePage {
     function kb_down() {
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_nav = NavState.step(root.kb_nav, 1, false); return; }
         if root.kb_zone == 9 { if !InterfaceStyle.tv { root.kb_zone = 0; } return; }
-        if root.home_empty && (root.kb_zone == 8 || root.kb_zone == 7) { root.kb_zone = 9; root.empty_focus = 0; return; }
-        if root.kb_zone == 8 { root.kb_zone = 0; return; }
+        if root.home_empty && root.kb_zone == 7 { root.kb_zone = 9; root.empty_focus = 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0 && root.tv_has_hero) { root.kb_zone = 6; land_scroll.content-y = 0px; return; }
         if (root.view == 2 && root.cal_open) {
@@ -2632,7 +2636,6 @@ export component HomePage {
             if root.empty_focus > 0 { root.empty_focus = 0; } else if InterfaceStyle.tv { root.tv_open_rail(); }
             return;
         }
-        if root.kb_zone == 8 { root.kb_zone = CastBridge.available ? 7 : 0; return; }
         if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
             if (root.tv_featured_control == 0) { root.tv_open_rail(); } else { root.tv_featured_control = Math.max(0, root.tv_featured_control - 1); }
@@ -2682,8 +2685,7 @@ export component HomePage {
     function kb_right() {
         if root.kb_zone == 9 { root.empty_focus = 1; return; }
         if InterfaceStyle.tv && root.home_empty && root.kb_zone == 0 { root.kb_zone = 9; root.empty_focus = 0; return; }
-        if root.kb_zone == 8 { root.kb_zone = 0; return; }
-        if root.kb_zone == 7 { root.kb_zone = 8; return; }
+        if root.kb_zone == 7 { root.kb_zone = 0; return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) { root.tv_featured_control = Math.min(root.tv_resume ? 1 : root.featured_count > 1 ? 4 : 2, root.tv_featured_control + 1); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 0) { root.kb_zone = root.tv_rail_return == 0 ? 1 : root.tv_rail_return; root.kb_clamp_idx(); return; }
         if (root.view == 2 && root.cal_open) {
@@ -2737,7 +2739,6 @@ export component HomePage {
             if root.empty_focus == 0 { root.discover_picked(); } else { root.addons_picked(); }
             return;
         }
-        if root.kb_zone == 8 { root.search_picked(); return; }
         if root.kb_zone == 7 { CastBridge.show(); return; }
         if (InterfaceStyle.tv && root.view == 0 && root.kb_zone == 6) {
             root.tv_hero_press(root.tv_featured_control);
@@ -2748,7 +2749,10 @@ export component HomePage {
             root.upcoming_cal_activate();
         } else if (root.view != 0) {
             if (root.kb_idx >= 0 && root.kb_idx < root.active_len()) {
-                if (root.view >= 3) {
+                if (root.view >= 3 && root.grid_history_tile && root.kb_idx == root.catalog_sections[root.view - 3].card_count) {
+                    root.kb_active = false;
+                    root.open_subpage(-4);
+                } else if (root.view >= 3) {
                     root.catalog_card_picked(root.catalog_cards[root.catalog_sections[root.view - 3].first_card + root.kb_idx].flat_index);
                 } else if (root.view == -4) {
                     let entry = root.history_archive_cards[root.kb_idx];
@@ -4101,6 +4105,22 @@ export component HomePage {
                                                     root.catalog_card_picked(root.catalog_cards[root.catalog_sections[root.view - 3].first_card + i].flat_index);
                                                 }
                                             }
+                                            if root.grid_history_tile: HomeHistoryTile {
+                                                row: Math.floor(root.catalog_sections[root.view - 3].card_count / root.grid_cols);
+                                                col: Math.mod(root.catalog_sections[root.view - 3].card_count, root.grid_cols);
+                                                card-width: root.grid_item_width;
+                                                posters: [
+                                                    root.archive_poster(root.catalog_sections[root.view - 3].card_count, 0),
+                                                    root.archive_poster(root.catalog_sections[root.view - 3].card_count, 1),
+                                                    root.archive_poster(root.catalog_sections[root.view - 3].card_count, 2),
+                                                    root.archive_poster(root.catalog_sections[root.view - 3].card_count, 3),
+                                                ];
+                                                count: root.history_archive_cards.length;
+                                                touch_menus: root.touch_menus;
+                                                focused: root.kb_active && root.kb_zone == 1 && root.kb_idx == root.catalog_sections[root.view - 3].card_count;
+                                                pointer_pressed => { root.kb_active = false; }
+                                                picked => { root.kb_active = false; root.open_subpage(-4); }
+                                            }
                                         }
                                     }
 
@@ -4474,15 +4494,6 @@ export component HomePage {
             : root.kb_zone == 5 ? [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Back"), label: @tr("To start") }]
             : [{ key: @tr("OK"), label: @tr("Open") }, { key: @tr("Hold OK"), label: @tr("More options") }, { key: @tr("Back"), label: @tr("To start") }];
     }
-    if root.view == 0 && !InterfaceStyle.tv: PillButton {
-        width: 44px; height: 44px; label: "";
-        x: Math.max(0px, parent.width - self.width - 16px - root.safe-right);
-        y: root.safe-top + 12px;
-        focused: root.kb_active && root.kb_zone == 8;
-        accessible-label: @tr("Search Nova");
-        clicked => { root.search_picked(); }
-        IcSearch { x: 10px; y: 10px; width: 24px; height: 24px; fill: Theme.current.text_primary; }
-    }
-    if CastBridge.available: CastButton { focused: root.kb_active && root.kb_zone == 7; x: Math.max(0px, parent.width - self.width - (root.view == 0 ? 68px : 16px) - root.safe-right); y: root.safe-top + 12px; }
+    if CastBridge.available: CastButton { focused: root.kb_active && root.kb_zone == 7; x: Math.max(0px, parent.width - self.width - 16px - root.safe-right); y: root.safe-top + 12px; }
 
 }
