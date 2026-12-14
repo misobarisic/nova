@@ -1196,7 +1196,7 @@ component SettingsMenu inherits Rectangle {
                         MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             label: @tr("Take screenshot");
-                            icon: @image-url("../../assets/icons/player/ratio.svg");
+                            icon: @image-url("../../assets/icons/player/camera.svg");
                             enabled: root.screenshot_available;
                             focused: root.focused_idx == (root.player_chapters.length > 0 ? 3 : 2);
                             activate => { root.screenshot_requested(); }
@@ -2870,6 +2870,8 @@ export component PlayerOverlay {
                 root.settings_page = 2;
             }
             root.kb_menu = focused;
+        } else if root.tracks_direct && (root.settings_page == 2 || root.settings_page == 3) {
+            root.open_popup = 0;
         } else if (root.settings_page != 0) {
             let leaving = root.settings_page;
             root.subtitle_tools_origin = 0;
@@ -3072,22 +3074,13 @@ export component PlayerOverlay {
             if root.timeline_control_allowed && (!InterfaceStyle.tv || root.tv_can_seek()) { root.seek_relative(10); }
         } else if (root.kb_idx == 5) {
             if InterfaceStyle.tv { root.open_tv_tracks(); }
-            else if (root.open_popup == 2) {
-                root.open_popup = 0;
-            } else {
-                root.open_popup = 2;
-                root.tracks_popup_opened(2);
-            }
+            else { root.toggle_track_menu(2); }
         } else if (root.kb_idx == 6) {
-            if (root.open_popup == 1) {
-                root.open_popup = 0;
-            } else {
-                root.open_popup = 1;
-                root.tracks_popup_opened(1);
-            }
+            root.toggle_track_menu(1);
         } else if (root.kb_idx == 7) {
             // Gear: settings panel (subtitles/audio + Android/Windows/Linux decoder).
             root.speed_direct = false;
+            root.tracks_direct = false;
             root.subtitle_tools_origin = 0;
             root.settings_page = 0;
             root.open_popup = 4;
@@ -3313,11 +3306,12 @@ export component PlayerOverlay {
     }
     // The gear opens the Playback panel; a second press closes it.
     function toggle_playback_menu() {
-        if (root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2) {
+        if (root.open_popup == 4 && !root.speed_direct && !root.picture_direct && !root.tracks_direct && root.subtitle_tools_origin != 2) {
             root.open_popup = 0;
         } else {
             root.speed_direct = false;
             root.picture_direct = false;
+            root.tracks_direct = false;
             root.subtitle_tools_origin = 0;
             root.settings_page = 0;
             root.open_popup = 4;
@@ -3343,6 +3337,7 @@ export component PlayerOverlay {
         if root.open_popup == 4 && root.picture_direct { root.open_popup = 0; return; }
         root.picture_direct = true;
         root.speed_direct = false;
+        root.tracks_direct = false;
         root.subtitle_tools_origin = 0;
         root.settings_page = 12;
         root.kb_menu = 0;
@@ -3363,9 +3358,35 @@ export component PlayerOverlay {
         let i = PlayerOsdBridge.picture_scale;
         return i == 1 ? @tr("Fill screen (crop)") : i == 2 ? @tr("Stretch") : i == 3 ? @tr("Original size") : @tr("Fit to screen");
     }
+    // Subtitles (2) / audio (1) from their footer buttons. Desktop keeps the
+    // compact popup above the button; Android opens the gear's own Subtitles or
+    // Audio page instead, so both buttons show the same rows and the list gets
+    // the panel's full height on a short landscape phone.
+    private property <bool> tracks_direct: false;
+    function toggle_track_menu(kind: int) {
+        let page = kind == 2 ? 2 : 3;
+        if (root.open_popup == kind) || (root.open_popup == 4 && root.tracks_direct && root.settings_page == page) {
+            root.open_popup = 0;
+        } else if root.is_android {
+            root.speed_direct = false;
+            root.picture_direct = false;
+            root.subtitle_tools_origin = 0;
+            root.tracks_direct = true;
+            root.settings_page = page;
+            root.kb_menu = 0;
+            root.open_popup = 4;
+            root.tracks_popup_opened(kind);
+        } else {
+            root.open_popup = kind;
+            // Ask the backend to (re)enumerate tracks.
+            root.tracks_popup_opened(kind);
+        }
+        root.osd_mouse_moved();
+    }
     function open_speed_popup() {
         if root.open_popup == 4 && root.speed_direct { root.open_popup = 0; return; }
         root.picture_direct = false;
+        root.tracks_direct = false;
         root.speed_direct = true;
         root.subtitle_tools_origin = 0;
         root.settings_page = 4;
@@ -3603,7 +3624,7 @@ export component PlayerOverlay {
     // popup closes, even though the cursor was moving the whole time.
     // (Also resets the keyboard track-list index.)
     changed open_popup => {
-        if root.open_popup != 4 { root.speed_direct = false; root.picture_direct = false; }
+        if root.open_popup != 4 { root.speed_direct = false; root.picture_direct = false; root.tracks_direct = false; }
         root.focus_shell();
         // Popup teardown can destroy a pressed/hovered slider without running
         // its release handler. Reopening starts with a fresh scroll gesture.
@@ -5011,7 +5032,7 @@ export component PlayerOverlay {
                             base: Theme.current.player_control;
                             border-width: self.focused ? 2px : 1px;
                             border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
-                            active: root.open_popup == 2 || root.open_popup == 5 || (root.open_popup == 4 && (root.subtitle_tools_origin == 2 || root.subtitle_tools_origin == 5));
+                            active: root.open_popup == 2 || root.open_popup == 5 || (root.open_popup == 4 && (root.subtitle_tools_origin == 2 || root.subtitle_tools_origin == 5 || (root.tracks_direct && root.settings_page != 3)));
                             focused: root.kb_active && root.kb_idx == 5 && root.open_popup == 0;
                             property <length> anchor_right: self.absolute-position.x - root.absolute-position.x + self.width;
                             property <length> anchor_top: self.absolute-position.y - root.absolute-position.y;
@@ -5024,12 +5045,8 @@ export component PlayerOverlay {
                                 root.kb_idx = 5;
                                 if InterfaceStyle.tv {
                                     root.open_tv_tracks();
-                                } else if (root.open_popup == 2) {
-                                    root.open_popup = 0;
                                 } else {
-                                    root.open_popup = 2;
-                                    // Ask the backend to (re)enumerate tracks.
-                                    root.tracks_popup_opened(2);
+                                    root.toggle_track_menu(2);
                                 }
                             }
                             IcCaptions {
@@ -5078,19 +5095,13 @@ export component PlayerOverlay {
                             base: Theme.current.player_control;
                             border-width: self.focused ? 2px : 1px;
                             border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
-                            active: root.open_popup == 1;
+                            active: root.open_popup == 1 || (root.open_popup == 4 && root.tracks_direct && root.settings_page == 3);
                             focused: root.kb_active && root.kb_idx == 6 && root.open_popup == 0;
                             clicked => {
                                 if (!root.guard_osd_control()) { return; }
                                 root.kb_active = false;
                                 root.kb_idx = 6;
-                                if (root.open_popup == 1) {
-                                    root.open_popup = 0;
-                                } else {
-                                    root.open_popup = 1;
-                                    // Ask the backend to (re)enumerate tracks.
-                                    root.tracks_popup_opened(1);
-                                }
+                                root.toggle_track_menu(1);
                             }
                             IcMusic {
                                 x: (parent.width - self.width) / 2;
@@ -5172,7 +5183,7 @@ export component PlayerOverlay {
                         base: Theme.current.player_control;
                         border-width: self.focused ? 2px : 1px;
                         border-color: self.focused ? Theme.current.focus_ring : Theme.current.player_menu_border;
-                        active: root.open_popup == 4 && !root.speed_direct && !root.picture_direct && root.subtitle_tools_origin != 2;
+                        active: root.open_popup == 4 && !root.speed_direct && !root.picture_direct && !root.tracks_direct && root.subtitle_tools_origin != 2;
                         focused: root.kb_active && root.kb_idx == 7 && root.open_popup == 0;
                         clicked => {
                             if (!root.guard_osd_control()) { return; }
@@ -5389,15 +5400,19 @@ export component PlayerOverlay {
         // layouts the track pickers live here instead of the control row.
         if root.playback_started && root.open_popup == 4 && !root.tv_sheet_style: SettingsMenu {
             reveal_direct_subtitle_tool: root.subtitle_tools_origin == 2;
-            direct: root.speed_direct || root.picture_direct;
+            direct: root.speed_direct || root.picture_direct
+                || (root.tracks_direct && (root.settings_page == 2 || root.settings_page == 3));
             narrow: root.narrow;
             anchor_x: root.picture_direct ? root.picture_anchor_x
                 : root.speed_direct ? root.speed_anchor_x
-                : root.subtitle_tools_origin == 2 ? root.sub_anchor_x
+                // A direct card centres on its anchor: shift by half its 320px
+                // width so the tracks pages stay right-aligned like their tools.
+                : root.tracks_direct && (root.settings_page == 2 || root.settings_page == 3) ? root.sub_anchor_x - 160px
+                : root.subtitle_tools_origin == 2 || root.tracks_direct ? root.sub_anchor_x
                 : settings_gear.absolute-position.x - root.absolute-position.x + settings_gear.width;
             anchor_y: root.picture_direct ? root.picture_anchor_y
                 : root.speed_direct ? root.speed_anchor_y
-                : root.subtitle_tools_origin == 2 ? root.sub_anchor_y
+                : root.subtitle_tools_origin == 2 || root.tracks_direct ? root.sub_anchor_y
                 : settings_gear.absolute-position.y - root.absolute-position.y;
             safe_top: root.safe-top; safe_left: root.safe-left; safe_right: root.safe-right;
             page <=> root.settings_page;
