@@ -233,7 +233,9 @@ component TrackMenu inherits Rectangle {
     // divider. Pinned under the list while it still shows three rows; on a
     // short landscape phone they scroll with the list instead, so the tracks
     // get the card's whole height.
-    property <length> tools_h: 13px + (InterfaceStyle.tv ? 64px : 56px) + 6px;
+    // Measured from the tiles: on a phone their labels wrap ("Second /
+    // subtitles / Off"), and a fixed height clipped them at the card's edge.
+    property <length> tools_h: 13px + pinned_tools.preferred-height + 6px;
     property <length> row_h: InterfaceStyle.tv ? 64px : 50px;
     property <bool> pin_tools: root.with_off_row
         && root.max_h - root.header_h - root.search_h - root.tools_h >= 3 * root.row_h;
@@ -272,7 +274,9 @@ component TrackMenu inherits Rectangle {
     }
 
     // Subtitle tools pinned under the list (see `pin_tools`).
-    if root.pin_tools: VerticalLayout {
+    // Always built (hidden when not pinned) so `tools_h` can measure it.
+    VerticalLayout {
+        visible: root.pin_tools;
         x: 0px; y: root.header_h + root.search_h + menu_scroll.height;
         width: root.width; height: root.tools_h;
         padding-left: 6px; padding-right: 6px; padding-bottom: 6px;
@@ -281,8 +285,8 @@ component TrackMenu inherits Rectangle {
             height: 13px;
             Rectangle { x: 12px; y: 6px; width: parent.width - 24px; height: 1px; background: Theme.current.player_menu_border; }
         }
-        SubtitleShortcuts {
-            focused_idx: root.tools_focus;
+        pinned_tools := SubtitleShortcuts {
+            focused_idx: root.pin_tools ? root.tools_focus : -1;
             secondary_label: root.secondary_label;
             opened(page) => { root.subtitle_tool_requested(page); }
         }
