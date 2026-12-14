@@ -229,8 +229,18 @@ component TrackMenu inherits Rectangle {
             || t.codec.to-lowercase().starts-with(root.query);
     }
     width: Math.min(InterfaceStyle.tv ? 500px : 320px, self.max_w);
-    // Divider + two 50px tool rows + bottom padding.
-    property <length> footer_h: root.with_off_row ? 13px + 2 * (InterfaceStyle.tv ? 64px : 50px) + 6px : 0px;
+    // The subtitle tools: the gear page's two side-by-side shortcuts, under a
+    // divider. Pinned under the list while it still shows three rows; on a
+    // short landscape phone they scroll with the list instead, so the tracks
+    // get the card's whole height.
+    property <length> tools_h: 13px + (InterfaceStyle.tv ? 64px : 56px) + 6px;
+    property <length> row_h: InterfaceStyle.tv ? 64px : 50px;
+    property <bool> pin_tools: root.with_off_row
+        && root.max_h - root.header_h - root.search_h - root.tools_h >= 3 * root.row_h;
+    property <length> footer_h: root.pin_tools ? root.tools_h : 0px;
+    property <int> tools_focus: !root.kb_active ? -1
+        : root.focused_idx == root.tracks.length + 1 ? 0
+        : root.focused_idx == root.tracks.length + 2 ? 1 : -1;
     height: root.header_h + root.search_h + menu_scroll.height + root.footer_h;
     background: Theme.current.player_menu;
     border-radius: 16px;
@@ -261,30 +271,20 @@ component TrackMenu inherits Rectangle {
         placeholder-text: @tr("Filter subtitles");
     }
 
-    // Subtitle tools stay pinned under the list, however long it is.
-    if root.with_off_row: tools_footer := VerticalLayout {
+    // Subtitle tools pinned under the list (see `pin_tools`).
+    if root.pin_tools: VerticalLayout {
         x: 0px; y: root.header_h + root.search_h + menu_scroll.height;
-        width: root.width;
+        width: root.width; height: root.tools_h;
         padding-left: 6px; padding-right: 6px; padding-bottom: 6px;
         spacing: 0px;
         Rectangle {
             height: 13px;
             Rectangle { x: 12px; y: 6px; width: parent.width - 24px; height: 1px; background: Theme.current.player_menu_border; }
         }
-        MenuRow {
-            icon: @image-url("../../assets/icons/player/sliders-horizontal.svg");
-            label: @tr("Appearance & timing");
-            submenu: true;
-            focused: root.kb_active && root.focused_idx == root.tracks.length + 1;
-            activate => { root.subtitle_tool_requested(5); }
-        }
-        MenuRow {
-            icon: @image-url("../../assets/icons/player/languages.svg");
-            label: @tr("Second subtitles");
-            trailing: root.secondary_label != "" ? root.secondary_label : @tr("Off");
-            submenu: true;
-            focused: root.kb_active && root.focused_idx == root.tracks.length + 2;
-            activate => { root.subtitle_tool_requested(8); }
+        SubtitleShortcuts {
+            focused_idx: root.tools_focus;
+            secondary_label: root.secondary_label;
+            opened(page) => { root.subtitle_tool_requested(page); }
         }
     }
 
@@ -356,6 +356,20 @@ component TrackMenu inherits Rectangle {
                 }
             }
 
+            // Short cards: the tools follow the last track and scroll with it.
+            if root.with_off_row && !root.pin_tools: VerticalLayout {
+                spacing: 0px;
+                Rectangle {
+                    height: 13px;
+                    Rectangle { x: 12px; y: 6px; width: parent.width - 24px; height: 1px; background: Theme.current.player_menu_border; }
+                }
+                SubtitleShortcuts {
+                    focused_idx: root.tools_focus;
+                    secondary_label: root.secondary_label;
+                    opened(page) => { root.subtitle_tool_requested(page); }
+                    reveal(y, h) => { root.reveal_row(y, h); }
+                }
+            }
 
         }
     }
