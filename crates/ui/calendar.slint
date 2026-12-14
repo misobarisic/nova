@@ -703,45 +703,48 @@ export component CalendarPage inherits Rectangle {
                 }
             }
         }
-        if root.search-shown: SearchField {
-            init => { if root.search-open { self.focus_at_end(); } }
-            // Desktop keeps the preview's 320px field; phones span the row.
-            max-width: root.narrow ? 100000px : 320px;
-            height: 44px;
-            text <=> root.search; search-icon: true; roomy: true; placeholder-text: @tr("Search series");
-            edited(v) => { root.search = v; root.refreshed(); }
-        }
-        if root.narrow && root.nav-viewport-width >= 440px: HorizontalLayout {
-            spacing: 12px;
-            PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-            PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
-        }
-        if root.narrow && root.nav-viewport-width < 440px: PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-        if root.narrow && root.nav-viewport-width < 440px: PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
-        if root.narrow: PlannerPeriod { compact: true; show-today: !root.week-has-today; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
-        if !root.one_row && root.wide_header: HorizontalLayout {
-            height: 44px; spacing: 12px;
-            PlannerPeriod { lead: true; horizontal-stretch: 1; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
-            PlannerScope { width: 230px; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
-            PlannerViews { width: 240px; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-        }
-        if !root.wide_header && !root.narrow && !InterfaceStyle.tv: HorizontalLayout {
-            spacing: 12px;
-            PlannerViews { current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
-            PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
-        }
-        if !root.wide_header && !root.narrow && !InterfaceStyle.tv: PlannerPeriod { title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
-        // Phones: the week strip stays above the agenda in Week and Timeline
-        // (the preview's default phone look); picking a date re-anchors the
-        // Timeline there, so the list returns to its top.
-        if root.narrow && root.view != 0: HorizontalLayout {
-            spacing: 3px; height: 70px;
-            for item in root.week_cells: PlannerDay { item: item; compact: true; week: true; picked(day) => { root.day_picked(day); if root.view == 2 { releases-scroll.content-y = 0px; } } }
-        }
         releases-scroll := ScrollView {
             vertical-stretch: 1; content-width: self.visible-width; mouse-drag-pan-enabled: true;
             VerticalLayout {
                 alignment: start; spacing: 12px;
+                // Only the title row stays pinned: search, the view and scope
+                // toggles, the period stepper and the phone week strip scroll
+                // away with the releases.
+                if root.search-shown: SearchField {
+                    init => { if root.search-open { self.focus_at_end(); } }
+                    // Desktop keeps the preview's 320px field; phones span the row.
+                    max-width: root.narrow ? 100000px : 320px;
+                    height: 44px;
+                    text <=> root.search; search-icon: true; roomy: true; placeholder-text: @tr("Search series");
+                    edited(v) => { root.search = v; root.refreshed(); }
+                }
+                if root.narrow && root.nav-viewport-width >= 440px: HorizontalLayout {
+                    spacing: 12px;
+                    PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+                    PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+                }
+                if root.narrow && root.nav-viewport-width < 440px: PlannerViews { two: true; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+                if root.narrow && root.nav-viewport-width < 440px: PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+                if root.narrow: PlannerPeriod { compact: true; show-today: !root.week-has-today; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+                if !root.one_row && root.wide_header: HorizontalLayout {
+                    height: 44px; spacing: 12px;
+                    PlannerPeriod { lead: true; horizontal-stretch: 1; title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+                    PlannerScope { width: 230px; all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+                    PlannerViews { width: 240px; current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+                }
+                if !root.wide_header && !root.narrow && !InterfaceStyle.tv: HorizontalLayout {
+                    spacing: 12px;
+                    PlannerViews { current: root.view; picked(v) => { root.view = v; root.refreshed(); } }
+                    PlannerScope { all: root.all; picked(v) => { root.all = v; root.refreshed(); } }
+                }
+                if !root.wide_header && !root.narrow && !InterfaceStyle.tv: PlannerPeriod { title: root.title; step(d) => { root.step(d); } today => { root.today(); } }
+                // Phones: the week strip stays above the agenda in Week and Timeline
+                // (the preview's default phone look); picking a date re-anchors the
+                // Timeline there, so the list returns to its top.
+                if root.narrow && root.view != 0: HorizontalLayout {
+                    spacing: 3px; height: 70px;
+                    for item in root.week_cells: PlannerDay { item: item; compact: true; week: true; picked(day) => { root.day_picked(day); if root.view == 2 { releases-scroll.content-y = 0px; } } }
+                }
                 if !InterfaceStyle.tv && root.view == 2 && root.has-earlier: PlannerButton {
                     label: @tr("Earlier releases"); picked => { root.load-earlier(); }
                 }
