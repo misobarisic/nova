@@ -8,9 +8,15 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:
+    # Python 3.10 (the ARM Linux release runner, Ubuntu 22.04) has no tomllib.
+    tomllib = None
 
 FEATURES = ('desktop', 'android', 'live-preview', 'update-check')
 REPOSITORY = 'https://github.com/misobarisic/nova/tree/main/'
@@ -20,8 +26,13 @@ KIT_REVISION = '{nova-kit-rev}'
 
 
 def kit_revision(root):
-    manifest = tomllib.loads((Path(root) / 'Cargo.toml').read_text())
-    return manifest['workspace']['dependencies']['nova-sync']['rev']
+    text = (Path(root) / 'Cargo.toml').read_text()
+    if tomllib is not None:
+        return tomllib.loads(text)['workspace']['dependencies']['nova-sync']['rev']
+    match = re.search(r'^nova-sync\s*=\s*\{[^}]*\brev\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if match is None:
+        sys.exit('source catalog: no nova-sync rev in Cargo.toml')
+    return match.group(1)
 
 
 def expand_static(static, root):
