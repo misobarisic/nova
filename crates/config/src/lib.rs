@@ -1268,6 +1268,10 @@ cache_settings_type! {
     /// Glide the navigation bar's selection marker between items.
     #[serde(default = "default_true")]
     pub anim_nav_slide: bool,
+    /// Ease in loaded artwork and refreshed details (Settings → Advanced);
+    /// off shows them at once.
+    #[serde(default = "default_true")]
+    pub anim_content: bool,
     /// Language of the user interface (Settings → Display). English is the
     /// source language, so an older settings blob without the field (or one
     /// naming a language this build does not bundle) reads as English.
@@ -1481,6 +1485,7 @@ impl Default for CacheSettings {
             anim_hover: true,
             anim_player: true,
             anim_nav_slide: true,
+            anim_content: true,
             language: Language::English,
             background_style: BackgroundStyle::default(),
             accent_color: AccentColor::default(),

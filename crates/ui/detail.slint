@@ -2,7 +2,7 @@ import { StatusMenu } from "status-menu.slint";
 import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme } from "@NovaUiShared";
 import { NvFocusRing, NvButton, NvChip } from "nv-controls.slint";
-import { CatalogGroupingBridge, DetailInfo, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
+import { CatalogGroupingBridge, DetailInfo, DetailActionRow, InterfaceStyle, Theme, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, CategoryRow, EpisodeRow, StreamRow, SeasonCard, SheetItem, Anim } from "@NovaUiShared";
 
 import { OfflineBridge, QueueBridge, DetailContent, DetailBridge, CalendarBridge } from "@NovaUiShared";
 import { TitleArtwork } from "title-artwork.slint";
@@ -18,6 +18,7 @@ import { Effects } from "@NovaUiShared";
 import { MenuSheet } from "menusheet.slint";
 import { ChoiceDialog } from "@NovaUiBase/choice-dialog.slint";
 import { TitleMenu, CardMenu } from "title-menu.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TrackingButton } from "tracking-controls.slint";
 import { IcPlay, IcBookmark, IcAdd, IcMoreHoriz, IcSync, IcCheck, IcChevronLeft, IcChevronRight, IcSchedule, IcSearch, IcClose, IcTag, IcHistory } from "icons.slint";
 
@@ -42,6 +43,42 @@ component ContentEntrance inherits Rectangle {
     // Mount the new body at its actual size before fading it in. No outgoing
     // tree is retained and navigation/focus remain immediate.
     reveal := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.ready = true; } }
+}
+
+// A same-title refresh (the cached header giving way to the addon's full
+// metadata, a logo arriving late): the changed part fades back in over
+// Anim.content_fade, ease-out, instead of snapping. A new title or Back
+// restoration stays instant, and so does everything with Settings →
+// Advanced → Fade in loaded content off.
+component RefreshFade inherits Rectangle {
+    width: 0px; height: 0px; visible: false;
+    // What the part shows; a change triggers the settle.
+    in property <string> key;
+    // The title on screen; a change here is a new page, not a refresh.
+    in property <string> scope;
+    in property <float> from: 0.0;
+    private property <string> settled_scope;
+    private property <bool> motion: Anim.content_fade > 0ms;
+    private property <bool> easing_in: false;
+    out property <float> mix: 1.0;
+    animate mix { duration: root.easing_in ? Anim.content_fade : 0ms; easing: ease-out; }
+    init => { root.settled_scope = root.scope; }
+    changed key => {
+        if root.motion && root.scope != "" && root.scope == root.settled_scope && !DetailContent.restoring_navigation {
+            root.easing_in = false;
+            root.mix = root.from;
+            settle.restart();
+        }
+        root.settled_scope = root.scope;
+    }
+    changed scope => {
+        // Leaving the old title: finish at once so nothing half-faded carries over.
+        settle.stop();
+        root.easing_in = false;
+        root.mix = 1.0;
+    }
+    // One frame at the dipped value, then ease back.
+    settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.easing_in = true; root.mix = 1.0; } }
 }
 
 // Phone hero action: an icon disc over a short label (Detail C). The caller
@@ -338,11 +375,46 @@ export component DetailPage {
     // seasons and episodes, then the Overview extras below them.
     function lead_with_episodes() {
         root.hero_trailer_focused = false;
-        if (!root.is_movie && root.selected_title != "" && root.detail_tab == 0) { root.detail_tab = 3; }
+        // Back from a similar title restores the tab it was left on.
+        if (!root.is_movie && root.selected_title != "" && root.detail_tab == 0 && !DetailContent.restoring_navigation) { root.detail_tab = 3; }
     }
     changed opened => { root.lead_with_episodes(); }
     init => { root.lead_with_episodes(); }
     body_fade := ContentEntrance { revision: root.detail_tab; }
+    // Same-title metadata refreshes settle in rather than snap (RefreshFade).
+    title_fade := RefreshFade { scope: root.opened; key: root.selected_title + "|" + root.selected_logo.width; }
+    meta_fade := RefreshFade {
+        scope: root.opened;
+        key: root.selected_year + "|" + root.selected_genre_list.length + "|" + (root.selected_genre_list.length > 0 ? root.selected_genre_list[0] : "");
+    }
+    description_fade := RefreshFade { scope: root.opened; key: root.selected_description; from: 0.2; }
+    // Backdrop crossfade: the outgoing art stays underneath while the new one
+    // fades in over it, for a late backdrop replacing the poster or a sharper
+    // copy replacing a cached one.
+    property <image> art_now: page.blurred && DetailContent.backdrop_feathered.width > 0 ? DetailContent.backdrop_feathered
+        : root.selected_backdrop.width > 0 ? root.selected_backdrop : root.selected_poster;
+    property <image> art_shown: root.art_now;
+    property <image> art_prev;
+    property <bool> art_fading: false;
+    property <float> art_mix: 1.0;
+    animate art_mix { duration: root.art_fading ? Anim.content_crossfade : 0ms; easing: ease-out; }
+    changed art_now => {
+        if Anim.content_crossfade > 0ms && !DetailContent.restoring_navigation && root.art_shown.width > 0
+            && root.opened == root.art_scope {
+            root.art_prev = root.art_shown;
+            root.art_fading = false;
+            root.art_mix = 0.0;
+            art_settle.restart();
+        } else {
+            art_settle.stop();
+            root.art_fading = false;
+            root.art_mix = 1.0;
+        }
+        root.art_shown = root.art_now;
+        root.art_scope = root.opened;
+    }
+    property <string> art_scope: root.opened;
+    art_settle := Timer { interval: 16ms; running: false; triggered => { self.stop(); root.art_fading = true; root.art_mix = 1.0; } }
     in-out property <string> episode_filter: "";
     in-out property <bool> in_library: false;
     in property <int> library_save_request: 0;
@@ -494,6 +566,8 @@ export component DetailPage {
             }
         }
         if (root.in_library && root.kb_zone <= 2) { root.open_library_menu(); return true; }
+        // Hold OK on a similar title.
+        if (root.kb_zone == 4 && root.kb_xs == 4) { root.open_related_menu(root.kb_xi, false, 0px, 0px); return true; }
         return false;
     }
 
@@ -1195,6 +1269,26 @@ export component DetailPage {
         nav_scope.focus();
     }
 
+    // Similar title menu (menu_kind 7). Actions reuse detail_extra_picked's
+    // kinds: 2 open, 3 add to library, 4 mark watched.
+    function open_related_menu(idx: int, anchored: bool, x: length, y: length) {
+        if idx < 0 || idx >= root.selected_details.related.length { return; }
+        DetailContent.menu_anchored = anchored;
+        DetailContent.menu_anchor_x = x;
+        DetailContent.menu_anchor_y = y;
+        root.menu_idx = idx;
+        root.menu_flag = root.selected_details.related[idx].in_library;
+        root.menu_kind = 7;
+    }
+    function related_menu_picked(kind: int) {
+        let idx = root.menu_idx;
+        root.close_menu();
+        if idx >= 0 && idx < root.selected_details.related.length {
+            if kind == 2 { root.kb_active = false; }
+            root.detail_extra_picked(kind, root.selected_details.related[idx].target);
+        }
+    }
+
     function close_menu() {
         let restore_keyboard = root.menu_kind == 3 || root.menu_kind == 4;
         root.menu_kind = -1;
@@ -1276,17 +1370,25 @@ export component DetailPage {
             // scrims protect text while preserving the bright upper-right artwork.
             // Square masks with baked palette colours avoid thin-texture sampling
             // and offscreen colorization artifacts on resize or page recreation.
+            if root.art_mix < 1: Image {
+                x: 0px;
+                y: backdrop_art.y;
+                source: root.art_prev;
+                image-fit: cover;
+                width: 100%;
+                height: root.backdrop_height;
+                opacity: 1 - page.backdrop_fade;
+            }
             backdrop_art := Image {
                 x: 0px;
                 // A small parallax lift, capped so the backdrop cannot slide
                 // away while the user browses long episode or stream lists.
                 y: Math.max(root.narrow ? -56px : -80px, Math.min(0px, det_scroll.content-y * 0.12));
-                source: page.blurred && DetailContent.backdrop_feathered.width > 0 ? DetailContent.backdrop_feathered
-                    : root.selected_backdrop.width > 0 ? root.selected_backdrop : root.selected_poster;
+                source: root.art_shown;
                 image-fit: cover;
                 width: 100%;
                 height: root.backdrop_height;
-                opacity: 1 - page.backdrop_fade;
+                opacity: (1 - page.backdrop_fade) * root.art_mix;
             }
             if !page.blurred: ArtworkScrim {
                 x: 0px;
@@ -1666,7 +1768,7 @@ export component DetailPage {
                                         background: Theme.current.season_card;
                                         border-width: 1px;
                                         border-color: Theme.current.border_overlay;
-                                        Image {
+                                        FadeInImage {
                                             width: 100%; height: 100%;
                                             source: root.selected_poster;
                                             image-fit: cover;
@@ -1676,6 +1778,7 @@ export component DetailPage {
                                         alignment: root.compact_hero ? end : start;
                                         spacing: 6px;
                                         detail_title := TitleArtwork {
+                                            opacity: title_fade.mix;
                                             title: root.selected_title; logo: root.selected_logo;
                                             reserve-logo-space: !root.compact_hero;
                                             title-alignment: root.compact_hero ? 0 : root.narrow ? Theme.hero_title_alignment : 0;
@@ -1688,6 +1791,7 @@ export component DetailPage {
                                         // break only between genres. Two lines until tapped,
                                         // then every genre, like the description below.
                                         if root.compact_hero: hero_meta := Rectangle {
+                                            opacity: meta_fade.mix;
                                             property <length> folded: 35px;
                                             property <bool> can-expand: hero_meta_measure.preferred-height > self.folded + 1px;
                                             pure function name(i: int) -> string {
@@ -1736,6 +1840,7 @@ export component DetailPage {
                                     }
                                 }
                                 if !root.compact_hero && root.selected_year != "": Text {
+                                    opacity: meta_fade.mix;
                                     text: root.selected_year;
                                     color: Theme.current.text_hero_metadata;
                                     font-size: InterfaceStyle.tv ? 26px : (root.narrow ? 16px : 21px);
@@ -1762,6 +1867,7 @@ export component DetailPage {
                                         visible: i < genre_row.cap;
                                         padding-right: i < genre_row.cap && i < root.selected_genre_list.length - 1 ? 8px : 0px;
                                     Rectangle {
+                                        opacity: meta_fade.mix;
                                         horizontal-stretch: 0;
                                         height: InterfaceStyle.tv ? 44px : root.narrow ? 34px : 42px;
                                         min-width: 0px;
@@ -1784,6 +1890,7 @@ export component DetailPage {
                                     }
                                     }
                                     if self.more > 0: Rectangle {
+                                        opacity: meta_fade.mix;
                                         horizontal-stretch: 0;
                                         height: InterfaceStyle.tv ? 44px : root.narrow ? 34px : 42px;
                                         min-width: self.preferred-width;
@@ -1814,6 +1921,7 @@ export component DetailPage {
                                     size: 1;
                                 }
                                 if root.selected_description != "": hero_description := Rectangle {
+                                    opacity: description_fade.mix;
                                     // Match the Synopsis card's full-text measurement
                                     // and animated viewport, using the hero's own width.
                                     // Three lines folded everywhere; a See all prompt below
@@ -2200,6 +2308,8 @@ export component DetailPage {
                                 tv_section: root.kb_active && root.kb_zone == 4 ? root.kb_xs : -1;
                                 tv_index: root.kb_xi;
                                 picked(kind,target) => { root.detail_extra_picked(kind,target); }
+                                touch_menus: root.touch_menus;
+                                related_menu(i, x, y) => { root.kb_active = false; root.open_related_menu(i, true, x, y); }
                                 reveal(y, h) => { root.kb_reveal(y, h); }
                             }
 
@@ -2306,6 +2416,47 @@ export component DetailPage {
             picked(id) => { root.episode_menu_picked(id.to-float()); }
             // Take keyboard focus back from the menu as it closes.
             dismissing => { nav_scope.focus(); }
+            closed => { root.close_menu(); }
+        }
+
+        // A similar title's menu (menu_kind 7): a hold or right-click on its
+        // More like this card, Hold OK on TV. Open, save it, or mark it
+        // watched without leaving this title.
+        if root.menu_kind == 7 && !InterfaceStyle.tv && root.menu_idx >= 0 && root.menu_idx < root.selected_details.related.length: CardMenu {
+            width: 100%; height: 100%;
+            property <DetailActionRow> entry: root.selected_details.related[root.menu_idx];
+            property <length> local-x: DetailContent.menu_anchored ? DetailContent.menu_anchor_x - self.absolute-position.x : self.width / 2 - 144px;
+            property <length> local-y: DetailContent.menu_anchored ? DetailContent.menu_anchor_y - self.absolute-position.y : self.height / 2 - 120px;
+            anchor-right: self.local-x + 288px;
+            anchor-bottom: self.local-y - 4px;
+            origin-x: DetailContent.menu_anchored ? self.local-x : self.width / 2;
+            safe-top: root.safe-top; safe-bottom: root.safe-bottom;
+            title: self.entry.title;
+            summary: self.entry.in_library ? (self.entry.subtitle != "" ? self.entry.subtitle + " · " : "") + @tr("In library") : self.entry.subtitle;
+            tiles: [
+                { id: "2", label: @tr("Open"), icon: "M8 5v14l11-7z", enabled: true },
+                { id: "3", label: self.entry.in_library ? @tr("In library") : @tr("Add to library"),
+                  icon: self.entry.in_library ? "M21 12a9 9 0 1 1-3-6.7M7 12l3 3 9-10" : "M12 5v14M5 12h14", enabled: !self.entry.in_library },
+            ];
+            rows: [
+                { id: "4", label: @tr("Mark as watched"), icon: "M2 12l4 4 8-9M10 16l1 1 9-10", enabled: true },
+            ];
+            picked(id) => { root.related_menu_picked(id.to-float()); }
+            dismissing => { nav_scope.focus(); }
+            closed => { root.close_menu(); }
+        }
+        MenuSheet {
+            open: root.menu_kind == 7 && InterfaceStyle.tv;
+            width: 100%; height: 100%;
+            safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+            max_h: root.height * 0.85;
+            sheet_title: root.menu_idx >= 0 && root.menu_idx < root.selected_details.related.length ? root.selected_details.related[root.menu_idx].title : "";
+            items: [
+                { label: @tr("Open"), enabled: true },
+                { label: root.menu_flag ? @tr("In library") : @tr("Add to library"), enabled: !root.menu_flag },
+                { label: @tr("Mark as watched"), enabled: true },
+            ];
+            picked(a) => { root.related_menu_picked(a + 2); }
             closed => { root.close_menu(); }
         }
         MenuSheet {

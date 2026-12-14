@@ -3,9 +3,10 @@ import { NvFocusRing } from "../ui/nv-controls.slint";
 import { PillButton } from "../ui/settings-controls.slint";
 import { EpisodePager } from "../ui/episode-pager.slint";
 import { SearchField } from "../ui/searchfield.slint";
-import { IcCheck, IcSearch, IcClose, IcDownload, IcSchedule } from "../ui/icons.slint";
+import { IcCheck, IcSearch, IcClose, IcDownload, IcSchedule, IcPlay } from "../ui/icons.slint";
 import { TvFocus } from "../ui/tv-focus.slint";
 import { TouchRail } from "../ui/touch-rail.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 
 // TV season picker (tv.html `.chip`): one row of fixed-width chips instead
 // of the art wall. The selected season wears the accent wash and a check;
@@ -316,9 +317,10 @@ component ClassicEpisodeCard inherits Rectangle {
     background: Theme.current.episode_card;
     border-radius: Theme.card_corner_radius;
 
-    if root.episode.has_thumb: Image {
+    // Kept mounted so a still that arrives late fades in (FadeInImage).
+    FadeInImage {
         width: 100%; height: 100%;
-        source: root.episode.thumb;
+        source: root.episode.has_thumb ? root.episode.thumb : @image-url("");
         image-fit: cover;
     }
     Image {
@@ -810,18 +812,18 @@ export component DetailEpisodesModule inherits Window {
                             border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i ? Theme.current.text_bright : Theme.current.accent;
                             animate border-width, border-color { duration: Anim.control_state; easing: ease-out; }
 
-                            if s.has_thumb: Image {
-                                source: s.thumb;
+                            FadeInImage {
+                                source: s.has_thumb ? s.thumb : @image-url("");
                                 image-fit: cover;
                                 width: 100%;
                                 height: 100%;
                             }
 
-                            if !s.has_thumb: Text {
-                                text: "🎬";
-                                font-size: 22px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            // No art yet: a quiet play mark, never an emoji.
+                            if !s.has_thumb: IcPlay {
+                                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                width: 26px; height: 26px;
+                                fill: Theme.current.text_disabled;
                             }
 
                             // Dim the art so the label
@@ -1218,9 +1220,9 @@ export component DetailEpisodesModule inherits Window {
                             clip: true;
                             border-radius: Theme.card_corner_radius;
                             background: Theme.current.episode_placeholder;
-                            if e.has_thumb: episode_artwork := Image {
+                            episode_artwork := FadeInImage {
                                 width: 100%; height: 100%;
-                                source: e.thumb;
+                                source: e.has_thumb ? e.thumb : @image-url("");
                                 image-fit: cover;
                             }
                             // Episode titles On the image: an eased black fade
