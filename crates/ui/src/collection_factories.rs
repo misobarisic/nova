@@ -14,6 +14,8 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
             on_more_picked => invoke_library_bridge_more_picked(),
             on_about_picked => invoke_library_bridge_about_picked(),
             on_library_filter_picked => invoke_library_bridge_library_filter_picked(arg0),
+            on_facet_toggled => invoke_library_bridge_facet_toggled(arg0, arg1),
+            on_facets_cleared => invoke_library_bridge_facets_cleared(),
             on_library_item_picked => invoke_library_bridge_library_item_picked(arg0),
             on_remove_library_item => invoke_library_bridge_remove_library_item(arg0),
             on_library_watch_action => invoke_library_bridge_library_watch_action(arg0, arg1),

@@ -1,0 +1,213 @@
+import { Theme, Anim, InterfaceStyle, Effects, LibraryFacetOption } from "@NovaUiShared";
+import { LibraryFilterChip } from "filter-chip.slint";
+import { PillButton } from "settings-controls.slint";
+
+// Library Filters: Show (all / series / movies), Genre and Year as wrapping
+// chips with counts. Narrow windows get a bottom sheet in thumb reach;
+// wider ones a popup under the Filters button, like the app's other menus.
+// Picks apply at once; the footer button only closes and says how many
+// titles are left.
+component FacetHeading inherits Text {
+    font-size: InterfaceStyle.tv ? 18px : 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: Theme.current.text_muted;
+}
+
+export component LibraryFilterSheet inherits Rectangle {
+    in property <bool> open: false;
+    // Bottom sheet instead of the anchored popup.
+    in property <bool> sheet: true;
+    // Window coordinates of the Filters button's bottom-left corner.
+    in property <length> anchor_x: 0px;
+    in property <length> anchor_y: 0px;
+    in property <length> safe-left: 0px;
+    in property <length> safe-right: 0px;
+    in property <length> safe-bottom: 0px;
+    in property <[LibraryFacetOption]> genre_options: [];
+    in property <[LibraryFacetOption]> year_options: [];
+    in property <int> kind: 0;
+    in property <[int]> kind_counts: [];
+    in property <int> shown: 0;
+    in property <bool> touch_feedback: false;
+    callback kind_picked(int);
+    callback toggled(int, string);
+    callback reset();
+    callback closed();
+
+    width: 100%;
+    height: 100%;
+    visible: root.open || root.retained;
+
+    private property <bool> retained: false;
+    private property <bool> revealed: false;
+    private property <bool> motion: Anim.enabled && Anim.transitions && !Effects.reduced;
+    private property <float> progress: root.revealed ? 1 : 0;
+    // Leaving is quicker than arriving, like MenuSheet.
+    animate progress { duration: root.motion ? (root.revealed ? 240ms : 160ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    function update_open() {
+        enter_t.stop();
+        exit_t.stop();
+        if root.open {
+            root.retained = true;
+            if root.motion { enter_t.start(); } else { root.revealed = true; }
+        } else {
+            root.revealed = false;
+            if root.motion && root.retained { exit_t.start(); } else { root.retained = false; }
+        }
+    }
+    init => { root.update_open(); }
+    changed open => { root.update_open(); }
+    enter_t := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.revealed = root.open; } }
+    exit_t := Timer { interval: 170ms; running: false; triggered => { self.stop(); root.retained = false; } }
+
+    private property <bool> has_genres: root.genre_options.length > 0;
+    private property <[string]> kind_labels: [@tr("All"), @tr("Series"), @tr("Movies")];
+    private property <length> panel_w: root.sheet
+        ? Math.min(560px, root.width - root.safe-left - root.safe-right - 16px)
+        : Math.min(400px, root.width - 24px);
+    private property <length> chrome_h: 64px + 76px + (root.sheet ? root.safe-bottom : 0px);
+    private property <length> popup_top: root.anchor_y - root.absolute-position.y + 8px;
+    private property <length> max_panel_h: root.sheet ? root.height * 0.82 : Math.max(240px, root.height - root.popup_top - 16px);
+    private property <length> panel_h: Math.min(root.max_panel_h, root.chrome_h + body.preferred-height);
+    private property <length> pos_x: root.sheet
+        ? (root.width - root.panel_w) / 2
+        : Math.clamp(root.anchor_x - root.absolute-position.x, 12px, Math.max(12px, root.width - root.panel_w - 12px));
+    private property <length> pos_y: root.sheet ? root.height - root.panel_h - 8px : root.popup_top;
+
+    Rectangle {
+        width: 100%; height: 100%;
+        background: Theme.current.scrim_shadow;
+        opacity: root.sheet ? root.progress : 0;
+    }
+    TouchArea {
+        width: 100%; height: 100%;
+        clicked => { if root.open { root.closed(); } }
+    }
+
+    panel := Rectangle {
+        x: root.pos_x;
+        y: root.pos_y + (root.sheet ? (1 - root.progress) * Math.min(root.panel_h, 120px) : -6px * (1 - root.progress));
+        width: root.panel_w;
+        height: root.panel_h;
+        background: Theme.current.popup;
+        border-radius: root.sheet ? 28px : 16px;
+        border-width: 1px;
+        border-color: Theme.current.border_soft;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-blur: Effects.reduced ? 0px : 24px;
+        drop-shadow-color: #00000070;
+        clip: true;
+        opacity: root.sheet ? 1 : root.progress;
+        transform-scale: root.sheet ? 1 : 0.98 + 0.02 * root.progress;
+        transform-origin: { x: 0px, y: 0px };
+        accessible-role: groupbox;
+        accessible-label: @tr("Filters");
+        // Taps on the panel never reach the backdrop.
+        TouchArea {}
+
+        if root.sheet: Rectangle {
+            x: (parent.width - 40px) / 2; y: 10px;
+            width: 40px; height: 4px; border-radius: 2px;
+            background: Theme.current.border_strong;
+        }
+        HorizontalLayout {
+            y: root.sheet ? 18px : 8px;
+            height: 46px;
+            padding-left: 20px; padding-right: 8px;
+            Text {
+                text: @tr("Filters");
+                font-size: InterfaceStyle.tv ? 26px : 20px;
+                font-weight: 800;
+                color: Theme.current.text_bright;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            reset_button := Rectangle {
+                width: reset_text.preferred-width + 24px;
+                border-radius: 22px;
+                background: reset_touch.has-hover ? Theme.current.control_hover : transparent;
+                accessible-role: button;
+                accessible-label: @tr("Reset filters");
+                accessible-action-default => { root.reset(); }
+                reset_text := Text {
+                    text: @tr("Reset");
+                    font-size: InterfaceStyle.tv ? 20px : 15px;
+                    font-weight: 600;
+                    color: Theme.current.accent;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                reset_touch := TouchArea { mouse-cursor: pointer; clicked => { root.reset(); } }
+            }
+        }
+
+        scroll := Flickable {
+            y: 64px;
+            width: 100%;
+            height: root.panel_h - root.chrome_h;
+            content-height: body.preferred-height;
+            interactive: self.content-height > self.height;
+            body := VerticalLayout {
+                width: scroll.width;
+                padding-left: 20px; padding-right: 20px; padding-bottom: 12px;
+                spacing: 10px;
+                FacetHeading { text: @tr("Show"); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    for label[i] in root.kind_labels: LibraryFilterChip {
+                        label: label;
+                        count: i < root.kind_counts.length ? "" + root.kind_counts[i] : "";
+                        selected: root.kind == i;
+                        touch_feedback: root.touch_feedback;
+                        picked => { root.kind_picked(i); }
+                    }
+                }
+                if root.has_genres: Rectangle { height: 4px; }
+                if root.has_genres: FacetHeading { text: @tr("Genre"); }
+                if root.has_genres: FlexboxLayout {
+                    spacing: 8px;
+                    for option in root.genre_options: LibraryFilterChip {
+                        label: option.label;
+                        count: "" + option.count;
+                        selected: option.selected;
+                        touch_feedback: root.touch_feedback;
+                        opacity: option.count == 0 && !option.selected ? 0.5 : 1;
+                        picked => { root.toggled(option.section, option.key); }
+                    }
+                }
+                Rectangle { height: 4px; }
+                FacetHeading { text: @tr("Year"); }
+                FlexboxLayout {
+                    spacing: 8px;
+                    for option in root.year_options: LibraryFilterChip {
+                        label: option.label;
+                        count: "" + option.count;
+                        selected: option.selected;
+                        touch_feedback: root.touch_feedback;
+                        opacity: option.count == 0 && !option.selected ? 0.5 : 1;
+                        picked => { root.toggled(option.section, option.key); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            y: root.panel_h - 76px - (root.sheet ? root.safe-bottom : 0px);
+            width: 100%; height: 1px;
+            background: Theme.current.border_soft;
+        }
+        HorizontalLayout {
+            y: root.panel_h - 75px - (root.sheet ? root.safe-bottom : 0px);
+            height: 75px;
+            padding: 12px;
+            PillButton {
+                primary: true;
+                roomy: true;
+                label: @tr("Show {n} title" | "Show {n} titles" % root.shown);
+                clicked => { root.closed(); }
+            }
+        }
+    }
+}

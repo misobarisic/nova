@@ -24,6 +24,9 @@ export component LibraryModule inherits Window {
         library_kind <=> LibraryBridge.library_kind;
         kind_counts <=> LibraryBridge.kind_counts;
         filter_counts <=> LibraryBridge.filter_counts;
+        genre_options <=> LibraryBridge.genre_options;
+        year_options <=> LibraryBridge.year_options;
+        facet_count <=> LibraryBridge.facet_count;
         query <=> LibraryBridge.query;
         sort_index <=> LibraryBridge.sort_index;
         sort_reversed <=> LibraryBridge.sort_reversed;
@@ -57,6 +60,8 @@ export component LibraryModule inherits Window {
         more_picked() => { LibraryBridge.more_picked(); }
         about_picked() => { LibraryBridge.about_picked(); }
         library_filter_picked(arg0) => { LibraryBridge.library_filter_picked(arg0); }
+        facet_toggled(arg0, arg1) => { LibraryBridge.facet_toggled(arg0, arg1); }
+        facets_cleared() => { LibraryBridge.facets_cleared(); }
         library_item_picked(arg0) => { if !LibraryBridge.view_loading { LibraryBridge.library_item_picked(arg0); } }
         remove_library_item(arg0) => { if !LibraryBridge.view_loading { LibraryBridge.remove_library_item(arg0); } }
         library_watch_action(arg0, arg1) => { if !LibraryBridge.view_loading { LibraryBridge.library_watch_action(arg0, arg1); } }

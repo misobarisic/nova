@@ -18,8 +18,8 @@ use std::time::Duration;
 use crate::download::DownloadJob;
 use crate::{
     AddonRow, AppWindow, CalCell, CategoryRow, ContinueRow, DownloadRow, EpisodeRow,
-    HomeCatalogCard, HomeCatalogRow, HomeCatalogSection, LicenseSource, MediaCard, SeasonCard,
-    SheetItem, StreamRow, SyncInvite, SyncPeer, UpcomingRow,
+    HomeCatalogCard, HomeCatalogRow, HomeCatalogSection, LibraryFacetOption, LicenseSource,
+    MediaCard, SeasonCard, SheetItem, StreamRow, SyncInvite, SyncPeer, UpcomingRow,
 };
 
 pub(crate) const OPEN_SOURCE_LICENSE_CATALOG_ZSTD: &[u8] =

@@ -71,6 +71,8 @@ pub(super) struct View {
     pub smart: Option<nova_config::SmartCollection>,
     /// Library type switch: 0 all, 1 series, 2 movies.
     pub kind: i32,
+    /// Filter sheet genre and decade picks.
+    pub facets: super::library::LibraryFacets,
 }
 
 impl View {
@@ -83,6 +85,7 @@ impl View {
             reversed: app.get_library_sort_reversed(),
             smart: bridge.selected_smart_collection(),
             kind: app.get_library_kind(),
+            facets: super::library::LibraryFacets::current(),
         })
     }
 }

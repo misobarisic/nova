@@ -1,4 +1,4 @@
-import { LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, MediaCard, CategoryRow, SheetItem, LicenseSource, DownloadEpisode, DownloadGroup, ProfileRow } from "@NovaUiShared";
+import { LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, MediaCard, CategoryRow, LibraryFacetOption, SheetItem, LicenseSource, DownloadEpisode, DownloadGroup, ProfileRow } from "@NovaUiShared";
 
 // These aliases exist once for the lifetime of AppWindow, avoiding remount cycles.
 export component LibraryBindings {
@@ -15,6 +15,9 @@ export component LibraryBindings {
     in-out property <int> library_kind <=> LibraryBridge.library_kind;
     in-out property <[int]> kind_counts <=> LibraryBridge.kind_counts;
     in-out property <[int]> filter_counts <=> LibraryBridge.filter_counts;
+    in-out property <[LibraryFacetOption]> genre_options <=> LibraryBridge.genre_options;
+    in-out property <[LibraryFacetOption]> year_options <=> LibraryBridge.year_options;
+    in-out property <int> facet_count <=> LibraryBridge.facet_count;
     in-out property <string> query <=> LibraryBridge.query;
     in-out property <int> sort_index <=> LibraryBridge.sort_index;
     in-out property <bool> sort_reversed <=> LibraryBridge.sort_reversed;

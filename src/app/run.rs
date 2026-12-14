@@ -1101,6 +1101,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     app.on_library_filter_picked(move |cat| b.filter_library(&cat));
 
     let b = bridge.clone();
+    app.on_library_facet_toggled(move |section, key| b.toggle_library_facet(section, &key));
+
+    let b = bridge.clone();
+    app.on_library_facets_cleared(move || b.clear_library_facets());
+
+    let b = bridge.clone();
     app.on_library_view_changed(move || b.library_view_changed());
 
     // Startup addon set: the persisted KV list first, plus any

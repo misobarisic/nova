@@ -1,7 +1,8 @@
 import { TvFocus, TvLegend } from "tv-focus.slint";
 import { LibraryKindSwitch } from "library-kind-switch.slint";
 import { StatusMenu } from "status-menu.slint";
-import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme, Effects } from "@NovaUiShared";
+import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme, Effects, LibraryFacetOption } from "@NovaUiShared";
+import { LibraryFilterSheet } from "library-filter-sheet.slint";
 import { LibraryScroll } from "library-scroll.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { SmartCollectionsRail } from "smart-collections.slint";
@@ -22,6 +23,179 @@ import { SearchField } from "searchfield.slint";
 
 import { LibraryFilterChip } from "filter-chip.slint";
 export { LibraryFilterChip }
+
+// Grid / list switch. Shared by the toolbar and, on narrow windows, the
+// heading row, where it sits beside the title.
+component LibraryViewSwitch inherits Rectangle {
+    in-out property <bool> list_view;
+    // Keyboard focus: 0 grid half, 1 list half, -1 none.
+    in property <int> focused_half: -1;
+    in property <length> size: InterfaceStyle.tv ? 56px : 44px;
+    width: 2 * root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    border-width: 1px;
+    border-color: Theme.current.border_medium;
+    background: Theme.current.hero_control;
+    clip: true;
+    for mode in [false, true]: Rectangle {
+        x: mode ? root.size : 0px;
+        width: root.size;
+        height: root.size;
+        mode_feedback := FeedbackProgress { active: root.list_view == mode; }
+        background: Theme.current.selection_wash.mix(transparent, mode_feedback.value);
+        border-width: root.focused_half == (mode ? 1 : 0) ? 3px : 0px;
+        border-color: Theme.current.focus_ring;
+        border-radius: InterfaceStyle.tv ? root.size / 2 : 0px;
+        accessible-role: button;
+        accessible-label: mode ? @tr("List view") : @tr("Grid view");
+        accessible-action-default => { root.list_view = mode; }
+        Path {
+            x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+            viewbox-width: 24; viewbox-height: 24;
+            commands: mode ? "M3 4h3v3H3zm5 0h13v3H8zM3 10h3v3H3zm5 0h13v3H8zM3 16h3v3H3zm5 0h13v3H8z" : "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z";
+            fill: Theme.current.accent_vivid.mix(Theme.current.text_hint, mode_feedback.value);
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.list_view = mode; }
+        }
+    }
+}
+
+// Search toggle: a magnifier that turns into a close mark while open.
+component LibrarySearchButton inherits Rectangle {
+    in property <bool> open;
+    in property <bool> focused;
+    in property <bool> touch_feedback;
+    in property <length> size: InterfaceStyle.tv ? 56px : 44px;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    border-width: 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_strong;
+    search_feedback := FeedbackProgress { active: root.open; }
+    search_hover := FeedbackProgress {
+        active: root.touch_feedback ? touch.pressed : touch.has-hover;
+        motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
+    }
+    background: Theme.current.control_hover.mix(Theme.current.hero_control, search_hover.value);
+    accessible-role: button;
+    accessible-label: @tr("Search library");
+    accessible-action-default => { root.clicked(); }
+    IcSearch {
+        x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+        fill: Theme.current.text_primary;
+        opacity: 1 - search_feedback.value;
+    }
+    IcClose {
+        x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+        fill: Theme.current.text_primary;
+        opacity: search_feedback.value;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Filters: a funnel, the word, and how many filters are on.
+component LibraryFiltersButton inherits Rectangle {
+    in property <int> active: 0;
+    in property <bool> focused;
+    in property <bool> open;
+    in property <bool> touch_feedback;
+    callback clicked();
+    private property <bool> on: root.active > 0;
+    height: InterfaceStyle.tv ? 56px : 44px;
+    preferred-width: label.preferred-width + 44px + (root.on ? badge.width + 8px : 0px) + 14px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 3px : 1px;
+    on_feedback := FeedbackProgress { active: root.on; }
+    hover := FeedbackProgress {
+        active: root.open || (root.touch_feedback ? touch.pressed : touch.has-hover);
+        motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
+    }
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.accent_soft.mix(Theme.current.border_medium, on_feedback.value);
+    background: Theme.current.control_hover.mix(Theme.current.selection_wash.mix(Theme.current.hero_control, on_feedback.value), hover.value);
+    accessible-role: button;
+    accessible-label: root.on ? @tr("Filters, {} on", root.active) : @tr("Filters");
+    accessible-action-default => { root.clicked(); }
+    Path {
+        x: 12px; y: (parent.height - 18px) / 2; width: 18px; height: 18px;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M4 5h16l-6 7.5V19l-4-2v-4.5z";
+        stroke: Theme.current.accent.mix(Theme.current.text_primary, on_feedback.value);
+        stroke-width: 2px;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    label := Text {
+        x: 38px;
+        height: parent.height;
+        text: @tr("Filters");
+        font-size: InterfaceStyle.tv ? 20px : 15px;
+        font-weight: 600;
+        color: Theme.current.text_primary;
+        vertical-alignment: center;
+    }
+    badge := Rectangle {
+        x: label.x + label.preferred-width + 8px;
+        y: (parent.height - self.height) / 2;
+        width: Math.max(20px, count.preferred-width + 10px);
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.current.accent;
+        opacity: on_feedback.value;
+        count := Text {
+            text: root.active;
+            font-size: 12px;
+            font-weight: 800;
+            color: Theme.current.artwork_canvas;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// An active filter under the toolbar; tapping it removes the filter.
+component LibraryActiveChip inherits Rectangle {
+    in property <string> label;
+    callback removed();
+    height: 32px;
+    width: text.preferred-width + 40px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.current.accent_soft;
+    background: touch.has-hover ? Theme.current.control_hover : Theme.current.selection_wash;
+    accessible-role: button;
+    accessible-label: @tr("Remove filter {}", root.label);
+    accessible-action-default => { root.removed(); }
+    text := Text {
+        x: 12px;
+        height: parent.height;
+        text: root.label;
+        font-size: InterfaceStyle.tv ? 18px : 13px;
+        font-weight: 600;
+        color: Theme.current.text_bright;
+        vertical-alignment: center;
+    }
+    IcClose {
+        x: parent.width - 24px; y: (parent.height - 14px) / 2; width: 14px; height: 14px;
+        fill: Theme.current.text_secondary;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.removed(); }
+    }
+}
 
 export component LibraryPage {
     // Called after publication only while AppWindow retains baseline focus.
@@ -69,6 +243,27 @@ export component LibraryPage {
     // 0 all, 1 series, 2 movies; counts are [all, series, movies].
     in-out property <int> library_kind: 0;
     in-out property <[int]> kind_counts: [];
+    // Filter sheet genres and decades (Rust) and how many of them are on.
+    in-out property <[LibraryFacetOption]> genre_options: [];
+    in-out property <[LibraryFacetOption]> year_options: [];
+    in-out property <int> facet_count: 0;
+    callback facet_toggled(int, string);
+    callback facets_cleared();
+    // Genres, decades and a Series/Movies pick all count as filters.
+    property <int> active_filters: root.facet_count + (root.library_kind != 0 ? 1 : 0);
+    property <bool> filters_open: false;
+    property <length> filters_anchor_x: 0px;
+    property <length> filters_anchor_y: 0px;
+    function open_filters() {
+        if InterfaceStyle.tv { return; }
+        root.filters_anchor_x = filters_button.absolute-position.x;
+        root.filters_anchor_y = filters_button.absolute-position.y + filters_button.height;
+        root.filters_open = true;
+    }
+    function clear_filters() {
+        if root.library_kind != 0 { root.library_kind = 0; }
+        root.facets_cleared();
+    }
     // Chip counts: 0 = All, then one per category_names entry.
     in-out property <[int]> filter_counts: [];
     in-out property <int> library_total: 0;
@@ -163,7 +358,7 @@ export component LibraryPage {
 
     // Card bottom-sheet menu state (single instance).
     // Pure UI state: actions reuse the callbacks above.
-    out property <bool> card_menu_open: root.menu_open || root.status_menu_open;
+    out property <bool> card_menu_open: root.menu_open || root.status_menu_open || root.filters_open;
     property <bool> menu_open: false;
     property <bool> status_menu_open: false;
     // A desktop right-click anchors the card menu at the pointer (window
@@ -232,7 +427,10 @@ export component LibraryPage {
         if (InterfaceStyle.tv) { nav_scope.focus(); }
     }
     function system_back() {
-        if (root.menu_open || root.status_menu_open) {
+        if root.filters_open {
+            root.filters_open = false;
+            nav_scope.focus();
+        } else if (root.menu_open || root.status_menu_open) {
             root.close_menu();
         } else if (root.search_open) {
             root.search_open = false;
@@ -317,7 +515,8 @@ export component LibraryPage {
     }
 
     function kb_filter_on() -> bool { return root.category_names.length > 0; }
-    function kb_kind_on() -> bool { return root.library_total > 0; }
+    // Off the TV the type pick lives in the Filters sheet.
+    function kb_kind_on() -> bool { return InterfaceStyle.tv && root.library_total > 0; }
     function pick_kind(k: int) {
         let v = Math.clamp(k, 0, 2);
         if v == root.library_kind { return; }
@@ -385,7 +584,15 @@ export component LibraryPage {
         }
     }
 
-    private property <int> toolbar_control: 0; // sort, grid, list, search
+    // 0 sort, 1 grid, 2 list, 3 search, 4 Filters (shown second: see toolbar_step).
+    private property <int> toolbar_control: 0;
+    // Left-to-right order of the toolbar controls off the TV.
+    property <[int]> toolbar_order: [0, 4, 1, 2, 3];
+    function toolbar_step(direction: int) -> int {
+        if InterfaceStyle.tv { return Math.clamp(root.toolbar_control + direction, 0, 3); }
+        let at = root.toolbar_control == 0 ? 0 : root.toolbar_control == 4 ? 1 : root.toolbar_control + 1;
+        return root.toolbar_order[Math.clamp(at + direction, 0, 4)];
+    }
     // TV (tv.html Library): the toolbar zone is a row of sort chips instead
     // (toolbar_control 0-3 = the chip, in the sort menu's order; the grid/list
     // switch and search button are left out on TV, where Search is on the
@@ -430,7 +637,7 @@ export component LibraryPage {
         } else if !backward && root.toolbar_control == 3 {
             root.kb_zone = root.library.length > 0 ? 2 : 0;
         } else {
-            root.toolbar_control += backward ? -1 : 1;
+            root.toolbar_control = root.toolbar_step(backward ? -1 : 1);
         }
     }
 
@@ -451,6 +658,7 @@ export component LibraryPage {
         else if root.empty_reason == 2 { SmartCollectionsBridge.selected(""); }
         else {
             root.kb_f = -1;
+            if root.facet_count > 0 { root.facets_cleared(); }
             if root.library_kind != 0 { root.library_kind = 0; root.view_changed(); }
             root.library_filter_picked("");
         }
@@ -498,7 +706,7 @@ export component LibraryPage {
     function kb_left() {
         if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0) || root.kb_zone == 6) { root.kb_zone = 0; return; }
         if root.kb_zone == 6 { return; }
-        if (root.kb_zone == 3) { root.toolbar_control = Math.max(0, root.toolbar_control - 1); return; }
+        if (root.kb_zone == 3) { root.toolbar_control = root.toolbar_step(-1); return; }
         if root.kb_zone == 5 {
             if InterfaceStyle.tv && root.library_kind == 0 { root.kb_zone = 0; } else { root.pick_kind(root.library_kind - 1); }
             return;
@@ -519,7 +727,7 @@ export component LibraryPage {
     function kb_right() {
         if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else if root.grid_empty { root.kb_zone = 6; } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
         if root.kb_zone == 6 { return; }
-        if (root.kb_zone == 3) { root.toolbar_control = Math.min(3, root.toolbar_control + 1); return; }
+        if (root.kb_zone == 3) { root.toolbar_control = root.toolbar_step(1); return; }
         if root.kb_zone == 5 { root.pick_kind(root.library_kind + 1); return; }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
@@ -537,6 +745,7 @@ export component LibraryPage {
         if (root.kb_zone == 3) {
             if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
             if (root.toolbar_control == 0) { root.open_sort_menu(); }
+            else if (root.toolbar_control == 4) { root.open_filters(); }
             else if (root.toolbar_control == 3) { root.toggle_search(); }
             else { root.list_view = root.toolbar_control == 2; }
             return;
@@ -1240,7 +1449,18 @@ export component LibraryPage {
                                     vertical-alignment: center;
                                 }
                                 Rectangle { horizontal-stretch: 1; min-width: 0px; }
-
+                                if !InterfaceStyle.tv && root.narrow: LibraryViewSwitch {
+                                    size: 40px;
+                                    list_view <=> root.list_view;
+                                    focused_half: root.kb_active && root.kb_zone == 3 && (root.toolbar_control == 1 || root.toolbar_control == 2) ? root.toolbar_control - 1 : -1;
+                                }
+                                if !InterfaceStyle.tv && root.narrow: LibrarySearchButton {
+                                    size: 40px;
+                                    open: root.search_open;
+                                    focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 3;
+                                    touch_feedback: root.touch_menus;
+                                    clicked => { root.toggle_search(); }
+                                }
                             }
                         // Full width on phones; a compact track on wider windows.
                         // Part of the hero, so it scrolls away with the title and
@@ -1429,75 +1649,79 @@ export component LibraryPage {
                                         }
                                         sort_touch := TouchArea { mouse-cursor: pointer; clicked => { root.open_sort_menu(); } }
                                     }
-                                    Rectangle { horizontal-stretch: 1; min-width: 0px; }
-                                    Rectangle {
+                                    filters_button := LibraryFiltersButton {
                                         visible: !InterfaceStyle.tv;
-                                        width: InterfaceStyle.tv ? 0px : 88px;
-                                        height: InterfaceStyle.tv ? 56px : 44px;
-                                        border-radius: 22px;
-                                        border-width: 1px;
-                                        border-color: Theme.current.border_medium;
-                                        background: Theme.current.hero_control;
-                                        clip: true;
-                                        for mode in [false, true]: library_view_button := Rectangle {
-                                            x: mode ? 44px : 0px;
-                                            width: 44px;
-                                            height: InterfaceStyle.tv ? 56px : 44px;
-                                            mode_feedback := FeedbackProgress { active: root.list_view == mode; }
-                                            background: Theme.current.selection_wash.mix(transparent, mode_feedback.value);
-                                            border-width: root.kb_active && root.kb_zone == 3 && root.toolbar_control == (mode ? 2 : 1) ? 3px : 0px;
-                                            border-color: Theme.current.focus_ring;
-                                            border-radius: InterfaceStyle.tv ? 22px : 0px;
-                                            accessible-role: button;
-                                            accessible-label: mode ? @tr("List view") : @tr("Grid view");
-                                            if !mode: Path {
-                                                x: 12px; y: 12px; width: 20px; height: 20px;
-                                                viewbox-width: 24; viewbox-height: 24;
-                                                commands: "M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z";
-                                                fill: Theme.current.accent_vivid.mix(Theme.current.text_hint, mode_feedback.value);
-                                            }
-                                            if mode: Path {
-                                                x: 12px; y: 12px; width: 20px; height: 20px;
-                                                viewbox-width: 24; viewbox-height: 24;
-                                                commands: "M3 4h3v3H3zm5 0h13v3H8zM3 10h3v3H3zm5 0h13v3H8zM3 16h3v3H3zm5 0h13v3H8z";
-                                                fill: Theme.current.accent_vivid.mix(Theme.current.text_hint, mode_feedback.value);
-                                            }
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => { root.list_view = mode; }
-                                            }
-                                        }
+                                        width: InterfaceStyle.tv ? 0px : self.preferred-width;
+                                        active: root.active_filters;
+                                        open: root.filters_open;
+                                        focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 4;
+                                        touch_feedback: root.touch_menus;
+                                        clicked => { root.open_filters(); }
                                     }
-                                    library_search_button := Rectangle {
-                                        visible: !InterfaceStyle.tv;
-                                        width: InterfaceStyle.tv ? 0px : 44px;
-                                        height: InterfaceStyle.tv ? 56px : 44px;
-                                        border-radius: 22px;
-                                        border-width: 1px;
-                                        border-color: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 3 ? Theme.current.focus_ring : Theme.current.border_strong;
-                                        search_feedback := FeedbackProgress { active: root.search_open; }
-                                        search_hover := FeedbackProgress {
-                                            active: root.touch_menus ? search_button_touch.pressed : search_button_touch.has-hover;
-                                            motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
-                                        }
-                                        background: Theme.current.control_hover.mix(Theme.current.hero_control, search_hover.value);
-                                        accessible-role: button;
-                                        accessible-label: @tr("Search library");
-                                        search_icon := IcSearch {
-                                            x: 12px; y: 12px; width: 20px; height: 20px;
-                                            fill: Theme.current.text_primary;
-                                            opacity: 1 - search_feedback.value;
-                                        }
-                                        search_close_icon := IcClose {
-                                            x: 12px; y: 12px; width: 20px; height: 20px;
-                                            fill: Theme.current.text_primary;
-                                            opacity: search_feedback.value;
-                                        }
-                                        search_button_touch := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                root.toggle_search();
+                                    Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                                    // Narrow windows move these beside the title.
+                                    if !InterfaceStyle.tv && !root.narrow: LibraryViewSwitch {
+                                        list_view <=> root.list_view;
+                                        focused_half: root.kb_active && root.kb_zone == 3 && (root.toolbar_control == 1 || root.toolbar_control == 2) ? root.toolbar_control - 1 : -1;
+                                    }
+                                    if !InterfaceStyle.tv && !root.narrow: LibrarySearchButton {
+                                        open: root.search_open;
+                                        focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 3;
+                                        touch_feedback: root.touch_menus;
+                                        clicked => { root.toggle_search(); }
+                                    }
+                                }
+                                // What the Filters sheet has on; tap one to drop it.
+                                if !InterfaceStyle.tv && root.active_filters > 0: Flickable {
+                                    height: 32px;
+                                    vertical-stretch: 0;
+                                    content-width: active_chips.preferred-width;
+                                    content-height: self.height;
+                                    interactive: self.content-width > self.width;
+                                    active_chips := HorizontalLayout {
+                                        alignment: start;
+                                        if root.library_kind != 0: Rectangle {
+                                            width: kind_chip.width + 8px;
+                                            kind_chip := LibraryActiveChip {
+                                                x: 0px;
+                                                label: root.library_kind == 1 ? @tr("Series") : @tr("Movies");
+                                                removed => { root.pick_kind(0); }
                                             }
+                                        }
+                                        for option in root.genre_options: Rectangle {
+                                            visible: option.selected;
+                                            width: option.selected ? genre_chip.width + 8px : 0px;
+                                            genre_chip := LibraryActiveChip {
+                                                x: 0px;
+                                                label: option.label;
+                                                removed => { root.facet_toggled(option.section, option.key); }
+                                            }
+                                        }
+                                        for option in root.year_options: Rectangle {
+                                            visible: option.selected;
+                                            width: option.selected ? year_chip.width + 8px : 0px;
+                                            year_chip := LibraryActiveChip {
+                                                x: 0px;
+                                                label: option.label;
+                                                removed => { root.facet_toggled(option.section, option.key); }
+                                            }
+                                        }
+                                        Rectangle {
+                                            width: clear_text.preferred-width + 16px;
+                                            border-radius: 16px;
+                                            background: clear_touch.has-hover ? Theme.current.control_hover : transparent;
+                                            accessible-role: button;
+                                            accessible-label: @tr("Clear filters");
+                                            accessible-action-default => { root.clear_filters(); }
+                                            clear_text := Text {
+                                                text: @tr("Clear");
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                                color: Theme.current.accent;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                            clear_touch := TouchArea { mouse-cursor: pointer; clicked => { root.clear_filters(); } }
                                         }
                                     }
                                 }
@@ -1717,6 +1941,24 @@ export component LibraryPage {
                 if reversed != root.sort_reversed { root.sort_reversed = reversed; root.view_changed(); }
             }
             closed => { root.sort_menu_open = false; nav_scope.focus(); }
+        }
+        if !InterfaceStyle.tv: LibraryFilterSheet {
+            width: 100%; height: 100%;
+            open: root.filters_open;
+            sheet: root.narrow || root.touch_menus;
+            anchor_x: root.filters_anchor_x;
+            anchor_y: root.filters_anchor_y;
+            safe-left: root.safe-left; safe-right: root.safe-right; safe-bottom: root.safe-bottom;
+            genre_options: root.genre_options;
+            year_options: root.year_options;
+            kind: root.library_kind;
+            kind_counts: root.kind_counts;
+            shown: root.library.length;
+            touch_feedback: root.touch_menus;
+            kind_picked(k) => { root.pick_kind(k); }
+            toggled(section, key) => { root.facet_toggled(section, key); }
+            reset => { root.clear_filters(); }
+            closed => { root.filters_open = false; nav_scope.focus(); }
         }
 
     }

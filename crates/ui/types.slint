@@ -185,6 +185,16 @@ export struct AddonBrowserRow {
     busy: bool,
 }
 
+/// One Library filter sheet choice: a genre (section 1) or a decade
+/// (section 2, `key` is its first year; "0" is the Older bucket).
+export struct LibraryFacetOption {
+    section: int,
+    key: string,
+    label: string,
+    count: int,
+    selected: bool,
+}
+
 /// One user-defined library category shown in the Settings → Categories list.
 export struct CategoryRow {
     name: string,

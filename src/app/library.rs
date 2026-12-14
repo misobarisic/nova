@@ -441,7 +441,11 @@ impl Bridge {
             reversed,
             &last_watched,
         );
-        ordered.retain(|candidate| kind_matches(kind, candidate.type_ == "movie"));
+        let facets = LibraryFacets::current();
+        ordered.retain(|candidate| {
+            kind_matches(kind, candidate.type_ == "movie")
+                && facets.matches(&candidate.genres, &candidate.year)
+        });
         ordered
     }
 
@@ -1996,6 +2000,7 @@ struct LibraryCandidate {
     year: String,
     poster_url: String,
     categories: Vec<String>,
+    genres: Vec<String>,
     watch_status: WatchStatus,
     imported_tracking_status: Option<nova_tracking::ListStatus>,
     added_at_secs: u64,
@@ -2109,6 +2114,7 @@ impl CachedView {
             &index.last_watched,
         )
         .into_iter()
+        .filter(|entry| view.facets.matches(&entry.genres, &entry.year))
         .filter_map(|entry| index.cards.get(&(entry.type_, entry.id)).cloned())
         .filter(|card| kind_matches(view.kind, card.is_movie))
         .collect()
@@ -2125,6 +2131,8 @@ impl CachedView {
         let mut all = HashSet::new();
         let mut statuses: HashMap<String, HashSet<TitleKey>> = HashMap::new();
         let mut categories: HashMap<String, HashSet<TitleKey>> = HashMap::new();
+        let mut genres: HashMap<String, HashSet<TitleKey>> = HashMap::new();
+        let mut decades: HashMap<i32, HashSet<TitleKey>> = HashMap::new();
         for entry in index
             .all
             .iter()
@@ -2134,7 +2142,26 @@ impl CachedView {
             let Some(shown) = index.cards.get(&rep) else {
                 continue;
             };
-            if self.in_filter(entry, &view.filter) {
+            let facets = &view.facets;
+            let in_filter = self.in_filter(entry, &view.filter);
+            // Each facet counts within the other one, so a pick shows what
+            // adding a sibling (another genre or decade) would bring back.
+            if in_filter && kind_matches(view.kind, shown.is_movie) {
+                if facets.decade_ok(&entry.year) {
+                    for genre in &entry.genres {
+                        genres.entry(genre.clone()).or_default().insert(rep.clone());
+                    }
+                }
+                if facets.genre_ok(&entry.genres)
+                    && let Some(decade) = year_decade(&entry.year)
+                {
+                    decades.entry(decade).or_default().insert(rep.clone());
+                }
+            }
+            if !facets.matches(&entry.genres, &entry.year) {
+                continue;
+            }
+            if in_filter {
                 kinds[0].insert(rep.clone());
                 kinds[if shown.is_movie { 2 } else { 1 }].insert(rep.clone());
             }
@@ -2165,6 +2192,11 @@ impl CachedView {
             all: all.len() as i32,
             statuses: sizes(statuses),
             categories: sizes(categories),
+            genres: sizes(genres),
+            decades: decades
+                .into_iter()
+                .map(|(decade, set)| (decade, set.len() as i32))
+                .collect(),
         }
     }
 
@@ -2206,6 +2238,203 @@ fn publish_library_counts(app: &AppWindow, counts: &LibraryCounts) {
     if !same(app.get_library_kind_counts(), &counts.kinds) {
         app.set_library_kind_counts(Rc::new(VecModel::from(counts.kinds.to_vec())).into());
     }
+    let facets = LibraryFacets::current();
+    let (genres, years): (Vec<_>, Vec<_>) = library_facet_options(&facets, counts)
+        .into_iter()
+        .partition(|option| option.section == 1);
+    let changed = |model: slint::ModelRc<LibraryFacetOption>, rows: &[LibraryFacetOption]| {
+        model.row_count() != rows.len() || model.iter().zip(rows).any(|(a, b)| a != *b)
+    };
+    if changed(app.get_library_genre_options(), &genres) {
+        app.set_library_genre_options(Rc::new(VecModel::from(genres)).into());
+    }
+    if changed(app.get_library_year_options(), &years) {
+        app.set_library_year_options(Rc::new(VecModel::from(years)).into());
+    }
+    app.set_library_facet_count(facets.count());
+}
+
+/// Filter sheet rows: genres (section 1) A to Z, then decades (section 2)
+/// newest first with "Older" last. A pick with no titles left stays listed
+/// so it can be turned off.
+fn library_facet_options(
+    facets: &LibraryFacets,
+    counts: &LibraryCounts,
+) -> Vec<LibraryFacetOption> {
+    let mut genres: Vec<(String, i32)> = counts
+        .genres
+        .iter()
+        .map(|(genre, count)| (genre.clone(), *count))
+        .collect();
+    for genre in &facets.genres {
+        if !counts.genres.contains_key(genre) {
+            genres.push((genre.clone(), 0));
+        }
+    }
+    genres.sort_by(|a, b| {
+        a.0.to_lowercase()
+            .cmp(&b.0.to_lowercase())
+            .then(a.0.cmp(&b.0))
+    });
+    let mut decades: Vec<(i32, i32)> = counts.decades.iter().map(|(d, c)| (*d, *c)).collect();
+    for decade in &facets.decades {
+        if !counts.decades.contains_key(decade) {
+            decades.push((*decade, 0));
+        }
+    }
+    // 0 is the "Older" bucket: after every real decade.
+    decades.sort_by_key(|(decade, _)| if *decade == 0 { i32::MAX } else { -decade });
+    genres
+        .into_iter()
+        .map(|(genre, count)| LibraryFacetOption {
+            section: 1,
+            selected: facets.genres.contains(&genre),
+            label: genre.clone().into(),
+            key: genre.into(),
+            count,
+        })
+        .chain(
+            decades
+                .into_iter()
+                .map(|(decade, count)| LibraryFacetOption {
+                    section: 2,
+                    key: decade.to_string().into(),
+                    label: text::decade_label(decade).into(),
+                    count,
+                    selected: facets.decades.contains(&decade),
+                }),
+        )
+        .collect()
+}
+
+thread_local! {
+    static LIBRARY_FACETS: std::cell::RefCell<LibraryFacets> =
+        std::cell::RefCell::new(LibraryFacets::default());
+}
+
+/// Decades before this one share the "Older" bucket (0).
+const OLDEST_LISTED_DECADE: i32 = 1980;
+
+/// Genre and decade picks from the Library filter sheet. Main-thread and
+/// session-only, like the search text. Picks in one section widen the view
+/// (any of the genres); the two sections narrow it together.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct LibraryFacets {
+    pub genres: Vec<String>,
+    pub decades: Vec<i32>,
+}
+
+impl LibraryFacets {
+    pub(super) fn current() -> Self {
+        LIBRARY_FACETS.with(|facets| facets.borrow().clone())
+    }
+
+    fn count(&self) -> i32 {
+        (self.genres.len() + self.decades.len()) as i32
+    }
+
+    fn genre_ok(&self, genres: &[String]) -> bool {
+        self.genres.is_empty() || genres.iter().any(|genre| self.genres.contains(genre))
+    }
+
+    fn decade_ok(&self, year: &str) -> bool {
+        self.decades.is_empty()
+            || year_decade(year).is_some_and(|decade| self.decades.contains(&decade))
+    }
+
+    pub(super) fn matches(&self, genres: &[String], year: &str) -> bool {
+        self.genre_ok(genres) && self.decade_ok(year)
+    }
+}
+
+/// The decade a title's year (`"2023"`, `"2005–2009"`, `"2026–"`) starts in,
+/// with early decades folded into 0. `None` when no year is known.
+pub(super) fn year_decade(year: &str) -> Option<i32> {
+    let digits: String = year
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
+        .collect();
+    if digits.len() != 4 {
+        return None;
+    }
+    let year: i32 = digits.parse().ok()?;
+    let decade = year / 10 * 10;
+    Some(if decade < OLDEST_LISTED_DECADE {
+        0
+    } else {
+        decade
+    })
+}
+
+impl Bridge {
+    /// Filter sheet: turn one genre (section 1) or decade (section 2) on or off.
+    pub(super) fn toggle_library_facet(&self, section: i32, key: &str) {
+        LIBRARY_FACETS.with(|facets| {
+            let mut facets = facets.borrow_mut();
+            match section {
+                1 => toggle_pick(&mut facets.genres, key.to_string()),
+                2 => {
+                    if let Ok(decade) = key.parse() {
+                        toggle_pick(&mut facets.decades, decade);
+                    }
+                }
+                _ => {}
+            }
+        });
+        self.mark_library_facets();
+        self.library_view_changed();
+    }
+
+    /// Filter sheet Reset and the chips' Clear: drop every genre and decade.
+    pub(super) fn clear_library_facets(&self) {
+        LIBRARY_FACETS.with(|facets| *facets.borrow_mut() = LibraryFacets::default());
+        self.mark_library_facets();
+        self.library_view_changed();
+    }
+
+    /// Reflect picks at once; the counts follow with the recomputed view.
+    fn mark_library_facets(&self) {
+        let Some(app) = self.app() else { return };
+        let facets = LibraryFacets::current();
+        app.set_library_facet_count(facets.count());
+        for model in [
+            app.get_library_genre_options(),
+            app.get_library_year_options(),
+        ] {
+            mark_facet_rows(&model, &facets);
+        }
+    }
+}
+
+fn mark_facet_rows(model: &slint::ModelRc<LibraryFacetOption>, facets: &LibraryFacets) {
+    for row in 0..model.row_count() {
+        let Some(mut option) = model.row_data(row) else {
+            continue;
+        };
+        let selected = match option.section {
+            1 => facets
+                .genres
+                .iter()
+                .any(|genre| genre == option.key.as_str()),
+            _ => option
+                .key
+                .parse()
+                .is_ok_and(|decade: i32| facets.decades.contains(&decade)),
+        };
+        if option.selected != selected {
+            option.selected = selected;
+            model.set_row_data(row, option);
+        }
+    }
+}
+
+fn toggle_pick<T: PartialEq>(picks: &mut Vec<T>, value: T) {
+    if let Some(at) = picks.iter().position(|pick| *pick == value) {
+        picks.remove(at);
+    } else {
+        picks.push(value);
+    }
 }
 
 /// Library type switch: 0 all, 1 series only, 2 movies only.
@@ -2223,6 +2452,8 @@ pub(super) struct LibraryCounts {
     all: i32,
     statuses: HashMap<String, i32>,
     categories: HashMap<String, i32>,
+    genres: HashMap<String, i32>,
+    decades: HashMap<i32, i32>,
 }
 
 impl LibraryCounts {
@@ -2662,6 +2893,7 @@ impl LibraryCandidate {
             year: entry.year.clone(),
             poster_url: entry.poster_url.clone(),
             categories: entry.categories.clone(),
+            genres: entry.genres.clone(),
             watch_status: entry.watch_status,
             imported_tracking_status: entry.imported_tracking_status,
             added_at_secs: entry.added_at_secs,
@@ -2911,6 +3143,59 @@ fn builtin_filter_label(value: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn years_fold_into_decades_with_early_ones_shared() {
+        assert_eq!(year_decade("2023"), Some(2020));
+        assert_eq!(year_decade("2005–2009"), Some(2000));
+        assert_eq!(year_decade("2026–"), Some(2020));
+        assert_eq!(year_decade("1979"), Some(0));
+        assert_eq!(year_decade(""), None);
+        assert_eq!(year_decade("unknown"), None);
+    }
+
+    #[test]
+    fn facets_widen_within_a_section_and_narrow_across() {
+        let facets = LibraryFacets {
+            genres: vec!["Comedy".into(), "Drama".into()],
+            decades: vec![2020],
+        };
+        let genres = |list: &[&str]| list.iter().map(|g| g.to_string()).collect::<Vec<_>>();
+        assert!(facets.matches(&genres(&["Drama", "Crime"]), "2021"));
+        assert!(!facets.matches(&genres(&["Drama"]), "2012"));
+        assert!(!facets.matches(&genres(&["Action"]), "2024"));
+        assert!(LibraryFacets::default().matches(&[], ""));
+    }
+
+    #[test]
+    fn facet_options_keep_a_pick_with_no_titles_left() {
+        let counts = LibraryCounts {
+            genres: HashMap::from([("drama".into(), 2), ("Action".into(), 5)]),
+            decades: HashMap::from([(0, 1), (2020, 3), (2010, 4)]),
+            ..Default::default()
+        };
+        let facets = LibraryFacets {
+            genres: vec!["Comedy".into()],
+            decades: vec![1990],
+        };
+        let options = library_facet_options(&facets, &counts);
+        let labels: Vec<_> = options
+            .iter()
+            .map(|o| (o.section, o.key.to_string(), o.count, o.selected))
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                (1, "Action".into(), 5, false),
+                (1, "Comedy".into(), 0, true),
+                (1, "drama".into(), 2, false),
+                (2, "2020".into(), 3, false),
+                (2, "2010".into(), 4, false),
+                (2, "1990".into(), 0, true),
+                (2, "0".into(), 1, false),
+            ]
+        );
+    }
 
     /// Independent oracle retained from the pre-UI-07 representative scan.
     fn legacy_groups(

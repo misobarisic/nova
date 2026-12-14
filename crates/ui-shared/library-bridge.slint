@@ -1,4 +1,4 @@
-import { MediaCard, CategoryRow, SheetItem } from "../ui/types.slint";
+import { MediaCard, CategoryRow, SheetItem, LibraryFacetOption } from "../ui/types.slint";
 // Persistent bindings connect backend state once; embedded roots share this object.
 export global LibraryBridge {
     callback focus_shell();
@@ -20,6 +20,9 @@ export global LibraryBridge {
     in-out property <int> library_kind;
     in-out property <[int]> kind_counts;
     in-out property <[int]> filter_counts;
+    in-out property <[LibraryFacetOption]> genre_options;
+    in-out property <[LibraryFacetOption]> year_options;
+    in-out property <int> facet_count;
     in-out property <string> query;
     in-out property <int> sort_index;
     in-out property <bool> sort_reversed;
@@ -54,6 +57,8 @@ export global LibraryBridge {
     callback more_picked();
     callback about_picked();
     callback library_filter_picked(string);
+    callback facet_toggled(int, string);
+    callback facets_cleared();
     callback library_item_picked(int);
     callback remove_library_item(int);
     callback library_watch_action(int, int);

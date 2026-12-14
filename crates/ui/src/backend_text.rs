@@ -1853,6 +1853,17 @@ pub fn detail_trailer_label(number: usize) -> String {
     }
 }
 
+/// Library year filter: `"2020s"` for a decade's first year, `"Older"`
+/// for the shared bucket (0) before the listed decades.
+pub fn decade_label(start: i32) -> String {
+    match (start, croatian()) {
+        (0, true) => "Starije".to_string(),
+        (0, false) => "Older".to_string(),
+        (_, true) => format!("{start}-e"),
+        (_, false) => format!("{start}s"),
+    }
+}
+
 /// `"Season 3"` / `"Specials"`.
 pub fn season_label(season: u32) -> String {
     if season == 0 {

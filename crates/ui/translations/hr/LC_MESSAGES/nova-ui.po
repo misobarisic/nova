@@ -6711,3 +6711,30 @@ msgstr "Auto"
 
 msgid "Auto · {}"
 msgstr "Auto · {}"
+
+msgid "Filters"
+msgstr "Filtri"
+
+msgid "Filters, {} on"
+msgstr "Filtri, uključeno: {}"
+
+msgid "Reset filters"
+msgstr "Poništi filtre"
+
+msgid "Show"
+msgstr "Prikaži"
+
+msgid "Year"
+msgstr "Godina"
+
+msgid "Clear filters"
+msgstr "Očisti filtre"
+
+msgid "Remove filter {}"
+msgstr "Ukloni filtar {}"
+
+msgid "Show {n} title"
+msgid_plural "Show {n} titles"
+msgstr[0] "Prikaži {n} naslov"
+msgstr[1] "Prikaži {n} naslova"
+msgstr[2] "Prikaži {n} naslova"
