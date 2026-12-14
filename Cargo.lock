@@ -5784,6 +5784,7 @@ dependencies = [
  "addons",
  "chrono",
  "femtovg",
+ "i-slint-backend-android-activity",
  "i-slint-backend-testing",
  "i-slint-core",
  "image",

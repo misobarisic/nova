@@ -122,7 +122,7 @@ desktop = [
     "dep:femtovg",
 ]
 # Android's activity backend selects Slint's Skia renderer on Android.
-android = ["slint/backend-android-activity-06"]
+android = ["slint/backend-android-activity-06", "dep:i-slint-backend-android-activity"]
 # Retained opt-in development feature. The compiled page factory bridges
 # currently keeps AppWindow AOT as well; nova-ui's build script reports this.
 # Hot reload needs a separate bridge for the interpreter's dynamic globals.
@@ -202,6 +202,9 @@ rfd = { version = "0.17", default-features = false, features = ["xdg-portal", "w
 # load Java classes via the Context class loader).
 jni = "0.21"
 ndk-context = "0.1"
+# The vendored backend (see [patch.crates-io]), for the fixed TV canvas. Slint's
+# own feature above selects its android-activity version.
+i-slint-backend-android-activity = { version = "=1.18.0", default-features = false, optional = true }
 # JNI context, class lookup and the download service state machine shared with Reader.
 nova-android = { workspace = true, features = ["jni"] }
 nova-update = { workspace = true, features = ["net", "jni"], optional = true }

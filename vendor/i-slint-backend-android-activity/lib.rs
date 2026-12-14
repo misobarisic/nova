@@ -244,3 +244,13 @@ pub fn set_requested_graphics_api(
     adapter.set_requested_graphics_api(requested_graphics_api);
     Ok(())
 }
+
+/// Nova: fix the logical length of the window's longer side instead of deriving
+/// the scale factor from the display density; `None` restores the density. Call
+/// on the event-loop thread, after `slint::android::init()`.
+pub fn set_logical_long_side(length: Option<f32>) -> Result<(), PlatformError> {
+    let Some(adapter) = CURRENT_WINDOW.with_borrow(|x| x.upgrade()) else {
+        return Err("The Android window only exists after calling slint::android::init()".into());
+    };
+    adapter.set_logical_long_side(length)
+}

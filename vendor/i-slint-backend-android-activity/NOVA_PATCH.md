@@ -5,7 +5,7 @@ package, upstream Slint commit `bd20dab8529add087b5cbc81aec70bf30861ae4c`,
 directory `internal/backends/android-activity`. Upstream source and licensing
 notices are retained; the normalized registry manifest is used unchanged.
 
-Only `androidwindowadapter.rs` is patched:
+`androidwindowadapter.rs` is patched, plus one public function in `lib.rs`:
 
 - Handle `TerminateWindow` by disabling drawing and calling `SkiaRenderer::suspend()`
   before the event returns, while android-activity still owns the valid old native
@@ -14,6 +14,12 @@ Only `androidwindowadapter.rs` is patched:
   associates the renderer with the new window.
 - Suppress `do_render()` between window termination and successful initialization,
   including queued redraws and animation wakes.
+
+- `set_logical_long_side()` fixes the logical length of the window's longer side
+  instead of using the display density. Nova's TV layouts are drawn for a
+  1920 x 1080 canvas, but Android TV reports a density that leaves 960 x 540.
+  The scale is recomputed on `InitWindow`, resizes and configuration changes;
+  without a fixed length the upstream density behaviour is unchanged.
 
 The root `[patch.crates-io]` selects this backend; Slint's core, API, and renderer
 remain pinned upstream at 1.18.0. On a Slint upgrade, compare the upstream window

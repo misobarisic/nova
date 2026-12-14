@@ -51,6 +51,10 @@ pub struct AndroidWindowAdapter {
 
     long_press: RefCell<Option<LongPressDetection>>,
     last_pressed_state: Cell<ButtonState>,
+
+    /// Nova: logical length of the window's longer side, replacing the display
+    /// density as the source of the scale factor (see `set_logical_long_side`).
+    logical_long_side: Cell<Option<f32>>,
 }
 
 impl WindowAdapter for AndroidWindowAdapter {
@@ -197,7 +201,35 @@ impl AndroidWindowAdapter {
             show_cursor_handles: Cell::new(false),
             long_press: RefCell::default(),
             last_pressed_state: Cell::new(ButtonState(0)),
+            logical_long_side: Cell::new(None),
         })
+    }
+
+    /// Nova: lay the window out on a canvas of this logical length along its
+    /// longer side, whatever density the device reports. `None` restores the
+    /// density. Before the first `InitWindow` this only stores the value.
+    pub(crate) fn set_logical_long_side(&self, length: Option<f32>) -> Result<(), PlatformError> {
+        if self.logical_long_side.replace(length) != length && self.window_ready.get() {
+            self.resize()?;
+            self.pending_redraw.set(true);
+        }
+        Ok(())
+    }
+
+    /// Publish the current scale factor. Returns whether it changed.
+    fn update_scale_factor(&self) -> Result<bool, PlatformError> {
+        let size = self.size();
+        let long_side = size.width.max(size.height);
+        let scale_factor = match self.logical_long_side.get() {
+            Some(length) if long_side > 0 => long_side as f32 / length,
+            _ => self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0),
+        };
+        if (scale_factor - self.window.scale_factor()).abs() <= f32::EPSILON {
+            return Ok(false);
+        }
+        self.window
+            .dispatch_event_with_result(WindowEvent::ScaleFactorChanged { scale_factor })?;
+        Ok(true)
     }
 
     pub fn process_event(&self, event: &PollEvent<'_>) -> Result<ControlFlow<()>, PlatformError> {
@@ -215,14 +247,7 @@ impl AndroidWindowAdapter {
                 if let Some(w) = self.app.native_window() {
                     let size = PhysicalSize { width: w.width() as u32, height: w.height() as u32 };
 
-                    let scale_factor =
-                        self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
-
-                    if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
-                        self.window.dispatch_event_with_result(
-                            WindowEvent::ScaleFactorChanged { scale_factor },
-                        )?;
-                    }
+                    self.update_scale_factor()?;
 
                     self.renderer.set_window_handle(
                         Arc::new(w),
@@ -264,13 +289,8 @@ impl AndroidWindowAdapter {
                 self.window.dispatch_event_with_result(WindowEvent::WindowActiveChanged(false))?;
             }
             PollEvent::Main(MainEvent::ConfigChanged { .. }) => {
-                let scale_factor =
-                    self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
-
-                if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
-                    self.window.dispatch_event_with_result(WindowEvent::ScaleFactorChanged {
-                        scale_factor,
-                    })?;
+                if self.update_scale_factor()? {
+                    let scale_factor = self.window.scale_factor();
                     self.window.dispatch_event_with_result(WindowEvent::Resized {
                         size: self.size().to_logical(scale_factor),
                     })?;
@@ -513,6 +533,8 @@ impl AndroidWindowAdapter {
         let Some(win) = self.app.native_window() else { return Ok(()) };
         let size = PhysicalSize { width: win.width() as u32, height: win.height() as u32 };
 
+        // With a fixed canvas the scale follows the window size.
+        self.update_scale_factor()?;
         let scale_factor = self.window.scale_factor();
         self.window.dispatch_event_with_result(WindowEvent::Resized {
             size: size.to_logical(scale_factor),

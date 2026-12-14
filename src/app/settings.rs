@@ -1667,11 +1667,23 @@ fn apply_shape_styles(app: &nova_ui::AppWindow, settings: &nova_config::CacheSet
     app.set_card_spacing(settings.card_gap() as f32);
 }
 
+/// Logical width of the TV interface on every screen (720p, 1080p and 4K).
+#[cfg(all(target_os = "android", feature = "android"))]
+const TV_CANVAS_WIDTH: f32 = 1920.0;
+
 /// Publish startup and live choices through the same path. Remotes need a
 /// visible initial focus marker before the first directional event arrives.
 fn apply_interface_mode(app: &nova_ui::AppWindow, mode: nova_config::InterfaceMode) {
     let tv = mode.is_tv(interface_is_television());
     app.global::<nova_ui::InterfaceStyle>().set_tv(tv);
+    // TV layouts are drawn for 1920 x 1080. Android TV reports a density that
+    // leaves only 960 x 540, which would show everything at twice its size.
+    #[cfg(all(target_os = "android", feature = "android"))]
+    if let Err(error) =
+        i_slint_backend_android_activity::set_logical_long_side(tv.then_some(TV_CANVAS_WIDTH))
+    {
+        tracing::warn!("could not set the TV canvas size: {error}");
+    }
     super::home::set_home_tv_layout(tv);
     app.set_touch_menus(cfg!(target_os = "android") && !tv);
     if tv {

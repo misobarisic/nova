@@ -263,7 +263,7 @@ nova/
 ├── assets/                   # App logo, fonts, backdrop scrim, onboarding concepts, and in-app license/vendor catalog templates
 │   └── onboarding/           # Generated first-run onboarding screen concepts
 ├── vendor/                   # local Slint patches
-│   ├── i-slint-backend-android-activity/ # Slint 1.18 window-lifecycle patch + NOVA_PATCH.md
+│   ├── i-slint-backend-android-activity/ # Slint 1.18 window-lifecycle and fixed TV canvas patch + NOVA_PATCH.md
 │   └── i-slint-compiler/      # Slint 1.18 compiled-root embedding patch + NOVA_PATCH.md
 ├── src/                      # root app crate `nova`
 ├── crates/                   # leaf crates (see below)
@@ -611,6 +611,12 @@ detection (standard on desktop), applies live edits and enables initial keyboard
 focus. `InterfaceStyle.tv` in `crates/ui-shared/globals.slint` travels through the
 existing shared globals bundle; factories do not duplicate mode state.
 
+TV layouts are drawn for a 1920 x 1080 logical canvas. Android TV reports a
+density that leaves 960 x 540, so `apply_interface_mode` fixes the window's longer
+side at 1920 logical pixels while TV mode is on
+(`i_slint_backend_android_activity::set_logical_long_side`, vendored backend).
+Standard mode and desktop keep the platform's scale factor.
+
 Settings has a single view showing every control: there is no Simple/Advanced
 selector and nothing is persisted for it (a stored `ui:settings_view` key from
 older builds is ignored). `SettingsBridge.advanced` stays `true`, so the
@@ -656,7 +662,9 @@ element) plus `crates/ui/tv-focus.slint`: the legacy `TvFocusRing` (unused),
 `TvFocus` (1.1 card / `NovaTheme.focus-scale` control scale) and `TvLegend`
 (the OK / Hold OK / Back remote legend, `TvLegendKey` rows; Home shows it top
 right, Detail, Streams, Library, Discover, Calendar, Downloads and the Search
-panel bottom right, each with its own focused-zone keys). `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
+panel bottom right, each with its own focused-zone keys). Pages with a bottom
+legend keep `TvFocus.legend-reserve` free above the safe bottom edge, both at the
+end of the page and when scrolling the focused item into view. `crates/ui/tv-sheet.slint` (`TvSideSheet`) is the Hold OK card menu: a
 solid right-edge panel (no scrim, shadow or blur) that slides in by `x`. Motion
 uses `NovaTheme.anim-focus` (focus scale, `Anim.hover_fast`) and
 `NovaTheme.anim-scroll` (240ms D-pad glide of Home's rails and rows), both zeroed
