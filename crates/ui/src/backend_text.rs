@@ -1280,6 +1280,8 @@ pub fn tr(english: &str) -> &str {
         "High (80%)" => "Visoka (80%)",
         "Very high (95%)" => "Vrlo visoka (95%)",
         "Automatic" => "Automatski",
+        "High" => "Visoka",
+        "Light" => "Lagana",
         "Standard" => "Standardno",
         "Unlimited" => "Neograničeno",
         "Image disk-cache limit" => "Ograničenje slikovne predmemorije na disku",
@@ -2976,6 +2978,11 @@ pub fn setting_sync_value(field: &str, value: &serde_json::Value) -> String {
         "reduce_effects" => match value.as_i64() {
             Some(1) => tr("On").into(),
             Some(2) => tr("Off").into(),
+            _ => tr("Automatic").into(),
+        },
+        "video_rendering" => match value.as_i64() {
+            Some(1) => tr("High").into(),
+            Some(2) => tr("Light").into(),
             _ => tr("Automatic").into(),
         },
         "interface_mode" => match value.as_str() {

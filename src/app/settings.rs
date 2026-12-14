@@ -377,6 +377,18 @@ impl Bridge {
                     }
                     return;
                 }
+                if field == effects::VIDEO_KEY {
+                    if let Some(app) = b.app() {
+                        let index = app
+                            .global::<crate::SettingsBridge>()
+                            .get_video_rendering_index()
+                            .clamp(0, 2);
+                        // Device-local: it describes this device's hardware.
+                        write_json(effects::VIDEO_KEY, &index);
+                        b.player.set_light_rendering(effects::light_video(index));
+                    }
+                    return;
+                }
                 if field == "interface_mode" {
                     if let Some(app) = b.app() {
                         let mode =
@@ -540,6 +552,10 @@ impl Bridge {
             bridge.set_picture_scale_index(i32::from(settings.picture_scale));
             bridge.set_picture_aspect_index(i32::from(settings.picture_aspect));
             bridge.set_control_bar_index(settings.control_bar.index());
+            let video_rendering = effects::stored_video_index();
+            bridge.set_video_rendering_index(video_rendering);
+            self.player
+                .set_light_rendering(effects::light_video(video_rendering));
             app.set_prefetch_next_episode_streams(settings.prefetch_next_episode_streams);
             app.set_show_chapters(settings.show_chapters);
             app.set_keep_controls_visible_while_paused(settings.keep_controls_visible_while_paused);

@@ -2154,6 +2154,9 @@ export component SettingsPage {
         } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_control_bar_row() {
             SettingsBridge.control_bar_index = Math.clamp(SettingsBridge.control_bar_index + d, 0, 1);
             root.schedule_setting("control_bar");
+        } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_video_rendering_row() {
+            SettingsBridge.video_rendering_index = Math.clamp(SettingsBridge.video_rendering_index + d, 0, 2);
+            root.schedule_setting("video_rendering");
         } else if CastBridge.available && root.kb_pr == root.kb_player_existing_n() - 1 {
             root.casting_remux_buffer_index = Math.clamp(root.casting_remux_buffer_index + d, 0, 3);
             root.schedule_setting("casting_remux_buffer");
@@ -2582,6 +2585,9 @@ export component SettingsPage {
             } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_control_bar_row() {
                 SettingsBridge.control_bar_index = 1 - SettingsBridge.control_bar_index;
                 root.schedule_setting("control_bar");
+            } else if root.player_backend_index == 0 && root.kb_pr == SettingsContent.kb_player_video_rendering_row() {
+                SettingsBridge.video_rendering_index = Math.mod(SettingsBridge.video_rendering_index + 1, 3);
+                root.schedule_setting("video_rendering");
             } else if CastBridge.available && root.kb_pr == root.kb_player_existing_n() - 1 {
                 root.casting_remux_buffer_index = Math.mod(root.casting_remux_buffer_index + 1, 4);
                 root.schedule_setting("casting_remux_buffer");

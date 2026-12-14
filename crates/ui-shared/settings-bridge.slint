@@ -167,6 +167,8 @@ export global SettingsBridge {
     // Player control bar: 0 Full (default), 1 Compact (Rust `ControlBar`). The
     // player reads it directly.
     in-out property <int> control_bar_index: 0;
+    // Video rendering (device-local): 0 Automatic, 1 High, 2 Light.
+    in-out property <int> video_rendering_index: 0;
     in-out property <bool> android_auto_continue: false;
     in-out property <bool> android_pip_enabled: true;
     in-out property <bool> android_auto_rotate: true;

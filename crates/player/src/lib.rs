@@ -875,6 +875,42 @@ fn set_playback_rate(mpv: &Mpv, rate: f64) -> libmpv2::Result<()> {
     mpv.set_property("speed", rate)
 }
 
+/// mpv's built-in `fast` profile, which small GPUs need to draw on time.
+const LIGHT_RENDERING: [(&str, &str); 8] = [
+    ("scale", "bilinear"),
+    ("dscale", "bilinear"),
+    ("dither", "no"),
+    ("correct-downscaling", "no"),
+    ("linear-downscaling", "no"),
+    ("sigmoid-upscaling", "no"),
+    ("hdr-compute-peak", "no"),
+    ("allow-delayed-peak-detect", "yes"),
+];
+
+/// Switch mpv between its own rendering options and the light set. `saved`
+/// holds the replaced values: mpv cannot undo the built-in profile, and a
+/// desktop user's mpv.conf may have set them.
+fn apply_light_rendering(mpv: &Mpv, light: bool, saved: &mut Option<Vec<(&'static str, String)>>) {
+    if light == saved.is_some() {
+        return;
+    }
+    if let Some(values) = saved.take() {
+        for (name, value) in values {
+            let _ = mpv.set_property(name, value.as_str());
+        }
+        return;
+    }
+    let mut replaced = Vec::new();
+    for (name, value) in LIGHT_RENDERING {
+        if let Ok(previous) = mpv.get_property::<String>(name)
+            && mpv.set_property(name, value).is_ok()
+        {
+            replaced.push((name, previous));
+        }
+    }
+    *saved = Some(replaced);
+}
+
 fn apply_load_playback_options(
     mpv: &Mpv,
     paused: bool,
@@ -1338,6 +1374,8 @@ struct State {
     /// Effective stereo downmix (title override, else Settings), re-applied
     /// before every load like `picture`.
     stereo_downmix: std::sync::atomic::AtomicBool,
+    /// The mpv options light rendering replaced; `None` while it is off.
+    full_rendering: Mutex<Option<Vec<(&'static str, String)>>>,
     native_subtitle_defaults: NativeSubtitleDefaults,
     preferences: Mutex<PreferenceSession>,
     secondary_subtitles: Mutex<TrackChoice>,
@@ -1788,6 +1826,7 @@ impl Player {
             picture: Mutex::new(picture::Picture::default()),
             autocrop: autocrop::AutoCrop::default(),
             stereo_downmix: std::sync::atomic::AtomicBool::new(false),
+            full_rendering: Mutex::new(None),
             preference_source: Mutex::new(String::new()),
             preferences: Mutex::new(PreferenceSession {
                 preferences: SessionPreferences::from_settings(
@@ -4136,6 +4175,15 @@ impl Player {
             && let Some(mpv) = mpv.as_ref()
         {
             apply_stereo_downmix(mpv, enabled);
+        }
+    }
+
+    /// Draw video with cheaper scaling and HDR handling. Applies at once.
+    pub fn set_light_rendering(&self, light: bool) {
+        if let Ok(mpv) = self.state.mpv.lock()
+            && let Some(mpv) = mpv.as_ref()
+        {
+            apply_light_rendering(mpv, light, &mut self.state.full_rendering.lock().unwrap());
         }
     }
 
@@ -6533,6 +6581,27 @@ mod tests {
         mpv.set_property("video-timing-offset", 0.05_f64).unwrap();
         configure_render_timing(&mpv).unwrap();
         assert_eq!(mpv.get_property::<f64>("video-timing-offset").unwrap(), 0.0);
+    }
+
+    #[test]
+    fn light_rendering_restores_the_replaced_options() {
+        let mpv = Mpv::new().expect("initialize libmpv");
+        mpv.set_property("scale", "spline36").unwrap();
+        let read =
+            |mpv: &Mpv| LIGHT_RENDERING.map(|(name, _)| mpv.get_property::<String>(name).unwrap());
+        let before = read(&mpv);
+        let mut saved = None;
+        apply_light_rendering(&mpv, false, &mut saved);
+        assert_eq!(read(&mpv), before);
+        for _ in 0..2 {
+            apply_light_rendering(&mpv, true, &mut saved);
+            assert_eq!(
+                read(&mpv),
+                LIGHT_RENDERING.map(|(_, value)| value.to_owned())
+            );
+        }
+        apply_light_rendering(&mpv, false, &mut saved);
+        assert_eq!(read(&mpv), before);
     }
 
     #[test]

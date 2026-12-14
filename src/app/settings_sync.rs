@@ -100,6 +100,13 @@ impl Bridge {
                 super::effects::KEY,
                 Value::from(app.get_reduce_effects_index()),
             ),
+            (
+                super::effects::VIDEO_KEY,
+                Value::from(
+                    app.global::<crate::SettingsBridge>()
+                        .get_video_rendering_index(),
+                ),
+            ),
             ("torrent_enabled", Value::Bool(app.get_torrent_enabled())),
             (
                 "torrent_dir",

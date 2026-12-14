@@ -7593,3 +7593,15 @@ msgstr "Slike i pojedinosti glatko se pojavljuju kad stignu"
 
 msgid "Resolution, size, codec and language rules"
 msgstr "Pravila za rezoluciju, veličinu, kodek i jezik"
+
+msgid "Video rendering"
+msgstr "Iscrtavanje videa"
+
+msgid "High"
+msgstr "Visoka"
+
+msgid "Light"
+msgstr "Lagana"
+
+msgid "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
+msgstr "Lagana radi glatkije na sporijim uređajima, uz malo mekšu sliku. Automatski je bira na Android uređajima s malo memorije."

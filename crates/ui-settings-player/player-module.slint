@@ -789,6 +789,19 @@ export component SettingsPlayerModule inherits Window {
                 }
             }
             if root.builtin: SettingsGroup {
+                label: @tr("Picture");
+                SettingsSegmentRow {
+                    stacked: SettingsContent.narrow;
+                    setting-key: "video_rendering";
+                    title: @tr("Video rendering");
+                    subtitle: @tr("Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices.");
+                    labels: [@tr("Automatic"), @tr("High"), @tr("Light")];
+                    current-index: SettingsBridge.video_rendering_index;
+                    focused: root.kb(root.q-row + 22);
+                    picked(i) => { root.select(root.q-row + 22); SettingsBridge.video_rendering_index = i; SettingsContent.schedule_setting("video_rendering"); }
+                }
+            }
+            if root.builtin: SettingsGroup {
                 label: @tr("Streams");
                 // Sources stay in memory; playback starts only after a choice.
                 SettingsToggleRow {

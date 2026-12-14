@@ -150,6 +150,12 @@ wrapped-row and addon-gesture tests.
 
 ## Playback rendering cadence
 
+Settings → Player internals → Video rendering (Automatic / High / Light) is
+device-local. Light gives mpv the options of its built-in `fast` profile (cheaper
+scaling, no dithering or HDR peak detection) for small GPUs; High restores the
+values it replaced. Automatic uses Light on low-memory Android devices, by the same
+check as Reduce effects. Changes apply during playback.
+
 Slint owns window presentation. Normal mpv rendering uses
 `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME=0` together with
 `video-timing-offset=0`, so a UI animation redraw does not wait for the next video

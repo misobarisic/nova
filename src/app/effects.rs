@@ -11,9 +11,26 @@ use super::*;
 /// Storage key of the device-local choice: 0 Automatic, 1 On, 2 Off.
 pub(super) const KEY: &str = "reduce_effects";
 
+/// Storage key of the device-local video rendering choice (Settings → Player
+/// internals): 0 Automatic, 1 High, 2 Light. Also describes the hardware.
+pub(super) const VIDEO_KEY: &str = "video_rendering";
+
 /// The stored choice; Automatic when nothing was saved.
 pub(super) fn stored_index() -> i32 {
     read_json::<i32>(KEY).unwrap_or(0).clamp(0, 2)
+}
+
+pub(super) fn stored_video_index() -> i32 {
+    read_json::<i32>(VIDEO_KEY).unwrap_or(0).clamp(0, 2)
+}
+
+/// Whether the player draws video the light way for a choice.
+pub(super) fn light_video(index: i32) -> bool {
+    match index {
+        1 => false,
+        2 => true,
+        _ => low_end_device(),
+    }
 }
 
 /// Whether effects are reduced for a choice. Automatic follows the hardware.

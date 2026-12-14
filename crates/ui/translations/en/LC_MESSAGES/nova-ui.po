@@ -2657,3 +2657,15 @@ msgstr "Card"
 
 msgid "Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones."
 msgstr "Card keeps the text inside the card. Cinema shows a large image with the text under it. Compact lists small rows on phones."
+
+msgid "Video rendering"
+msgstr "Video rendering"
+
+msgid "High"
+msgstr "High"
+
+msgid "Light"
+msgstr "Light"
+
+msgid "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
+msgstr "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."

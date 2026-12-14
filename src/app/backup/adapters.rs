@@ -43,6 +43,7 @@ const DEVICE_FIELDS: &[&str] = &[
     "interface_mode",
     "screen_margins",
     "reduce_effects",
+    "video_rendering",
     "min_grid_columns",
     "lru_cache_mb",
 ];
