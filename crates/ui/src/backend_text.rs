@@ -2243,6 +2243,24 @@ pub fn undo_continue_removed(title: &str) -> String {
     }
 }
 
+/// Undo bar: `"Removed “Severance” from the watch queue"`.
+pub fn undo_queue_removed(title: &str) -> String {
+    if croatian() {
+        format!("„{title}” uklonjeno iz reda gledanja")
+    } else {
+        format!("Removed “{title}” from the watch queue")
+    }
+}
+
+/// Undo bar after a scene bookmark is deleted.
+pub fn undo_bookmark_deleted() -> String {
+    if croatian() {
+        "Oznaka je izbrisana".to_owned()
+    } else {
+        "Bookmark deleted".to_owned()
+    }
+}
+
 /// `"Removed from Kitchen's sync"`.
 pub fn removed_from_sync(name: &str) -> String {
     if croatian() {

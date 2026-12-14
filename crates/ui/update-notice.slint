@@ -2,8 +2,11 @@ import { Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
 // Reduced effects (Settings → Display) drop shadows.
 import { Effects } from "@NovaUiShared";
 import { PillButton } from "settings-controls.slint";
+import { IcArrowUpward } from "@NovaUiBase/media-list.slint";
 
 // A passive notice: mounting it never moves focus away from the current page.
+// The icon and text share the first line; the actions wrap under them, at
+// the end, so long translations never squeeze the message.
 export component UpdateNotice inherits Rectangle {
     in property <string> installed_version;
     in property <string> latest_version;
@@ -12,12 +15,15 @@ export component UpdateNotice inherits Rectangle {
     background: Theme.current.popup;
     border-width: 1px;
     border-color: Theme.current.border_overlay;
-    border-radius: 16px;
+    border-radius: 18px;
     height: content.preferred-height;
-    drop-shadow-blur: Effects.reduced ? 0px : 20px;
+    drop-shadow-offset-y: Effects.reduced ? 0px : 8px;
+    drop-shadow-blur: Effects.reduced ? 0px : 24px;
     drop-shadow-color: Effects.reduced ? transparent : #00000060;
     out property <bool> actions_focused: later.keyboard_focused || view_release.keyboard_focused;
     public function focus_actions() { SettingsStyle.keyboard-mode = true; later.focus(); }
+    accessible-role: groupbox;
+    accessible-label: @tr("Nova {} is ready", root.latest_version);
     // The opaque card eats taps on its text/padding, protecting cards below it.
     TouchArea { width: 100%; height: 100%; }
     FocusScope {
@@ -27,49 +33,52 @@ export component UpdateNotice inherits Rectangle {
             else if e.text == Key.RightArrow || e.text == Key.DownArrow { view_release.focus(); accept }
             else { reject }
         }
-        content := HorizontalLayout {
-            padding: 16px; spacing: 14px;
-            Rectangle {
-                width: InterfaceStyle.tv ? 52px : 40px;
-                height: self.width;
-                border-radius: self.width / 2;
-                background: Theme.current.accent;
-                Text {
-                    width: 100%; height: 100%;
-                    text: "↑"; font-size: 26px;
-                    horizontal-alignment: center; vertical-alignment: center;
-                    color: Theme.current.on_accent;
+        content := VerticalLayout {
+            padding-left: 16px; padding-right: 14px; padding-top: 14px; padding-bottom: 10px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 12px;
+                Rectangle {
+                    width: InterfaceStyle.tv ? 48px : 36px;
+                    height: self.width;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: self.width / 2;
+                    background: Theme.current.accent.with-alpha(0.16);
+                    IcArrowUpward {
+                        width: parent.width / 2; height: self.width;
+                        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                        fill: Theme.current.accent_soft;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                    Text {
+                        text: @tr("Nova {} is ready", root.latest_version);
+                        font-size: InterfaceStyle.tv ? 22px : 16px;
+                        font-weight: 600;
+                        color: Theme.current.text_bright;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("You have {}", root.installed_version);
+                        font-size: InterfaceStyle.tv ? 20px : 14px;
+                        color: Theme.current.text_settings;
+                        wrap: word-wrap;
+                    }
                 }
             }
-            VerticalLayout {
-                spacing: 10px;
-                Text {
-                    text: @tr("A new Nova is available");
-                    font-size: InterfaceStyle.tv ? 22px : 16px;
-                    font-weight: 700;
-                    color: Theme.current.text_primary;
-                    wrap: word-wrap;
+            HorizontalLayout {
+                spacing: 8px; alignment: end;
+                later := PillButton {
+                    accessible-id: "update-later";
+                    label: @tr("Later"); compact: true; wrap_label: true;
+                    clicked => { root.dismissed(); }
                 }
-                Text {
-                    text: @tr("Available version") + ": " + root.latest_version + "\n"
-                        + @tr("Installed version") + ": " + root.installed_version;
-                    font-size: InterfaceStyle.tv ? 20px : 13px;
-                    color: Theme.current.text_secondary;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px; alignment: end;
-                    later := PillButton {
-                        accessible-id: "update-later";
-                        label: @tr("Later"); compact: true; wrap_label: true;
-                        clicked => { root.dismissed(); }
-                    }
-                    view_release := PillButton {
-                        accessible-id: "update-view-release";
-                        label: @tr("View release"); primary: true;
-                        compact: true; wrap_label: true;
-                        clicked => { root.view_release(); }
-                    }
+                view_release := PillButton {
+                    accessible-id: "update-view-release";
+                    label: @tr("View release"); primary: true;
+                    compact: true; wrap_label: true;
+                    clicked => { root.view_release(); }
                 }
             }
         }

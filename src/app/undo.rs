@@ -1,5 +1,6 @@
 //! One pending undo for quick destructive actions: Library remove, Library
-//! mark (un)watched and Continue Watching remove. The action applies at
+//! mark (un)watched, Continue Watching remove, watch queue remove and scene
+//! bookmark delete. The action applies at
 //! once and the undo bar (`appwindow.slint`, `undo_*`) offers a reversal for
 //! a few seconds. Work that cannot be reversed (download cleanup after a
 //! watched mark) waits until the offer closes. A new offer closes the old one.
@@ -22,6 +23,17 @@ pub(super) enum UndoAction {
     },
     /// Continue Watching hide keys and their values before the dismissal.
     ContinueRemove { prior: Vec<(String, Option<u64>)> },
+    /// A watch queue entry and its former position.
+    QueueRemove {
+        index: usize,
+        entry: super::watch_queue::Entry,
+    },
+    /// A scene bookmark, its title/episode key and former position.
+    BookmarkRemove {
+        key: String,
+        index: usize,
+        bookmark: super::bookmarks::Bookmark,
+    },
 }
 
 pub(super) struct PendingUndo {
@@ -103,6 +115,12 @@ impl Bridge {
                 marked,
             } => self.undo_title_watched(&series_id, watched, marked),
             UndoAction::ContinueRemove { prior } => self.undo_continue_remove(prior),
+            UndoAction::QueueRemove { index, entry } => self.undo_queue_remove(index, entry),
+            UndoAction::BookmarkRemove {
+                key,
+                index,
+                bookmark,
+            } => self.undo_bookmark_remove(&key, index, bookmark),
         }
     }
 

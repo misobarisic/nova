@@ -1,38 +1,100 @@
-import { QueueBridge, Theme, Anim, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+import { QueueBridge, Theme, Anim, InterfaceStyle, SettingsStyle, SheetItem } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
-import { TrackingButton } from "tracking-controls.slint";
 import { ControlTouchArea } from "control-input.slint";
-import { IcPlay, IcChevronUp, IcChevronDown, IcDelete, IcBookmark, IcCheck } from "icons.slint";
+import { SettingsCard, SettingsNote } from "settings-controls.slint";
+import { MenuSheet } from "menusheet.slint";
+import { IcPlay, IcMoreHoriz } from "icons.slint";
+import { MediaRow, ToggleRow, CaptionRow, RowIconButton, MediaIcons } from "@NovaUiBase/media-list.slint";
 
-component QueueAction inherits Rectangle {
-    in property <int> icon;
-    in property <string> label;
-    in property <bool> enabled: true;
-    in property <bool> focused;
-    in property <bool> primary;
-    callback picked();
-    width: InterfaceStyle.tv ? 52px : 44px;
-    height: self.width;
-    border-radius: 14px;
-    background: root.primary ? Theme.current.primary_button : touch.feedback-active ? Theme.current.control_hover : Theme.current.control;
-    border-width: root.focused ? 2px : 1px;
-    border-color: root.focused ? Theme.current.accent_vivid : Theme.current.border_overlay;
-    opacity: root.enabled ? 1 : 0.35;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-enabled: root.enabled;
-    Rectangle {
-        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        width: 20px; height: 20px;
-        if root.icon == 0: IcPlay { width: 100%; height: 100%; fill: Theme.current.on_accent; }
-        if root.icon == 1: IcChevronUp { width: 100%; height: 100%; fill: Theme.current.text_bright; }
-        if root.icon == 2: IcChevronDown { width: 100%; height: 100%; fill: Theme.current.text_bright; }
-        if root.icon == 3: IcDelete { width: 100%; height: 100%; fill: Theme.current.text_secondary; }
+// The entry Continue would start: its artwork as a banner fading into the
+// card, then the queue's one primary action and its options.
+component UpNextCard inherits Rectangle {
+    in property <image> poster;
+    in property <bool> has-poster;
+    in property <string> title;
+    in property <string> context;
+    in property <string> phase;
+    in property <bool> continue-focused;
+    in property <bool> options-focused;
+    callback continue-clicked();
+    callback options-clicked();
+    background: Theme.current.card;
+    border-radius: Theme.card_corner_radius + 6px;
+    border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+    clip: true;
+    height: card_body.preferred-height;
+    card_body := VerticalLayout {
+        Rectangle {
+            height: InterfaceStyle.tv ? 220px : 168px;
+            background: Theme.current.home_artwork_placeholder;
+            if root.has-poster: Image { width: 100%; height: 100%; source: root.poster; image-fit: cover; accessible-role: none; }
+            Rectangle {
+                background: @linear-gradient(180deg, Theme.current.card.transparentize(1) 35%, Theme.current.card 100%);
+            }
+            VerticalLayout {
+                x: 16px; width: parent.width - 32px;
+                y: parent.height - self.preferred-height - 6px; height: self.preferred-height;
+                spacing: 3px;
+                Text { text: root.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; overflow: elide; min-width: 0px; }
+                Text { text: root.context; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 18px : 14px; overflow: elide; min-width: 0px; }
+            }
+        }
+        if root.phase != "": HorizontalLayout {
+            padding-left: 16px; padding-right: 16px; padding-top: 8px;
+            Text {
+                text: root.phase; color: Theme.current.text_settings;
+                font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px;
+            }
+        }
+        HorizontalLayout {
+            padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 16px;
+            spacing: 8px;
+            continue_button := Rectangle {
+                horizontal-stretch: 1;
+                height: InterfaceStyle.tv ? 60px : 48px;
+                border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+                background: continue_touch.feedback-active ? Theme.current.accent_hover : Theme.current.accent;
+                animate background { duration: Anim.hover_fast; }
+                border-width: root.continue-focused ? 2px : 0px;
+                border-color: Theme.current.focus_ring;
+                accessible-role: button;
+                accessible-label: @tr("Continue queue");
+                accessible-action-default => { root.continue-clicked(); }
+                HorizontalLayout {
+                    alignment: center; spacing: 8px;
+                    Rectangle { width: 18px; IcPlay { width: 18px; height: 18px; y: (parent.height - self.height) / 2; fill: Theme.current.on_accent; } }
+                    Text { text: @tr("Continue queue"); vertical-alignment: center; color: Theme.current.on_accent; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 700; }
+                }
+                continue_touch := ControlTouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { SettingsStyle.keyboard-mode = false; root.continue-clicked(); }
+                }
+            }
+            Rectangle {
+                width: InterfaceStyle.tv ? 60px : 48px; height: self.width;
+                border-radius: self.width / 2;
+                background: options_touch.feedback-active ? Theme.current.settings_control_hover : Theme.current.settings_control;
+                border-width: root.options-focused ? 2px : 0px;
+                border-color: Theme.current.focus_ring;
+                accessible-role: button;
+                accessible-label: @tr("Queue options");
+                accessible-action-default => { root.options-clicked(); }
+                IcMoreHoriz { width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_primary; }
+                options_touch := ControlTouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { SettingsStyle.keyboard-mode = false; root.options-clicked(); }
+                }
+            }
+        }
     }
-    touch := ControlTouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.picked(); } }
 }
 
+// Keyboard and remote model: `selected` -1 is the top zone, whose actions
+// (Left/Right) are 0 Continue, 1 Queue options, 2 Autoplay, 3 Clear watched.
+// On a row the actions are 0 Play, 1 Move up, 2 Move down, 3 Remove and
+// 4 Start from here; the selected row shows them inline. Touch opens the same
+// actions from the row's ⋯ menu.
 export component WatchQueuePage inherits Rectangle {
     in property <bool> active;
     in property <bool> narrow;
@@ -46,26 +108,61 @@ export component WatchQueuePage inherits Rectangle {
     clip: true;
     private property <int> selected: 0;
     private property <int> action: 0;
+    private property <bool> keys: SettingsStyle.keyboard-mode;
     private property <int> published-focus: QueueBridge.focused_index;
     changed published-focus => { root.selected = root.published-focus; }
     changed selected => { QueueBridge.focused_index = root.selected; QueueBridge.focused_key = root.selected >= 0 && root.selected < QueueBridge.rows.length ? QueueBridge.rows[root.selected].id : ""; }
     private property <int> row-count: QueueBridge.rows.length;
-    changed row-count => { root.selected = Math.max(-1, Math.min(root.selected, root.row-count - 1)); if root.selected < 0 { root.action = Math.min(4, root.action); } }
-    changed active => { if root.active { QueueBridge.focused_key = root.selected >= 0 && root.selected < QueueBridge.rows.length ? QueueBridge.rows[root.selected].id : ""; page_focus.focus(); } }
+    changed row-count => {
+        root.selected = Math.max(-1, Math.min(root.selected, root.row-count - 1));
+        if root.selected < 0 { root.action = Math.min(3, root.action); }
+        if root.menu-index >= root.row-count { root.close-menu(); }
+    }
+    changed active => {
+        if root.active { QueueBridge.focused_key = root.selected >= 0 && root.selected < QueueBridge.rows.length ? QueueBridge.rows[root.selected].id : ""; page_focus.focus(); }
+        else { root.menu-open = false; }
+    }
+
+    // One options menu: -1 the queue's own options, otherwise a row.
+    private property <bool> menu-open;
+    private property <int> menu-index: -1;
+    private property <string> menu-key;
+    function open-menu(index: int) {
+        root.menu-index = index;
+        root.menu-key = index >= 0 && index < QueueBridge.rows.length ? QueueBridge.rows[index].id : "";
+        root.menu-open = true;
+    }
+    function close-menu() { root.menu-open = false; page_focus.focus(); }
+    function menu-picked(item: int) {
+        let index = root.menu-index;
+        root.close-menu();
+        if index < 0 {
+            if item == 0 { QueueBridge.skip(); }
+            else if item == 1 { QueueBridge.stop_queue(); }
+            else if item == 2 { QueueBridge.clear_watched(); }
+            return;
+        }
+        // Rows can move while the menu is open: act on the captured identity.
+        if index >= QueueBridge.rows.length || QueueBridge.rows[index].id != root.menu-key { return; }
+        root.selected = index;
+        root.action = item == 0 ? 0 : item == 1 ? 4 : item == 2 ? 1 : item == 3 ? 2 : 3;
+        root.activate();
+    }
+
     function activate() {
         if !root.active || QueueBridge.rows.length == 0 || root.selected >= QueueBridge.rows.length { return; }
         if root.selected < 0 {
             if root.action == 0 { QueueBridge.continue_queue(); }
-            else if root.action == 1 { QueueBridge.clear_watched(); }
+            else if root.action == 1 { root.open-menu(-1); }
             else if root.action == 2 { QueueBridge.set_autoplay(!QueueBridge.autoplay); }
-            else if root.action == 3 { QueueBridge.skip(); }
-            else if root.action == 4 { QueueBridge.stop_queue(); }
+            else if root.action == 3 { QueueBridge.clear_watched(); }
             return;
         }
         let id = QueueBridge.rows[root.selected].id;
         if root.action == 0 { QueueBridge.play(id); }
         else if root.action == 1 { QueueBridge.move(id, -1); if QueueBridge.rows[root.selected].id != id { root.selected = Math.max(0, root.selected - 1); } }
         else if root.action == 2 { QueueBridge.move(id, 1); if QueueBridge.rows[root.selected].id != id { root.selected = Math.min(QueueBridge.rows.length - 1, root.selected + 1); } }
+        // Removal applies at once; the undo bar offers it back.
         else if root.action == 3 { QueueBridge.remove(id); }
         else if root.action == 4 { QueueBridge.start_from(id); }
     }
@@ -78,117 +175,167 @@ export component WatchQueuePage inherits Rectangle {
     page_focus := FocusScope {
         width: 100%; height: 100%; enabled: root.active;
         key-pressed(e) => {
-            if e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape { if !e.repeat { root.back(); } accept }
+            if root.menu-open {
+                if e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) { if !e.repeat { root.close-menu(); } }
+                accept
+            }
+            else if e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape { if !e.repeat { root.back(); } accept }
             else if e.text == Key.UpArrow || e.text == Key.DownArrow {
                 SettingsStyle.keyboard-mode = true;
                 root.selected = Math.max(-1, Math.min(QueueBridge.rows.length - 1, root.selected + (e.text == Key.UpArrow ? -1 : 1)));
-                if root.selected < 0 { root.action = Math.min(4, root.action); queue_scroll.content-y = 0px; }
+                if root.selected < 0 { root.action = Math.min(3, root.action); queue_scroll.content-y = 0px; }
                 accept
             } else if e.text == Key.Tab {
                 SettingsStyle.keyboard-mode = true;
-                let count = 5 + QueueBridge.rows.length * 5;
-                let current = root.selected < 0 ? root.action : 5 + root.selected * 5 + root.action;
+                let count = 4 + QueueBridge.rows.length * 5;
+                let current = root.selected < 0 ? root.action : 4 + root.selected * 5 + root.action;
                 let next = Math.mod(current + (e.modifiers.shift ? count - 1 : 1), count);
-                root.selected = next < 5 ? -1 : Math.floor((next - 5) / 5);
-                root.action = next < 5 ? next : Math.mod(next - 5, 5);
+                root.selected = next < 4 ? -1 : Math.floor((next - 4) / 5);
+                root.action = next < 4 ? next : Math.mod(next - 4, 5);
                 if root.selected < 0 { queue_scroll.content-y = 0px; }
                 accept
             } else if e.text == Key.LeftArrow || e.text == Key.RightArrow {
                 SettingsStyle.keyboard-mode = true;
-                let count = 5;
-                root.action = Math.mod(root.action + (e.text == Key.LeftArrow ? count - 1 : 1), count); accept
+                let count = root.selected < 0 ? 4 : 5;
+                root.action = Math.mod(Math.min(root.action, count - 1) + (e.text == Key.LeftArrow ? count - 1 : 1), count); accept
             } else if e.text == Key.Return || e.text == " " { SettingsStyle.keyboard-mode = true; if !e.repeat { root.activate(); } accept }
             else if e.text == Key.Delete { if !e.repeat && root.selected >= 0 && root.selected < QueueBridge.rows.length { QueueBridge.remove(QueueBridge.rows[root.selected].id); } accept }
+            else if e.text == Key.Menu { if !e.repeat && QueueBridge.rows.length > 0 { SettingsStyle.keyboard-mode = true; root.open-menu(root.selected); } accept }
             else { reject }
         }
         queue_column := VerticalLayout {
             x: root.safe-left;
             width: Math.max(0px, root.width - root.safe-left - root.safe-right);
             height: 100%;
-            padding-left: 18px; padding-right: 18px;
-            padding-top: 18px + root.safe-top; padding-bottom: 18px + root.safe-bottom;
-            spacing: 18px;
-            PageHeader { title: @tr("Watch queue"); subtitle: @tr("Your evening, in order."); narrow: root.narrow; show-back: true; back => { root.back(); } }
+            padding-left: 16px; padding-right: 16px;
+            padding-top: 16px + root.safe-top; padding-bottom: root.safe-bottom;
+            spacing: 4px;
+            PageHeader {
+                title: @tr("Watch queue");
+                subtitle: QueueBridge.rows.length > 0 ? QueueBridge.summary : @tr("Add a movie from its page, or an episode from its options.");
+                narrow: true; show-back: true;
+                back => { root.back(); }
+            }
             queue_scroll := ScrollView {
                 vertical-stretch: 1; content-width: self.visible-width; mouse-drag-pan-enabled: true;
                 VerticalLayout {
-                    width: 100%; spacing: 12px; alignment: start; padding-bottom: 12px;
-                    queue_hero_card := Rectangle {
-                        height: queue_hero.preferred-height; border-radius: Theme.card_corner_radius;
-                        background: Theme.current.selection_wash; border-width: 1px; border-color: Theme.current.border_medium;
-                        queue_hero := VerticalLayout {
-                            padding: root.narrow ? 18px : 24px; spacing: 10px;
-                            Text { text: @tr("TONIGHT"); font-size: 12px; font-weight: 700; letter-spacing: 2px; color: Theme.current.accent_vivid; }
-                            Text { text: QueueBridge.rows.length > 0 ? QueueBridge.summary : @tr("Make room for a good story"); font-size: root.narrow ? 23px : 30px; font-weight: 700; color: Theme.current.text_bright; wrap: word-wrap; }
-                            Text { text: @tr("Mix movies and episodes from different shows. Choose a stream whenever you're ready."); font-size: 14px; color: Theme.current.text_secondary; wrap: word-wrap; }
-                            if QueueBridge.rows.length > 0: HorizontalLayout {
-                                spacing: 10px;
-                                TrackingButton { text: @tr("Continue queue"); primary: true; border-width: root.selected < 0 && root.action == 0 && SettingsStyle.keyboard-mode ? 2px : 1px; border-color: root.selected < 0 && root.action == 0 && SettingsStyle.keyboard-mode ? Theme.current.accent_vivid : Theme.current.border_overlay; clicked => { QueueBridge.continue_queue(); } }
-                                TrackingButton { text: @tr("Clear watched"); quiet: true; border-width: root.selected < 0 && root.action == 1 && SettingsStyle.keyboard-mode ? 2px : 0px; border-color: Theme.current.accent_vivid; clicked => { QueueBridge.clear_watched(); } }
-                                if !root.narrow: Rectangle { horizontal-stretch: 1; }
-                            }
-                            if QueueBridge.rows.length > 0: Text { text: QueueBridge.phase; font-size: 13px; color: Theme.current.text_secondary; }
-                            if QueueBridge.rows.length > 0: TrackingButton { text: QueueBridge.autoplay ? @tr("Autoplay next queued item: On") : @tr("Autoplay next queued item: Off"); border-width: root.selected < 0 && root.action == 2 && SettingsStyle.keyboard-mode ? 2px : 1px; border-color: Theme.current.accent_vivid; clicked => { QueueBridge.set_autoplay(!QueueBridge.autoplay); } }
-                            if QueueBridge.rows.length > 0: HorizontalLayout {
-                                spacing: 10px;
-                                TrackingButton { text: @tr("Skip"); enabled: QueueBridge.run_active; border-width: root.selected < 0 && root.action == 3 && SettingsStyle.keyboard-mode ? 2px : 1px; border-color: Theme.current.accent_vivid; clicked => { QueueBridge.skip(); } }
-                                TrackingButton { text: @tr("Stop queue"); enabled: QueueBridge.run_active; border-width: root.selected < 0 && root.action == 4 && SettingsStyle.keyboard-mode ? 2px : 1px; border-color: Theme.current.accent_vivid; clicked => { QueueBridge.stop_queue(); } }
+                    width: 100%; alignment: start;
+                    padding-top: 12px; padding-bottom: 28px;
+                    spacing: 0px;
+                    if QueueBridge.notice != "": Text {
+                        text: QueueBridge.notice; color: Theme.current.text_error; wrap: word-wrap;
+                        font-size: InterfaceStyle.tv ? 18px : 14px;
+                    }
+                    if QueueBridge.notice != "": Rectangle { height: 16px; }
+
+                    if QueueBridge.rows.length == 0: VerticalLayout {
+                        padding-top: 72px; padding-left: 4px; padding-right: 4px; spacing: 8px;
+                        Text { text: @tr("Nothing queued yet"); font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; color: Theme.current.text_bright; wrap: word-wrap; }
+                        Text { text: @tr("Line up movies and episodes from different shows, then play them in order."); font-size: InterfaceStyle.tv ? 18px : 14px; color: Theme.current.text_settings; wrap: word-wrap; }
+                    }
+
+                    // Up next: only the matching row renders.
+                    if QueueBridge.rows.length > 0 && QueueBridge.next_key != "": CaptionRow { label: @tr("Up next"); }
+                    if QueueBridge.rows.length > 0 && QueueBridge.next_key != "": Rectangle { height: 8px; }
+                    VerticalLayout {
+                        for row in QueueBridge.rows: VerticalLayout {
+                            if row.id == QueueBridge.next_key: queue_hero_card := UpNextCard {
+                                poster: row.poster; has-poster: row.has_poster;
+                                title: row.title; context: row.context; phase: QueueBridge.phase;
+                                continue-focused: root.keys && root.selected < 0 && root.action == 0;
+                                options-focused: root.keys && root.selected < 0 && root.action == 1;
+                                continue-clicked => { root.selected = -1; root.action = 0; QueueBridge.continue_queue(); }
+                                options-clicked => { root.selected = -1; root.action = 1; root.open-menu(-1); }
                             }
                         }
                     }
-                    if QueueBridge.sync_status != "": Text { text: QueueBridge.sync_status; color: Theme.current.text_secondary; wrap: word-wrap; font-size: 12px; }
-                    if QueueBridge.notice != "": Text { text: QueueBridge.notice; color: Theme.current.text_secondary; wrap: word-wrap; font-size: 14px; }
-                    if QueueBridge.rows.length == 0: Rectangle {
-                        height: empty.preferred-height + 64px; border-radius: Theme.card_corner_radius;
-                        border-width: 1px; border-color: Theme.current.border_overlay; background: Theme.current.card;
-                        empty := VerticalLayout {
-                            padding: 24px; spacing: 16px; alignment: center;
-                            Rectangle { height: 40px; IcBookmark { x: (parent.width - self.width) / 2; width: 36px; height: 36px; fill: Theme.current.accent_vivid; } }
-                            Text { text: @tr("A little planning. A great night."); font-size: 20px; font-weight: 600; color: Theme.current.text_bright; horizontal-alignment: center; wrap: word-wrap; }
-                            Text { text: @tr("Add a movie from its detail page, or open an episode's options and choose Add to watch queue."); font-size: 14px; color: Theme.current.text_secondary; wrap: word-wrap; horizontal-alignment: center; }
+                    // Nothing pending (all watched): the queue's actions stay reachable.
+                    if QueueBridge.rows.length > 0 && QueueBridge.next_key == "": queue_hero_idle := UpNextCard {
+                        title: @tr("Everything here is watched"); context: QueueBridge.summary; phase: QueueBridge.phase;
+                        continue-focused: root.keys && root.selected < 0 && root.action == 0;
+                        options-focused: root.keys && root.selected < 0 && root.action == 1;
+                        continue-clicked => { root.selected = -1; root.action = 0; QueueBridge.continue_queue(); }
+                        options-clicked => { root.selected = -1; root.action = 1; root.open-menu(-1); }
+                    }
+
+                    if QueueBridge.rows.length > 0: Rectangle { height: 24px; }
+                    if QueueBridge.rows.length > 0: SettingsCard {
+                        ToggleRow {
+                            title: @tr("Autoplay the next item");
+                            subtitle: @tr("Starts the next title when one ends");
+                            checked: QueueBridge.autoplay;
+                            focused: root.keys && root.selected < 0 && root.action == 2;
+                            toggled => { root.selected = -1; root.action = 2; QueueBridge.set_autoplay(!QueueBridge.autoplay); }
                         }
                     }
-                    for row[index] in QueueBridge.rows: Rectangle {
-                        height: row_body.preferred-height;
-                        border-radius: Theme.card_corner_radius;
-                        background: row.id == QueueBridge.next_key ? Theme.current.selection_wash : Theme.current.card;
-                        border-width: 1px; border-color: Theme.current.border_overlay;
-                        private property <bool> selected: root.selected == index && SettingsStyle.keyboard-mode;
-                        changed selected => { if self.selected && root.active { root.reveal(self.y, self.height); } }
-                        row_body := VerticalLayout {
-                            padding: root.narrow ? 12px : 16px; spacing: 12px;
-                            HorizontalLayout {
-                                spacing: 14px;
-                                Rectangle {
-                                    width: root.narrow ? 52px : 64px; height: root.narrow ? 78px : 96px;
-                                    horizontal-stretch: 0; border-radius: 10px; clip: true;
-                                    background: Theme.current.episode_placeholder;
-                                    if row.has_poster: Image { width: 100%; height: 100%; source: row.poster; image-fit: cover; }
-                                    if !row.has_poster: IcBookmark { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 24px; height: 24px; fill: Theme.current.text_secondary; }
-                                }
-                                VerticalLayout {
-                                    spacing: 5px; alignment: center; min-width: 0px;
-                                    Text { text: row.id == QueueBridge.current_key ? @tr("CURRENT") : row.id == QueueBridge.next_key ? @tr("UP NEXT") : @tr("#{}", index + 1); font-size: 11px; font-weight: 700; letter-spacing: 1px; color: row.id == QueueBridge.next_key ? Theme.current.accent_vivid : Theme.current.text_secondary; }
-                                    Text { text: row.title; font-size: InterfaceStyle.tv ? 24px : 18px; font-weight: 600; color: Theme.current.text_bright; wrap: word-wrap; max-lines: 2; overflow: elide; min-width: 0px; }
-                                    Text { text: row.context; font-size: 13px; color: Theme.current.text_secondary; wrap: word-wrap; max-lines: 2; overflow: elide; min-width: 0px; }
-                                    if row.watched: Text { text: @tr("Watched"); font-size: 12px; color: Theme.current.accent_vivid; }
-                                }
-                            }
-                            TrackingButton { text: @tr("Start from this item"); border-width: root.selected == index && root.action == 4 && SettingsStyle.keyboard-mode ? 2px : 1px; border-color: Theme.current.accent_vivid; clicked => { root.selected = index; root.action = 4; QueueBridge.start_from(row.id); } }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                QueueAction { icon: 0; label: @tr("Play") + " · " + row.title + " · " + row.context; primary: true; focused: root.selected == index && root.action == 0 && SettingsStyle.keyboard-mode; picked => { root.selected = index; root.action = 0; root.activate(); } }
-                                Text { text: @tr("Choose stream"); color: Theme.current.text_secondary; font-size: 12px; vertical-alignment: center; min-width: 0px; overflow: elide; }
-                                Rectangle { horizontal-stretch: 1; min-width: 0px; }
-                                QueueAction { icon: 1; label: @tr("Move up") + " · " + row.title; enabled: index > 0; focused: root.selected == index && root.action == 1 && SettingsStyle.keyboard-mode; picked => { root.selected = index; QueueBridge.move(row.id, -1); if QueueBridge.rows[root.selected].id != row.id { root.selected = Math.max(0, index - 1); } page_focus.focus(); } }
-                                QueueAction { icon: 2; label: @tr("Move down") + " · " + row.title; enabled: index + 1 < QueueBridge.rows.length; focused: root.selected == index && root.action == 2 && SettingsStyle.keyboard-mode; picked => { root.selected = index; QueueBridge.move(row.id, 1); if QueueBridge.rows[root.selected].id != row.id { root.selected = Math.min(QueueBridge.rows.length - 1, index + 1); } page_focus.focus(); } }
-                                QueueAction { icon: 3; label: @tr("Remove from queue") + " · " + row.title; focused: root.selected == index && root.action == 3 && SettingsStyle.keyboard-mode; picked => { QueueBridge.remove(row.id); page_focus.focus(); } }
+
+                    if QueueBridge.rows.length > 0: Rectangle { height: 20px; }
+                    if QueueBridge.rows.length > 0: CaptionRow {
+                        label: @tr("In the queue · {}", QueueBridge.rows.length);
+                        action: @tr("Clear watched");
+                        action-focused: root.keys && root.selected < 0 && root.action == 3;
+                        action-clicked => { root.selected = -1; root.action = 3; QueueBridge.clear_watched(); }
+                    }
+                    if QueueBridge.rows.length > 0: SettingsCard {
+                        for row[index] in QueueBridge.rows: queue_row := MediaRow {
+                            private property <bool> row-selected: root.keys && root.selected == index;
+                            changed row-selected => { if self.row-selected && root.active { root.reveal(self.absolute-position.y - queue_scroll.absolute-position.y - queue_scroll.content-y, self.height); } }
+                            divider: index > 0;
+                            poster: row.poster; has-poster: row.has_poster;
+                            tag: row.id == QueueBridge.current_key ? @tr("Now playing") : row.id == QueueBridge.next_key ? @tr("Up next") : row.watched ? @tr("Watched") : "";
+                            tag-tone: row.id == QueueBridge.current_key || row.id == QueueBridge.next_key ? 1 : 0;
+                            title: row.title; subtitle: row.context;
+                            dimmed: row.watched && row.id != QueueBridge.current_key;
+                            trailing: self.row-selected ? 0 : 2;
+                            menu-label: @tr("Options for {}", row.title);
+                            // The inline actions carry the ring for the selected row.
+                            clicked => { root.selected = index; root.open-menu(index); }
+                            menu-clicked => { root.selected = index; root.open-menu(index); }
+                            if queue_row.row-selected: HorizontalLayout {
+                                spacing: 4px; alignment: end;
+                                RowIconButton { icon: MediaIcons.play; solid: true; tone: 1; label: @tr("Play") + " · " + row.title; focused: root.action == 0; clicked => { root.selected = index; root.action = 0; root.activate(); } }
+                                RowIconButton { icon: MediaIcons.up; label: @tr("Move up") + " · " + row.title; enabled: index > 0; focused: root.action == 1; clicked => { root.selected = index; root.action = 1; root.activate(); page_focus.focus(); } }
+                                RowIconButton { icon: MediaIcons.down; label: @tr("Move down") + " · " + row.title; enabled: index + 1 < QueueBridge.rows.length; focused: root.action == 2; clicked => { root.selected = index; root.action = 2; root.activate(); page_focus.focus(); } }
+                                RowIconButton { icon: MediaIcons.trash; tone: 2; label: @tr("Remove from queue") + " · " + row.title; focused: root.action == 3; clicked => { root.selected = index; root.action = 3; root.activate(); page_focus.focus(); } }
+                                RowIconButton { icon: MediaIcons.play-from; label: @tr("Start the queue from here") + " · " + row.title; focused: root.action == 4; clicked => { root.selected = index; root.action = 4; root.activate(); } }
                             }
                         }
                     }
+                    if QueueBridge.rows.length > 0: Rectangle { height: 8px; }
+                    if QueueBridge.rows.length > 0: SettingsNote {
+                        text: InterfaceStyle.tv ? @tr("Left and Right pick an action. The queue syncs to your other devices.")
+                            : @tr("Tap a title for its options. The queue syncs to your other devices.");
+                    }
+                    if QueueBridge.sync_status != "": Rectangle { height: 8px; }
+                    if QueueBridge.sync_status != "": SettingsNote { text: QueueBridge.sync_status; }
                 }
             }
         }
+    }
+    menu := MenuSheet {
+        open: root.menu-open && root.active;
+        keyboard_navigation: InterfaceStyle.tv || SettingsStyle.keyboard-mode;
+        safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+        max_h: root.height * 0.85;
+        sheet_title: root.menu-index < 0 ? @tr("Queue")
+            : root.menu-index < QueueBridge.rows.length ? QueueBridge.rows[root.menu-index].title : "";
+        sheet_subtitle: root.menu-index >= 0 && root.menu-index < QueueBridge.rows.length ? QueueBridge.rows[root.menu-index].context : "";
+        items: root.menu-index < 0 ? [
+            { label: @tr("Skip to the next item"), enabled: QueueBridge.run_active },
+            { label: @tr("Stop the queue"), enabled: QueueBridge.run_active },
+            { label: @tr("Clear watched"), enabled: true },
+        ] : [
+            { label: @tr("Play"), enabled: true },
+            { label: @tr("Start the queue from here"), enabled: true },
+            { label: @tr("Move up"), enabled: root.menu-index > 0 },
+            { label: @tr("Move down"), enabled: root.menu-index + 1 < QueueBridge.rows.length },
+            { label: @tr("Remove from queue"), enabled: true },
+        ];
+        item_icons: root.menu-index < 0 ? [MediaIcons.skip, MediaIcons.stop, MediaIcons.clear]
+            : [MediaIcons.play, MediaIcons.play-from, MediaIcons.up, MediaIcons.down, MediaIcons.trash];
+        item_tones: root.menu-index < 0 ? [0, 0, 0] : [0, 0, 0, 0, 1];
+        picked(i) => { root.menu-picked(i); }
+        closed => { root.close-menu(); }
     }
     // More retains the outgoing pixels during pop motion, while input already
     // belongs to the logical destination. Never activate an exiting action.

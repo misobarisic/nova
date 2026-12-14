@@ -2,6 +2,7 @@ import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, Nav
 import { TvLegend } from "tv-focus.slint";
 // Reduced effects (Settings → Display) drop shadows.
 import { Effects } from "@NovaUiShared";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
@@ -12,6 +13,8 @@ import { NvFocusRing, NvButton } from "nv-controls.slint";
 import { ToggleSwitch } from "settings-controls.slint";
 import { PageHeader } from "page-header.slint";
 import { SmartDownloads } from "smart-downloads.slint";
+import { SettingsNote } from "settings-controls.slint";
+import { MediaRow, CaptionRow, ProgressLine } from "@NovaUiBase/media-list.slint";
 
 
 
@@ -41,7 +44,7 @@ component DownloadButton inherits Rectangle {
     // The path already carries its optical offset; no extra nudge.
     if root.icon == 1: IcPlay { width: 24px; height: 24px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_bright; }
     if root.icon == 2: IcPause { width: 24px; height: 24px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_bright; }
-    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash && root.icon == 0; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 12px; horizontal-alignment: center; vertical-alignment: center; }
+    label-text := Text { width: 100%; height: 100%; wrap: root.wrap-label ? word-wrap : no-wrap; visible: !root.chevron && !root.trash && root.icon == 0; text: root.label; color: root.destructive ? Theme.current.text_destructive : root.selected ? Theme.current.on_accent : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
     if root.trash: IcDelete {
         width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         fill: Theme.current.text_destructive;
@@ -106,7 +109,7 @@ component DownloadEpisodeRow inherits Rectangle {
     background: transparent;
     // The first transfer opens its card, so it needs no divider.
     in property <bool> first: false;
-    if !root.first: Rectangle { x: 12px; y: 0px; width: Math.max(0px, root.width - 24px); height: 1px; background: Theme.current.border_soft; }
+    if !root.first: Rectangle { x: 14px; y: 0px; width: Math.max(0px, root.width - 14px); height: 1px; background: Cinema.line; }
     if root.episode.action_kind == 3: DownloadButton {
         x: 8px; y: root.height - root.recovery-height + 4px; width: root.width - 16px; height: InterfaceStyle.tv ? 56px : 44px;
         label: @tr("Choose another stream");
@@ -129,14 +132,13 @@ component DownloadEpisodeRow inherits Rectangle {
         width: Math.max(0px, root.stacked ? root.width - 16px : episode_action.x - self.x - 8px);
         height: root.stacked ? 50px : root.base-height - 16px;
         min-width: 0px; spacing: 3px; alignment: center;
-        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 13px; font-weight: 600; overflow: elide; }
-        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px; overflow: elide; }
-        if root.episode.state == 1: Rectangle { height: 4px; background: Theme.current.slider_track; border-radius: 2px;
-            Rectangle { x: 0px; width: parent.width * root.episode.progress; height: 100%; background: Theme.current.accent; border-radius: 2px; }
-        }
+        // Watched files step back; the title stays readable.
+        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.title; color: root.episode.action_kind == 4 && root.episode.state == 2 ? Theme.current.text_settings : Theme.current.text_bright; font-size: InterfaceStyle.tv ? 21px : 14px; font-weight: 500; overflow: elide; }
+        Text { vertical-stretch: 0; min-width: 0px; text: root.episode.action_kind == 3 ? @tr("Download failed") : root.episode.details; color: root.episode.action_kind == 3 ? Theme.current.text_error : Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide; }
+        if root.episode.state == 1: ProgressLine { vertical-stretch: 0; fraction: root.episode.progress; }
         if root.episode.action_kind == 4 && root.episode.state != 1: Text {
             vertical-stretch: 0; min-width: 0px;
-            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.accent : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 13px;
+            text: root.episode.state == 2 ? @tr("Watched") : @tr("Unwatched"); color: root.episode.state == 2 ? Theme.current.text_settings : Theme.current.accent_soft; font-size: InterfaceStyle.tv ? 20px : 12px;
         }
     }
     // With episode artwork the badge becomes a 16:9 still carrying the
@@ -215,7 +217,7 @@ component DownloadSeriesCard inherits Rectangle {
     in property <length> viewport-height;
     callback artwork-visible(string, bool);
     private property <bool> artwork-retained: root.artwork-active && root.viewport-height > 0px
-        && self.absolute-position.y + 116px >= root.viewport-top - root.viewport-height
+        && self.absolute-position.y + root.head-h >= root.viewport-top - root.viewport-height
         && self.absolute-position.y <= root.viewport-top + 2 * root.viewport-height;
     private property <string> artwork-report: root.group.id + root.group.artwork_identity + (root.artwork-retained ? "1" : "0");
     Timer { interval: 1500ms; running: root.artwork-retained; triggered => { root.artwork-visible(root.group.id, true); } }
@@ -232,11 +234,16 @@ component DownloadSeriesCard inherits Rectangle {
     callback toggled(string);
     callback action(string,int);
     callback delete-requested(string, string, bool);
-    // Reader's download card: the poster and title head the card and the
-    // expanded episodes join it below, divided by hairlines.
-    // Cinema: rows without card chrome (TV keeps Reader's card).
-    border-radius: Theme.card_corner_radius + 4px; border-width: InterfaceStyle.tv ? 1px : 0px; border-color: Theme.current.border_soft;
-    background: InterfaceStyle.tv ? Theme.current.card : transparent; clip: true;
+    // A title row heads its episodes, which open in place below it, divided
+    // by hairlines. Phones list every title on one card (`standalone` off,
+    // `divider` above all but the first); TV and the two-column desktop grid
+    // give each title its own card.
+    in property <bool> standalone: InterfaceStyle.tv;
+    in property <bool> divider: false;
+    private property <length> head-h: InterfaceStyle.tv ? 116px : 86px;
+    border-radius: root.standalone ? Theme.card_corner_radius : 0px;
+    border-width: root.standalone && (InterfaceStyle.tv || Theme.true_black) ? 1px : 0px; border-color: Theme.current.border_soft;
+    background: root.standalone ? Theme.current.card : transparent; clip: true;
     // Expanding eases the card open while the episodes fade in; collapsing
     // keeps the rows mounted until the card has eased shut, then drops them,
     // so collapsed cards keep no episode delegates. Motion off switches at
@@ -244,7 +251,7 @@ component DownloadSeriesCard inherits Rectangle {
     private property <bool> motion: Anim.enabled && Anim.transitions;
     private property <bool> rows-retained: false;
     private property <bool> rows-shown: !root.group.collapsed || root.rows-retained;
-    private property <length> target-height: 116px + (root.group.collapsed ? 0px : episodes_body.preferred-height);
+    private property <length> target-height: root.head-h + (root.group.collapsed ? 0px : episodes_body.preferred-height);
     private property <length> shown-height: self.target-height;
     changed target-height => { self.shown-height = self.target-height; }
     animate shown-height { duration: root.motion ? Anim.transition_slide : 0ms; easing: ease-in-out; }
@@ -260,19 +267,30 @@ component DownloadSeriesCard inherits Rectangle {
     height: root.motion ? self.shown-height : self.target-height;
     // Without an explicit anchor Slint centers this fixed-height child in
     // the expanded card, moving the artwork and clipping the toggle in rows.
-    Rectangle { x: 0px; y: 0px; width: 100%; height: 116px;
+    Rectangle { x: 0px; y: 0px; width: 100%; height: root.head-h;
+        if root.divider: Rectangle { x: 14px; y: 0px; width: parent.width - 14px; height: 1px; background: Cinema.line; }
+        // The whole title row opens and closes it; the chevron is its remote target.
+        head_touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggled(root.group.id); }
+        }
         Rectangle {
-            x: 12px; y: 10px; width: 64px; height: 96px; clip: true;
-            border-radius: Math.min(Theme.card_corner_radius, 8px);
+            width: 100%; height: 100%;
+            background: head_touch.pressed ? Theme.current.settings_control : head_touch.has-hover ? Theme.current.card.mix(#ffffff, 0.96) : transparent;
+        }
+        Rectangle {
+            x: 14px; y: (parent.height - self.height) / 2;
+            width: InterfaceStyle.tv ? 64px : 44px; height: self.width * 1.5; clip: true;
+            border-radius: Cinema.r-xs;
             background: Theme.current.home_artwork_placeholder;
             Image { source: root.group.artwork; width: 100%; height: 100%; image-fit: cover; }
         }
         VerticalLayout {
-            x: 90px; y: 0px; height: 100%;
-            width: Math.max(1px, parent.width - 90px - (InterfaceStyle.tv ? 72px : 56px));
-            spacing: 4px; alignment: center;
-            Text { vertical-stretch: 0; min-width: 0px; text: root.group.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 600; wrap: word-wrap; max-lines: InterfaceStyle.tv && root.group.auto_keep > 0 ? 1 : 2; overflow: elide; }
-            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 12px; overflow: elide; }
+            x: InterfaceStyle.tv ? 92px : 72px; y: 0px; height: 100%;
+            width: Math.max(1px, parent.width - self.x - (InterfaceStyle.tv ? 72px : 56px));
+            spacing: 3px; alignment: center;
+            Text { vertical-stretch: 0; min-width: 0px; text: root.group.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 500; wrap: word-wrap; max-lines: InterfaceStyle.tv && root.group.auto_keep > 0 ? 1 : 2; overflow: elide; }
+            Text { vertical-stretch: 0; min-width: 0px; text: root.group.subtitle; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 14px; overflow: elide; }
             if root.group.auto_keep > 0: HorizontalLayout { vertical-stretch: 0; alignment: start; padding-top: 2px;
                 AutoRulePill { keep: root.group.auto_keep; picked => { OfflineBridge.reveal_policy = root.group.policy; OfflineBridge.open_requested(); } }
             }
@@ -284,7 +302,7 @@ component DownloadSeriesCard inherits Rectangle {
         }
     }
     episodes_body := VerticalLayout {
-        y: 116px; width: 100%; height: self.preferred-height; spacing: 0px;
+        y: root.head-h; width: 100%; height: self.preferred-height; spacing: 0px;
         opacity: root.group.collapsed ? 0 : 1;
         animate opacity { duration: root.motion ? Anim.transition_fade : 0ms; easing: ease-out; }
         for episode[index] in (root.rows-shown ? root.group.episodes : []): DownloadEpisodeRow { tv-focused: root.tv-focused && root.tv-episode == index; tv-action: root.tv-action; reveal(y,h) => { root.reveal(y,h); } tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.page-error(y,h,d); } artwork-active: root.artwork-active; viewport-top: root.viewport-top; viewport-height: root.viewport-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } episode: episode; narrow: root.narrow; action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.delete-requested(id,title,partial); } }
@@ -467,7 +485,8 @@ export component DownloadsPage inherits Rectangle {
     function tv-step(d: int) {
         root.tv-normalize();
         if root.tv-zone < 0 { root.tv-nav = NavState.step(root.tv-nav, d, false); return; }
-        // Down follows the drawn order: sort row, transfers, then series.
+        // Down follows the drawn order: search, filters, transfers, the
+        // Smart downloads / sort row, then the titles.
         if root.tv-zone == 3 {
             let count = root.groups[root.tv-group].collapsed ? 0 : root.groups[root.tv-group].episodes.length;
             if d > 0 {
@@ -476,18 +495,20 @@ export component DownloadsPage inherits Rectangle {
             } else {
                 if root.tv-episode >= 0 { root.tv-episode -= 1; }
                 else if root.tv-group > 0 { root.tv-group -= 1; root.tv-episode = root.groups[root.tv-group].collapsed ? -1 : root.groups[root.tv-group].episodes.length - 1; }
-                else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = root.transfers.length - 1; }
                 else { root.tv-zone = 2; root.tv-episode = -1; }
             }
         } else if root.tv-zone == 4 {
-            if d < 0 && root.tv-episode == 0 { root.tv-zone = 2; root.tv-episode = -1; }
-            else if d > 0 && root.tv-episode + 1 >= root.transfers.length {
-                if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
-            } else { root.tv-episode = Math.max(0, Math.min(root.transfers.length - 1, root.tv-episode + d)); }
+            if d < 0 && root.tv-episode == 0 { root.tv-zone = 1; root.tv-episode = -1; }
+            else if d > 0 && root.tv-episode + 1 >= root.transfers.length { root.tv-zone = 2; root.tv-episode = -1; }
+            else { root.tv-episode = Math.max(0, Math.min(root.transfers.length - 1, root.tv-episode + d)); }
+        } else if root.tv-zone == 2 {
+            if d > 0 { if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; } }
+            else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = root.transfers.length - 1; }
+            else { root.tv-zone = 1; }
         } else if d > 0 {
-            if root.tv-zone < 2 { root.tv-zone += 1; }
+            if root.tv-zone == 0 { root.tv-zone = 1; }
             else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = 0; }
-            else if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
+            else { root.tv-zone = 2; }
         } else if root.tv-zone > 0 { root.tv-zone -= 1; }
         else { root.tv-zone = -1; }
         // Reverse entry starts at the explanation's tail/recovery action.
@@ -496,6 +517,7 @@ export component DownloadsPage inherits Rectangle {
             && ((root.tv-zone == 4 && root.transfers[root.tv-episode].action_kind == 3)
                 || (root.tv-zone == 3 && root.groups[root.tv-group].episodes[root.tv-episode].action_kind == 3)) ? 2 : 0;
         if root.tv-zone <= 1 { groups-scroll.content-y = 0px; }
+        if root.tv-zone == 2 { root.tv-reveal(smart_slot.absolute-position.y, ready_caption.absolute-position.y + ready_caption.height - smart_slot.absolute-position.y); }
     }
     function tv-activate() {
         root.tv-normalize();
@@ -640,42 +662,93 @@ export component DownloadsPage inherits Rectangle {
             width: 100%; alignment: start;
             padding: 18px; padding-left: 18px + root.safe-left;
             padding-right: 18px + root.safe-right + (root.side-panel ? root.panel-width + root.panel-gap : 0px);
-            padding-bottom: 18px + root.safe-bottom;
-            spacing: 14px;
+            padding-bottom: 28px + root.safe-bottom;
+            spacing: 0px;
             Rectangle {
                 visible: root.scrolling_landscape;
                 height: root.scrolling_landscape ? download_header.height + root.safe-top : 0px;
                 vertical-stretch: 0;
             }
-            Text { vertical-stretch: 0; text: @tr("On this device"); color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 20px : 12px; }
             controls_slot := Rectangle { height: download_controls.preferred-height; vertical-stretch: 0; }
-            // Smart downloads and the sort order share one row (Left/Right
-            // on a remote moves between them).
-            HorizontalLayout {
-                spacing: 8px; alignment: start; vertical-stretch: 0;
-                if !root.side-panel: DownloadButton {label:@tr("Smart downloads");tv-focused:InterfaceStyle.tv && root.kb_active && root.tv-zone==2 && root.smart-button-selected;picked=>{OfflineBridge.open_requested();}}
-                DownloadButton { tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && !root.smart-button-selected; reveal(y,h) => { root.tv-reveal(y,h); } label: root.sort_recent ? @tr("Newest first") : @tr("Series & episode"); picked => { root.sort_changed(!root.sort_recent); } }
-            }
-            if root.groups.length == 0: Text { vertical-stretch: 0;
-                text: root.counts[0] == 0 ? @tr("Your completed downloads will appear here.") : @tr("No downloads match your search or filter.");
-                color: Theme.current.text_muted; wrap: word-wrap; font-size: 15px;
-            }
-            if root.transfers.length > 0: Text { vertical-stretch: 0; text: @tr("Transfers") + " · " + root.transfers.length; color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
+            if root.transfers.length > 0: Rectangle { height: 22px; vertical-stretch: 0; }
+            if root.transfers.length > 0: CaptionRow { vertical-stretch: 0; label: @tr("Downloading · {}", root.transfers.length); }
+            if root.transfers.length > 0: Rectangle { height: 8px; vertical-stretch: 0; }
             if root.transfers.length > 0: Rectangle {
                 vertical-stretch: 0;
                 height: cinema_transfers_col.preferred-height;
-                // Cinema: transfers lead the page as plain rows, no card.
+                background: Theme.current.card;
+                border-radius: Theme.card_corner_radius;
+                border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
                 clip: true;
                 cinema_transfers_col := VerticalLayout {
                     y: 0px; width: 100%; height: self.preferred-height; spacing: 0px;
             for transfer[index] in root.transfers: DownloadEpisodeRow { first: index == 0; artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 4 && root.tv-episode == index; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } episode: transfer; narrow: root.narrow; action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
                 }
             }
-            if !InterfaceStyle.tv && root.groups.length > 0: Text { vertical-stretch: 0; text: @tr("Ready to watch"); color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
-            for row in Math.ceil(root.groups.length / root.columns): HorizontalLayout { spacing: 12px; vertical-stretch: 0;
-                DownloadSeriesCard { tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 3 && root.tv-group == row * root.columns; tv-episode: root.tv-episode; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.list-width - (root.columns - 1) * 12px) / root.columns; group: root.groups[row * root.columns]; narrow: root.narrow; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
-                if root.two-columns && row * 2 + 1 < root.groups.length: DownloadSeriesCard { artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.list-width - (root.columns - 1) * 12px) / root.columns; group: root.groups[row * 2 + 1]; narrow: false; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
-                if root.two-columns && row * 2 + 1 >= root.groups.length: Rectangle { width: (root.list-width - 12px) / 2; }
+            // Smart downloads opens its rules page (desktop shows the side
+            // panel instead). It shares the remote's row with the sort order:
+            // Left/Right move between them.
+            smart_slot := VerticalLayout {
+                vertical-stretch: 0;
+                if !root.side-panel: Rectangle { height: 22px; }
+                if !root.side-panel: Rectangle {
+                    height: smart_row.preferred-height;
+                    background: Theme.current.card;
+                    border-radius: Theme.card_corner_radius;
+                    border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+                    clip: true;
+                    smart_row := MediaRow {
+                        width: 100%; divider: false;
+                        show-poster: false; inset-left: 16px;
+                        title: @tr("Smart downloads");
+                        subtitle: @tr("Queues new episodes of shows you follow");
+                        trailing: 1;
+                        focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && root.smart-button-selected;
+                        clicked => { OfflineBridge.open_requested(); }
+                    }
+                }
+            }
+            Rectangle { height: 22px; vertical-stretch: 0; }
+            ready_caption := CaptionRow {
+                vertical-stretch: 0;
+                label: @tr("Ready to watch");
+                action: root.sort_recent ? @tr("Newest first") : @tr("Series & episode");
+                action-menu: true;
+                action-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && !root.smart-button-selected;
+                action-clicked => { root.sort_changed(!root.sort_recent); }
+            }
+            Rectangle { height: 8px; vertical-stretch: 0; }
+            if root.groups.length == 0: Text { vertical-stretch: 0;
+                text: root.counts[0] == 0 ? @tr("Your completed downloads will appear here.") : @tr("No downloads match your search or filter.");
+                color: Theme.current.text_settings; wrap: word-wrap; font-size: InterfaceStyle.tv ? 20px : 14px;
+            }
+            // One card for every title on phones; TV keeps a card per title.
+            if !root.two-columns && root.groups.length > 0: Rectangle {
+                vertical-stretch: 0;
+                height: series_col.preferred-height;
+                background: InterfaceStyle.tv ? transparent : Theme.current.card;
+                border-radius: Theme.card_corner_radius;
+                border-width: !InterfaceStyle.tv && Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+                clip: true;
+                series_col := VerticalLayout {
+                    y: 0px; width: 100%; height: self.preferred-height;
+                    spacing: InterfaceStyle.tv ? 12px : 0px;
+                    for group[index] in root.groups: DownloadSeriesCard { divider: !InterfaceStyle.tv && index > 0; tv-page-request: root.tv-page-request; tv-page-direction: root.tv-page-direction; tv-page-target: root.tv-page-target; page-error(y,h,d) => { root.tv-page-error(y,h,d); } tv-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 3 && root.tv-group == index; tv-episode: root.tv-episode; tv-action: root.tv-action; reveal(y,h) => { root.tv-reveal(y,h); } artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: root.list-width; group: group; narrow: root.narrow; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
+                }
+            }
+            // Wide desktop: two columns of title cards (pointer only, no remote model).
+            if root.two-columns: VerticalLayout {
+                vertical-stretch: 0; spacing: 12px;
+                for row in Math.ceil(root.groups.length / root.columns): HorizontalLayout { spacing: 12px; vertical-stretch: 0;
+                    DownloadSeriesCard { standalone: true; artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.list-width - 12px) / 2; group: root.groups[row * 2]; narrow: false; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
+                    if row * 2 + 1 < root.groups.length: DownloadSeriesCard { standalone: true; artwork-active: root.artwork-active; viewport-top: groups-scroll.absolute-position.y; viewport-height: groups-scroll.visible-height; artwork-visible(key, retained) => { root.artwork-visible(key, retained); } width: (root.list-width - 12px) / 2; group: root.groups[row * 2 + 1]; narrow: false; toggled(id) => { root.group_toggled(id); } action(id,kind) => { root.action(id,kind); } delete-requested(id,title,partial) => { root.request-delete(id,title,partial); } }
+                    if row * 2 + 1 >= root.groups.length: Rectangle { width: (root.list-width - 12px) / 2; }
+                }
+            }
+            Rectangle { height: 10px; vertical-stretch: 0; }
+            HorizontalLayout {
+                vertical-stretch: 0; padding-left: 6px; padding-right: 6px;
+                SettingsNote { text: @tr("Downloads play offline from this device only."); }
             }
         }
     }

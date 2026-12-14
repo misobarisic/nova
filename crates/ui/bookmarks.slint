@@ -1,78 +1,119 @@
-import { BookmarksBridge, Theme, InterfaceStyle, SettingsStyle, ControlInput, Anim } from "@NovaUiShared";
+import { BookmarksBridge, Theme, InterfaceStyle, SettingsStyle, ControlInput, Anim, SheetItem } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
-import { PillButton } from "settings-controls.slint";
+import { PillButton, SettingsCard, SettingsNote } from "settings-controls.slint";
 import { ControlTouchArea } from "control-input.slint";
-import { IcBookmarkBorder } from "icons.slint";
+import { MenuSheet } from "menusheet.slint";
+import { IcPlay, IcMoreHoriz } from "icons.slint";
+import { MediaRow, CaptionRow, RowIconButton, MediaIcons } from "@NovaUiBase/media-list.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
-component SceneAction inherits Rectangle {
-    in property <string> label;
-    in property <image> icon;
-    in property <bool> primary;
-    in property <bool> destructive;
+// One saved scene: a play tile with its time, the note and when it was added.
+// Rows of one episode share a card: `first`/`last` round its ends.
+component SceneRow inherits Rectangle {
+    in property <string> time;
+    in property <string> note;
+    in property <string> added;
+    in property <bool> first;
+    in property <bool> last;
+    in property <bool> selected;
     in property <bool> enabled: true;
-    in property <length> viewport-width;
-    callback clicked();
-    callback focus-entered();
-    private property <length> target: InterfaceStyle.tv ? 56px : 44px;
-    preferred-width: Math.max(root.target, natural_label.preferred-width + 56px);
-    width: self.preferred-width;
-    height: Math.max(root.target, action_label.preferred-height + 16px);
-    horizontal-stretch: 0; vertical-stretch: 0;
-    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-    border-width: action_focus.has-focus && SettingsStyle.keyboard-mode ? 2px : 1px;
-    border-color: action_focus.has-focus && SettingsStyle.keyboard-mode ? Theme.current.focus_ring : Theme.current.control_border;
-    background: root.primary ? (touch.feedback-active ? Theme.current.accent_hover : Theme.current.accent)
-        : root.destructive ? (touch.feedback-active ? Theme.current.destructive_control_hover : Theme.current.destructive_control)
-        : touch.feedback-active ? Theme.current.settings_control_hover : Theme.current.settings_control;
-    accessible-role: button; accessible-label: root.label; accessible-enabled: root.enabled;
-    accessible-action-default => { if root.enabled { root.clicked(); } }
-    natural_label := Text { width: 0px; height: 0px; text: root.label; font-size: InterfaceStyle.tv ? 20px : 13px; }
-    Image {
-        x: 14px;
-        y: (parent.height - self.height) / 2;
-        width: 20px; height: 20px; source: root.icon; image-fit: contain;
-        colorize: root.primary ? Theme.current.on_accent : root.destructive ? Theme.current.text_destructive : Theme.current.text_settings;
-    }
-    action_label := Text {
-        x: 42px; y: 8px; width: Math.max(1px, parent.width - 56px); height: parent.height - 16px;
-        text: root.label; font-size: InterfaceStyle.tv ? 20px : 13px;
-        color: root.primary ? Theme.current.on_accent : root.destructive ? Theme.current.text_destructive : Theme.current.text_settings;
-        wrap: word-wrap; vertical-alignment: center;
-    }
-    action_focus := FocusScope {
-        enabled: root.enabled;
-        changed has-focus => { if self.has-focus { root.focus-entered(); } }
-        key-pressed(e) => {
-            if e.text == Key.Return || e.text == " " || (root.destructive && e.text == Key.Delete) {
-                if !e.repeat { root.clicked(); } accept
-            } else { reject }
+    in property <bool> show-actions;
+    in property <int> action;
+    in property <bool> editing;
+    callback play();
+    callback edit();
+    callback delete();
+    callback menu();
+    private property <length> radius: Theme.card_corner_radius;
+    border-top-left-radius: root.first ? root.radius : 0px;
+    border-top-right-radius: root.first ? root.radius : 0px;
+    border-bottom-left-radius: root.last ? root.radius : 0px;
+    border-bottom-right-radius: root.last ? root.radius : 0px;
+    background: Theme.current.card;
+    border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+    clip: true;
+    accessible-role: list-item;
+    accessible-label: root.time + " · " + (root.note == "" ? @tr("No note") : root.note);
+    min-height: Math.max(scene_body.preferred-height, InterfaceStyle.tv ? 104px : 84px);
+    if !root.first: Rectangle { x: 12px; y: 0px; width: parent.width - 12px; height: 1px; background: Cinema.line; }
+    scene_body := VerticalLayout {
+        padding-left: 12px; padding-right: root.show-actions ? 12px : 4px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            tile := Rectangle {
+                width: InterfaceStyle.tv ? 128px : 104px; height: self.width * 9 / 16;
+                y: (parent.height - self.height) / 2;
+                border-radius: Cinema.r-sm;
+                background: tile_touch.feedback-active ? Theme.current.settings_control_hover : Theme.current.home_artwork_placeholder;
+                accessible-role: button;
+                accessible-label: @tr("Play from {}", root.time);
+                accessible-action-default => { if root.enabled { root.play(); } }
+                Rectangle {
+                    width: InterfaceStyle.tv ? 36px : 30px; height: self.width; border-radius: self.width / 2;
+                    background: Theme.current.scrim_shadow;
+                    IcPlay { width: 16px; height: 16px; x: (parent.width - self.width) / 2 + 1px; y: (parent.height - self.height) / 2; fill: Theme.current.text_bright; }
+                }
+                Rectangle {
+                    x: parent.width - self.width - 5px; y: parent.height - self.height - 5px;
+                    width: time_label.preferred-width + 10px; height: time_label.preferred-height + 2px;
+                    border-radius: 4px; background: Theme.current.scrim_shadow;
+                    time_label := Text { text: root.time; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 16px : 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                tile_touch := ControlTouchArea {
+                    enabled: root.enabled; mouse-cursor: pointer;
+                    clicked => { SettingsStyle.keyboard-mode = false; root.play(); }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 4px;
+                Text {
+                    text: root.note == "" ? @tr("No note") : root.note;
+                    color: root.note == "" ? Theme.current.text_settings : Theme.current.text_bright;
+                    font-size: InterfaceStyle.tv ? 20px : 14px; font-weight: 500;
+                    wrap: word-wrap; max-lines: 2; overflow: elide; min-width: 0px;
+                }
+                Text { text: root.added; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 16px : 12px; overflow: elide; min-width: 0px; }
+            }
+            if root.show-actions && !root.editing: HorizontalLayout {
+                spacing: 4px; alignment: end;
+                RowIconButton { y: (parent.height - self.height) / 2; icon: MediaIcons.play; solid: true; tone: 1; label: @tr("Play from {}", root.time); focused: root.action == 0; enabled: root.enabled; clicked => { root.play(); } }
+                RowIconButton { y: (parent.height - self.height) / 2; icon: MediaIcons.edit; label: root.note == "" ? @tr("Add a note") : @tr("Edit note"); focused: root.action == 1; enabled: root.enabled; clicked => { root.edit(); } }
+                RowIconButton { y: (parent.height - self.height) / 2; icon: MediaIcons.trash; tone: 2; label: @tr("Delete bookmark"); focused: root.action == 2; enabled: root.enabled; clicked => { root.delete(); } }
+            }
+            if !root.show-actions && !root.editing: Rectangle {
+                width: InterfaceStyle.tv ? 56px : 44px;
+                menu_button := Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width; height: self.width; border-radius: self.width / 2;
+                    background: menu_touch.feedback-active ? Theme.current.settings_control_hover : menu_touch.has-hover ? Theme.current.settings_control : transparent;
+                    accessible-role: button;
+                    accessible-label: @tr("Options for the scene at {}", root.time);
+                    accessible-action-default => { if root.enabled { root.menu(); } }
+                    IcMoreHoriz { width: 22px; height: 22px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; fill: Theme.current.text_settings; }
+                    menu_touch := ControlTouchArea {
+                        enabled: root.enabled; mouse-cursor: pointer;
+                        clicked => { SettingsStyle.keyboard-mode = false; root.menu(); }
+                    }
+                }
+            }
         }
+        @children
     }
-    touch := ControlTouchArea {
-        enabled: root.enabled; mouse-cursor: pointer;
-        clicked => { SettingsStyle.keyboard-mode = false; root.clicked(); }
+    Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: Cinema.r-sm;
+        border-width: root.selected && !root.show-actions ? 2px : 0px;
+        border-color: Theme.current.focus_ring;
     }
-    private property <bool> wants_tip: root.enabled
-        && ((!ControlInput.touch-feedback && touch.has-hover) || (action_focus.has-focus && SettingsStyle.keyboard-mode));
-    private property <bool> tip_open;
-    changed wants_tip => {
-        tooltip_delay.stop(); root.tip_open = false;
-        if root.wants_tip { tooltip_delay.start(); }
-    }
-    tooltip_delay := Timer { interval: 400ms; running: false; triggered => { self.stop(); root.tip_open = root.wants_tip; } }
-    if root.tip_open: Rectangle {
-        width: Math.min(Math.max(1px, root.viewport-width - 16px), natural_label.preferred-width + 20px);
-        height: tooltip_text.preferred-height + 14px;
-        x: Math.max(8px - root.absolute-position.x, Math.min((root.width - self.width) / 2, root.viewport-width - root.absolute-position.x - self.width - 8px));
-        y: -self.height - 8px;
-        background: Theme.current.popup; border-width: 1px; border-color: Theme.current.border_medium; border-radius: 6px;
-        tooltip_text := Text { x: 10px; y: 7px; width: parent.width - 20px; text: root.label; font-size: 12px; color: Theme.current.text_primary; wrap: word-wrap; }
-    }
-    forward-focus: action_focus;
 }
 
+// Titles with saved scenes, then a title's scenes grouped by episode.
+// Keyboard: Up/Down pick a title (or, above the first, the sort order) or a
+// scene; on a scene Left/Right pick Play, Edit note or Delete. Deleting
+// applies at once and the undo bar offers it back.
 export component BookmarksPage inherits Rectangle {
     in property <bool> active;
     in property <bool> narrow;
@@ -82,6 +123,7 @@ export component BookmarksPage inherits Rectangle {
     in property <length> safe-right;
     callback back();
     private property <int> selected: 0;
+    private property <int> scene-action: 0;
     private property <string> editing_id;
     private property <string> draft;
     private property <bool> detail: BookmarksBridge.title_id != "";
@@ -89,6 +131,7 @@ export component BookmarksPage inherits Rectangle {
     private property <bool> restoring_list;
     private property <string> current_title: BookmarksBridge.title_id;
     private property <bool> returning;
+    private property <bool> keys: SettingsStyle.keyboard-mode;
     private property <bool> scene_motion: Anim.enabled && Anim.transitions;
     private property <float> scene_slide: 0.0;
     animate scene_slide { duration: root.scene_motion ? Anim.transition_slide : 0ms; easing: ease-out; }
@@ -98,7 +141,7 @@ export component BookmarksPage inherits Rectangle {
     // The title list stays mounted underneath so its scroll, search and sort
     // survive a scene visit. Keep the outgoing scenes alive until pop ends.
     changed current_title => {
-        scene_return.stop(); root.returning = false; root.editing_id = "";
+        scene_return.stop(); root.returning = false; root.editing_id = ""; root.menu-open = false;
         root.restoring_list = !root.detail;
         if root.detail { list_restore.stop(); } else { list_restore.start(); }
         root.selected = root.detail ? 0 : root.list_selected;
@@ -116,7 +159,7 @@ export component BookmarksPage inherits Rectangle {
     changed active => {
         if root.active { page_focus.focus(); }
         else {
-            scene_return.stop(); list_restore.stop(); root.returning = false; root.restoring_list = false; root.editing_id = "";
+            scene_return.stop(); list_restore.stop(); root.returning = false; root.restoring_list = false; root.editing_id = ""; root.menu-open = false;
             root.scene_slide = root.detail ? 1.0 : 0.0;
             root.scene_alpha = root.detail ? 1.0 : 0.0;
         }
@@ -141,7 +184,8 @@ export component BookmarksPage inherits Rectangle {
     public function focus_shell() { if root.active { page_focus.focus(); } }
     public function go_back() {
         if !root.active || root.returning { return; }
-        if root.editing_id != "" { root.editing_id = ""; page_focus.focus(); }
+        if root.menu-open { root.close-menu(); }
+        else if root.editing_id != "" { root.editing_id = ""; page_focus.focus(); }
         else if root.detail {
             root.returning = true; root.scene_slide = 0.0; root.scene_alpha = 0.0;
             page_focus.focus();
@@ -150,10 +194,26 @@ export component BookmarksPage inherits Rectangle {
         else { root.back(); }
     }
     function remove_scene(id: string) {
+        root.editing_id = "";
         BookmarksBridge.remove(id);
         root.selected = Math.max(0, Math.min(root.selected, BookmarksBridge.scenes.length - 1));
         page_focus.focus();
     }
+    function start_edit(index: int) {
+        if index < 0 || index >= BookmarksBridge.scenes.length { return; }
+        root.selected = index;
+        root.draft = BookmarksBridge.scenes[index].note;
+        root.editing_id = BookmarksBridge.scenes[index].id;
+    }
+    function scene_act(index: int, action: int) {
+        if index < 0 || index >= BookmarksBridge.scenes.length || !root.active || root.returning { return; }
+        root.selected = index; root.scene-action = action;
+        let id = BookmarksBridge.scenes[index].id;
+        if action == 0 { BookmarksBridge.play(id); }
+        else if action == 1 { root.start_edit(index); }
+        else { root.remove_scene(id); }
+    }
+    function toggle_sort() { BookmarksBridge.sort_changed(BookmarksBridge.sort == 0 ? 1 : 0); }
     function reveal(top: length, h: length) {
         if root.detail {
             if top < -archive_scroll.content-y { archive_scroll.content-y = -top; }
@@ -167,97 +227,119 @@ export component BookmarksPage inherits Rectangle {
             }
         }
     }
+
+    // Scene options; captured by identity so a refresh never retargets it.
+    private property <bool> menu-open;
+    private property <int> menu-index: -1;
+    private property <string> menu-id;
+    function open-menu(index: int) {
+        if index < 0 || index >= BookmarksBridge.scenes.length { return; }
+        root.selected = index;
+        root.menu-index = index; root.menu-id = BookmarksBridge.scenes[index].id;
+        root.menu-open = true;
+    }
+    function close-menu() { root.menu-open = false; page_focus.focus(); }
+    function menu-picked(item: int) {
+        let index = root.menu-index;
+        root.close-menu();
+        if index >= BookmarksBridge.scenes.length || BookmarksBridge.scenes[index].id != root.menu-id { return; }
+        root.scene_act(index, item);
+    }
+
     background: Theme.current.artwork_canvas;
     clip: true;
     page_focus := FocusScope {
         enabled: root.active; width: 100%; height: 100%;
         key-pressed(e) => {
             if root.returning { accept }
+            else if root.menu-open {
+                if e.text == Key.Back || e.text == Key.Escape || e.text == Key.Backspace { if !e.repeat { root.close-menu(); } }
+                accept
+            }
             else if e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && root.editing_id == "") { if !e.repeat { root.go_back(); } accept }
             else if (e.text == Key.UpArrow || e.text == Key.DownArrow) && root.editing_id == "" {
                 SettingsStyle.keyboard-mode = true;
-                root.selected = Math.max(0, Math.min((root.detail ? BookmarksBridge.scenes.length : BookmarksBridge.titles.length) - 1, root.selected + (e.text == Key.UpArrow ? -1 : 1))); accept
+                // Above the first title sits the sort order.
+                let low = root.detail ? 0 : -1;
+                root.selected = Math.max(low, Math.min((root.detail ? BookmarksBridge.scenes.length : BookmarksBridge.titles.length) - 1, root.selected + (e.text == Key.UpArrow ? -1 : 1)));
+                if root.selected < 0 { title_scroll.content-y = 0px; }
+                accept
+            } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) && root.detail && root.editing_id == "" {
+                SettingsStyle.keyboard-mode = true;
+                root.scene-action = Math.mod(root.scene-action + (e.text == Key.LeftArrow ? 2 : 1), 3); accept
             } else if (e.text == Key.Return || e.text == " ") && root.editing_id == "" {
-                if !e.repeat && root.selected >= 0 {
-                    if root.detail && root.selected < BookmarksBridge.scenes.length { BookmarksBridge.play(BookmarksBridge.scenes[root.selected].id); }
+                if !e.repeat {
+                    if root.detail && root.selected >= 0 && root.selected < BookmarksBridge.scenes.length { root.scene_act(root.selected, root.scene-action); }
+                    else if !root.detail && root.selected < 0 { root.toggle_sort(); }
                     else if !root.detail && root.selected < BookmarksBridge.titles.length { root.enter_title(BookmarksBridge.titles[root.selected].id, root.selected); }
                 } accept
             } else if e.text == Key.Delete && root.detail && root.editing_id == "" {
                 if !e.repeat && root.selected >= 0 && root.selected < BookmarksBridge.scenes.length { root.remove_scene(BookmarksBridge.scenes[root.selected].id); } accept
+            } else if e.text == Key.Menu && root.detail && root.editing_id == "" {
+                if !e.repeat { SettingsStyle.keyboard-mode = true; root.open-menu(root.selected); } accept
             } else { reject }
         }
         title_scroll := ScrollView {
-            x: root.safe-left + 18px; y: root.safe-top + 18px;
-            width: Math.max(0px, root.width - root.safe-left - root.safe-right - 36px);
-            height: Math.max(0px, root.height - root.safe-top - root.safe-bottom - 36px);
+            x: root.safe-left + 16px; y: root.safe-top + 16px;
+            width: Math.max(0px, root.width - root.safe-left - root.safe-right - 32px);
+            height: Math.max(0px, root.height - root.safe-top - 16px);
             content-width: self.visible-width;
             visible: !root.detail || root.scene_slide < 1.0 || root.scene_alpha < 1.0;
-            opacity: root.detail ? 1.0 - root.scene_alpha * 0.35 : 1.0;
+            opacity: root.detail ? 1.0 - root.scene_alpha * 0.6 : 1.0;
             // Retained content is paint-only while scenes own navigation.
             enabled: root.active && !root.detail && !root.returning;
             VerticalLayout {
-                width: 100%; spacing: 16px; alignment: start;
+                width: 100%; spacing: 0px; alignment: start;
+                padding-bottom: 28px + root.safe-bottom;
                 PageHeader {
                     title: @tr("Bookmarks");
-                    subtitle: @tr("The scenes you wanted to come back to.");
-                    narrow: root.narrow; show-back: true;
+                    narrow: true; show-back: true;
                     back => { root.go_back(); }
                 }
+                Rectangle { height: 12px; }
                 SearchField {
                     enabled: root.active && !root.detail && !root.returning;
                     text <=> BookmarksBridge.query;
                     placeholder-text: @tr("Search titles, episodes and notes");
-                    roomy: true; prominent: true; min-width: 0px;
+                    search-icon: true; roomy: true; prominent: true; min-width: 0px;
                     keyboard-mode: SettingsStyle.keyboard-mode;
                     edited(query) => { BookmarksBridge.query_changed(query); root.selected = 0; }
                     accepted(query) => { BookmarksBridge.query_changed(query); root.selected = 0; }
                 }
-                HorizontalLayout {
-                    spacing: 8px; alignment: start;
-                    PillButton { label: @tr("Latest added"); primary: BookmarksBridge.sort == 0; enabled: root.active && !root.detail && !root.returning; clicked => { BookmarksBridge.sort_changed(0); } }
-                    PillButton { label: @tr("Title"); primary: BookmarksBridge.sort == 1; enabled: root.active && !root.detail && !root.returning; clicked => { BookmarksBridge.sort_changed(1); } }
+                Rectangle { height: 16px; }
+                CaptionRow {
+                    label: @tr("{n} title" | "{n} titles" % BookmarksBridge.titles.length);
+                    action: BookmarksBridge.sort == 0 ? @tr("Latest added") : @tr("Title");
+                    action-menu: true;
+                    action-enabled: root.active && !root.detail && !root.returning;
+                    action-focused: root.keys && !root.detail && root.selected < 0;
+                    action-clicked => { root.toggle_sort(); }
                 }
                 if BookmarksBridge.notice != "": Text { text: BookmarksBridge.notice; color: Theme.current.text_destructive; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                if BookmarksBridge.titles.length == 0: Rectangle {
-                    background: Theme.current.card; border-radius: Theme.card_corner_radius;
-                    height: empty.preferred-height + 48px;
-                    empty := VerticalLayout {
-                        padding: 24px; spacing: 12px;
-                        Rectangle { height: 44px; IcBookmarkBorder { width: 36px; height: 36px; x: (parent.width - self.width) / 2; fill: Theme.current.accent_vivid; } }
-                        Text { text: BookmarksBridge.query == "" ? @tr("Keep a moment worth revisiting") : @tr("No matching bookmarks"); color: Theme.current.text_bright; font-size: 22px; font-weight: 600; wrap: word-wrap; horizontal-alignment: center; min-width: 0px; }
-                        Text { text: @tr("Save a scene from the player's bookmark menu. Movies and shows with saved scenes will appear here."); color: Theme.current.text_secondary; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; min-width: 0px; }
+                if BookmarksBridge.notice != "": Rectangle { height: 8px; }
+                if BookmarksBridge.titles.length == 0: VerticalLayout {
+                    padding-top: 48px; padding-left: 4px; padding-right: 4px; spacing: 8px;
+                    Text { text: BookmarksBridge.query == "" ? @tr("Keep a moment worth revisiting") : @tr("No matching bookmarks"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
+                    Text { text: BookmarksBridge.query == "" ? @tr("Save a scene from the player's bookmark menu. Movies and shows with saved scenes will appear here.") : @tr("Try a title, an episode or a word from a note."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; }
+                }
+                if BookmarksBridge.titles.length > 0: SettingsCard {
+                    for row[index] in BookmarksBridge.titles: title_card := MediaRow {
+                        private property <bool> row-selected: (root.detail ? root.list_selected : root.selected) == index && root.keys;
+                        changed row-selected => { if self.row-selected && root.active && !root.detail && !root.restoring_list { root.reveal(self.absolute-position.y - title_scroll.absolute-position.y - title_scroll.content-y, self.height); } }
+                        divider: index > 0;
+                        large-poster: true;
+                        poster: row.poster; has-poster: row.has_poster;
+                        title: row.title;
+                        subtitle: row.context + " · " + row.count;
+                        detail: row.added;
+                        trailing: 1;
+                        focused: self.row-selected;
+                        enabled: root.active && !root.detail && !root.returning;
+                        clicked => { root.enter_title(row.id, index); }
                     }
                 }
-                VerticalLayout {
-                    spacing: 12px;
-                    for row[index] in BookmarksBridge.titles: title_card := Rectangle {
-                        height: root.narrow ? 134px : 156px;
-                        background: touch.feedback-active ? Theme.current.control_hover : Theme.current.card;
-                        border-radius: Theme.card_corner_radius;
-                        border-width: self.selected ? 2px : 1px;
-                        border-color: self.selected ? Theme.current.accent_vivid : Theme.current.border_card;
-                        accessible-role: button; accessible-label: row.title + " · " + row.count;
-                        private property <bool> selected: (root.detail ? root.list_selected : root.selected) == index && SettingsStyle.keyboard-mode;
-                        changed selected => { if self.selected && root.active && !root.detail && !root.restoring_list { root.reveal(self.absolute-position.y - title_scroll.absolute-position.y - title_scroll.content-y, self.height); } }
-                        HorizontalLayout {
-                            padding: 12px; spacing: 14px;
-                            Rectangle {
-                                width: root.narrow ? 70px : 86px; horizontal-stretch: 0;
-                                border-radius: 8px; clip: true; background: Theme.current.episode_placeholder;
-                                if row.has_poster: Image { width: 100%; height: 100%; source: row.poster; image-fit: cover; }
-                                if !row.has_poster: IcBookmarkBorder { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 26px; height: 26px; fill: Theme.current.text_secondary; }
-                            }
-                            VerticalLayout {
-                                min-width: 0px; spacing: 5px; alignment: center;
-                                Text { text: row.title; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 25px : 18px; font-weight: 600; wrap: word-wrap; max-lines: 2; overflow: elide; min-width: 0px; }
-                                Text { text: row.context + " · " + row.count; color: Theme.current.accent_vivid; font-size: 12px; wrap: word-wrap; min-width: 0px; }
-                                Text { text: row.added; color: Theme.current.text_secondary; font-size: 12px; wrap: word-wrap; min-width: 0px; }
-                            }
-                        }
-                        touch := ControlTouchArea { enabled: root.active && !root.detail && !root.returning; mouse-cursor: pointer; clicked => { root.enter_title(row.id, index); } }
-                    }
-                }
-                Text { text: @tr("Bookmarks and notes sync between devices using this profile. Dates show when bookmarks were added, in UTC. Older bookmarks may have no recorded added date."); color: Theme.current.text_muted; font-size: 12px; wrap: word-wrap; min-width: 0px; }
+                Rectangle { height: 10px; }
+                SettingsNote { text: @tr("Bookmarks and notes sync between devices using this profile. Dates show when bookmarks were added, in UTC. Older bookmarks may have no recorded added date."); }
             }
         }
         if root.detail: TouchArea {
@@ -269,79 +351,48 @@ export component BookmarksPage inherits Rectangle {
             width: 100%; height: 100%; background: Theme.current.artwork_canvas;
             visible: root.detail; opacity: root.scene_alpha;
             archive_scroll := ScrollView {
-                x: root.safe-left + 18px; y: root.safe-top + 18px;
-                width: Math.max(0px, root.width - root.safe-left - root.safe-right - 36px);
-                height: Math.max(0px, root.height - root.safe-top - root.safe-bottom - 36px);
+                x: root.safe-left + 16px; y: root.safe-top + 16px;
+                width: Math.max(0px, root.width - root.safe-left - root.safe-right - 32px);
+                height: Math.max(0px, root.height - root.safe-top - 16px);
                 content-width: self.visible-width;
                 enabled: root.active && !root.returning;
                 VerticalLayout {
-                    width: 100%; spacing: 16px; alignment: start;
+                    width: 100%; spacing: 0px; alignment: start;
+                    padding-bottom: 28px + root.safe-bottom;
                     PageHeader {
                         title: BookmarksBridge.title_caption;
-                        subtitle: @tr("Choose a saved scene, update a note or remove a bookmark.");
-                        narrow: root.narrow; show-back: true;
+                        subtitle: @tr("{n} saved scene" | "{n} saved scenes" % BookmarksBridge.scenes.length);
+                        narrow: true; show-back: true;
                         back => { root.go_back(); }
                     }
+                    if BookmarksBridge.notice != "": Rectangle { height: 12px; }
                     if BookmarksBridge.notice != "": Text { text: BookmarksBridge.notice; color: Theme.current.text_destructive; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                     if root.detail: VerticalLayout {
-                        spacing: 12px;
-                        for row[index] in BookmarksBridge.scenes: scene_card := Rectangle {
-                            height: scene_body.preferred-height;
-                            background: Theme.current.card; border-radius: Theme.card_corner_radius;
-                            border-width: root.selected == index && SettingsStyle.keyboard-mode ? 2px : 1px;
-                            border-color: root.selected == index && SettingsStyle.keyboard-mode ? Theme.current.accent_vivid : Theme.current.border_card;
-                            private property <bool> selected: root.selected == index && SettingsStyle.keyboard-mode;
-                            changed selected => { if self.selected && root.active { root.reveal(self.absolute-position.y - archive_scroll.absolute-position.y - archive_scroll.content-y, self.height); } }
-                            scene_body := VerticalLayout {
-                                padding: 16px; spacing: 10px;
-                                Text { text: row.title + " · " + row.position; color: Theme.current.text_bright; font-size: 18px; font-weight: 600; wrap: word-wrap; min-width: 0px; }
-                                Text { text: row.added; color: Theme.current.text_secondary; font-size: 12px; wrap: word-wrap; min-width: 0px; }
-                                if root.editing_id != row.id: Text { text: row.note == "" ? @tr("No note") : row.note; color: row.note == "" ? Theme.current.text_muted : Theme.current.text_primary; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                                if root.editing_id != row.id: scene_actions := Rectangle {
-                                    // Pack natural icon+label widths from the left.
-                                    // Each following action starts a new row only
-                                    // when it cannot fit beside the previous one.
-                                    private property <bool> edit_inline: scene_play.width + scene_edit.width + 8px <= self.width;
-                                    private property <bool> delete_inline: scene_edit.x + scene_edit.width + scene_delete.width + 8px <= self.width;
-                                    height: Math.max(scene_play.height, scene_edit.y + scene_edit.height, scene_delete.y + scene_delete.height);
-                                    vertical-stretch: 0;
-                                    scene_play := SceneAction {
-                                        label: @tr("Play scene"); icon: @image-url("../../assets/icons/player/play.svg"); primary: true;
-                                        viewport-width: root.width; enabled: root.active && !root.returning;
-                                        // A fixed-width child without coordinates is
-                                        // centered by Slint's implicit layout. Anchor
-                                        // the first action so the entire group starts
-                                        // at the card padding, including on wide TVs.
-                                        x: 0px; y: 0px;
-                                        width: Math.min(self.preferred-width, parent.width);
-                                        clicked => { root.selected = index; BookmarksBridge.play(row.id); }
-                                        focus-entered => { root.selected = index; }
-                                    }
-                                    scene_edit := SceneAction {
-                                        label: @tr("Edit note"); icon: @image-url("../../assets/icons/player/pencil.svg");
-                                        viewport-width: root.width; enabled: root.active && !root.returning;
-                                        width: Math.min(self.preferred-width, parent.width);
-                                        x: scene_actions.edit_inline ? scene_play.width + 8px : 0px;
-                                        y: scene_actions.edit_inline ? 0px : scene_play.height + 8px;
-                                        clicked => { root.editing_id = row.id; root.draft = row.note; root.selected = index; }
-                                        focus-entered => { root.selected = index; }
-                                    }
-                                    scene_delete := SceneAction {
-                                        label: @tr("Delete"); icon: @image-url("../../assets/icons/player/trash.svg"); destructive: true;
-                                        viewport-width: root.width; enabled: root.active && !root.returning;
-                                        width: Math.min(self.preferred-width, parent.width);
-                                        x: scene_actions.delete_inline ? scene_edit.x + scene_edit.width + 8px : 0px;
-                                        y: scene_actions.delete_inline ? scene_edit.y : scene_edit.y + (scene_actions.edit_inline ? Math.max(scene_play.height, scene_edit.height) : scene_edit.height) + 8px;
-                                        clicked => { root.selected = index; root.remove_scene(row.id); }
-                                        focus-entered => { root.selected = index; }
-                                    }
-                                }
+                        spacing: 0px;
+                        for row[index] in BookmarksBridge.scenes: scene_group := VerticalLayout {
+                            private property <bool> group-start: index == 0 || BookmarksBridge.scenes[index - 1].title != row.title;
+                            private property <bool> group-end: index + 1 >= BookmarksBridge.scenes.length || BookmarksBridge.scenes[index + 1].title != row.title;
+                            // Episode label above each group, more room above than below.
+                            if scene_group.group-start: VerticalLayout {
+                                padding-top: 20px; padding-bottom: 8px;
+                                Text { text: row.title; color: Cinema.text-meta; font-size: InterfaceStyle.tv ? 18px : Cinema.fs-caption; font-weight: Cinema.label-weight; overflow: elide; min-width: 0px; }
+                            }
+                            scene_card := SceneRow {
+                                private property <bool> row-selected: root.selected == index && root.keys;
+                                changed row-selected => { if self.row-selected && root.active { root.reveal(self.absolute-position.y - archive_scroll.absolute-position.y - archive_scroll.content-y, self.height); } }
+                                first: scene_group.group-start; last: scene_group.group-end;
+                                time: row.position; note: row.note; added: row.added;
+                                selected: self.row-selected;
+                                show-actions: self.row-selected;
+                                action: root.scene-action;
+                                editing: root.editing_id == row.id;
+                                enabled: root.active && !root.returning;
+                                play => { root.scene_act(index, 0); }
+                                edit => { root.scene_act(index, 1); }
+                                delete => { root.scene_act(index, 2); }
+                                menu => { root.open-menu(index); }
                                 if root.editing_id == row.id: VerticalLayout {
                                     spacing: 10px;
-                                    if BookmarksBridge.notice != "": Text {
-                                        text: BookmarksBridge.notice; color: Theme.current.text_destructive;
-                                        font-size: 13px; wrap: word-wrap; min-width: 0px;
-                                    }
                                     note := SearchField {
                                         text <=> root.draft; placeholder-text: @tr("Bookmark note"); roomy: true; min-width: 0px;
                                         accessible-role: text-input; accessible-label: @tr("Bookmark note");
@@ -351,46 +402,50 @@ export component BookmarksPage inherits Rectangle {
                                         init => { self.focus_at_end(); }
                                         accepted(value) => { if BookmarksBridge.edit(row.id, value) { root.editing_id = ""; page_focus.focus(); } }
                                     }
-                                    note_actions := Rectangle {
-                                        private property <bool> clear_inline: note_save.width + note_clear.width + 8px <= self.width;
-                                        private property <bool> cancel_inline: note_clear.x + note_clear.width + note_cancel.width + 8px <= self.width;
-                                        height: Math.max(note_save.height, note_clear.y + note_clear.height, note_cancel.y + note_cancel.height);
-                                        vertical-stretch: 0;
-                                        note_save := SceneAction {
-                                            x: 0px; y: 0px;
-                                            width: Math.min(self.preferred-width, parent.width);
-                                            label: @tr("Save note"); icon: @image-url("../../assets/icons/player/check.svg"); primary: true;
-                                            viewport-width: root.width; enabled: root.active && !root.returning;
-                                            clicked => { if BookmarksBridge.edit(row.id, note.full-text) { root.editing_id = ""; page_focus.focus(); } }
-                                            focus-entered => { root.selected = index; }
-                                        }
-                                        note_clear := SceneAction {
-                                            width: Math.min(self.preferred-width, parent.width);
-                                            x: note_actions.clear_inline ? note_save.width + 8px : 0px;
-                                            y: note_actions.clear_inline ? 0px : note_save.height + 8px;
-                                            label: @tr("Clear note"); icon: @image-url("../../assets/icons/player/eraser.svg");
-                                            viewport-width: root.width; enabled: root.active && !root.returning;
-                                            clicked => { if BookmarksBridge.edit(row.id, "") { root.editing_id = ""; page_focus.focus(); } }
-                                            focus-entered => { root.selected = index; }
-                                        }
-                                        note_cancel := SceneAction {
-                                            width: Math.min(self.preferred-width, parent.width);
-                                            x: note_actions.cancel_inline ? note_clear.x + note_clear.width + 8px : 0px;
-                                            y: note_actions.cancel_inline ? note_clear.y : note_clear.y + (note_actions.clear_inline ? Math.max(note_save.height, note_clear.height) : note_clear.height) + 8px;
-                                            label: @tr("Cancel"); icon: @image-url("../../assets/icons/player/x.svg");
-                                            viewport-width: root.width; enabled: root.active && !root.returning;
+                                    HorizontalLayout {
+                                        spacing: 8px; alignment: end;
+                                        PillButton {
+                                            label: @tr("Cancel"); roomy: true; wrap_label: true;
+                                            enabled: root.active && !root.returning;
                                             clicked => { root.editing_id = ""; page_focus.focus(); }
-                                            focus-entered => { root.selected = index; }
+                                        }
+                                        if row.note != "": PillButton {
+                                            label: @tr("Clear note"); roomy: true; wrap_label: true;
+                                            enabled: root.active && !root.returning;
+                                            clicked => { if BookmarksBridge.edit(row.id, "") { root.editing_id = ""; page_focus.focus(); } }
+                                        }
+                                        PillButton {
+                                            label: @tr("Save note"); primary: true; roomy: true; wrap_label: true;
+                                            enabled: root.active && !root.returning;
+                                            clicked => { if BookmarksBridge.edit(row.id, note.full-text) { root.editing_id = ""; page_focus.focus(); } }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    Text { text: @tr("Bookmarks and notes sync between devices using this profile. Dates show when bookmarks were added, in UTC. Older bookmarks may have no recorded added date."); color: Theme.current.text_muted; font-size: 12px; wrap: word-wrap; min-width: 0px; }
+                    Rectangle { height: 10px; }
+                    SettingsNote { text: @tr("Tap a picture to play from that moment."); }
                 }
             }
         }
+    }
+    menu := MenuSheet {
+        open: root.menu-open && root.active && root.detail;
+        keyboard_navigation: InterfaceStyle.tv || SettingsStyle.keyboard-mode;
+        safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
+        max_h: root.height * 0.85;
+        sheet_title: root.menu-index >= 0 && root.menu-index < BookmarksBridge.scenes.length
+            ? BookmarksBridge.scenes[root.menu-index].title + " · " + BookmarksBridge.scenes[root.menu-index].position : "";
+        items: [
+            { label: root.menu-index >= 0 && root.menu-index < BookmarksBridge.scenes.length ? @tr("Play from {}", BookmarksBridge.scenes[root.menu-index].position) : @tr("Play"), enabled: true },
+            { label: root.menu-index >= 0 && root.menu-index < BookmarksBridge.scenes.length && BookmarksBridge.scenes[root.menu-index].note != "" ? @tr("Edit note") : @tr("Add a note"), enabled: true },
+            { label: @tr("Delete bookmark"), enabled: true },
+        ];
+        item_icons: [MediaIcons.play, MediaIcons.edit, MediaIcons.trash];
+        item_tones: [0, 0, 1];
+        picked(i) => { root.menu-picked(i); }
+        closed => { root.close-menu(); }
     }
     forward-focus: page_focus;
     // More retains the outgoing pixels during pop motion, while input already

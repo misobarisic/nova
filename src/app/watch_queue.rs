@@ -973,18 +973,7 @@ impl Bridge {
             });
         });
         let b = self.clone();
-        queue.on_remove(move |key| {
-            b.edit_watch_queue(|entries| {
-                entries.retain(|entry| {
-                    entry.key() != key.as_str()
-                        || !profile_policy::allows_title(
-                            &profiles::ProfileStore::capture(),
-                            &entry.type_,
-                            &entry.series_id,
-                        )
-                })
-            });
-        });
+        queue.on_remove(move |key| b.remove_queued(&key));
         let b = self.clone();
         queue.on_clear_watched(move || {
             let watched = {
@@ -1002,6 +991,47 @@ impl Bridge {
                         .is_some_and(|progress| progress.watched)
                 });
             });
+        });
+    }
+
+    /// Remove one entry at once and offer Undo (src/app/undo.rs).
+    fn remove_queued(&self, key: &str) {
+        let owner = profiles::ProfileStore::capture();
+        let mut removed = None;
+        self.edit_watch_queue(|entries| {
+            if let Some(index) = entries.iter().position(|entry| {
+                entry.key() == key
+                    && profile_policy::allows_title(&owner, &entry.type_, &entry.series_id)
+            }) {
+                removed = Some((index, entries.remove(index)));
+            }
+        });
+        // A failed save keeps the entry; only a removal that stuck is offered.
+        let gone = self
+            .shared
+            .lock()
+            .unwrap()
+            .watch_queue
+            .entries
+            .as_ref()
+            .is_some_and(|entries| !entries.iter().any(|entry| entry.key() == key));
+        if let (true, Some((index, entry))) = (gone, removed) {
+            self.offer_undo(
+                text::undo_queue_removed(&entry.title),
+                super::undo::UndoAction::QueueRemove { index, entry },
+            );
+        }
+    }
+
+    /// Undo of [`Self::remove_queued`]: put the entry back at its former
+    /// position, unless it was queued again meanwhile or the queue is full.
+    pub(super) fn undo_queue_remove(&self, index: usize, entry: Entry) {
+        let key = entry.key();
+        self.edit_watch_queue(|entries| {
+            if !entries.iter().any(|e| e.key() == key) && entries.len() < MAX_ITEMS {
+                let at = index.min(entries.len());
+                entries.insert(at, entry);
+            }
         });
     }
 

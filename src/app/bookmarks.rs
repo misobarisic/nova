@@ -301,9 +301,7 @@ impl Bridge {
         let b = self.clone();
         global.on_edit(move |id, note| b.edit_saved_bookmark(&id, Some(&note)));
         let b = self.clone();
-        global.on_remove(move |id| {
-            b.edit_saved_bookmark(&id, None);
-        });
+        global.on_remove(move |id| b.remove_saved_bookmark(&id));
         let b = self.clone();
         global.on_play(move |id| b.play_saved_scene(&id));
     }
@@ -460,6 +458,58 @@ impl Bridge {
         self.reload_scene_bookmarks();
         self.refresh_bookmarks();
         true
+    }
+
+    /// Delete a scene at once and offer Undo (src/app/undo.rs).
+    fn remove_saved_bookmark(&self, scene: &str) {
+        let removed = serde_json::from_str::<(String, String)>(scene)
+            .ok()
+            .and_then(|(key, id)| {
+                let values = load_bookmarks().ok()?;
+                let rows = values.get(&key)?;
+                let index = rows
+                    .iter()
+                    .position(|bookmark| bookmark_id(bookmark) == id)?;
+                Some((key, index, rows[index].clone()))
+            });
+        if self.edit_saved_bookmark(scene, None)
+            && let Some((key, index, bookmark)) = removed
+        {
+            self.offer_undo(
+                text::undo_bookmark_deleted(),
+                super::undo::UndoAction::BookmarkRemove {
+                    key,
+                    index,
+                    bookmark,
+                },
+            );
+        }
+    }
+
+    /// Undo of [`Self::remove_saved_bookmark`]: the bookmark returns with its
+    /// id, note and added date, at its former place in that title's list.
+    pub(super) fn undo_bookmark_remove(&self, key: &str, index: usize, bookmark: Bookmark) {
+        if profile_policy::entry_blocked() {
+            return;
+        }
+        let Ok(mut values) = load_bookmarks() else {
+            self.bookmark_notice("Bookmarks could not be loaded. Saved data has been preserved.");
+            return;
+        };
+        let id = bookmark_id(&bookmark);
+        let rows = values.entry(key.to_owned()).or_default();
+        if rows.iter().any(|existing| bookmark_id(existing) == id) {
+            return;
+        }
+        let at = index.min(rows.len());
+        rows.insert(at, bookmark);
+        if save_bookmarks(&values).is_err() {
+            self.bookmark_notice("Bookmarks could not be saved. Please try again.");
+            return;
+        }
+        self.bookmark_notice("");
+        self.reload_scene_bookmarks();
+        self.refresh_bookmarks();
     }
 
     pub(super) fn play_saved_scene(&self, id: &str) {
