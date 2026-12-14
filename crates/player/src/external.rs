@@ -116,6 +116,39 @@ pub(crate) fn set_playback_active(active: bool, auto_rotate: bool) {
     });
 }
 
+/// The display's current refresh rate in Hz.
+pub(crate) fn display_refresh_rate() -> Option<f64> {
+    let mut rate = 0.0_f32;
+    with_activity(|env, activity| {
+        let manager = env
+            .call_method(
+                activity,
+                jni::jni_str!("getWindowManager"),
+                jni::jni_sig!("()Landroid/view/WindowManager;"),
+                &[],
+            )?
+            .l()?;
+        let display = env
+            .call_method(
+                &manager,
+                jni::jni_str!("getDefaultDisplay"),
+                jni::jni_sig!("()Landroid/view/Display;"),
+                &[],
+            )?
+            .l()?;
+        rate = env
+            .call_method(
+                &display,
+                jni::jni_str!("getRefreshRate"),
+                jni::jni_sig!("()F"),
+                &[],
+            )?
+            .f()?;
+        Ok(true)
+    })?;
+    (rate.is_finite() && rate > 0.0).then_some(f64::from(rate))
+}
+
 fn with_activity(
     call: impl FnOnce(&mut jni::Env<'_>, &NovaActivity<'_>) -> jni::errors::Result<bool>,
 ) -> Option<bool> {

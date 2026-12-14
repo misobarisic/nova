@@ -28,6 +28,8 @@
 mod android_pip;
 #[cfg(any(target_os = "android", test))]
 mod android_recovery;
+#[cfg(any(target_os = "android", test))]
+mod frame_pacing;
 #[cfg(target_os = "android")]
 pub use android_pip::note_android_pip_event;
 #[cfg(any(target_os = "android", test))]
@@ -110,6 +112,8 @@ fn packet_cache_limits(pointer_bits: u32) -> Option<(i64, i64)> {
 /// deadline inside BeforeRendering, or every UI animation inherits video FPS.
 /// Zero offset schedules the video update at its actual deadline, avoiding the
 /// early presentation/A-V offset from disabling the render wait on its own.
+/// Android raises it while only video is on screen, where `frame_pacing` gives
+/// each early frame its display time instead.
 /// See mpv's render.h, MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME and the render()
 /// contract: https://github.com/mpv-player/mpv/blob/master/include/mpv/render.h
 fn configure_render_timing(mpv: &Mpv) -> libmpv2::Result<()> {
@@ -570,7 +574,18 @@ pub const MPV_RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const MPV_RENDER_PARAM_OPENGL_FBO: c_int = 3;
 pub const MPV_RENDER_PARAM_FLIP_Y: c_int = 4;
 pub const MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+#[cfg(target_os = "android")]
+const MPV_RENDER_PARAM_NEXT_FRAME_INFO: c_int = 11;
 pub const MPV_RENDER_PARAM_INVALID: c_int = 0;
+
+/// mpv's `mpv_render_frame_info`. Flags: 1 present, 2 redraw, 4 repeat.
+#[cfg(target_os = "android")]
+#[repr(C)]
+#[derive(Default)]
+struct MpvRenderFrameInfo {
+    flags: u64,
+    target_time: i64,
+}
 
 unsafe extern "C" {
     pub fn mpv_render_context_create(
@@ -588,6 +603,8 @@ unsafe extern "C" {
         params: *mut mpv_render_param,
     ) -> c_int;
     pub fn mpv_render_context_free(ctx: *mut mpv_render_context);
+    #[cfg(target_os = "android")]
+    fn mpv_render_context_get_info(ctx: *mut mpv_render_context, param: mpv_render_param) -> c_int;
 }
 
 /// Owns an mpv render context bound to the app window's GL context.
@@ -850,6 +867,14 @@ fn normalized_party_rate(rate: Option<f64>) -> Option<f64> {
     })
 }
 
+/// Every deliberate rate goes through here: `sync_cadence` turns pitch
+/// correction off for its inaudible change, and a real rate needs it back.
+fn set_playback_rate(mpv: &Mpv, rate: f64) -> libmpv2::Result<()> {
+    #[cfg(target_os = "android")]
+    mpv.set_property("audio-pitch-correction", true)?;
+    mpv.set_property("speed", rate)
+}
+
 fn apply_load_playback_options(
     mpv: &Mpv,
     paused: bool,
@@ -861,7 +886,7 @@ fn apply_load_playback_options(
     mpv.set_property("keep-open", "yes")?;
     mpv.set_property("pause", paused || party_rate.is_some())?;
     if let Some(rate) = party_rate {
-        mpv.set_property("speed", rate)?;
+        set_playback_rate(mpv, rate)?;
     }
     Ok(())
 }
@@ -891,6 +916,9 @@ fn ui_needs_display_rate(
 
 #[cfg(target_os = "android")]
 fn clear_content_frame_rate_for_ui(state: &State) {
+    // UI motion must not queue behind a scheduled video frame. The next tick
+    // also takes mpv's headroom back.
+    state.frame_interval_ns.store(0, Ordering::Relaxed);
     let mut applied = state.applied_frame_rate.lock().unwrap();
     if *applied != Some(None) {
         set_content_frame_rate(None);
@@ -1017,6 +1045,39 @@ mod android_gl {
         unsafe { get() as usize }
     }
 
+    /// Ask the compositor to show the next swapped buffer at `time`
+    /// (CLOCK_MONOTONIC ns), or as soon as possible with `None`. The value
+    /// sticks to the surface, so every frame has to state its own.
+    pub(super) fn set_presentation_time(time: Option<i64>) {
+        type GetDisplay = unsafe extern "C" fn() -> *mut c_void;
+        type GetSurface = unsafe extern "C" fn(c_int) -> *mut c_void;
+        type PresentationTime = unsafe extern "C" fn(*mut c_void, *mut c_void, i64) -> u32;
+        const EGL_DRAW: c_int = 0x3059;
+        // NATIVE_WINDOW_TIMESTAMP_AUTO
+        const AUTO: i64 = i64::MIN;
+        static SYMBOLS: OnceLock<Option<(GetDisplay, GetSurface, PresentationTime)>> =
+            OnceLock::new();
+        let symbols = SYMBOLS.get_or_init(|| {
+            let display = lookup(c"eglGetCurrentDisplay");
+            let surface = lookup(c"eglGetCurrentSurface");
+            let present = lookup(c"eglPresentationTimeANDROID");
+            if display.is_null() || surface.is_null() || present.is_null() {
+                return None;
+            }
+            // libEGL exports these with exactly these signatures.
+            Some(unsafe {
+                (
+                    std::mem::transmute::<*mut c_void, GetDisplay>(display),
+                    std::mem::transmute::<*mut c_void, GetSurface>(surface),
+                    std::mem::transmute::<*mut c_void, PresentationTime>(present),
+                )
+            })
+        });
+        if let Some((display, surface, present)) = symbols {
+            unsafe { present(display(), surface(EGL_DRAW), time.unwrap_or(AUTO)) };
+        }
+    }
+
     /// `name` resolved straight out of the GLES/EGL libraries (null when
     /// absent).
     pub(super) fn lookup(name: &CStr) -> *mut c_void {
@@ -1114,7 +1175,7 @@ fn apply_preference_options(
 ) {
     apply_track_options(mpv, prefs, true);
     apply_track_options(mpv, prefs, false);
-    let _ = mpv.set_property("speed", prefs.speed() as f64);
+    let _ = set_playback_rate(mpv, prefs.speed() as f64);
     apply_subtitle_style(mpv, prefs.subtitle_style(), native);
 }
 
@@ -1415,9 +1476,77 @@ struct State {
     /// per-surface frame-rate request is re-applied on the next tick.
     #[cfg(target_os = "android")]
     frame_rate_reapply: AtomicBool,
+    /// Android: smooths mpv's frame deadlines into display times.
+    #[cfg(target_os = "android")]
+    frame_pacer: Mutex<frame_pacing::FramePacer>,
+    /// Android: content frame interval in ns while frames are scheduled for
+    /// the compositor; 0 (controls visible, paused, closed) shows them at once.
+    #[cfg(target_os = "android")]
+    frame_interval_ns: AtomicU64,
+    /// Android: `video-timing-offset` last given to mpv.
+    #[cfg(target_os = "android")]
+    applied_headroom: Mutex<f64>,
+    /// Android: last display refresh rate read, and ticks until the next read.
+    #[cfg(target_os = "android")]
+    display_refresh: Mutex<(Option<f64>, u32)>,
 }
 
 impl State {
+    /// Android: give the frame about to be rendered its display time. Must run
+    /// before `mpv_render_context_render`, which consumes mpv's next frame.
+    #[cfg(target_os = "android")]
+    fn schedule_frame(&self, render_ctx: *mut mpv_render_context) {
+        let mut pacer = self.frame_pacer.lock().unwrap();
+        let interval = self.frame_interval_ns.load(Ordering::Relaxed) as i64;
+        if interval == 0 {
+            pacer.reset();
+            return;
+        }
+        let mut info = MpvRenderFrameInfo::default();
+        let queried = unsafe {
+            mpv_render_context_get_info(
+                render_ctx,
+                mpv_render_param {
+                    type_: MPV_RENDER_PARAM_NEXT_FRAME_INFO,
+                    data: (&mut info as *mut MpvRenderFrameInfo).cast(),
+                },
+            )
+        };
+        let Some(mpv_now) = self
+            .mpv
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|mpv| mpv.get_time_us())
+        else {
+            return;
+        };
+        let mut clock = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut clock) } != 0 {
+            return;
+        }
+        // time_t and c_long are 32-bit on ARMv7.
+        #[allow(clippy::unnecessary_cast)]
+        let now = clock.tv_sec as i64 * 1_000_000_000 + clock.tv_nsec as i64;
+        // A new frame is present, and neither a redraw nor a repeat.
+        let time = if queried >= 0 && info.flags & 0b111 == 0b001 {
+            let ahead = info.target_time.saturating_sub(mpv_now);
+            pacer.frame(
+                now.saturating_add(ahead.saturating_mul(1_000)),
+                now,
+                interval,
+            )
+        } else {
+            pacer.repaint(now)
+        };
+        if time.is_some() {
+            android_gl::set_presentation_time(time);
+        }
+    }
+
     fn invalidate_osd_metadata(&self) {
         self.osd_metadata_epoch.fetch_add(1, Ordering::AcqRel);
     }
@@ -1752,6 +1881,14 @@ impl Player {
             applied_frame_rate: Mutex::new(None),
             #[cfg(target_os = "android")]
             frame_rate_reapply: AtomicBool::new(false),
+            #[cfg(target_os = "android")]
+            frame_pacer: Mutex::new(Default::default()),
+            #[cfg(target_os = "android")]
+            frame_interval_ns: AtomicU64::new(0),
+            #[cfg(target_os = "android")]
+            applied_headroom: Mutex::new(0.0),
+            #[cfg(target_os = "android")]
+            display_refresh: Mutex::new((None, 0)),
         });
 
         #[cfg(target_os = "android")]
@@ -1961,6 +2098,10 @@ impl Player {
                             *notifier_state.mpv_error.lock().unwrap() = Some(msg.into());
                             return;
                         }
+                        // Sticky on the surface: never let a video deadline
+                        // leak into the UI frames that follow it.
+                        #[cfg(target_os = "android")]
+                        android_gl::set_presentation_time(None);
 
                         // Start playback of a freshly picked stream.
                         // Drain before entering the load body: an if-let temporary would keep
@@ -2095,6 +2236,9 @@ impl Player {
                         let mut block_for_target = 0_i32;
                         #[cfg(test)]
                         let mut block_for_target = i32::from(notifier_state.timing_baseline.load(Ordering::Relaxed));
+
+                        #[cfg(target_os = "android")]
+                        notifier_state.schedule_frame(underlay.render_ctx);
 
                         #[cfg(test)]
                         let render_start = Instant::now();
@@ -2494,7 +2638,7 @@ impl Player {
             // settings panel); `speed` also survives stop/EOF, so set it
             // from the saved value on every play instead of letting the
             // previous session's rate leak into this one.
-            let _ = mpv.set_property("speed", self.effective_playback_speed() as f64);
+            let _ = set_playback_rate(mpv, self.effective_playback_speed() as f64);
             let _ = apply_load_playback_options(
                 mpv,
                 start_paused,
@@ -2928,7 +3072,7 @@ impl Player {
             return;
         };
         if let Some(mpv) = mpv.as_ref() {
-            let _ = mpv.set_property("speed", nova_config::clamp_playback_speed(speed) as f64);
+            let _ = set_playback_rate(mpv, nova_config::clamp_playback_speed(speed) as f64);
         }
     }
 
@@ -2956,7 +3100,7 @@ impl Player {
                 && mpv.get_property::<String>("path").ok().as_deref() == Some(source.as_str())
                 && mpv.get_property::<bool>("idle-active").ok() == Some(false)
             {
-                let _ = mpv.set_property("speed", effective as f64);
+                let _ = set_playback_rate(mpv, effective as f64);
                 // Leaving a party restores the rate, while ordinary playback
                 // still retains the source for seeking after EOF.
                 let _ = mpv.set_property("keep-open", "yes");
@@ -3242,7 +3386,7 @@ impl Player {
                         .apply_subtitle_style(mpv, session.preferences.subtitle_style());
                 } else if control == 2 {
                     if self.state.party_playback_rate.lock().unwrap().is_none() {
-                        let _ = mpv.set_property("speed", session.preferences.speed() as f64);
+                        let _ = set_playback_rate(mpv, session.preferences.speed() as f64);
                     }
                 } else {
                     if control == 1 {
@@ -4173,6 +4317,7 @@ impl Player {
             set_content_frame_rate(None);
             *self.state.content_fps.lock().unwrap() = None;
             *self.state.applied_frame_rate.lock().unwrap() = Some(None);
+            self.state.frame_interval_ns.store(0, Ordering::Relaxed);
         }
 
         // Screens may dim again: playback is over on every platform.
@@ -4937,6 +5082,7 @@ impl Player {
     fn sync_frame_rate(&self, app: &AppWindow, container_fps: f64) {
         if container_fps.is_finite() && container_fps > 0.0 {
             *self.state.content_fps.lock().unwrap() = Some(container_fps as f32);
+            self.sync_cadence(container_fps);
         }
 
         // `osd_opacity` is the scrim's live animated value; the flags cover the
@@ -4965,6 +5111,24 @@ impl Player {
             )
         };
 
+        // Let mpv hand frames over early only while they are scheduled.
+        let headroom = frame_pacing::headroom(desired);
+        {
+            let mut applied = self.state.applied_headroom.lock().unwrap();
+            if *applied != headroom
+                && let Some(mpv) = self.state.mpv.lock().unwrap().as_ref()
+                && mpv.set_property("video-timing-offset", headroom).is_ok()
+            {
+                *applied = headroom;
+            }
+        }
+        let interval = desired
+            .filter(|fps| *fps > 0.0)
+            .map_or(0, |fps| (1e9 / f64::from(fps)) as u64);
+        self.state
+            .frame_interval_ns
+            .store(interval, Ordering::Relaxed);
+
         let mut applied = self.state.applied_frame_rate.lock().unwrap();
         let reapply = self.state.frame_rate_reapply.swap(false, Ordering::SeqCst);
         if reapply || *applied != Some(desired) {
@@ -4972,6 +5136,52 @@ impl Player {
             *applied = Some(desired);
             alog(&format!("frame rate: requested {desired:?}"));
         }
+    }
+
+    /// Android: play 23.976 fps at 24 (and the like) so frames divide the
+    /// refresh rate evenly. Only at normal speed: a chosen speed or a party's
+    /// clock is never touched. Not tied to the controls, so the audio chain is
+    /// not rebuilt each time they appear.
+    #[cfg(target_os = "android")]
+    fn sync_cadence(&self, container_fps: f64) {
+        if self.state.party_playback_rate.lock().unwrap().is_some()
+            || !self.state.started.load(Ordering::SeqCst)
+        {
+            return;
+        }
+        let refresh = {
+            let mut cached = self.state.display_refresh.lock().unwrap();
+            if cached.1 == 0 {
+                // About every two seconds: the display may change modes.
+                *cached = (external::display_refresh_rate(), 8);
+            }
+            cached.1 -= 1;
+            cached.0
+        };
+        let wanted = refresh
+            .and_then(|refresh| frame_pacing::cadence_speed(container_fps, refresh))
+            .unwrap_or(1.0);
+        let Ok(mpv) = self.state.mpv.lock() else {
+            return;
+        };
+        let Some(mpv) = mpv.as_ref() else {
+            return;
+        };
+        let Ok(speed) = mpv.get_property::<f64>("speed") else {
+            return;
+        };
+        if (speed - 1.0).abs() > frame_pacing::MAX_CADENCE_CHANGE + 1e-6
+            || (speed - wanted).abs() < 1e-5
+        {
+            return;
+        }
+        // Plain resampling: time-stretching would cost more than 0.1% of pitch.
+        let result = mpv
+            .set_property("audio-pitch-correction", false)
+            .and_then(|()| mpv.set_property("speed", wanted));
+        alog(&format!(
+            "cadence: fps={container_fps} refresh={refresh:?} speed={wanted} {result:?}"
+        ));
     }
 
     /// Android: the OSD was just woken (touch, key, or a popup opening) or is

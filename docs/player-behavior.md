@@ -161,7 +161,14 @@ playback is paused/loading or Slint has active animations. The render notifier
 clears it immediately for an animated frame. Once only playing video remains,
 Nova restores the container frame rate multiplied by playback speed, including
 after surface recreation. It does not permanently request a particular 60/120 Hz
-mode. `nova-player` unit tests cover these transitions; the opt-in
+mode. While that hint is active, Android also raises `video-timing-offset` (up to
+25 ms) and gives each video frame a display time through
+`eglPresentationTimeANDROID`. `frame_pacing.rs` smooths mpv's audio-clock
+deadlines. At normal speed outside a party, `sync_cadence` also changes mpv's
+`speed` by at most 0.2% (23.976 to 24 fps) when that makes frames divide the
+display's reported refresh rate evenly, resampling the audio instead of
+time-stretching it; the selected speed shown in the UI stays 1×. Controls, pauses and animations
+return to immediate presentation. `nova-player` unit tests cover these transitions; the opt-in
 `measure_native_video_ui_composite_timing` diagnostic compares the old and current
 render waits on a desktop display (`NOVA_PLAYER_TIMING_BASELINE=1` selects the old
 path only in the test binary). Physical Android smoothness and panel-mode changes
