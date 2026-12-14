@@ -557,19 +557,19 @@ export component MorePage inherits Rectangle {
                             }
                             if profile.active: VerticalLayout {
                                 spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px;
-                                Text { text: profile.name; font-size: 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
-                                Text { text: root.sync_line; font-size: NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
+                                Text { text: profile.name; font-size: InterfaceStyle.tv ? 26px : 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
+                                Text { text: root.sync_line; font-size: InterfaceStyle.tv ? 20px : NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
                             }
                         }
                         // No profiles yet (first run, guest): say so rather than an empty card.
                         if MoreBridge.profiles.length == 0: VerticalLayout {
                             spacing: 2px; alignment: center; horizontal-stretch: 1; min-width: 0px; padding-right: 10px;
-                            Text { text: @tr("No profile"); font-size: 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
-                            Text { text: root.sync_line; font-size: NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
+                            Text { text: @tr("No profile"); font-size: InterfaceStyle.tv ? 26px : 17px; font-weight: 700; color: Theme.current.text_bright; overflow: elide; min-width: 0px; }
+                            Text { text: root.sync_line; font-size: InterfaceStyle.tv ? 20px : NovaTheme.fs-meta; color: NovaTheme.text-meta; overflow: elide; min-width: 0px; }
                         }
                         Rectangle { horizontal-stretch: 1; min-width: 0px; }
                         PillButton {
-                            label: @tr("Switch"); compact: true; enabled: root.index_live;
+                            label: @tr("Switch"); compact: !InterfaceStyle.tv; enabled: root.index_live;
                             clicked => { root.open_profiles(); }
                         }
                     }
@@ -608,6 +608,8 @@ export component MorePage inherits Rectangle {
                     vertical-stretch: 0;
                     show-pointer-focus: false; keyboard-mode: root.kb_active;
                     roomy: !root.split; search-icon: true; text <=> SettingsBridge.search_query;
+                    // TV: the taller field and couch-distance type of the rows below.
+                    prominent: InterfaceStyle.tv; text-size: InterfaceStyle.tv ? 22px : 13px;
                     search-icon-image: @image-url("../../assets/icons/menus/search.svg");
                     enabled: root.index_live;
                     placeholder-text: @tr("Search tools and settings");
