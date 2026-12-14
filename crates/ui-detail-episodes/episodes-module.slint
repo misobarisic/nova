@@ -248,7 +248,7 @@ component UpNextBadge inherits Rectangle {
     width: up_next_label.preferred-width + (InterfaceStyle.tv ? 24px : 18px);
     height: InterfaceStyle.tv ? 34px : 26px;
     border-radius: self.height / 2;
-    background: Theme.current.accent;
+    background: Theme.current.primary_button;
     opacity: root.entered ? 1 : 0;
     transform-origin: { x: 0px, y: self.height / 2 };
     transform-scale: root.entered ? 1 : 0.85;

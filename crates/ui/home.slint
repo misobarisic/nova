@@ -42,14 +42,15 @@ component LastTimeChip inherits Rectangle {
         height: InterfaceStyle.tv ? 36px : 28px;
         y: (parent.height - self.height) / 2;
         border-radius: self.height / 2;
-        background: chip_touch.has-hover ? Theme.current.accent : #000000b8;
+        background: chip_touch.has-hover ? Theme.current.primary_button : #000000b8;
         animate background { duration: Anim.hover_fast; }
 
         chip_lbl := Text {
             text: @tr("Last time");
             font-size: InterfaceStyle.tv ? 20px : 12px;
             font-weight: 700;
-            color: Theme.current.text_bright;
+            // Light accents (orange, amber, lime…) need their dark ink.
+            color: chip_touch.has-hover ? Theme.current.on_accent : Theme.current.text_bright;
             width: Math.max(0px, parent.width - 20px);
             overflow: elide;
             x: (parent.width - self.width) / 2;
@@ -64,13 +65,13 @@ component NextUpBadge inherits Rectangle {
     width: Math.min(root.available-width, badge_lbl.preferred-width + 16px);
     height: 22px;
     border-radius: 8px;
-    background: Theme.current.accent;
+    background: Theme.current.primary_button;
 
     badge_lbl := Text {
         text: @tr("Next up");
         font-size: InterfaceStyle.tv ? 20px : 12px;
         font-weight: 700;
-        color: Theme.current.text_bright;
+        color: Theme.current.on_accent;
         width: Math.max(0px, root.width - 16px);
         overflow: elide;
         x: (parent.width - self.width) / 2;
@@ -85,13 +86,13 @@ component NewEpisodeBadge inherits Rectangle {
     width: Math.min(root.available-width, badge_lbl.preferred-width + 16px);
     height: 22px;
     border-radius: 8px;
-    background: Theme.current.accent;
+    background: Theme.current.primary_button;
 
     badge_lbl := Text {
         text: @tr("New Episode");
         font-size: InterfaceStyle.tv ? 20px : 12px;
         font-weight: 700;
-        color: Theme.current.text_bright;
+        color: Theme.current.on_accent;
         width: Math.max(0px, root.width - 16px);
         overflow: elide;
         x: (parent.width - self.width) / 2;
@@ -1127,7 +1128,7 @@ component CalDayCell inherits Rectangle {
     width: root.cell_width;
     height: 44px;
     border-radius: 10px;
-    background: root.cell.selected ? Theme.current.accent : (touch.has-hover ? Theme.current.border_soft : transparent);
+    background: root.cell.selected ? Theme.current.primary_button : (touch.has-hover ? Theme.current.border_soft : transparent);
     animate background { duration: Anim.hover_fast; }
     border-width: root.kb_ring && root.cell.selected ? 2px : 0px;
     border-color: Theme.current.text_bright;
@@ -1846,7 +1847,7 @@ component ResumeHero inherits Rectangle {
             Rectangle {
                 x: 0px; height: 100%; border-radius: 2px;
                 width: parent.width * Math.max(0, Math.min(1, root.entry.progress));
-                background: Theme.current.accent;
+                background: Theme.current.primary_button;
             }
         }
         HorizontalLayout {

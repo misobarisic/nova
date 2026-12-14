@@ -1640,7 +1640,7 @@ export component DetailPage {
                         x: parent.width - self.width;
                         y: (parent.height - self.height) / 2;
                         border-radius: self.height / 2;
-                        background: sticky_play_touch.pressed ? Theme.current.accent.darker(0.15) : Theme.current.accent;
+                        background: sticky_play_touch.pressed ? Theme.current.accent_pressed : Theme.current.primary_button;
                         opacity: parent.shown ? 1 : 0;
                         visible: self.opacity > 0.01;
                         transform-origin: { x: self.width / 2, y: self.height / 2 };

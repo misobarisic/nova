@@ -116,7 +116,7 @@ component DetailRelatedPosterCard inherits Rectangle {
             background: Theme.current.accent;
             border-width: 1px; border-color: Theme.current.artwork_canvas.with-alpha(0.5);
             accessible-role: image; accessible-label: @tr("In library");
-            IcCheck { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: parent.width * 0.66; height: self.width; fill: #ffffff; }
+            IcCheck { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: parent.width * 0.66; height: self.width; fill: Theme.current.on_accent; }
         }
     }
     title := Text {

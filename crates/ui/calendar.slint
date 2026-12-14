@@ -118,7 +118,7 @@ component PlannerDay inherits Rectangle {
     if !root.week && !InterfaceStyle.tv: Rectangle { y: 0px; width: 100%; height: 1px; background: NovaTheme.line; }
     selection_fill := Rectangle {
         width: 100%; height: 100%;
-        background: InterfaceStyle.tv ? Theme.current.control : root.strip ? Theme.current.accent : Theme.current.selection_wash;
+        background: InterfaceStyle.tv ? Theme.current.control : root.strip ? Theme.current.primary_button : Theme.current.selection_wash;
         border-radius: root.border-radius;
         border-width: InterfaceStyle.tv ? 2px : 0px;
         border-color: NovaTheme.line-strong;
@@ -143,7 +143,7 @@ component PlannerDay inherits Rectangle {
                 width: self.height;
                 height: root.compact ? 20px : 24px;
                 border-radius: self.height / 2;
-                background: root.item.cell.today ? Theme.current.accent : transparent;
+                background: root.item.cell.today ? Theme.current.primary_button : transparent;
                 Text {
                     width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center;
                     text: root.item.cell.day;
@@ -352,7 +352,7 @@ component TvReleaseCard inherits Rectangle {
             Text { x: 16px; width: parent.width - 32px; y: parent.height - 24px - self.height; text: root.release.title; color: #ffffff; font-size: NovaTheme.fs-meta; font-weight: 700; overflow: elide; }
             if root.badge != "": Rectangle {
                 x: 12px; y: 12px; height: 32px; width: badge-text.preferred-width + 20px;
-                border-radius: NovaTheme.r-xs; background: Theme.current.accent;
+                border-radius: NovaTheme.r-xs; background: Theme.current.primary_button;
                 badge-text := Text { text: root.badge; color: Theme.current.on_accent; font-size: NovaTheme.fs-caption; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
             }
         }

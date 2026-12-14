@@ -759,7 +759,7 @@ export component PartyPlayerBadge inherits Rectangle {
         animate border-color { duration: Anim.control_state; }
         Rectangle {
             x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; border-radius: self.width / 2;
-            background: member.ready ? Theme.current.accent : Theme.current.control;
+            background: member.ready ? Theme.current.primary_button : Theme.current.control;
             animate background { duration: Anim.control_state; }
             Text { text: member.initial; font-size: 11px; font-weight: 700; color: member.ready ? Theme.current.on_accent : Theme.current.text_primary; horizontal-alignment: center; vertical-alignment: center; }
         }

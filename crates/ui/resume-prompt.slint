@@ -123,12 +123,12 @@ export component ResumePrompt inherits Rectangle {
                     TouchArea { width: 100%; height: 100%; enabled: root.opened; clicked => { if root.opened { root.focus-index = 0; root.choice(false); } } }
                 }
                 Rectangle {
-                    width: InterfaceStyle.tv ? 144px : 100px; height: InterfaceStyle.tv ? 56px : 40px; border-radius: 8px; background: Theme.current.accent;
+                    width: InterfaceStyle.tv ? 144px : 100px; height: InterfaceStyle.tv ? 56px : 40px; border-radius: 8px; background: Theme.current.primary_button;
                     accessible-role: button; accessible-label: @tr("Resume"); accessible-enabled: root.opened && root.can-resume;
                     opacity: root.painted-can-resume ? 1 : 0.4;
                     // The accent fill and focus_ring share a colour; use its foreground.
                     border-width: InterfaceStyle.tv && root.focus-index == 1 ? 2px : 0px; border-color: Theme.current.on_accent;
-                    Text { text: @tr("Resume"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 20px : root.button-font-size; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: @tr("Resume"); color: Theme.current.on_accent; font-size: InterfaceStyle.tv ? 20px : root.button-font-size; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { width: 100%; height: 100%; enabled: root.opened && root.can-resume; clicked => { if root.opened && root.can-resume { root.focus-index = 1; root.choice(true); } } }
                 }
             }

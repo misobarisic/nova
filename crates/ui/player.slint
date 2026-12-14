@@ -1709,8 +1709,8 @@ component SettingsMenu inherits Rectangle {
                                             width: override_label.preferred-width + 24px;
                                             height: InterfaceStyle.tv ? 48px : 32px;
                                             border-radius: self.height / 2;
-                                            background: override_touch.pressed ? Theme.current.accent.darker(0.15)
-                                                : override_touch.has-hover ? Theme.current.accent.brighter(0.1) : Theme.current.accent;
+                                            background: override_touch.pressed ? Theme.current.accent_pressed
+                                                : override_touch.has-hover ? Theme.current.accent_hover : Theme.current.primary_button;
                                             animate background { duration: Anim.enabled ? 120ms : 0ms; }
                                             accessible-role: button;
                                             accessible-label: override_label.text;

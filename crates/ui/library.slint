@@ -148,13 +148,13 @@ component LibraryFiltersButton inherits Rectangle {
         width: Math.max(20px, count.preferred-width + 10px);
         height: 20px;
         border-radius: 10px;
-        background: Theme.current.accent;
+        background: Theme.current.primary_button;
         opacity: on_feedback.value;
         count := Text {
             text: root.active;
             font-size: 12px;
             font-weight: 800;
-            color: Theme.current.artwork_canvas;
+            color: Theme.current.on_accent;
             horizontal-alignment: center;
             vertical-alignment: center;
         }

@@ -54,7 +54,7 @@ component UpNextCard inherits Rectangle {
                 horizontal-stretch: 1;
                 height: InterfaceStyle.tv ? 60px : 48px;
                 border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-                background: continue_touch.feedback-active ? Theme.current.accent_hover : Theme.current.accent;
+                background: continue_touch.feedback-active ? Theme.current.accent_hover : Theme.current.primary_button;
                 animate background { duration: Anim.hover_fast; }
                 border-width: root.continue-focused ? 2px : 0px;
                 border-color: Theme.current.focus_ring;
