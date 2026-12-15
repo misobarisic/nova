@@ -191,13 +191,13 @@ fn display_language_picker_renders_and_reaches_the_backend() {
     } else {
         &[]
     };
-    // My Library in the same two flavours: translated (heading, "All" chip,
-    // pluralized item count) or the English source text the interpreter build
+    // My Library in the same two flavours: translated (heading, "All" chip)
+    // or the English source text the interpreter build
     // falls back to.
     let library_expected: &'static [&'static str] = if catalogs {
-        &["Moja biblioteka", "Sve", "(3 stavke)"]
+        &["Moja biblioteka", "Sve"]
     } else {
-        &["My Library", "All", "(3 items)"]
+        &["My Library", "All"]
     };
 
     let app1 = app.as_weak();

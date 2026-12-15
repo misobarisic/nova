@@ -2614,7 +2614,7 @@ export component HomePage {
     }
     property <bool> tv_hero_ready: root.tv_hero_featured || root.tv_focus_kind == 0 || TvHero.key == root.tv_focus_id;
     changed tv_focus_id => {
-        if (InterfaceStyle.tv && root.tv_focus_kind > 0) { tv_hero_debounce.restart(); }
+        if (InterfaceStyle.tv && root.tv_focus_kind > 0) { tv_hero_debounce.start(); tv_hero_debounce.restart(); }
     }
     tv_hero_debounce := Timer {
         // Reduced effects wait a little longer for focus to rest, so stepping

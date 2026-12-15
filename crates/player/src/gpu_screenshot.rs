@@ -349,7 +349,7 @@ mod tests {
         let normal_bottom = points(&normal, false).iter().map(|p| p.1).max().unwrap();
         let mut lift = crate::subtitle_position::SubtitlePosition::default();
         lift.set_clearance(0.3, 1.0);
-        lift.apply(mpv).unwrap();
+        lift.apply(mpv, None).unwrap();
         let raised = unsafe { capture(gl, ctx, 192, 128).unwrap() };
         let raised_bottom = points(&raised, false).iter().map(|p| p.1).max().unwrap();
         assert!(
@@ -363,7 +363,7 @@ mod tests {
             "positioned signs must not move"
         );
         lift.set_clearance(0.3, 0.0);
-        lift.apply(mpv).unwrap();
+        lift.apply(mpv, None).unwrap();
         let restored = unsafe { capture(gl, ctx, 192, 128).unwrap() };
         assert_eq!(
             restored.pixels, normal.pixels,
@@ -376,7 +376,7 @@ mod tests {
         // Native ASS already fits above controls when a portrait letterbox is large.
         let plain_portrait = unsafe { capture(gl, ctx, 192, 400).unwrap() };
         lift.set_clearance(0.25, 1.0);
-        lift.apply(mpv).unwrap();
+        lift.apply(mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 100.0);
         let portrait = unsafe { capture(gl, ctx, 192, 400).unwrap() };
         assert_eq!(portrait.pixels, plain_portrait.pixels);

@@ -1,4 +1,4 @@
-import { Theme, Anim, NovaTheme, InterfaceStyle, AudioChip } from "@NovaUiShared";
+import { Theme, Anim, NovaTheme, InterfaceStyle } from "@NovaUiShared";
 
 // A small read-only fact: "Dub EN", "Subs EN · HR", "TV-14". `accent` (dubs)
 // draws an accent wash; `outlined` is the bordered age-rating look; plain
@@ -41,14 +41,12 @@ export component FactChip inherits Rectangle {
     }
 }
 
-// A wrapping-free row of chips for one stream row / episode / title: the
-// age rating first, then the audio facts. Fades and rises in once when it
-// first has something to show (and again when the facts change).
+// A wrapping-free row for a title's facts (the age rating). Fades in once
+// when it first has something to show.
 export component FactChipRow inherits HorizontalLayout {
     in property <string> age_rating;
-    in property <[AudioChip]> chips;
     in property <int> size: 0;
-    property <bool> has: root.age_rating != "" || root.chips.length > 0;
+    property <bool> has: root.age_rating != "";
     property <bool> entered: false;
     spacing: root.size == 1 ? 8px : 6px;
     alignment: start;
@@ -63,11 +61,6 @@ export component FactChipRow inherits HorizontalLayout {
     if root.age_rating != "": FactChip {
         label: root.age_rating;
         outlined: true;
-        size: root.size;
-    }
-    for chip in root.chips: FactChip {
-        label: chip.label;
-        accent: chip.accent;
         size: root.size;
     }
     Rectangle { horizontal-stretch: 1; }

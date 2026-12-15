@@ -13,7 +13,7 @@ export component OfflinePill inherits Rectangle {
     property <bool> recovered: false;
     changed offline => {
         if root.offline { recovered_t.stop(); root.recovered = false; }
-        else { root.recovered = true; recovered_t.restart(); }
+        else { root.recovered = true; recovered_t.start(); recovered_t.restart(); }
     }
     recovered_t := Timer {
         interval: 2200ms;

@@ -414,3 +414,41 @@ fn late_detail_logos_preserve_title_height_and_controls() {
         }
     }
 }
+
+/// The first logo that arrives after the page is drawn fades in and ends up
+/// visible: the fade's timer has never run at that point.
+#[test]
+fn a_late_logo_and_refreshed_text_end_up_visible() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_late_logo_and_refreshed_text_end_up_visible"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let app = nova::AppWindow::new().unwrap();
+    app.window().set_size(slint::PhysicalSize::new(390, 900));
+    app.global::<nova::Anim>().set_enabled(true);
+    app.set_show_home(false);
+    app.set_selected_title("Late logo".into());
+    app.set_modal_visible(true);
+    app.show().unwrap();
+    let advance = |ms: u64| {
+        for _ in 0..ms / 10 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(10));
+            let _ = element(&app, "DetailPage::detail_title").computed_opacity();
+        }
+    };
+    advance(600);
+    let opacity = || element(&app, "DetailPage::detail_title").computed_opacity();
+    assert_eq!(opacity(), 1.0);
+    for round in 0..2 {
+        app.set_selected_logo(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::new(
+            400 + round,
+            120,
+        )));
+        advance(600);
+        assert_eq!(opacity(), 1.0, "logo {round} must not stay hidden");
+    }
+}

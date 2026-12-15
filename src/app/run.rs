@@ -157,6 +157,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     crate::diagnostics::init();
     // The data dir is known from here on (Android set it in `android_main`).
+    #[cfg(target_os = "android")]
+    last_exit::begin();
     crate::log_file::start();
     crate::startup_trace::begin("app::run");
     let startup_perf = Rc::new(std::cell::RefCell::new(perf::WindowStartup::app_entry()));
@@ -1652,10 +1654,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let tick_window = desktop_window.clone();
     let mut episode_day = today_days();
     let mut episode_inventory_check = std::time::Instant::now();
+    let mut last_tick = std::time::Instant::now();
     _timer.start(
         slint::TimerMode::Repeated,
         Duration::from_millis(250),
         move || {
+            // A late tick means something else held the UI thread.
+            let late = last_tick
+                .elapsed()
+                .saturating_sub(Duration::from_millis(250));
+            last_tick = std::time::Instant::now();
+            perf::note_slow("ui.other_work", late);
+            perf::set_playing(tick_bridge.app().is_some_and(|app| {
+                app.get_player_open() && app.get_playback_started() && !app.get_is_paused()
+            }));
             let _tick = perf::Timer::new("ui.tick");
             let needs_rows = tick_startup_perf.borrow().needs_rows();
             if needs_rows

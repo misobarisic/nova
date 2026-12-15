@@ -1948,15 +1948,6 @@ impl Bridge {
                 .collect();
             (total, page, seeds)
         };
-        let title_audio = self
-            .shared
-            .lock()
-            .unwrap()
-            .modal_item
-            .as_ref()
-            .map(|m| audio_seen::title_audio(&m.id))
-            .unwrap_or_default();
-
         let rows = seeds
             .into_iter()
             .map(|seed| {
@@ -1987,9 +1978,7 @@ impl Bridge {
                         None => (Image::default(), false),
                     }
                 };
-                let audio_tag = audio_seen::episode_tag(title_audio.get(seed.id.as_str()));
                 EpisodeRow {
-                    audio_tag: audio_tag.into(),
                     progress_excluded: seed.progress_excluded,
                     id: seed.id,
                     displayed_artwork_identity: if has_thumb {
@@ -3547,7 +3536,6 @@ impl Bridge {
         }
         self.publish_stream_refresh_gate();
         if !searching {
-            self.record_stream_audio();
             self.season_download_list_ready();
             // TV Up Next "Play now" waits for every add-on, then picks.
             self.resolve_play_now();
@@ -3796,7 +3784,7 @@ impl Bridge {
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
                 let facts = super::streams::stream_row_facts(&row.card);
-                let (audio, audio_dub, subs) = audio_seen::row_chips(&audio_seen::row_audio(
+                let (audio, audio_dub, subs) = stream_audio::row_chips(&stream_audio::row_audio(
                     &row.card,
                     original_language.as_deref(),
                 ));

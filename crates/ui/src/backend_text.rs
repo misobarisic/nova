@@ -1833,6 +1833,12 @@ pub fn tr(english: &str) -> &str {
         "Completed" => "Završeno",
         "On Hold" => "Na čekanju",
         "Dropped" => "Odbačeno",
+        // ---- About: last time Nova closed ------------------------------
+        "Nova crashed" => "Nova se srušila",
+        "Nova stopped responding" => "Nova je prestala reagirati",
+        "The device ran low on memory" => "Uređaju je ponestalo memorije",
+        "Android closed Nova" => "Android je zatvorio Novu",
+        "Nova closed unexpectedly" => "Nova se neočekivano zatvorila",
         // ---- Air-date labels -------------------------------------------
         other => other,
     }
@@ -4711,7 +4717,7 @@ pub fn audio_chip(kind: u8, languages: &[String]) -> String {
     }
 }
 
-/// A stream row's or title's subtitle chip: `"Subs EN · HR · +2"`.
+/// A stream row's subtitle chip: `"Subs EN · HR · +2"`.
 pub fn subs_chip(languages: &[String]) -> String {
     if languages.is_empty() {
         return String::new();
@@ -4721,16 +4727,5 @@ pub fn subs_chip(languages: &[String]) -> String {
         format!("Titlovi {codes}")
     } else {
         format!("Subs {codes}")
-    }
-}
-
-/// The Detail page's dub chip for a series: `"Dub EN"` when the newest
-/// episode seen has it, else `"Dub EN · to E8"`.
-pub fn title_dub_chip(languages: &[String], through: Option<&str>) -> String {
-    let base = audio_chip(3, languages);
-    match through {
-        Some(episode) if croatian() => format!("{base} · do {episode}"),
-        Some(episode) => format!("{base} · to {episode}"),
-        None => base,
     }
 }

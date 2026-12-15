@@ -15,18 +15,11 @@ export struct DetailActionRow {
     /// Similar titles: already saved in the library.
     in_library: bool,
 }
-/// A short fact chip ("Dub EN · to E8", "Subs EN · HR"); `accent` marks a dub.
-export struct AudioChip {
-    label: string,
-    accent: bool,
-}
 
 export struct DetailInfo {
     facts: [DetailActionRow],
     /// Age/content rating ("TV-14", "PG-13"); empty when unknown.
     age_rating: string,
-    /// What Nova has seen of the title's sub/dub tracks (`audio_seen.rs`).
-    audio: [AudioChip],
     cast: [string], directors: [string], writers: [string],
     trailers: [DetailActionRow], related: [DetailActionRow],
     related_tmdb: bool,
@@ -154,8 +147,6 @@ export struct EpisodeRow {
     date: string,
     /// Episode-specific runtime supplied by the addon (may be empty).
     runtime: string,
-    /// "Dub EN" / "Dual audio" when this episode is known to have a dub.
-    audio_tag: string,
 }
 
 /// One installed addon shown in the Settings → Addons list.

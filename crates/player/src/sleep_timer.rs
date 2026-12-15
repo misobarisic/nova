@@ -96,6 +96,7 @@ impl State {
             }
             let _ = mpv.set_property("pause", true);
             let _ = mpv.command("stop", &[]);
+            self.live.touch();
         }
         true
     }

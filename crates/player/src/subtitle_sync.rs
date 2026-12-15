@@ -1835,13 +1835,11 @@ impl super::Player {
                 return;
             }
         }
+        let Some(inventory) = self.state.live_track_inventory() else {
+            return;
+        };
         let engine = self.state.mpv.lock().unwrap();
         let Some(mpv) = engine.as_ref() else { return };
-        if mpv.get_property::<String>("path").ok().as_deref()
-            != Some(self.state.preference_source.lock().unwrap().as_str())
-        {
-            return;
-        }
         let preferences = self.state.preferences.lock().unwrap();
         let mut style = self.resolve_subtitle_style(preferences.preferences.subtitle_style());
         let manual = preferences
@@ -1851,9 +1849,7 @@ impl super::Player {
             .is_some_and(|style| style.delay.is_some());
         drop(preferences);
         let mut sync = self.state.subtitle_sync.lock().unwrap();
-        if let Ok(raw) = self.state.track_inventory(mpv) {
-            sync.update_inventory(&raw);
-        }
+        sync.update_inventory(&inventory);
         sync.poll(mpv, style.delay as f64, manual);
         style.delay = sync.delay(mpv, style.delay as f64) as f32;
         drop(sync);

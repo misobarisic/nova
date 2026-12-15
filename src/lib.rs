@@ -78,6 +78,7 @@ fn android_main(app: slint::android::AndroidApp) {
             return;
         };
         let event = match main {
+            MainEvent::LowMemory => return crate::app::last_exit::low_memory(),
             MainEvent::Pause => Event::Pause,
             MainEvent::Resume { .. } => Event::Resume,
             MainEvent::Stop => Event::Stop,
@@ -95,12 +96,14 @@ fn android_main(app: slint::android::AndroidApp) {
                 crate::app::remote_playback::playback_foreground(false);
                 crate::player::note_android_pause();
                 crate::app::note_android_pause_checkpoint();
+                crate::app::last_exit::in_front(false);
             }
         }
         if plan.resume_playback {
             crate::app::remote_playback::playback_foreground(true);
             crate::app::note_cache_maintenance_resume();
-            crate::player::note_android_resume()
+            crate::player::note_android_resume();
+            crate::app::last_exit::in_front(true);
         }
         if plan.flush {
             lifecycle::flush();
@@ -127,6 +130,7 @@ pub extern "system" fn Java_dev_misob_nova_NovaActivity_nativePipEvent(
         if event == 4 {
             crate::app::remote_playback::playback_foreground(false);
             crate::app::note_android_pause_checkpoint();
+            crate::app::last_exit::in_front(false);
         } else if event == 5 {
             // Visible PiP is controllable even though the Activity is Paused.
             crate::app::remote_playback::playback_foreground(true);

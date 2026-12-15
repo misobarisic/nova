@@ -1,6 +1,11 @@
 //! Opt-in, payload-free UI timing through the existing tracing subscriber.
+//! While a video plays the timers always run, and a step slow enough to make a
+//! frame late is named in the saved log.
+use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 static RUN_ID: LazyLock<String> = LazyLock::new(|| {
     std::env::var("NOVA_PERF_RUN_ID")
@@ -19,6 +24,47 @@ pub(super) fn enabled() -> bool {
     tracing::enabled!(target: "nova_perf", tracing::Level::DEBUG)
 }
 
+/// About one film frame: the UI thread draws the video, so a longer step can
+/// show up as a dropped frame.
+const SLOW: Duration = Duration::from_millis(40);
+/// One line per step this often, however slow it stays.
+const REPORT_EVERY: Duration = Duration::from_secs(30);
+static PLAYING: AtomicBool = AtomicBool::new(false);
+static REPORTED: LazyLock<Mutex<HashMap<&'static str, Instant>>> = LazyLock::new(Mutex::default);
+
+/// Frames are being shown right now.
+pub(super) fn set_playing(playing: bool) {
+    PLAYING.store(playing, Ordering::Relaxed);
+}
+
+fn due(
+    reported: &mut HashMap<&'static str, Instant>,
+    operation: &'static str,
+    now: Instant,
+) -> bool {
+    let due = reported
+        .get(operation)
+        .is_none_or(|last| now.duration_since(*last) >= REPORT_EVERY);
+    if due {
+        reported.insert(operation, now);
+    }
+    due
+}
+
+/// Note that `operation` kept the UI thread for `took` during playback.
+pub(super) fn note_slow(operation: &'static str, took: Duration) {
+    if took >= SLOW
+        && PLAYING.load(Ordering::Relaxed)
+        && due(&mut REPORTED.lock().unwrap(), operation, Instant::now())
+    {
+        tracing::info!(
+            operation,
+            took_ms = took.as_millis() as u64,
+            "slow step during playback"
+        );
+    }
+}
+
 pub(super) struct Timer {
     operation: &'static str,
     start: Option<Instant>,
@@ -26,7 +72,11 @@ pub(super) struct Timer {
 
 impl Timer {
     pub(super) fn new(operation: &'static str) -> Self {
-        Self::with_clock(operation, enabled(), Instant::now)
+        Self::with_clock(
+            operation,
+            enabled() || PLAYING.load(Ordering::Relaxed),
+            Instant::now,
+        )
     }
 
     fn with_clock(operation: &'static str, enabled: bool, now: impl FnOnce() -> Instant) -> Self {
@@ -47,6 +97,9 @@ fn micros(duration: std::time::Duration) -> u64 {
 
 impl Drop for Timer {
     fn drop(&mut self) {
+        if let Some(start) = self.start {
+            note_slow(self.operation, start.elapsed());
+        }
         if let Some(elapsed_us) = self.elapsed_us() {
             tracing::debug!(target: "nova_perf", run_id = RUN_ID.as_str(),
                 operation = self.operation, elapsed_us, "perf sample");
@@ -126,10 +179,23 @@ mod tests {
     }
 
     #[test]
+    fn a_slow_step_is_reported_once_per_period() {
+        let mut reported = HashMap::new();
+        let start = Instant::now();
+        assert!(due(&mut reported, "test.slow", start));
+        assert!(!due(&mut reported, "test.slow", start + REPORT_EVERY / 2));
+        assert!(due(&mut reported, "test.other", start + REPORT_EVERY / 2));
+        assert!(due(&mut reported, "test.slow", start + REPORT_EVERY));
+    }
+
+    #[test]
     fn deliberately_blocked_operation_has_measurable_duration() {
         let timer = Timer::with_clock("test.blocked", true, Instant::now);
         std::thread::sleep(std::time::Duration::from_millis(5));
         assert!(timer.elapsed_us().unwrap() >= 5_000);
+        // Dropping it would register the event while nothing listens on this
+        // thread, which tracing can cache for the test running beside it.
+        std::mem::forget(timer);
     }
 
     #[derive(Clone)]

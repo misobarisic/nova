@@ -91,12 +91,12 @@ impl Backend for ImageBackend {
 }
 
 pub(super) fn start(bridge: &Bridge) -> Option<Worker> {
-    // Small per-title KV caches (dub/sub evidence, age ratings) have no
-    // byte budget; expire them by age once per run, away from the UI thread.
+    // Small per-title KV caches (age ratings) have no byte budget;
+    // expire them by age once per run, away from the UI thread.
     let context = profiles::capture();
     profiles::thread::spawn(move || {
         profiles::with_context(context, || {
-            audio_seen::prune(nova_config::now_ms());
+            stream_audio::drop_old_records();
             similar::age_rating::prune(now_secs());
         });
     });

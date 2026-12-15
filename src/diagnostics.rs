@@ -136,14 +136,14 @@ mod android {
                 .location()
                 .map(ToString::to_string)
                 .unwrap_or_else(|| "?".into());
-            write_lines(
-                ANDROID_LOG_FATAL,
-                &format!(
-                    "panic in thread '{}' at {location} (pointer width {}): {payload}",
-                    thread.name().unwrap_or("<unnamed>"),
-                    usize::BITS,
-                ),
+            let message = format!(
+                "panic in thread '{}' at {location} (pointer width {}): {payload}",
+                thread.name().unwrap_or("<unnamed>"),
+                usize::BITS,
             );
+            write_lines(ANDROID_LOG_FATAL, &message);
+            // For About's "Last time Nova closed", if this ends the process.
+            crate::app::last_exit::note_panic(&message);
             previous(info);
         }));
     }

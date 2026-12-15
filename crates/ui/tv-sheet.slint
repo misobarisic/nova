@@ -32,7 +32,7 @@ export component TvSideSheet inherits Rectangle {
             root.shown = true;
             root.index = 0;
             scope.focus();
-        } else { hide_t.restart(); }
+        } else { hide_t.start(); hide_t.restart(); }
     }
     hide_t := Timer {
         interval: Anim.transition_slide;

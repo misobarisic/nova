@@ -7,6 +7,7 @@ import { BackupBridge, LogsBridge } from "@NovaUiShared";
 import { InterfaceStyle, SmartCollectionsBridge, CatalogGroupingBridge, StreamFiltersBridge, SubtitleStyle, SettingsBridge, SettingsContent, SettingsSync, Theme, PluginSettingRow, TrackingAccountRow, AddonRow, CategoryRow, HomeCatalogRow, SyncPeer, SyncInvite, DownloadRow, NavMetrics, NavState, Anim, Effects, SliderGesture, SettingsStyle, SettingsDestinations } from "@NovaUiShared";
 import { SmartCollectionsEditor } from "smart-collections.slint";
 import { SettingSyncModal } from "settings-sync-modal.slint";
+import { PopupReveal } from "@NovaUiBase/feedback-motion.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { Dropdown } from "dropdown.slint";
@@ -3324,6 +3325,8 @@ export component SettingsPage {
             width: 100%;
             height: 100%;
             background: Theme.current.scrim_settings;
+            opacity: add_reveal.value;
+            add_reveal := PopupReveal { }
 
             TouchArea {
                 width: 100%;
@@ -3332,6 +3335,8 @@ export component SettingsPage {
             }
 
             Rectangle {
+                transform-origin: { x: self.width / 2, y: self.height / 2 };
+                transform-scale: 0.94 + 0.06 * add_reveal.value;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 width: Math.min(parent.width - 32px, 520px);
@@ -3449,8 +3454,12 @@ export component SettingsPage {
     }
     if root.addon_config_open: Rectangle {
         background: Theme.current.scrim_settings;
+        opacity: config_reveal.value;
+        config_reveal := PopupReveal { }
         TouchArea { clicked => { root.close_addon_config(); } }
         addon_config_panel := Rectangle {
+            transform-origin: { x: self.width / 2, y: self.height / 2 };
+            transform-scale: 0.94 + 0.06 * config_reveal.value;
             x: root.safe-left + (parent.width - root.safe-left - root.safe-right - self.width) / 2;
             y: root.safe-top + (parent.height - root.safe-top - root.safe-bottom - self.height) / 2;
             width: Math.min(InterfaceStyle.tv ? 1440px : 1080px, parent.width - root.safe-left - root.safe-right - (root.phone_layout ? 0px : 48px));
@@ -3935,6 +3944,8 @@ export component SettingsPage {
     if root.sync_remove_prompt_visible && root.sel == 7 && root.active: remove_modal := Rectangle {
         width: 100%; height: 100%;
         background: Theme.current.scrim_settings;
+        opacity: remove_reveal.value;
+        remove_reveal := PopupReveal { }
         property <int> action: 0;
         modal_focus := FocusScope {
             width: 100%; height: 100%;
@@ -3964,6 +3975,8 @@ export component SettingsPage {
             scroll-event(event) => { accept }
         }
         sync_remove_panel := Rectangle {
+            transform-origin: { x: self.width / 2, y: self.height / 2 };
+            transform-scale: 0.94 + 0.06 * remove_reveal.value;
             width: Math.max(1px, Math.min(480px, root.width - root.rail_w - root.safe-left - root.safe-right - 32px));
             height: Math.max(1px, Math.min(remove_content.preferred-height, root.height - root.safe-top - root.safe-bottom - 32px));
             x: root.rail_w + root.safe-left + (root.width - root.rail_w - root.safe-left - root.safe-right - self.width) / 2;

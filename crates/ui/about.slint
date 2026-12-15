@@ -35,6 +35,8 @@ export component AboutPage inherits Rectangle {
     in property <int> update_status: 0;
     in property <bool> update_available: false;
     in property <string> update_latest_version: "";
+    in property <string> last_exit_title: "";
+    in property <string> last_exit_detail: "";
     callback update_check_requested();
     callback update_automatic_changed(bool);
     callback update_beta_changed(bool);
@@ -396,6 +398,38 @@ export component AboutPage inherits Rectangle {
                                     color: Theme.current.text_settings;
                                     wrap: word-wrap; min-width: 0px;
                                 }
+                            }
+                        }
+
+                        // Only after a recent crash or kill; the text is what a
+                        // bug report needs.
+                        if root.last_exit_title != "": VerticalLayout {
+                            spacing: 8px;
+                            Rectangle { height: 14px; }
+                            CaptionRow { label: @tr("Last time Nova closed"); }
+                            SettingsCard {
+                                VerticalLayout {
+                                    padding-left: 16px; padding-right: 16px; padding-top: 14px; padding-bottom: 14px;
+                                    spacing: 4px;
+                                    Text {
+                                        text: root.last_exit_title;
+                                        accessible-id: "about-last-exit";
+                                        color: Theme.current.text_bright;
+                                        font-size: InterfaceStyle.tv ? 20px : 15px; font-weight: 600;
+                                        wrap: word-wrap; min-width: 0px;
+                                    }
+                                    Text {
+                                        text: root.last_exit_detail;
+                                        color: Theme.current.text_settings;
+                                        font-size: InterfaceStyle.tv ? 18px : 13px;
+                                        // Panic text can hold long unbroken paths.
+                                        wrap: char-wrap; min-width: 0px;
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 6px; padding-right: 6px;
+                                SettingsNote { text: @tr("More in Settings → Advanced → Logs."); }
                             }
                         }
 

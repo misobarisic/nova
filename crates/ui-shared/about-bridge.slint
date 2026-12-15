@@ -30,6 +30,9 @@ export global AboutBridge {
     in-out property <int> update_status;
     in-out property <bool> update_available;
     in-out property <string> update_latest_version;
+    // Why Nova last died, set only when that was recent (Android).
+    in-out property <string> last_exit_title;
+    in-out property <string> last_exit_detail;
     callback update_check_requested();
     callback update_automatic_changed(bool);
     callback update_beta_changed(bool);

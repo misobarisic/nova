@@ -33,6 +33,8 @@ export component AboutModule inherits Window {
         update_status <=> AboutBridge.update_status;
         update_available <=> AboutBridge.update_available;
         update_latest_version <=> AboutBridge.update_latest_version;
+        last_exit_title <=> AboutBridge.last_exit_title;
+        last_exit_detail <=> AboutBridge.last_exit_detail;
         update_check_requested() => { AboutBridge.update_check_requested(); }
         update_automatic_changed(v) => { AboutBridge.update_automatic_changed(v); }
         update_beta_changed(v) => { AboutBridge.update_beta_changed(v); }

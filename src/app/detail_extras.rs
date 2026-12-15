@@ -346,16 +346,8 @@ impl Bridge {
             ))
             .into()
         };
-        let audio = audio_seen::title_chips(&audio_seen::title_audio(&modal.id), &modal.videos)
-            .into_iter()
-            .map(|(label, accent)| crate::AudioChip {
-                label: label.into(),
-                accent,
-            })
-            .collect::<Vec<_>>();
         app.set_selected_details(crate::DetailInfo {
             age_rating: extras.age_rating.clone().into(),
-            audio: Rc::new(VecModel::from(audio)).into(),
             related_tmdb: similar::tmdb_attribution(&extras.related),
             facts: Rc::new(VecModel::from(
                 [

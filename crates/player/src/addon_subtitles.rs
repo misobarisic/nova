@@ -221,6 +221,18 @@ impl Player {
         }
     }
 
+    /// A recovered file still has to get its downloaded subtitles back.
+    #[cfg(target_os = "android")]
+    pub(super) fn online_subtitle_restore_pending(&self) -> bool {
+        self.state
+            .loaded_online_subtitles
+            .lock()
+            .unwrap()
+            .tracks
+            .iter()
+            .any(|track| track.restore)
+    }
+
     #[cfg(target_os = "android")]
     pub(super) fn restore_online_subtitle(&self, mpv: &Mpv) {
         // The old path/track-list can remain visible during a same-URL reload.

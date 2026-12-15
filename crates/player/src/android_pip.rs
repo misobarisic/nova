@@ -12,30 +12,33 @@ pub(super) fn video_dimensions(width: i64, height: i64, image: bool) -> Option<(
     Some((i32::try_from(width).ok()?, i32::try_from(height).ok()?))
 }
 
+/// The moving picture's display size. Called on the `live` worker: it takes
+/// several reads of mpv.
 #[cfg(target_os = "android")]
-pub(super) fn publish(state: &State, app: &AppWindow, eof: bool) {
-    let dimensions = state.mpv.lock().ok().and_then(|mpv| {
-        let mpv = mpv.as_ref()?;
-        // A selected cover image is not video playback.
-        let id = mpv.get_property::<i64>("vid").ok()?;
-        let tracks = mpv.get_property::<i64>("track-list/count").ok()?;
-        let video = (0..tracks).find(|i| {
-            mpv.get_property::<String>(&format!("track-list/{i}/type"))
-                .is_ok_and(|kind| kind == "video")
-                && mpv.get_property::<i64>(&format!("track-list/{i}/id")).ok() == Some(id)
-        })?;
-        let image = mpv
-            .get_property::<bool>(&format!("track-list/{video}/image"))
-            .unwrap_or(false)
-            || mpv
-                .get_property::<bool>(&format!("track-list/{video}/albumart"))
-                .unwrap_or(false);
-        video_dimensions(
-            mpv.get_property("dwidth").unwrap_or(0),
-            mpv.get_property("dheight").unwrap_or(0),
-            image,
-        )
-    });
+pub(super) fn picture_size(mpv: &Mpv) -> Option<(i32, i32)> {
+    // A selected cover image is not video playback.
+    let id = mpv.get_property::<i64>("vid").ok()?;
+    let tracks = mpv.get_property::<i64>("track-list/count").ok()?;
+    let video = (0..tracks).find(|i| {
+        mpv.get_property::<String>(&format!("track-list/{i}/type"))
+            .is_ok_and(|kind| kind == "video")
+            && mpv.get_property::<i64>(&format!("track-list/{i}/id")).ok() == Some(id)
+    })?;
+    let image = mpv
+        .get_property::<bool>(&format!("track-list/{video}/image"))
+        .unwrap_or(false)
+        || mpv
+            .get_property::<bool>(&format!("track-list/{video}/albumart"))
+            .unwrap_or(false);
+    video_dimensions(
+        mpv.get_property("dwidth").unwrap_or(0),
+        mpv.get_property("dheight").unwrap_or(0),
+        image,
+    )
+}
+
+#[cfg(target_os = "android")]
+pub(super) fn publish(state: &State, app: &AppWindow, eof: bool, dimensions: Option<(i32, i32)>) {
     let allowed = nova_config::active_cache_settings().android_pip_enabled
         && app.get_player_open()
         && app.get_playback_started()
@@ -91,7 +94,8 @@ pub fn note_android_pip_event(event: i32) {
             app.set_android_pip_active(true);
             let settings = nova_config::active_cache_settings();
             resume_android_playback(settings.android_auto_continue && settings.android_pip_enabled);
-            publish(&state, &app, false);
+            let picture = state.live_values().and_then(|live| live.picture);
+            publish(&state, &app, false, picture);
             app.window().request_redraw();
         }
         _ => {}

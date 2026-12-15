@@ -32,6 +32,7 @@ mod android_recovery;
 mod frame_pacing;
 #[cfg(target_os = "android")]
 pub use android_pip::note_android_pip_event;
+mod live;
 #[cfg(any(target_os = "android", test))]
 mod mpv_load;
 
@@ -1399,6 +1400,8 @@ struct State {
     // Drop the observer after the render context: its private native client
     // keeps the core alive until the underlay has been retired.
     osd_metadata: Mutex<chapters::OsdMetadata>,
+    /// What the UI thread reads instead of asking mpv during playback.
+    live: live::Live,
     /// Only the ignored native diagnostic may reproduce the old blocking path.
     #[cfg(test)]
     timing_baseline: AtomicBool,
@@ -1585,6 +1588,15 @@ impl State {
         }
     }
 
+    /// mpv's state without waiting for its core thread, unless a change from
+    /// this side is too fresh for the latest snapshot.
+    fn live_values(&self) -> Option<Arc<live::Values>> {
+        self.live.current().or_else(|| {
+            let mpv = self.mpv.lock().ok()?;
+            Some(Arc::new(live::Values::read(mpv.as_ref()?)))
+        })
+    }
+
     fn invalidate_osd_metadata(&self) {
         self.osd_metadata_epoch.fetch_add(1, Ordering::AcqRel);
     }
@@ -1604,6 +1616,22 @@ impl State {
             &source,
             self.screenshot_session.load(Ordering::SeqCst),
             raw,
+        ))
+    }
+
+    /// [`Self::track_inventory`] from the latest snapshot.
+    fn live_track_inventory(&self) -> Option<String> {
+        if self.pending.lock().unwrap().is_some() {
+            return None;
+        }
+        let live = self.live_values()?;
+        if live.path.is_empty() || live.path != *self.preference_source.lock().unwrap() {
+            return None;
+        }
+        Some(self.source_subtitles.lock().unwrap().enrich(
+            &live.path,
+            self.screenshot_session.load(Ordering::SeqCst),
+            live.tracks.clone()?,
         ))
     }
 
@@ -1635,6 +1663,8 @@ impl State {
 
 impl Drop for State {
     fn drop(&mut self) {
+        // Releases its mpv client before the core goes.
+        self.live.stop();
         if let Some(worker) = self.sleep_watchdog.get() {
             worker.unpark();
         }
@@ -1821,6 +1851,7 @@ impl Player {
             ram_buffer_progress: Mutex::new(Default::default()),
             sleep_deadline: Mutex::new(Default::default()),
             sleep_watchdog: std::sync::OnceLock::new(),
+            live: live::Live::start(mpv.as_ref().ok()),
             native_subtitle_defaults,
             subtitle_position: Mutex::new(subtitle_position::SubtitlePosition::default()),
             picture: Mutex::new(picture::Picture::default()),
@@ -2197,6 +2228,7 @@ impl Player {
                                     }
                                     mpv.command("loadfile", &[url.as_str()])
                                 })();
+                                notifier_state.live.touch();
                                 match result {
                                     Ok(()) => {
                                         *notifier_state.opened_at.lock().unwrap() = Instant::now();
@@ -2256,7 +2288,8 @@ impl Player {
                         if let Ok(mpv) = notifier_state.mpv.lock()
                             && let Some(mpv) = mpv.as_ref()
                         {
-                            let _ = notifier_state.subtitle_position.lock().unwrap().apply(mpv);
+                            let canvas = notifier_state.live.canvas();
+                            let _ = notifier_state.subtitle_position.lock().unwrap().apply(mpv, canvas);
                         }
                         #[cfg(test)]
                         notifier_state.timing_subtitle_us.store(subtitle_start.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -2413,16 +2446,15 @@ impl Player {
             return None;
         }
         let source = self.state.ram_torrent_source.lock().unwrap().clone()?;
-        let mpv = self.state.mpv.lock().ok()?;
-        let mpv = mpv.as_ref()?;
-        if mpv.get_property::<String>("path").ok().as_deref() != Some(source.as_str()) {
+        let live = self.state.live_values()?;
+        if live.path != source {
             return None;
         }
         Some((
             source,
-            mpv.get_property("duration").ok()?,
-            mpv.get_property("paused-for-cache").unwrap_or(false),
-            mpv.get_property("speed").unwrap_or(1.0),
+            live.duration?,
+            live.paused_for_cache.unwrap_or(false),
+            live.speed.unwrap_or(1.0),
         ))
     }
 
@@ -2678,6 +2710,7 @@ impl Player {
             // from the saved value on every play instead of letting the
             // previous session's rate leak into this one.
             let _ = set_playback_rate(mpv, self.effective_playback_speed() as f64);
+            self.state.live.touch();
             let _ = apply_load_playback_options(
                 mpv,
                 start_paused,
@@ -2757,6 +2790,7 @@ impl Player {
             {
                 let _ = mpv.set_property("volume", 100.0_f64);
                 let _ = mpv.set_property("mute", false);
+                self.state.live.touch();
             }
             app.set_volume(100.0);
             app.set_muted(false);
@@ -2809,10 +2843,8 @@ impl Player {
             return self.state.pending_paused.load(Ordering::SeqCst);
         }
         self.state
-            .mpv
-            .lock()
-            .ok()
-            .and_then(|mpv| mpv.as_ref().and_then(|mpv| mpv.get_property("pause").ok()))
+            .live_values()
+            .and_then(|live| live.pause)
             .unwrap_or(false)
     }
 
@@ -2840,6 +2872,7 @@ impl Player {
             return;
         };
         let _ = mpv.set_property("pause", new_paused);
+        self.state.live.touch();
         if self.state.pending.lock().unwrap().is_some() {
             self.state
                 .pending_paused
@@ -2858,7 +2891,8 @@ impl Player {
         #[cfg(target_os = "android")]
         {
             if let Some(app) = self.state.app.upgrade() {
-                android_pip::publish(&self.state, &app, false);
+                let picture = self.state.live_values().and_then(|live| live.picture);
+                android_pip::publish(&self.state, &app, false, picture);
             }
         }
     }
@@ -2893,6 +2927,9 @@ impl Player {
 
     fn load_source_subtitles(&self) {
         if self.state.pending.lock().unwrap().is_some() {
+            return;
+        }
+        if !self.state.source_subtitles.lock().unwrap().waiting() {
             return;
         }
         let source = self.state.preference_source.lock().unwrap().clone();
@@ -2981,6 +3018,7 @@ impl Player {
                     && mpv.set_property("time-pos", target).is_ok()
             })
         });
+        self.state.live.touch();
         if !accepted {
             self.state.seek_pending.store(false, Ordering::SeqCst);
             *self.state.seek_deadline.lock().unwrap() = None;
@@ -3093,6 +3131,7 @@ impl Player {
         if let Some(mpv) = mpv.as_ref() {
             let _ = mpv.set_property("volume", vol.clamp(0.0, 100.0) as f64);
             let _ = mpv.set_property("mute", false);
+            self.state.live.touch();
         }
         if let Some(app) = self.state.app.upgrade() {
             app.set_volume(vol.clamp(0.0, 100.0));
@@ -3112,6 +3151,7 @@ impl Player {
         };
         if let Some(mpv) = mpv.as_ref() {
             let _ = set_playback_rate(mpv, nova_config::clamp_playback_speed(speed) as f64);
+            self.state.live.touch();
         }
     }
 
@@ -3140,6 +3180,7 @@ impl Player {
                 && mpv.get_property::<bool>("idle-active").ok() == Some(false)
             {
                 let _ = set_playback_rate(mpv, effective as f64);
+                self.state.live.touch();
                 // Leaving a party restores the rate, while ordinary playback
                 // still retains the source for seeking after EOF.
                 let _ = mpv.set_property("keep-open", "yes");
@@ -3160,31 +3201,25 @@ impl Player {
             return PlaybackReadiness::default();
         }
         let source = self.state.preference_source.lock().unwrap().clone();
-        let Ok(mpv) = self.state.mpv.lock() else {
+        let Some(live) = self.state.live_values() else {
             return PlaybackReadiness::default();
         };
-        let Some(mpv) = mpv.as_ref() else {
-            return PlaybackReadiness::default();
-        };
-        if source.is_empty()
-            || mpv.get_property::<String>("path").ok().as_deref() != Some(source.as_str())
-            || mpv.get_property::<bool>("idle-active").ok() != Some(false)
-        {
+        if source.is_empty() || live.path != source || live.idle != Some(false) {
             return PlaybackReadiness::default();
         }
-        if let Ok(buffering) = mpv.get_property::<bool>("paused-for-cache") {
+        if let Some(buffering) = live.paused_for_cache {
             self.state.buffering.store(buffering, Ordering::SeqCst);
         }
         PlaybackReadiness {
             buffering: self.state.buffering.load(Ordering::SeqCst),
-            seekable: mpv.get_property("seekable").unwrap_or(false),
-            ended: mpv.get_property("eof-reached").unwrap_or(false),
+            seekable: live.seekable,
+            ended: live.eof,
             buffered_ahead: readiness_buffered_ahead(
-                mpv.get_property("time-pos").unwrap_or(f64::NAN),
-                mpv.get_property("duration").unwrap_or(0.0),
-                mpv.get_property("demuxer-via-network").ok(),
-                mpv.get_property("demuxer-cache-time").ok(),
-                mpv.get_property("demuxer-cache-duration").ok(),
+                live.position().unwrap_or(f64::NAN),
+                live.duration.unwrap_or(0.0),
+                live.via_network,
+                live.cache_time,
+                live.cache_duration,
             ),
         }
     }
@@ -3197,6 +3232,7 @@ impl Player {
         if let Some(mpv) = mpv.as_ref() {
             let current: bool = mpv.get_property("mute").unwrap_or(false);
             let _ = mpv.set_property("mute", !current);
+            self.state.live.touch();
             if let Some(app) = self.state.app.upgrade() {
                 app.set_muted(!current);
             }
@@ -3224,6 +3260,7 @@ impl Player {
             && let Some(mpv) = mpv.as_ref()
         {
             let _ = mpv.set_property("mute", muted);
+            self.state.live.touch();
         }
         if let Some(app) = self.state.app.upgrade() {
             app.set_muted(muted);
@@ -3441,36 +3478,6 @@ impl Player {
         }
         self.resolve_preferred_tracks();
         self.refresh_tracks();
-    }
-
-    /// Languages of the loaded file's own audio and subtitle tracks (no
-    /// external/online subtitles), as last resolved. `None` before tracks are
-    /// known. The app remembers these per episode (`audio_seen.rs`).
-    pub fn embedded_track_languages(&self) -> Option<(Vec<String>, Vec<String>)> {
-        let raw = self.state.preferences.lock().ok()?.tracks.clone();
-        let serde_json::Value::Array(tracks) = serde_json::from_str(&raw).ok()? else {
-            return None;
-        };
-        let (mut audio, mut subtitles) = (Vec::new(), Vec::new());
-        for track in &tracks {
-            if track.get("external").and_then(|v| v.as_bool()) == Some(true) {
-                continue;
-            }
-            let list = match track.get("type").and_then(|v| v.as_str()) {
-                Some("audio") => &mut audio,
-                Some("sub") => &mut subtitles,
-                _ => continue,
-            };
-            if let Some(language) = track
-                .get("lang")
-                .and_then(|v| v.as_str())
-                .and_then(nova_config::playback_preferences::normalize_language)
-                && !list.contains(&language)
-            {
-                list.push(language);
-            }
-        }
-        (!tracks.is_empty()).then_some((audio, subtitles))
     }
 
     /// The selected mpv track ID belongs only to the currently loaded stream.
@@ -3714,6 +3721,17 @@ impl Player {
     fn resolve_preferred_tracks_inner(&self) -> bool {
         // A queued load still exposes the previous file's tracks.
         if self.state.pending.lock().unwrap().is_some() {
+            return false;
+        }
+        // Almost every tick sees the list it already resolved.
+        let Some(raw) = self.state.live_track_inventory() else {
+            return false;
+        };
+        #[cfg(target_os = "android")]
+        let restoring = self.online_subtitle_restore_pending();
+        #[cfg(not(target_os = "android"))]
+        let restoring = false;
+        if !restoring && raw == self.state.preferences.lock().unwrap().tracks {
             return false;
         }
         let mpv = self.state.mpv.lock().unwrap();
@@ -4287,6 +4305,7 @@ impl Player {
         {
             self.state.subtitle_position.lock().unwrap().restore(mpv);
             let _ = mpv.command("stop", &[]);
+            self.state.live.touch();
         }
         *self.state.pending.lock().unwrap() = None;
         self.state.preference_source.lock().unwrap().clear();
@@ -4386,7 +4405,8 @@ impl Player {
     /// Mirror mpv state into the overlay (called every 250 ms while the
     /// overlay is up); also detects end-of-stream and load failures.
     ///
-    /// mpv is read once, in a scoped block. Everything below can end playback —
+    /// mpv's state comes from the snapshot the [`live`] worker keeps, so this
+    /// never makes a due frame wait on mpv. Everything below can end playback —
     /// [`Self::close`], the Android hand-off, the copy-back retry — and each of
     /// those locks the same mpv mutex, so no guard may be held across them:
     /// `std::sync::Mutex` is not reentrant, and re-locking it on the UI thread
@@ -4466,6 +4486,9 @@ impl Player {
         let chapter_label = app
             .get_osd_visible()
             .then(|| nova_ui::backend_text::tr("Chapter"));
+        let Some(live) = self.state.live_values() else {
+            return;
+        };
         let snapshot = {
             let Ok(mpv) = self.state.mpv.lock() else {
                 return;
@@ -4479,10 +4502,10 @@ impl Player {
                 processing.poll(mpv);
                 app.set_audio_processing_status(processing.status.clone().into());
             }
-            let live_pos: Option<f64> = mpv.get_property("time-pos").ok();
-            let live_paused: Option<bool> = mpv.get_property("pause").ok();
+            let live_pos = live.position();
+            let live_paused = live.pause;
             let pos = live_pos.unwrap_or(0.0);
-            let dur: f64 = mpv.get_property("duration").unwrap_or(0.0);
+            let dur = live.duration.unwrap_or(0.0);
             let paused = live_paused.unwrap_or(false);
             let seek_pending = self.state.seek_pending.load(Ordering::SeqCst);
             let diverged = seek_pending
@@ -4492,52 +4515,46 @@ impl Player {
                     .lock()
                     .unwrap()
                     .is_some_and(|deadline| Instant::now() < deadline)
-                && mpv.get_property::<bool>("seekable").unwrap_or(false)
+                && live.seekable
                 && (app.get_position() as f64 - pos).abs() > 2.0;
             // A queued replacement must not inherit the previous file's
             // cache. The same source ownership check guards track preferences.
-            let buffered_until = if !pending_load
-                && mpv.get_property::<String>("path").ok().as_deref()
-                    == Some(buffer_source.as_str())
-            {
-                let fresh = estimated_buffered_until(
-                    pos,
-                    dur,
-                    mpv.get_property("demuxer-cache-time").ok(),
-                    mpv.get_property("demuxer-cache-duration").ok(),
-                );
-                let mut grace = self.state.seek_buffer.lock().unwrap();
-                if fresh > 0.0 && !diverged {
-                    *grace = None;
-                    fresh
-                } else {
-                    let display_position = if diverged {
-                        app.get_position() as f64
-                    } else {
-                        pos
-                    };
-                    let display_duration = if dur.is_finite() && dur > 0.0 {
-                        dur
-                    } else {
-                        app.get_duration() as f64
-                    };
-                    let retained = (*grace).and_then(|grace| {
-                        grace.visible(
-                            self.state.screenshot_session.load(Ordering::SeqCst),
-                            Instant::now(),
-                            display_position,
-                            display_duration,
-                        )
-                    });
-                    if retained.is_none() {
+            let buffered_until =
+                if !pending_load && !live.path.is_empty() && live.path == buffer_source {
+                    let fresh =
+                        estimated_buffered_until(pos, dur, live.cache_time, live.cache_duration);
+                    let mut grace = self.state.seek_buffer.lock().unwrap();
+                    if fresh > 0.0 && !diverged {
                         *grace = None;
+                        fresh
+                    } else {
+                        let display_position = if diverged {
+                            app.get_position() as f64
+                        } else {
+                            pos
+                        };
+                        let display_duration = if dur.is_finite() && dur > 0.0 {
+                            dur
+                        } else {
+                            app.get_duration() as f64
+                        };
+                        let retained = (*grace).and_then(|grace| {
+                            grace.visible(
+                                self.state.screenshot_session.load(Ordering::SeqCst),
+                                Instant::now(),
+                                display_position,
+                                display_duration,
+                            )
+                        });
+                        if retained.is_none() {
+                            *grace = None;
+                        }
+                        retained.unwrap_or(fresh)
                     }
-                    retained.unwrap_or(fresh)
-                }
-            } else {
-                *self.state.seek_buffer.lock().unwrap() = None;
-                0.0
-            };
+                } else {
+                    *self.state.seek_buffer.lock().unwrap() = None;
+                    0.0
+                };
 
             // After a released OSD scrub commits a seek, until mpv actually
             // applies it, the slider value diverges from mpv's time-pos.
@@ -4610,14 +4627,14 @@ impl Player {
                 paused,
                 // Mirror volume/mute (cheap reads; keeps UI in sync if changed
                 // via keyboard shortcuts or external controls).
-                vol: mpv.get_property("volume").unwrap_or(100.0),
-                muted: mpv.get_property("mute").unwrap_or(false),
-                eof: mpv.get_property("eof-reached").unwrap_or(false),
+                vol: live.volume,
+                muted: live.mute,
+                eof: live.eof,
                 diverged,
                 #[cfg(any(target_os = "android", target_os = "windows", target_os = "linux"))]
-                hwdec_current: mpv.get_property("hwdec-current").unwrap_or_default(),
+                hwdec_current: live.hwdec.clone(),
                 #[cfg(target_os = "android")]
-                container_fps: mpv.get_property("container-fps").unwrap_or(0.0),
+                container_fps: live.container_fps,
             }
         };
 
@@ -4716,7 +4733,7 @@ impl Player {
         // Android: drive the display refresh rate from the OSD state and the
         // content's frame rate.
         #[cfg(target_os = "android")]
-        self.sync_frame_rate(&app, snapshot.container_fps);
+        self.sync_frame_rate(&app, snapshot.container_fps, live.speed);
 
         if let Some(badges) = snapshot.media_badges {
             let current = app.get_player_badges();
@@ -4851,7 +4868,7 @@ impl Player {
             }
         }
         #[cfg(target_os = "android")]
-        android_pip::publish(&self.state, &app, snapshot.eof);
+        android_pip::publish(&self.state, &app, snapshot.eof, live.picture);
     }
 
     /// Android: last resort for a stream the in-app player cannot start — hand
@@ -4926,6 +4943,7 @@ impl Player {
         if let Ok(mpv) = self.state.mpv.lock() {
             if let Some(mpv) = mpv.as_ref() {
                 let _ = mpv.set_property("hwdec", first);
+                self.state.live.touch();
             }
         }
         alog(&format!("hwdec: preference={pref:?}, chain={chain:?}"));
@@ -4990,6 +5008,7 @@ impl Player {
         if let Ok(mpv) = self.state.mpv.lock() {
             if let Some(mpv) = mpv.as_ref() {
                 let _ = mpv.set_property("hwdec", mode);
+                self.state.live.touch();
             }
         }
         alog(&format!("hwdec: falling back to {mode}"));
@@ -5127,10 +5146,10 @@ impl Player {
     /// wrong mode and judder. The tick re-evaluates this every 250 ms, so a
     /// rate change takes effect without an extra hook.
     #[cfg(target_os = "android")]
-    fn sync_frame_rate(&self, app: &AppWindow, container_fps: f64) {
+    fn sync_frame_rate(&self, app: &AppWindow, container_fps: f64, speed: Option<f64>) {
         if container_fps.is_finite() && container_fps > 0.0 {
             *self.state.content_fps.lock().unwrap() = Some(container_fps as f32);
-            self.sync_cadence(container_fps);
+            self.sync_cadence(container_fps, speed);
         }
 
         // `osd_opacity` is the scrim's live animated value; the flags cover the
@@ -5149,13 +5168,7 @@ impl Player {
         } else {
             effective_frame_rate(
                 *self.state.content_fps.lock().unwrap(),
-                self.state
-                    .mpv
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .and_then(|mpv| mpv.get_property::<f64>("speed").ok())
-                    .unwrap_or(1.0) as f32,
+                speed.unwrap_or(1.0) as f32,
             )
         };
 
@@ -5191,7 +5204,7 @@ impl Player {
     /// clock is never touched. Not tied to the controls, so the audio chain is
     /// not rebuilt each time they appear.
     #[cfg(target_os = "android")]
-    fn sync_cadence(&self, container_fps: f64) {
+    fn sync_cadence(&self, container_fps: f64, speed: Option<f64>) {
         if self.state.party_playback_rate.lock().unwrap().is_some()
             || !self.state.started.load(Ordering::SeqCst)
         {
@@ -5209,13 +5222,7 @@ impl Player {
         let wanted = refresh
             .and_then(|refresh| frame_pacing::cadence_speed(container_fps, refresh))
             .unwrap_or(1.0);
-        let Ok(mpv) = self.state.mpv.lock() else {
-            return;
-        };
-        let Some(mpv) = mpv.as_ref() else {
-            return;
-        };
-        let Ok(speed) = mpv.get_property::<f64>("speed") else {
+        let Some(speed) = speed else {
             return;
         };
         if (speed - 1.0).abs() > frame_pacing::MAX_CADENCE_CHANGE + 1e-6
@@ -5223,10 +5230,17 @@ impl Player {
         {
             return;
         }
+        let Ok(mpv) = self.state.mpv.lock() else {
+            return;
+        };
+        let Some(mpv) = mpv.as_ref() else {
+            return;
+        };
         // Plain resampling: time-stretching would cost more than 0.1% of pitch.
         let result = mpv
             .set_property("audio-pitch-correction", false)
             .and_then(|()| mpv.set_property("speed", wanted));
+        self.state.live.touch();
         alog(&format!(
             "cadence: fps={container_fps} refresh={refresh:?} speed={wanted} {result:?}"
         ));
@@ -5579,6 +5593,7 @@ mod tests {
             init.set_property("ao", "null")
         })
         .unwrap();
+        player.state.live.stop(); // It watches the replaced core.
         *player.state.mpv.lock().unwrap() = Some(mpv);
         *player.state.mpv_error.lock().unwrap() = None;
         player
@@ -5906,6 +5921,7 @@ mod tests {
         assert!(!mpv.get_property::<bool>("seekable").unwrap());
         // The native acceptance code alone cannot establish success.
         assert!(mpv.set_property("time-pos", 8.0_f64).is_ok());
+        player.state.live.stop(); // It watches the replaced core.
         *player.state.mpv.lock().unwrap() = Some(mpv);
         *player.state.preference_source.lock().unwrap() = pipe;
         app.set_player_open(true);
@@ -6029,7 +6045,7 @@ mod tests {
                 .subtitle_position
                 .lock()
                 .unwrap()
-                .apply(mpv)
+                .apply(mpv, None)
                 .unwrap();
             assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 95.0);
         }
@@ -6280,6 +6296,7 @@ mod tests {
             assert!(Instant::now() < deadline, "startup video did not load");
             std::thread::sleep(Duration::from_millis(10));
         }
+        player.state.live.stop(); // It watches the replaced core.
         *player.state.mpv.lock().unwrap() = Some(mpv);
         *player.state.preference_source.lock().unwrap() = source.to_str().unwrap().to_owned();
         app.set_player_open(true);

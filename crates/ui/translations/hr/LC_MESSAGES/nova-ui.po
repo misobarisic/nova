@@ -238,18 +238,6 @@ msgstr "Opcije sezone"
 msgid "Discover"
 msgstr "Otkrijte"
 
-msgid "({n} item)"
-msgid_plural "({n} items)"
-msgstr[0] "({n} stavka)"
-msgstr[1] "({n} stavke)"
-msgstr[2] "({n} stavki)"
-
-msgid "({} of {n} item)"
-msgid_plural "({} of {n} items)"
-msgstr[0] "({} od {n} stavke)"
-msgstr[1] "({} od {n} stavke)"
-msgstr[2] "({} od {n} stavki)"
-
 msgid "Addon"
 msgstr "Dodatak"
 
@@ -7614,3 +7602,9 @@ msgstr "Lagana"
 
 msgid "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
 msgstr "Lagana radi glatkije na sporijim uređajima, uz malo mekšu sliku. Automatski je bira na Android uređajima s malo memorije."
+
+msgid "Last time Nova closed"
+msgstr "Posljednje zatvaranje Nove"
+
+msgid "More in Settings → Advanced → Logs."
+msgstr "Više u Postavke → Napredno → Zapisnici."

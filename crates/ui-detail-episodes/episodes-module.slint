@@ -8,6 +8,27 @@ import { TvFocus } from "../ui/tv-focus.slint";
 import { TouchRail } from "../ui/touch-rail.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 
+// Feeds a drag over empty space into the season swipe (see swipe_move).
+component SwipeSpace inherits TouchArea {
+    callback began(x: length, y: length);
+    callback dragged(x: length, y: length, down: bool);
+    callback ended(taken: bool);
+    pointer-event(ev) => {
+        let x = self.absolute-position.x + self.mouse-x;
+        let y = self.absolute-position.y + self.mouse-y;
+        if ev.kind == PointerEventKind.down {
+            if ev.button == PointerEventButton.left { root.began(x, y); }
+        } else if ev.kind == PointerEventKind.move {
+            if self.pressed || ev.touch-finger-id != 0 { root.dragged(x, y, self.pressed); }
+        } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left {
+            root.dragged(x, y, true);
+            root.ended(false);
+        } else if ev.kind == PointerEventKind.cancel {
+            root.ended(true);
+        }
+    }
+}
+
 // TV season picker (tv.html `.chip`): one row of fixed-width chips instead
 // of the art wall. The selected season wears the accent wash and a check;
 // D-pad focus turns the chip white with the shared ring. Fixed widths let
@@ -264,34 +285,6 @@ component UpNextBadge inherits Rectangle {
     }
 }
 
-// "Dub EN" on an episode Nova has seen a dub for (`audio_seen.rs`): a dark
-// glass pill with accent text, so it reads over any still. Fades in once.
-component AudioTag inherits Rectangle {
-    in property <string> label;
-    property <bool> entered: false;
-    entrance := Timer { interval: 16ms; running: !root.entered; triggered => { self.running = false; root.entered = true; } }
-    width: audio_label.preferred-width + (InterfaceStyle.tv ? 20px : 14px);
-    height: InterfaceStyle.tv ? 30px : 22px;
-    border-radius: self.height / 2;
-    // Same glass as the episode number pill it sits under.
-    background: #0000008c;
-    border-width: 1px;
-    border-color: Theme.current.accent.transparentize(0.4);
-    opacity: root.entered ? 1 : 0;
-    animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-    accessible-role: text;
-    accessible-label: root.label;
-    audio_label := Text {
-        x: (parent.width - self.width) / 2;
-        height: 100%;
-        text: root.label;
-        color: Theme.current.accent_soft;
-        font-size: InterfaceStyle.tv ? 18px : 12px;
-        font-weight: 700;
-        vertical-alignment: center;
-    }
-}
-
 // Settings → Appearance → Episode list → Card (the default): everything in
 // the card. Full-bleed artwork in a filled card; a glassy number pill and the
 // watched disc at the top, and the title, one date · runtime · progress line
@@ -361,11 +354,6 @@ component ClassicEpisodeCard inherits Rectangle {
     if root.up-next: UpNextBadge {
         x: root.inset + (root.episode.ep_no != "" ? number_measure.preferred-width + 26px : 0px);
         y: root.inset;
-    }
-    if root.episode.audio_tag != "": AudioTag {
-        x: root.inset;
-        y: root.inset + (InterfaceStyle.tv ? 34px : 26px) + 6px;
-        label: root.episode.audio_tag;
     }
     // Always there, so marking an episode watched grows the check in and
     // unmarking fades it out (no animation when a card first appears).
@@ -608,6 +596,132 @@ export component DetailEpisodesModule inherits Window {
                 root.finish_reflow();
             }
         }
+    }
+
+    // A sideways swipe over the episode cards or the toolbar steps to the
+    // neighbouring season (no wrap), like My Library's categories: the cards
+    // follow the finger a little, then the new season slides in from the swiped
+    // side. Only a drag within ~30° of horizontal counts; a steeper one scrolls
+    // the page as always.
+    //
+    // The page's Flickable holds a press back for 100 ms and takes the drag
+    // after 8px of vertical drift, so a gesture handler in here would miss a
+    // quick flick and lose a slanted one. The touch areas report the finger's
+    // moves from the first one instead (as the season rail does), and a
+    // sideways drag stops the page before it can take over.
+    private property <bool> swipe_enabled: !InterfaceStyle.tv && DetailBridge.season_cards.length > 1
+        && !DetailContent.episode_search_open && !DetailBridge.tracking_open && !DetailBridge.stream_selector_open;
+    private property <bool> swipe_motion: Anim.enabled && Anim.transitions;
+    private property <bool> swipe_sideways: false;
+    private property <length> swipe_follow: 0px;
+    private property <bool> swipe_snap: false;
+    private property <length> swipe_shift: 0px;
+    private property <float> swipe_alpha: 1;
+    animate swipe_shift { duration: root.swipe_snap || !root.swipe_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
+    animate swipe_alpha { duration: root.swipe_snap || !root.swipe_motion ? 0ms : Anim.transition_fade; easing: ease-out; }
+    swipe_settle := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.swipe_snap = false;
+            root.swipe_shift = 0px;
+            root.swipe_alpha = 1;
+        }
+    }
+    // 0 undecided, 1 sideways (ours), 2 steep (the page's).
+    private property <int> swipe_axis: 0;
+    private property <length> swipe_x;
+    private property <length> swipe_y;
+    private property <length> swipe_dx;
+    private property <length> swipe_dy;
+    // The page waits for the direction of a drag whose press it still holds.
+    private property <bool> swipe_held: false;
+    private property <duration> swipe_last;
+    // Window coordinates throughout: the cards move under the finger.
+    function swipe_begin(x: length, y: length) {
+        // The press arrives late, with the position it had; a drag that is
+        // already sideways by then stays so.
+        if !root.swipe_sideways { root.swipe_axis = 0; }
+        root.swipe_x = x;
+        root.swipe_y = y;
+        root.swipe_dy = 0px;
+        root.swipe_last = animation-tick();
+    }
+    function swipe_let_go() {
+        if root.swipe_held {
+            root.swipe_held = false;
+            DetailContent.filters_pan_released();
+        }
+    }
+    function swipe_move(x: length, y: length, down: bool) {
+        if !root.swipe_enabled { return; }
+        let now = animation-tick();
+        // Moves ahead of the press: the first after a pause starts a gesture.
+        if !down && now - root.swipe_last > 100ms {
+            root.swipe_end(true);
+            root.swipe_begin(x, y);
+            // One move cannot tell the direction yet, and the page may take
+            // the drag at the next one. It keeps the press meanwhile, so a
+            // scroll that is let go catches up with the finger by itself.
+            root.swipe_held = true;
+            DetailContent.filters_panned();
+        }
+        root.swipe_last = now;
+        let dx = x - root.swipe_x;
+        let dy = y - root.swipe_y;
+        root.swipe_dy = dy;
+        if root.swipe_axis == 0 {
+            if Math.abs(dx) > 6px && Math.abs(dx) > Math.abs(dy) * 1.7 {
+                root.swipe_axis = 1;
+                root.swipe_sideways = true;
+            } else if Math.abs(dy) > 8px || (Math.abs(dy) > 3px && Math.abs(dy) > Math.abs(dx)) {
+                root.swipe_axis = 2;
+                root.swipe_let_go();
+            }
+        }
+        if root.swipe_axis == 1 {
+            root.swipe_dx = dx;
+            root.swipe_follow = Math.clamp(dx * 0.3, -40px, 40px);
+            // Re-armed on every move: the page must not pan under the swipe.
+            DetailContent.filters_panned();
+            swipe_guard.start();
+            swipe_guard.restart();
+        }
+    }
+    // `taken`: the gesture was cancelled (a second finger, the system).
+    function swipe_end(taken: bool) {
+        root.swipe_let_go();
+        if !root.swipe_sideways { return; }
+        let dx = taken ? 0px : root.swipe_dx;
+        let from = DetailBridge.season_combo_idx;
+        let to = Math.clamp(from + (dx < -56px ? 1 : dx > 56px ? -1 : 0), 0, DetailBridge.season_cards.length - 1);
+        swipe_guard.stop();
+        root.swipe_snap = true;
+        // Not far enough, or no season that way: ease back from the finger.
+        root.swipe_shift = to == from ? root.swipe_follow : to > from ? 48px : -48px;
+        root.swipe_alpha = to == from ? 1 : 0;
+        root.swipe_sideways = false;
+        root.swipe_follow = 0px;
+        DetailContent.filters_pan_released();
+        if to != from {
+            DetailBridge.kb_active = false;
+            // Deep in the list, start the new season at its first card.
+            if episode_toolbar_slot.absolute-position.y < DetailContent.episodes_viewport_top {
+                DetailContent.scroll_list_to_top(episode_toolbar_slot.absolute-position.y);
+            }
+            DetailBridge.season_picked(to);
+        }
+        swipe_settle.start();
+        swipe_settle.restart();
+    }
+    changed swipe_enabled => { if !root.swipe_enabled { root.swipe_end(true); } }
+    // The card under the finger can be replaced mid-drag (new rows arrive) and
+    // take the release with it: put the list back once the drag goes silent.
+    swipe_guard := Timer {
+        interval: 1500ms;
+        running: false;
+        triggered => { self.stop(); root.swipe_end(true); }
     }
 
     // Keep the list opaque independently of the hero's renderer surface and
@@ -1032,7 +1146,21 @@ export component DetailEpisodesModule inherits Window {
                 }
             }
 
+            episode_area := Rectangle {
+                height: episode_grid.preferred-height;
+            // Full window width, so a swipe may start in the side margins.
+            if root.swipe_enabled: SwipeSpace {
+                x: -root.absolute-position.x;
+                width: DetailContent.shell_width;
+                height: 100%;
+                began(x, y) => { root.swipe_begin(x, y); }
+                dragged(x, y, down) => { root.swipe_move(x, y, down); }
+                ended(taken) => { root.swipe_end(taken); }
+            }
             episode_grid := GridLayout {
+                x: root.swipe_shift + root.swipe_follow;
+                width: root.episode_content_w;
+                opacity: root.swipe_alpha;
                 spacing: root.card-gap;
 
                 for e[i] in DetailBridge.episode_rows: ep_card := Rectangle {
@@ -1151,12 +1279,19 @@ export component DetailEpisodesModule inherits Window {
                     touch_ep := TouchArea {
                         property <bool> lp_suppress: false;
                         mouse-cursor: pointer;
+                        function swipe(down: bool) {
+                            if self.lp_suppress { return; }
+                            root.swipe_move(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, down);
+                            if root.swipe_sideways { ep_lp_timer.stop(); }
+                        }
                         clicked => {
+                            // Runs ahead of the release below: count the last move.
+                            touch_ep.swipe(true);
                             if (touch_ep.lp_suppress) {
                                 // Release after a hold: the sheet
                                 // is already up, don't open.
                                 touch_ep.lp_suppress = false;
-                            } else {
+                            } else if (!root.swipe_sideways && Math.abs(root.swipe_dy) < 16px) {
                                 DetailBridge.kb_active = false;
                                 DetailBridge.episode_picked(DetailBridge.episode_page_start + i);
                             }
@@ -1170,14 +1305,21 @@ export component DetailEpisodesModule inherits Window {
                                 DetailContent.menu_anchored = true;
                             } else if (ev.kind == PointerEventKind.down) {
                                 touch_ep.lp_suppress = false;
+                                if (ev.button == PointerEventButton.left) {
+                                    root.swipe_begin(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                }
                                 // Hold-to-sheet is a touch flow;
                                 // desktop keeps click-only behavior.
-                                if (DetailBridge.touch_menus) {
+                                if (DetailBridge.touch_menus && !root.swipe_sideways) {
                                     ep_lp_timer.stop();
                                     ep_lp_timer.start();
                                 }
+                            } else if (ev.kind == PointerEventKind.move) {
+                                if (self.pressed || ev.touch-finger-id != 0) { self.swipe(self.pressed); }
                             } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                                 ep_lp_timer.stop();
+                                if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left) { self.swipe(true); }
+                                root.swipe_end(ev.kind == PointerEventKind.cancel);
                             }
                         }
                         // Finger jitter must not cancel the hold;
@@ -1351,11 +1493,6 @@ export component DetailEpisodesModule inherits Window {
                             x: InterfaceStyle.tv ? 12px : 8px;
                             y: InterfaceStyle.tv ? 12px : 8px;
                         }
-                        if e.audio_tag != "": AudioTag {
-                            x: InterfaceStyle.tv ? 12px : 8px;
-                            y: parent.height - self.height - (InterfaceStyle.tv ? 12px : 8px);
-                            label: e.audio_tag;
-                        }
                         NvFocusRing {
                             visible-focus: ep_card.kb_focused;
                             radius: Theme.card_corner_radius;
@@ -1506,6 +1643,7 @@ export component DetailEpisodesModule inherits Window {
                     }
                 }
             }
+            }
 
             // Turning the page at the bottom returns to the search
             // bar and first new card, even for a shorter last page.
@@ -1561,7 +1699,12 @@ export component DetailEpisodesModule inherits Window {
             if DetailContent.background_side: Rectangle {
                 background: @linear-gradient(90deg, #000000a6 0%, #00000000 62%);
             }
-            TouchArea { clicked => {} }
+            // Keeps taps off the cards scrolling underneath.
+            SwipeSpace {
+                began(x, y) => { root.swipe_begin(x, y); }
+                dragged(x, y, down) => { root.swipe_move(x, y, down); }
+                ended(taken) => { root.swipe_end(taken); }
+            }
         }
         if !DetailContent.background_live: Rectangle {
             x: -root.absolute-position.x;

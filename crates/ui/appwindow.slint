@@ -521,6 +521,8 @@ export component AppWindow inherits Window {
         update_status <=> root.update_status;
         update_available <=> root.update_available;
         update_latest_version <=> root.update_latest_version;
+        last_exit_title <=> root.last_exit_title;
+        last_exit_detail <=> root.last_exit_detail;
 
         kb_zone <=> root.family_nav_zone;
         kb_nav <=> root.family_nav_index;
@@ -1681,6 +1683,8 @@ export component AppWindow inherits Window {
     in-out property <int> update_status: 0;
     in-out property <bool> update_available: false;
     in-out property <string> update_latest_version: "";
+    in-out property <string> last_exit_title: "";
+    in-out property <string> last_exit_detail: "";
     in-out property <bool> update_notice_visible: false;
     out property <bool> update_surfaces_free: root.update_checks_enabled
         && !root.player_open && !root.onboarding_visible && !root.profiles_require_selection && !root.modal_visible
@@ -2275,7 +2279,7 @@ export component AppWindow inherits Window {
     in-out property <[ChapterRow]> player_chapters;
     in-out property <string> time_text: "00:00 / 00:00";
     in-out property <string> player_status: "";
-    changed sleep_timer_notice => { if root.sleep_timer_notice != "" { sleep_notice_timer.restart(); } }
+    changed sleep_timer_notice => { if root.sleep_timer_notice != "" { sleep_notice_timer.start(); sleep_notice_timer.restart(); } }
     sleep_notice_timer := Timer { interval: 6s; running: false; triggered => { self.stop(); root.sleep_timer_notice = ""; } }
     in-out property <string> sleep_timer_label <=> PlayerOsdBridge.sleep_timer_label;
     in-out property <string> sleep_timer_notice <=> PlayerOsdBridge.sleep_timer_notice;

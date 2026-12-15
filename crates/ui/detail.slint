@@ -67,7 +67,9 @@ component RefreshFade inherits Rectangle {
         if root.motion && root.scope != "" && root.scope == root.settled_scope && !DetailContent.restoring_navigation {
             root.easing_in = false;
             root.mix = root.from;
-            settle.restart();
+            // restart() alone does nothing on a timer that never ran, which
+            // left the part invisible: start() first.
+            settle.start(); settle.restart();
         }
         root.settled_scope = root.scope;
     }
@@ -404,7 +406,7 @@ export component DetailPage {
             root.art_prev = root.art_shown;
             root.art_fading = false;
             root.art_mix = 0.0;
-            art_settle.restart();
+            art_settle.start(); art_settle.restart();
         } else {
             art_settle.stop();
             root.art_fading = false;
@@ -1914,11 +1916,8 @@ export component DetailPage {
                                         }
                                     }
                                 }
-                                // Age rating and what Nova has seen of the title's
-                                // sub/dub tracks ("TV-14  Sub  Dub EN · to E8").
-                                if root.selected_details.age_rating != "" || root.selected_details.audio.length > 0: FactChipRow {
+                                if root.selected_details.age_rating != "": FactChipRow {
                                     age_rating: root.selected_details.age_rating;
-                                    chips: root.selected_details.audio;
                                     size: 1;
                                 }
                                 if root.selected_description != "": hero_description := Rectangle {

@@ -14,6 +14,16 @@ pub(super) struct SubtitlePosition {
     offer: f64,
     base: Option<f64>,
     applied: Option<f64>,
+    // What the last placement was worked out from.
+    placed_for: Option<Placement>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Placement {
+    clearance: f64,
+    opacity: f64,
+    offer: f64,
+    canvas: [f64; 3],
 }
 
 fn unit(value: f64) -> f64 {
@@ -94,6 +104,7 @@ impl SubtitlePosition {
         self.base = Some(base);
         let _ = mpv.set_property("sub-pos", base);
         self.applied = Some(base);
+        self.placed_for = None;
     }
 
     pub(super) fn set_offer_clearance(&mut self, clearance: f32) {
@@ -108,7 +119,21 @@ impl SubtitlePosition {
     /// Called before drawing video, including paused frames and resizing.
     /// Do not force ASS overrides: libass moves ordinary bottom dialogue but
     /// retains explicit positions, signs, scrolling and other authored effects.
-    pub(super) fn apply(&mut self, mpv: &Mpv) -> libmpv2::Result<()> {
+    ///
+    /// `canvas` is the last known height and margins (`live.rs`). While nothing
+    /// moved this must not ask mpv anything: it runs for every video frame, and
+    /// each read waits for mpv's core thread while that frame falls due.
+    pub(super) fn apply(&mut self, mpv: &Mpv, canvas: Option<[f64; 3]>) -> libmpv2::Result<()> {
+        let placement = canvas.map(|canvas| Placement {
+            clearance: self.clearance,
+            opacity: self.opacity,
+            offer: self.offer,
+            canvas,
+        });
+        if placement.is_some() && placement == self.placed_for {
+            return Ok(());
+        }
+        let [height, top, bottom] = canvas.unwrap_or_else(|| crate::live::canvas(mpv));
         let current = mpv.get_property::<f64>("sub-pos")?;
         if !current.is_finite() {
             return Ok(());
@@ -131,12 +156,7 @@ impl SubtitlePosition {
             // Lower sub-pos values sit higher; keep whichever lift is larger.
             desired = desired.min(position(base, effective_clearance(mpv, self.offer), 1.0));
         }
-        desired = visible_position(
-            desired,
-            mpv.get_property::<f64>("osd-dimensions/h").unwrap_or(0.0),
-            mpv.get_property::<f64>("osd-dimensions/mt").unwrap_or(0.0),
-            mpv.get_property::<f64>("osd-dimensions/mb").unwrap_or(0.0),
-        );
+        desired = visible_position(desired, height, top, bottom);
         if (desired - current).abs() > 0.001 {
             mpv.set_property("sub-pos", desired)?;
             // Retain the value accepted by mpv (older builds may round).
@@ -144,6 +164,7 @@ impl SubtitlePosition {
         } else {
             self.applied = Some(current);
         }
+        self.placed_for = placement;
         Ok(())
     }
 
@@ -191,6 +212,34 @@ mod tests {
     }
 
     #[test]
+    fn an_unmoved_subtitle_is_placed_once() {
+        let mpv = Mpv::with_initializer(|init| {
+            init.set_property("config", false)?;
+            init.set_property("vo", "null")?;
+            init.set_property("ao", "null")
+        })
+        .unwrap();
+        let canvas = Some([1080.0, 0.0, 0.0]);
+        let cropped = Some([1080.0, -118.0, -118.0]);
+        let mut lift = SubtitlePosition::default();
+        lift.set_base(&mpv, 95.0);
+        lift.apply(&mpv, canvas).unwrap();
+        // Nothing moved, so mpv is not asked: it would have noticed this.
+        mpv.set_property("sub-pos", 60.0_f64).unwrap();
+        lift.apply(&mpv, canvas).unwrap();
+        assert_eq!(lift.base, Some(95.0));
+        // A new canvas, lift or base is placed again.
+        lift.set_base(&mpv, 95.0);
+        lift.apply(&mpv, cropped).unwrap();
+        assert!(mpv.get_property::<f64>("sub-pos").unwrap() < 95.0);
+        lift.apply(&mpv, canvas).unwrap();
+        assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 95.0);
+        lift.set_offer_clearance(0.25);
+        lift.apply(&mpv, canvas).unwrap();
+        assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 75.0);
+    }
+
+    #[test]
     fn native_position_restores_and_respects_later_profile_changes() {
         let mpv = Mpv::with_initializer(|init| {
             init.set_property("config", false)?;
@@ -202,23 +251,23 @@ mod tests {
         let style = mpv.get_property::<String>("sub-ass-override").unwrap();
         let mut lift = SubtitlePosition::default();
         lift.set_clearance(0.25, 1.0);
-        lift.apply(&mpv).unwrap();
+        lift.apply(&mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 75.0);
         lift.set_clearance(0.25, 0.0);
-        lift.apply(&mpv).unwrap();
+        lift.apply(&mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 95.0);
         mpv.set_property("sub-pos", 65.0_f64).unwrap();
         lift.set_clearance(0.25, 1.0);
-        lift.apply(&mpv).unwrap();
+        lift.apply(&mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 65.0);
         // Editing the baseline while lifted must not treat the lifted value
         // as the next baseline, even when both happen to equal 75.
         lift.set_base(&mpv, 95.0);
-        lift.apply(&mpv).unwrap();
+        lift.apply(&mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 75.0);
         lift.set_base(&mpv, 75.0);
         lift.set_clearance(0.25, 0.0);
-        lift.apply(&mpv).unwrap();
+        lift.apply(&mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 75.0);
         lift.restore(&mpv);
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 75.0);

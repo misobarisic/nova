@@ -138,7 +138,6 @@ component LibraryFiltersButton inherits Rectangle {
         height: parent.height;
         text: @tr("Filters");
         font-size: InterfaceStyle.tv ? 20px : 15px;
-        font-weight: 600;
         color: Theme.current.text_primary;
         vertical-alignment: center;
     }
@@ -1443,14 +1442,7 @@ export component LibraryPage {
                                     height: self.preferred-height;
                                     wrap: word-wrap;
                                 }
-                                Text {
-                                    // Show the saved total so an active filter or search doesn't read as a
-                                    // shrunken library; "x of y" only when they differ.
-                                    text: root.library.length == root.library_total || root.library_total == 0 ? @tr("({n} item)" | "({n} items)" % root.library.length) : @tr("({} of {n} item)" | "({} of {n} items)" % root.library_total, root.library.length);
-                                    font-size: InterfaceStyle.tv ? 20px : 13px;
-                                    color: Theme.current.text_hint;
-                                    vertical-alignment: center;
-                                }
+                                // No count here: the chips below carry their own.
                                 Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                 if !InterfaceStyle.tv && root.narrow: LibraryViewSwitch {
                                     size: 40px;

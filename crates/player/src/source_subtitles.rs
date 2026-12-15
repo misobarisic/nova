@@ -177,6 +177,11 @@ impl SourceSubtitles {
         self.subtitles.is_empty()
     }
 
+    /// Some downloaded caption still has to be handed to mpv.
+    pub(super) fn waiting(&self) -> bool {
+        self.files.iter().any(|subtitle| !subtitle.loaded)
+    }
+
     pub(super) fn load_pending(
         &mut self,
         mpv: &libmpv2::Mpv,

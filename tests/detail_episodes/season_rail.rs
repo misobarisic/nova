@@ -99,7 +99,12 @@ fn setup() -> (nova::AppWindow, Rc<RefCell<Vec<i32>>>) {
     let picked = picks.clone();
     app.on_season_picked(move |index| picked.borrow_mut().push(index));
     app.window().show().unwrap();
-    idle(400);
+    // The page rises into place when it opens; each frame has to be read for
+    // the animation to advance.
+    for _ in 0..60 {
+        idle(16);
+        let _ = element(&app, "episode_toolbar").absolute_position();
+    }
     (app, picks)
 }
 
@@ -280,4 +285,156 @@ fn quick_touch_swipes_keep_their_axis() {
         );
         app.window().hide().unwrap();
     }
+}
+
+fn swipe(app: &nova::AppWindow, start: LogicalPosition, dx: f32, dy: f32) {
+    use i_slint_core::input::TouchPhase;
+    touch(app, start, TouchPhase::Started);
+    idle(16);
+    for step in 1..=8 {
+        let part = step as f32 / 8.0;
+        touch(
+            app,
+            LogicalPosition::new(start.x + dx * part, start.y + dy * part),
+            TouchPhase::Moved,
+        );
+        idle(16);
+    }
+    touch(
+        app,
+        LogicalPosition::new(start.x + dx, start.y + dy),
+        TouchPhase::Ended,
+    );
+    settle(app);
+}
+
+/// Lets the slide finish, reading a position per frame so it advances.
+fn settle(app: &nova::AppWindow) {
+    for _ in 0..40 {
+        idle(16);
+        let _ = element(app, "episode_grid").absolute_position();
+    }
+}
+
+/// Down, across and up within 50 ms.
+fn flick(app: &nova::AppWindow, start: LogicalPosition, dx: f32, dy: f32) {
+    use i_slint_core::input::TouchPhase;
+    touch(app, start, TouchPhase::Started);
+    for step in 1..=4 {
+        idle(12);
+        let part = step as f32 / 4.0;
+        touch(
+            app,
+            LogicalPosition::new(start.x + dx * part, start.y + dy * part),
+            TouchPhase::Moved,
+        );
+    }
+    touch(
+        app,
+        LogicalPosition::new(start.x + dx, start.y + dy),
+        TouchPhase::Ended,
+    );
+    settle(app);
+}
+
+/// Sideways swipes over the cards or the toolbar step through the seasons;
+/// anything steeper still scrolls the page, and a tap still opens the episode.
+#[test]
+fn swiping_the_episode_list_steps_through_the_seasons() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "swiping_the_episode_list_steps_through_the_seasons"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, picks) = setup();
+    let weak = app.as_weak();
+    let picked = picks.clone();
+    app.on_season_picked(move |index| {
+        picked.borrow_mut().push(index);
+        weak.unwrap().set_season_combo_idx(index);
+    });
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let open = opened.clone();
+    app.on_episode_picked(move |index| open.borrow_mut().push(index));
+
+    let grid = element(&app, "episode_grid");
+    let top = grid.absolute_position().y;
+    let card = LogicalPosition::new(220.0, top + 100.0);
+
+    swipe(&app, card, -120.0, 10.0);
+    assert_eq!(*picks.borrow(), vec![1], "left goes to the next season");
+    assert!(
+        (grid.absolute_position().y - top).abs() < 1.0,
+        "a sideways swipe must not scroll the page"
+    );
+    assert!(
+        (grid.absolute_position().x - 20.0).abs() < 1.0,
+        "the cards must settle back in place, not at {}",
+        grid.absolute_position().x
+    );
+
+    swipe(&app, LogicalPosition::new(120.0, card.y), 120.0, -10.0);
+    assert_eq!(*picks.borrow(), vec![1, 0], "right goes back");
+    swipe(&app, LogicalPosition::new(120.0, card.y), 120.0, 0.0);
+    assert_eq!(*picks.borrow(), vec![1, 0], "no wrap before the first");
+    swipe(&app, card, -40.0, 0.0);
+    assert_eq!(*picks.borrow(), vec![1, 0], "a short nudge changes nothing");
+
+    let bar = element(&app, "episode_toolbar");
+    let on_bar = LogicalPosition::new(
+        bar.absolute_position().x + 200.0,
+        bar.absolute_position().y + bar.size().height / 2.0,
+    );
+    swipe(&app, on_bar, -120.0, 0.0);
+    assert_eq!(*picks.borrow(), vec![1, 0, 1], "the toolbar swipes too");
+    // From the side margin, outside the cards.
+    swipe(&app, LogicalPosition::new(350.0, card.y), -120.0, 0.0);
+    assert_eq!(*picks.borrow(), vec![1, 0, 1, 2]);
+    assert!(
+        opened.borrow().is_empty(),
+        "a swipe must not open an episode"
+    );
+
+    // A flick shorter than the page's 100 ms press hold, and one that drifts
+    // further down than the page's own pan threshold.
+    flick(&app, card, 120.0, 4.0);
+    assert_eq!(picks.borrow().last(), Some(&1), "a quick flick counts");
+    swipe(&app, card, -120.0, 40.0);
+    assert_eq!(picks.borrow().last(), Some(&2), "a slanted swipe counts");
+    assert!((grid.absolute_position().y - top).abs() < 1.0);
+    assert!(opened.borrow().is_empty());
+
+    let before = grid.absolute_position().y;
+    swipe(&app, card, -60.0, -120.0);
+    assert!(
+        grid.absolute_position().y < before - 30.0,
+        "a steep drag must scroll the page"
+    );
+    assert_eq!(picks.borrow().len(), 6);
+    let before = grid.absolute_position().y;
+    flick(&app, card, 5.0, -90.0);
+    assert!(
+        grid.absolute_position().y < before - 60.0,
+        "a quick vertical flick still scrolls"
+    );
+    assert!(opened.borrow().is_empty());
+    assert_eq!(picks.borrow().len(), 6);
+
+    // From inside the list, the next season starts at its first card.
+    swipe(&app, LogicalPosition::new(220.0, 700.0), 0.0, -500.0);
+    idle(2000);
+    assert!(grid.absolute_position().y < 0.0);
+    swipe(&app, LogicalPosition::new(220.0, 600.0), -120.0, 0.0);
+    assert_eq!(picks.borrow().last(), Some(&3));
+    assert!(grid.absolute_position().y >= 0.0);
+
+    let tap = LogicalPosition::new(220.0, 600.0);
+    touch(&app, tap, i_slint_core::input::TouchPhase::Started);
+    idle(150);
+    touch(&app, tap, i_slint_core::input::TouchPhase::Ended);
+    idle(16);
+    assert_eq!(opened.borrow().len(), 1, "a tap still opens the episode");
 }
