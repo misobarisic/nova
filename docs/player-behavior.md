@@ -173,12 +173,51 @@ mode. While that hint is active, Android also raises `video-timing-offset` (up t
 deadlines. At normal speed outside a party, `sync_cadence` also changes mpv's
 `speed` by at most 0.2% (23.976 to 24 fps) when that makes frames divide the
 display's reported refresh rate evenly, resampling the audio instead of
-time-stretching it; the selected speed shown in the UI stays 1×. Controls, pauses and animations
+time-stretching it; the selected speed shown in the UI stays 1×. All of this
+(timing offset, frame scheduling, speed fitting) is off by default
+(`Player::set_display_pacing`): on a weak TV box it came with far more output drops
+and multi-second UI freezes (ANRs), and the phone drops it targeted were UI-thread
+stalls. Only the frame-rate hint stays on. Controls, pauses and animations
 return to immediate presentation. `nova-player` unit tests cover these transitions; the opt-in
 `measure_native_video_ui_composite_timing` diagnostic compares the old and current
 render waits on a desktop display (`NOVA_PLAYER_TIMING_BASELINE=1` selects the old
 path only in the test binary). Physical Android smoothness and panel-mode changes
 still require device validation.
+
+The UI thread draws the video, so anything that holds it for about two frame
+times (80 ms for film) costs an output drop (Stats for nerds: Output drops).
+While a video is playing (open, started, not paused) `request_progress_projection`
+is therefore held back: the Home, Library and Detail models it rebuilds are
+covered by the picture. The 30 s progress save itself still runs, and the
+held-back projection runs on the next tick after a pause or close
+(`resume_progress_projection`). The Smart Offline refresh that follows each
+save's reconciliation (`refresh_smart_offline`: storage reads, a file check per
+download, every Settings/Detail row replaced) waits the same way
+(`resume_smart_offline_refresh`); the reconciliation itself still runs on its
+worker. Saves happen every 30 s while playing, plus on pause, a watched flip
+and close; there is no extra save for a position change.
+
+The saved log (and `adb logcat`) names what held the thread, each as a
+"slow step during playback" line of 40 ms or more, at most once per 10 s per
+step: the tick's own sections (`ui.…`), `ui.render_pass` (mpv's render plus
+every Slint item, without the buffer swap), `ui.posted from=file:line` (work a
+worker posted through `profiles::invoke_from_event_loop` / `invoke_account`)
+and `ui.other_work` for whatever remains. On Android `drop_probe.rs` adds one
+payload-free line whenever `frame-drop-count` rises,
+`output drop: +1 (total N); last second: frames=… draw_wait_max=… lead_min=…
+gap_max=… audio_step=… mpv_render_max=…`, one
+`no output drop for a minute: …` line for comparison, and
+`player tick took N ms (reading mpv state … ms, mirroring it … ms)` when
+`Player::tick` itself runs 40 ms or longer. `draw_wait_max` is the longest time
+the UI thread took to start a draw mpv asked for; `lead_min` the least time
+left to a frame's deadline when it was drawn; `gap_max` the longest step
+between two deadlines (two frame times: mpv skipped one); `audio_step` how far
+the audio position jumped against real time between two 200 ms readings;
+`mpv_render_max` the longest `mpv_render_context_render` call.
+
+mpv 0.41 reports `mpv_render_frame_info.target_time` in nanoseconds although
+render.h documents `mpv_get_time_us()` units; `frame_pacing::lead_ns` accepts
+either.
 
 ## Stream recovery and scene bookmarks
 

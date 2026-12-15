@@ -651,20 +651,26 @@ pub(super) fn legacy_snapshot_migration_entries()
     }
     Ok(entries)
 }
+// Both remember their caller: work posted here runs on the thread that draws
+// the video, and `perf::posted` names the poster when it runs long.
+#[track_caller]
 pub(super) fn invoke_from_event_loop(
     f: impl FnOnce() + Send + 'static,
 ) -> Result<(), slint::EventLoopError> {
     let context = capture();
+    let from = std::panic::Location::caller();
     slint::invoke_from_event_loop(move || {
         if is_current(&context) {
-            with_context(context, f);
+            with_context(context, || super::perf::posted(from, f));
         }
     })
 }
+#[track_caller]
 pub(super) fn invoke_account(
     f: impl FnOnce() + Send + 'static,
 ) -> Result<(), slint::EventLoopError> {
-    slint::invoke_from_event_loop(f)
+    let from = std::panic::Location::caller();
+    slint::invoke_from_event_loop(move || super::perf::posted(from, f))
 }
 
 pub(super) mod thread {

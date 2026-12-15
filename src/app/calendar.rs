@@ -82,7 +82,7 @@ pub(super) fn invalidate() {
     if WAKE_QUEUED.swap(true, Ordering::AcqRel) {
         return;
     }
-    if slint::invoke_from_event_loop(|| {
+    if profiles::invoke_account(|| {
         WAKE_QUEUED.store(false, Ordering::Release);
         if let Some(bridge) = bridge::with_global_bridge(Clone::clone) {
             profiles::with_context(profiles::active_context(), || bridge.calendar_tick());
@@ -498,7 +498,7 @@ fn worker() {
             };
             // This callback drains the latest result across activations. A
             // captured old-context wrapper must not strand its queued flag.
-            if enqueue && slint::invoke_from_event_loop(publish_ready).is_err() {
+            if enqueue && profiles::invoke_account(publish_ready).is_err() {
                 let mut work = WORK.0.lock().unwrap();
                 work.publication_queued = false;
                 work.ready = None;

@@ -705,13 +705,12 @@ const WATCHED_FRACTION: f64 = 0.90;
 ///
 /// false starts).
 const RESUME_MIN_SECS: f64 = 10.0;
-/// Minimum wall-clock gap between progress writes during playback. Only
-/// bounds kill-loss granularity: watched flips, large seeks and
-/// finalize-on-close save immediately, so 30 s loses nothing that matters
-/// while cutting KV + mesh churn versus a tighter loop.
+/// Wall-clock gap between progress writes during playback. Only bounds
+/// kill-loss granularity: watched flips, pauses and finalize-on-close save
+/// immediately. Seeks wait for it too: an extra save whenever the position
+/// moved 5 s ran every 5 s of plain viewing, and each save stalls the UI
+/// thread that draws the video (an output drop each time on a phone).
 const PROGRESS_SAVE_INTERVAL_SECS: u64 = 30;
-/// Minimum position delta that forces a write even within the interval.
-const PROGRESS_MIN_DELTA_SECS: f64 = 5.0;
 
 /// One registration per opening/recipe, including queued and running work.
 /// Queued cancellation removes only its job ID; a running completion cannot

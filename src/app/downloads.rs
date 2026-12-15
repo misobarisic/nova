@@ -3482,6 +3482,17 @@ impl Bridge {
                 return;
             }
             let busy = self.downloads.has_active_work();
+            // This runs on every 250 ms tick: once the service has been told
+            // it is idle, skip copying every job and building the watched set
+            // again on the thread that draws the video.
+            static TOLD_IDLE: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if !busy && TOLD_IDLE.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            if busy {
+                TOLD_IDLE.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
             // Snapshot policy before entering the coordinator lock. Raw source
             // labels may contain episode names even on legacy/no-cache jobs.
             let jobs = self.downloads.jobs();

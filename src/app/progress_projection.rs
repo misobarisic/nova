@@ -393,8 +393,38 @@ pub(super) fn snapshot(bridge: &Bridge, current: impl Fn() -> bool) -> Option<Sh
     current().then_some(snapshot)
 }
 
+/// A projection was asked for while a video covered the pages it feeds.
+static DEFERRED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 impl Bridge {
+    /// A playing video covers Home, Library and Detail.
+    pub(super) fn video_covers_pages(&self) -> bool {
+        self.app().is_some_and(|app| {
+            app.get_player_open() && app.get_playback_started() && !app.get_is_paused()
+        })
+    }
+
+    /// Run the projection that playback held back, once the video pauses or
+    /// closes. Called from the UI tick.
+    pub(super) fn resume_progress_projection(&self) {
+        use std::sync::atomic::Ordering;
+        if DEFERRED.load(Ordering::Relaxed)
+            && !self.video_covers_pages()
+            && DEFERRED.swap(false, Ordering::Relaxed)
+        {
+            self.request_progress_projection();
+        }
+    }
+
     pub(super) fn request_progress_projection(&self) {
+        // Publishing rebuilds the Home, Library and Detail models, their
+        // posters and their layout on the UI thread, which also draws the
+        // video: every 30 s progress save cost dropped frames for pages
+        // nobody could see. The saved progress itself is not held back.
+        if self.video_covers_pages() {
+            DEFERRED.store(true, std::sync::atomic::Ordering::Relaxed);
+            return;
+        }
         let Some(view) = View::capture(self) else {
             return;
         };

@@ -282,8 +282,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         crate::player::set_startup_volume(volume);
     }
     let player_section = startup_trace::section("player_setup");
+    // One pass: mpv's video, then every Slint item over it. Not the buffer
+    // swap, which follows AfterRendering.
+    #[cfg(any(feature = "desktop", target_os = "android"))]
+    let mut render_pass_started = None;
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let player = crate::player::Player::setup_with_render_observer(&app, move |state| {
+        if matches!(state, slint::RenderingState::BeforeRendering) {
+            render_pass_started = perf::playing().then(std::time::Instant::now);
+        }
+        if matches!(state, slint::RenderingState::AfterRendering)
+            && let Some(started) = render_pass_started.take()
+        {
+            perf::note_slow("ui.render_pass", started.elapsed());
+        }
         if matches!(state, slint::RenderingState::AfterRendering) {
             startup_trace::mark("first_frame_rendered");
             render_perf.borrow_mut().after_render();
@@ -1741,6 +1753,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let _section = perf::Timer::new("ui.player_tick");
                 tick_player.tick();
             }
+            // Output-drop evidence belongs in the log the owner can share.
+            #[cfg(target_os = "android")]
+            for line in tick_player.take_pacing_reports() {
+                tracing::info!("{line}");
+            }
             tick_bridge.poll_provider_relay();
             {
                 let _section = perf::Timer::new("ui.poll_addon_subtitles");
@@ -1810,9 +1827,24 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             {
                 let _section = perf::Timer::new("ui.refresh_download_rows");
                 tick_bridge.refresh_download_rows();
+            }
+            // Timed apart: together they hid which one took 50 ms.
+            {
+                let _section = perf::Timer::new("ui.refresh_unified_search_downloads");
                 tick_bridge.refresh_unified_search_downloads();
+            }
+            {
+                let _section = perf::Timer::new("ui.calendar_tick");
                 tick_bridge.calendar_tick();
+            }
+            {
+                let _section = perf::Timer::new("ui.poster_intake_tick");
                 tick_bridge.poster_intake_tick();
+            }
+            {
+                let _section = perf::Timer::new("ui.resume_progress_projection");
+                tick_bridge.resume_progress_projection();
+                tick_bridge.resume_smart_offline_refresh();
             }
             {
                 let _section = perf::Timer::new("ui.smart_offline_tick");

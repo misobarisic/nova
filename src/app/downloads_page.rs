@@ -338,6 +338,15 @@ impl Bridge {
         let Some(app) = self.app() else {
             return;
         };
+        // Every progress save bumps the projection revision below, which
+        // re-filtered and re-ranked the whole stream list (per-stream policy
+        // reads included) on the thread that draws the video. The list sits
+        // under the picture: forget the compared state so the first tick
+        // after a pause or close rebuilds it once.
+        if self.video_covers_pages() {
+            self.shared.lock().unwrap().downloads_page_refresh.streams = None;
+            return;
+        }
         let context = profiles::capture();
         let revisions = {
             let state = self.shared.lock().unwrap();

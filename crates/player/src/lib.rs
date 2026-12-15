@@ -29,6 +29,8 @@ mod android_pip;
 #[cfg(any(target_os = "android", test))]
 mod android_recovery;
 #[cfg(any(target_os = "android", test))]
+mod drop_probe;
+#[cfg(any(target_os = "android", test))]
 mod frame_pacing;
 #[cfg(target_os = "android")]
 pub use android_pip::note_android_pip_event;
@@ -1161,10 +1163,35 @@ unsafe extern "C" fn get_proc_address_trampoline(
     fallback
 }
 
+/// Android: when mpv asked for a draw that has not started yet (CLOCK_MONOTONIC
+/// ns, 0 = none waiting). Written from mpv's thread, taken by the notifier.
+#[cfg(target_os = "android")]
+static DRAW_ASKED_NS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+#[cfg(target_os = "android")]
+fn monotonic_ns() -> Option<i64> {
+    let mut clock = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut clock) } != 0 {
+        return None;
+    }
+    // time_t and c_long are 32-bit on ARMv7.
+    #[allow(clippy::unnecessary_cast)]
+    let now = clock.tv_sec as i64 * 1_000_000_000 + clock.tv_nsec as i64;
+    Some(now)
+}
+
 /// mpv pushed a new video frame; ask Slint to repaint so the underlay shows.
 unsafe extern "C" fn on_mpv_update(ctx: *mut c_void) {
     if ctx.is_null() {
         return;
+    }
+    // The oldest unanswered request is how long a frame has been waiting.
+    #[cfg(target_os = "android")]
+    if let Some(now) = monotonic_ns() {
+        let _ = DRAW_ASKED_NS.compare_exchange(0, now, Ordering::Relaxed, Ordering::Relaxed);
     }
     let app_weak = unsafe { &*(ctx as *const slint::Weak<AppWindow>) };
     let _ = app_weak.upgrade_in_event_loop(|app| {
@@ -1530,6 +1557,20 @@ struct State {
     /// Android: last display refresh rate read, and ticks until the next read.
     #[cfg(target_os = "android")]
     display_refresh: Mutex<(Option<f64>, u32)>,
+    /// Android: fit the playback speed to the display and hand frames over
+    /// early for `frame_pacing`. Off by default (see `set_display_pacing`).
+    #[cfg(target_os = "android")]
+    display_pacing: AtomicBool,
+    /// Android: what the last second looked like when mpv drops a frame.
+    #[cfg(target_os = "android")]
+    drop_probe: Mutex<drop_probe::DropProbe>,
+    /// Android: probe lines the app has not yet put in its saved log.
+    #[cfg(target_os = "android")]
+    pacing_reports: Mutex<Vec<String>>,
+    /// Android: how long the current tick spent reading mpv's state, and
+    /// then mirroring it with mpv locked.
+    #[cfg(target_os = "android")]
+    tick_stages: Mutex<[Duration; 2]>,
 }
 
 impl State {
@@ -1537,12 +1578,7 @@ impl State {
     /// before `mpv_render_context_render`, which consumes mpv's next frame.
     #[cfg(target_os = "android")]
     fn schedule_frame(&self, render_ctx: *mut mpv_render_context) {
-        let mut pacer = self.frame_pacer.lock().unwrap();
         let interval = self.frame_interval_ns.load(Ordering::Relaxed) as i64;
-        if interval == 0 {
-            pacer.reset();
-            return;
-        }
         let mut info = MpvRenderFrameInfo::default();
         let queried = unsafe {
             mpv_render_context_get_info(
@@ -1553,33 +1589,41 @@ impl State {
                 },
             )
         };
-        let Some(mpv_now) = self
+        let mpv_now = self
             .mpv
             .lock()
             .unwrap()
             .as_ref()
-            .map(|mpv| mpv.get_time_us())
-        else {
-            return;
-        };
-        let mut clock = libc::timespec {
-            tv_sec: 0,
-            tv_nsec: 0,
-        };
-        if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut clock) } != 0 {
+            .map(|mpv| mpv.get_time_us());
+        let now = monotonic_ns();
+        // A new frame is present, and neither a redraw nor a repeat.
+        let new_frame = queried >= 0 && info.flags & 0b111 == 0b001;
+        let lead = mpv_now
+            .filter(|_| new_frame)
+            .map(|mpv_now| frame_pacing::lead_ns(info.target_time, mpv_now));
+        // Measured with the controls up too: drops happen there as well.
+        {
+            let mut probe = self.drop_probe.lock().unwrap();
+            let asked = DRAW_ASKED_NS.swap(0, Ordering::Relaxed);
+            if let Some(now) = now
+                && asked != 0
+            {
+                probe.drawn(now.saturating_sub(asked) / 1_000);
+            }
+            if let (Some(mpv_now), Some(lead)) = (mpv_now, lead) {
+                probe.frame(mpv_now.saturating_add(lead / 1_000), mpv_now);
+            }
+        }
+        let mut pacer = self.frame_pacer.lock().unwrap();
+        if interval == 0 {
+            pacer.reset();
             return;
         }
-        // time_t and c_long are 32-bit on ARMv7.
-        #[allow(clippy::unnecessary_cast)]
-        let now = clock.tv_sec as i64 * 1_000_000_000 + clock.tv_nsec as i64;
-        // A new frame is present, and neither a redraw nor a repeat.
-        let time = if queried >= 0 && info.flags & 0b111 == 0b001 {
-            let ahead = info.target_time.saturating_sub(mpv_now);
-            pacer.frame(
-                now.saturating_add(ahead.saturating_mul(1_000)),
-                now,
-                interval,
-            )
+        let Some(now) = now else {
+            return;
+        };
+        let time = if let Some(lead) = lead {
+            pacer.frame(now.saturating_add(lead), now, interval)
         } else {
             pacer.repaint(now)
         };
@@ -1959,6 +2003,14 @@ impl Player {
             applied_headroom: Mutex::new(0.0),
             #[cfg(target_os = "android")]
             display_refresh: Mutex::new((None, 0)),
+            #[cfg(target_os = "android")]
+            display_pacing: AtomicBool::new(false),
+            #[cfg(target_os = "android")]
+            drop_probe: Mutex::new(Default::default()),
+            #[cfg(target_os = "android")]
+            pacing_reports: Mutex::new(Vec::new()),
+            #[cfg(target_os = "android")]
+            tick_stages: Mutex::new([Duration::ZERO; 2]),
         });
 
         #[cfg(target_os = "android")]
@@ -2311,6 +2363,8 @@ impl Player {
 
                         #[cfg(target_os = "android")]
                         notifier_state.schedule_frame(underlay.render_ctx);
+                        #[cfg(target_os = "android")]
+                        let mpv_render_started = monotonic_ns();
 
                         #[cfg(test)]
                         let render_start = Instant::now();
@@ -2361,6 +2415,16 @@ impl Player {
                             }
                             // Also restores mpv's window dimensions after a capture.
                             mpv_render_context_render(underlay.render_ctx, params.as_mut_ptr());
+                        }
+                        // mpv's share of the frame (upload, scaling, subtitles),
+                        // apart from what Slint draws over it.
+                        #[cfg(target_os = "android")]
+                        if let (Some(started), Some(ended)) = (mpv_render_started, monotonic_ns()) {
+                            notifier_state
+                                .drop_probe
+                                .lock()
+                                .unwrap()
+                                .rendered(ended.saturating_sub(started) / 1_000);
                         }
                         #[cfg(test)]
                         notifier_state.timing_mpv_us.store(render_start.elapsed().as_micros() as u64, Ordering::Relaxed);
@@ -4196,6 +4260,19 @@ impl Player {
         }
     }
 
+    /// Android: whether playback fits its speed to the display and schedules
+    /// frames for the compositor. Off unless a caller turns it on: since both
+    /// arrived in 0.0.88 a TV box dropped far more frames and froze its UI,
+    /// and on a phone the drops turned out to be UI-thread stalls they could
+    /// not help with. Takes effect from the next tick; a fitted speed stays
+    /// until the next load.
+    pub fn set_display_pacing(&self, enabled: bool) {
+        #[cfg(target_os = "android")]
+        self.state.display_pacing.store(enabled, Ordering::Relaxed);
+        #[cfg(not(target_os = "android"))]
+        let _ = enabled;
+    }
+
     /// Draw video with cheaper scaling and HDR handling. Applies at once.
     pub fn set_light_rendering(&self, light: bool) {
         if let Ok(mpv) = self.state.mpv.lock()
@@ -4412,6 +4489,35 @@ impl Player {
     /// `std::sync::Mutex` is not reentrant, and re-locking it on the UI thread
     /// would hang the app.
     pub fn tick(&self) {
+        #[cfg(target_os = "android")]
+        let started = Instant::now();
+        #[cfg(target_os = "android")]
+        {
+            *self.state.tick_stages.lock().unwrap() = [Duration::ZERO; 2];
+        }
+        self.tick_inner();
+        // The tick shares its thread with the video: name the part that held
+        // it, since the app only sees the total.
+        #[cfg(target_os = "android")]
+        if started.elapsed() >= Duration::from_millis(40)
+            && self.state.started.load(Ordering::SeqCst)
+        {
+            let [state, mirror] = *self.state.tick_stages.lock().unwrap();
+            let line = format!(
+                "player tick took {} ms (reading mpv state {} ms, mirroring it {} ms)",
+                started.elapsed().as_millis(),
+                state.as_millis(),
+                mirror.as_millis()
+            );
+            alog(&line);
+            let mut reports = self.state.pacing_reports.lock().unwrap();
+            if reports.len() < 16 {
+                reports.push(line);
+            }
+        }
+    }
+
+    fn tick_inner(&self) {
         if self.state.enforce_sleep_deadline() {
             return;
         }
@@ -4486,9 +4592,18 @@ impl Player {
         let chapter_label = app
             .get_osd_visible()
             .then(|| nova_ui::backend_text::tr("Chapter"));
+        #[cfg(target_os = "android")]
+        let stage = Instant::now();
         let Some(live) = self.state.live_values() else {
             return;
         };
+        // Long when no fresh snapshot exists and mpv is asked directly.
+        #[cfg(target_os = "android")]
+        {
+            self.state.tick_stages.lock().unwrap()[0] = stage.elapsed();
+        }
+        #[cfg(target_os = "android")]
+        let stage = Instant::now();
         let snapshot = {
             let Ok(mpv) = self.state.mpv.lock() else {
                 return;
@@ -4637,6 +4752,10 @@ impl Player {
                 container_fps: live.container_fps,
             }
         };
+        #[cfg(target_os = "android")]
+        {
+            self.state.tick_stages.lock().unwrap()[1] = stage.elapsed();
+        }
 
         if let Some(chapters) = snapshot.chapters {
             let rows: Vec<nova_ui::ChapterRow> = chapters
@@ -4734,6 +4853,15 @@ impl Player {
         // content's frame rate.
         #[cfg(target_os = "android")]
         self.sync_frame_rate(&app, snapshot.container_fps, live.speed);
+        #[cfg(target_os = "android")]
+        self.note_output_drops(
+            &live,
+            !pending_load
+                && !snapshot.paused
+                && !snapshot.eof
+                && live.paused_for_cache != Some(true)
+                && self.state.started.load(Ordering::SeqCst),
+        );
 
         if let Some(badges) = snapshot.media_badges {
             let current = app.get_player_badges();
@@ -5149,7 +5277,9 @@ impl Player {
     fn sync_frame_rate(&self, app: &AppWindow, container_fps: f64, speed: Option<f64>) {
         if container_fps.is_finite() && container_fps > 0.0 {
             *self.state.content_fps.lock().unwrap() = Some(container_fps as f32);
-            self.sync_cadence(container_fps, speed);
+            if self.state.display_pacing.load(Ordering::Relaxed) {
+                self.sync_cadence(container_fps, speed);
+            }
         }
 
         // `osd_opacity` is the scrim's live animated value; the flags cover the
@@ -5173,7 +5303,9 @@ impl Player {
         };
 
         // Let mpv hand frames over early only while they are scheduled.
-        let headroom = frame_pacing::headroom(desired);
+        let pacing = self.state.display_pacing.load(Ordering::Relaxed);
+        let scheduled = desired.filter(|_| pacing);
+        let headroom = frame_pacing::headroom(scheduled);
         {
             let mut applied = self.state.applied_headroom.lock().unwrap();
             if *applied != headroom
@@ -5183,7 +5315,7 @@ impl Player {
                 *applied = headroom;
             }
         }
-        let interval = desired
+        let interval = scheduled
             .filter(|fps| *fps > 0.0)
             .map_or(0, |fps| (1e9 / f64::from(fps)) as u64);
         self.state
@@ -5197,6 +5329,34 @@ impl Player {
             *applied = Some(desired);
             alog(&format!("frame rate: requested {desired:?}"));
         }
+    }
+
+    /// Android: log what the last second looked like when mpv's output drop
+    /// counter moves (`adb logcat -s nova-player`, and the saved log through
+    /// [`Self::take_pacing_reports`]).
+    #[cfg(target_os = "android")]
+    fn note_output_drops(&self, live: &live::Values, playing: bool) {
+        let line = {
+            let mut probe = self.state.drop_probe.lock().unwrap();
+            if let Some((pts, at)) = live.audio_clock {
+                probe.audio(pts, at, live.speed.unwrap_or(1.0));
+            }
+            probe.tick(live.drops, playing)
+        };
+        if let Some(line) = line {
+            alog(&line);
+            let mut reports = self.state.pacing_reports.lock().unwrap();
+            // Nobody collecting them must not grow this without end.
+            if reports.len() < 16 {
+                reports.push(line);
+            }
+        }
+    }
+
+    /// Android: output-drop probe lines since the last call, payload-free.
+    #[cfg(target_os = "android")]
+    pub fn take_pacing_reports(&self) -> Vec<String> {
+        std::mem::take(&mut *self.state.pacing_reports.lock().unwrap())
     }
 
     /// Android: play 23.976 fps at 24 (and the like) so frames divide the

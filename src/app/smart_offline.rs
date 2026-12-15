@@ -20,6 +20,8 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 static NEXT_CHECK: AtomicU64 = AtomicU64::new(0);
 static LAST_CHECK: AtomicU64 = AtomicU64::new(0);
 static DIRTY: AtomicBool = AtomicBool::new(true);
+/// A refresh after reconciliation waited for the video to pause or close.
+static REFRESH_DEFERRED: AtomicBool = AtomicBool::new(false);
 // Bumped when the rules' on/keep summary changes, so the Downloads page
 // re-projects its "Auto · keep next N" pills.
 static RULES_REVISION: AtomicU64 = AtomicU64::new(0);
@@ -1099,9 +1101,32 @@ impl Bridge {
             {
                 tracing::warn!(%error,"offline reconciliation deferred");
             }
-            let _ = slint::invoke_from_event_loop(move || b.refresh_smart_offline());
+            let _ = profiles::invoke_account(move || b.refresh_smart_offline_after_reconcile());
         });
     }
+    /// Every progress save marks Smart Offline dirty, so this follows each 30 s
+    /// save during playback. Its rows (storage reads, a file check per
+    /// download, every model replaced) took about 130 ms of the thread that
+    /// draws the video, for Settings and Detail rows nobody can see under it.
+    fn refresh_smart_offline_after_reconcile(&self) {
+        if self.video_covers_pages() {
+            REFRESH_DEFERRED.store(true, Ordering::Relaxed);
+            return;
+        }
+        self.refresh_smart_offline();
+    }
+
+    /// Run the refresh playback held back, once the video pauses or closes.
+    /// Called from the UI tick.
+    pub(super) fn resume_smart_offline_refresh(&self) {
+        if REFRESH_DEFERRED.load(Ordering::Relaxed)
+            && !self.video_covers_pages()
+            && REFRESH_DEFERRED.swap(false, Ordering::Relaxed)
+        {
+            self.refresh_smart_offline();
+        }
+    }
+
     pub(super) fn refresh_smart_offline(&self) {
         if profile_policy::entry_blocked() {
             return;
@@ -1230,7 +1255,7 @@ impl Bridge {
         if rules_changed {
             RULES_REVISION.fetch_add(1, Ordering::AcqRel);
             let b = self.clone();
-            let _ = slint::invoke_from_event_loop(move || b.refresh_downloads_page());
+            let _ = profiles::invoke_account(move || b.refresh_downloads_page());
         }
         let old_key = global.get_focused_policy();
         let next = rows

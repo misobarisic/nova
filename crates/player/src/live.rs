@@ -53,6 +53,12 @@ pub(crate) struct Values {
     /// Picture.
     #[cfg(target_os = "android")]
     pub picture: Option<(i32, i32)>,
+    /// mpv's output drop counter, for the drop probe.
+    #[cfg(target_os = "android")]
+    pub drops: Option<i64>,
+    /// The audio position mpv times video by, and when it was read.
+    #[cfg(target_os = "android")]
+    pub audio_clock: Option<(f64, Instant)>,
 }
 
 impl Values {
@@ -81,6 +87,14 @@ impl Values {
             container_fps: mpv.get_property("container-fps").unwrap_or(0.0),
             #[cfg(target_os = "android")]
             picture: super::android_pip::picture_size(mpv),
+            #[cfg(target_os = "android")]
+            drops: mpv.get_property("frame-drop-count").ok(),
+            // Stamped at once: the probe compares it with the time that passed.
+            #[cfg(target_os = "android")]
+            audio_clock: mpv
+                .get_property::<f64>("audio-pts")
+                .ok()
+                .map(|pts| (pts, Instant::now())),
             path,
         };
         // A file that changed meanwhile would mix two files' facts.

@@ -51,6 +51,24 @@ pub(crate) fn cadence_speed(fps: f64, refresh: f64) -> Option<f64> {
     ((speed - 1.0).abs() <= MAX_CADENCE_CHANGE).then_some(speed)
 }
 
+/// Time left until a frame's deadline, in nanoseconds. `target` is
+/// `mpv_render_frame_info.target_time` and `now_us` is `mpv_get_time_us()`.
+///
+/// render.h documents the target in that call's microseconds, but mpv's clock
+/// went to nanoseconds in 0.36 and `vo_libmpv.c` has handed out the frame's
+/// nanosecond time unconverted since. Read as microseconds it lies centuries
+/// ahead, so no frame was ever scheduled. Take whichever reading is near now,
+/// so a corrected libmpv keeps working.
+pub(crate) fn lead_ns(target: i64, now_us: i64) -> i64 {
+    let as_ns = target.saturating_sub(now_us.saturating_mul(1_000));
+    let as_us = target.saturating_sub(now_us).saturating_mul(1_000);
+    if as_ns.abs() <= as_us.abs() {
+        as_ns
+    } else {
+        as_us
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct FramePacer {
     last: Option<i64>,
@@ -214,6 +232,22 @@ mod tests {
             .skip(240)
             .collect();
         assert_eq!(uneven(&shown), 0);
+    }
+
+    #[test]
+    fn frame_deadlines_are_read_in_the_unit_mpv_really_uses() {
+        // An hour of uptime: mpv 0.41 reports nanoseconds beside a
+        // microsecond clock.
+        let now_us = 3_600_000_000;
+        assert_eq!(lead_ns(now_us * 1_000 + 25 * MS, now_us), 25 * MS);
+        assert_eq!(lead_ns(now_us * 1_000 - 3 * MS, now_us), -3 * MS);
+        // The documented unit, should libmpv ever follow its header.
+        assert_eq!(lead_ns(now_us + 25_000, now_us), 25 * MS);
+        // Either way the pacer gets a live deadline.
+        let mut pacer = FramePacer::default();
+        let now = 1_000 * MS;
+        let lead = lead_ns(now_us * 1_000 + 25 * MS, now_us);
+        assert_eq!(pacer.frame(now + lead, now, FILM), Some(now + 25 * MS));
     }
 
     #[test]

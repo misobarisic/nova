@@ -27,23 +27,56 @@ pub(super) fn enabled() -> bool {
 /// About one film frame: the UI thread draws the video, so a longer step can
 /// show up as a dropped frame.
 const SLOW: Duration = Duration::from_millis(40);
-/// One line per step this often, however slow it stays.
-const REPORT_EVERY: Duration = Duration::from_secs(30);
+/// One line per step this often, however slow it stays. Shorter than the
+/// 30 s progress save, whose work would otherwise be named every other time.
+const REPORT_EVERY: Duration = Duration::from_secs(10);
 static PLAYING: AtomicBool = AtomicBool::new(false);
 static REPORTED: LazyLock<Mutex<HashMap<&'static str, Instant>>> = LazyLock::new(Mutex::default);
+/// The same for work posted to the UI thread, by where it was posted from.
+static POSTED: LazyLock<Mutex<HashMap<(&'static str, u32), Instant>>> =
+    LazyLock::new(Mutex::default);
 
 /// Frames are being shown right now.
 pub(super) fn set_playing(playing: bool) {
     PLAYING.store(playing, Ordering::Relaxed);
 }
 
-fn due(
-    reported: &mut HashMap<&'static str, Instant>,
-    operation: &'static str,
+pub(super) fn playing() -> bool {
+    PLAYING.load(Ordering::Relaxed)
+}
+
+/// Run work a worker posted to the UI thread. The 250 ms tick only sees such
+/// work as its own lateness ("ui.other_work"); this names where it came from.
+pub(super) fn posted(from: &'static std::panic::Location<'static>, work: impl FnOnce()) {
+    if !playing() {
+        return work();
+    }
+    let start = Instant::now();
+    work();
+    let took = start.elapsed();
+    if took >= SLOW
+        && due(
+            &mut POSTED.lock().unwrap(),
+            (from.file(), from.line()),
+            Instant::now(),
+        )
+    {
+        tracing::info!(
+            operation = "ui.posted",
+            from = %from,
+            took_ms = took.as_millis() as u64,
+            "slow step during playback"
+        );
+    }
+}
+
+fn due<K: std::hash::Hash + Eq>(
+    reported: &mut HashMap<K, Instant>,
+    operation: K,
     now: Instant,
 ) -> bool {
     let due = reported
-        .get(operation)
+        .get(&operation)
         .is_none_or(|last| now.duration_since(*last) >= REPORT_EVERY);
     if due {
         reported.insert(operation, now);
@@ -263,3 +296,59 @@ mod tests {
         assert!(!WindowStartup::default().first_render);
     }
 }
+
+/// Splits one slow UI-thread step into its parts. Logs a single line with
+/// every lap when the whole step took at least `SLOW` during playback (and at
+/// most once per `REPORT_EVERY`); costs two clock reads per lap otherwise.
+pub(super) struct Laps {
+    operation: &'static str,
+    start: Instant,
+    last: Instant,
+    parts: Vec<(&'static str, Duration)>,
+}
+
+impl Laps {
+    pub(super) fn new(operation: &'static str) -> Self {
+        let now = Instant::now();
+        Self {
+            operation,
+            start: now,
+            last: now,
+            parts: Vec::new(),
+        }
+    }
+
+    pub(super) fn lap(&mut self, part: &'static str) {
+        let now = Instant::now();
+        self.parts.push((part, now - self.last));
+        self.last = now;
+    }
+}
+
+impl Drop for Laps {
+    fn drop(&mut self) {
+        let took = self.start.elapsed();
+        if took < SLOW
+            || !PLAYING.load(Ordering::Relaxed)
+            || !due(&mut SPLIT.lock().unwrap(), self.operation, Instant::now())
+        {
+            return;
+        }
+        let rest = self.last.elapsed();
+        let parts = self
+            .parts
+            .iter()
+            .map(|(part, took)| format!("{part}={}ms", took.as_millis()))
+            .chain(std::iter::once(format!("rest={}ms", rest.as_millis())))
+            .collect::<Vec<_>>()
+            .join(" ");
+        tracing::info!(
+            operation = self.operation,
+            took_ms = took.as_millis() as u64,
+            parts = %parts,
+            "slow step split"
+        );
+    }
+}
+
+static SPLIT: LazyLock<Mutex<HashMap<&'static str, Instant>>> = LazyLock::new(Mutex::default);

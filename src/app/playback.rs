@@ -2797,6 +2797,8 @@ impl Bridge {
     }
 
     pub(super) fn note_player_progress_from_ui(&self) {
+        // Names the part of a slow save in the log (perf::Laps).
+        let mut laps = super::perf::Laps::new("ui.note_player_progress_from_ui");
         {
             let state = self.shared.lock().unwrap();
             if state.casting.active || state.casting.loading {
@@ -2819,8 +2821,11 @@ impl Bridge {
             intent.context.bookmark_resume = false;
             intent.context.retry_preferences = None;
         }
+        laps.lap("checks");
         self.note_viewing_journal();
+        laps.lap("journal");
         self.refresh_next_episode_prompt();
+        laps.lap("next_episode_prompt");
         if self.player.take_external_handoff() {
             self.mark_playback_opened(false);
         }
@@ -2889,6 +2894,7 @@ impl Bridge {
                 app.get_is_paused(),
                 self.player.playback_readiness().ended,
             );
+            laps.lap("list_services");
             observe_history_playback(&mut target, pos, app.get_is_paused());
             target.last_pos = pos;
             target.last_dur = dur;
@@ -2904,15 +2910,14 @@ impl Bridge {
             let now = now_secs();
             // While paused the position never advances: skip the time-based
             // save so a paused player doesn't rewrite the identical position
-            // (and churn the synced record) every few seconds. Delta and
+            // (and churn the synced record) every few seconds. Pause and
             // watched-transition saves still fire, and closing finalizes.
             let paused = app.get_is_paused();
             let due_by_time =
                 !paused && now.saturating_sub(target.last_saved_at) >= PROGRESS_SAVE_INTERVAL_SECS;
-            let due_by_delta = (pos - target.last_saved_pos).abs() >= PROGRESS_MIN_DELTA_SECS;
             let newly_watched = watched_now && !already_watched;
             let pause_save = paused && (pos - target.last_saved_pos).abs() > 0.001;
-            let due = due_by_time || due_by_delta || newly_watched || pause_save;
+            let due = due_by_time || newly_watched || pause_save;
             let reservation = due.then(|| persistence::reserve(1)).flatten();
             if reservation.is_none() {
                 if paused {
@@ -2981,7 +2986,9 @@ impl Bridge {
                     nova_sync::playback_checkpoint(|| write_progress_map(&map));
                 }
             }
+            laps.lap("write");
             self.request_progress_projection();
+            laps.lap("projection");
             if newly_watched {
                 self.auto_delete_watched_downloads(&target.series_id, &[target.episode_id.clone()]);
             }
@@ -3132,8 +3139,7 @@ fn record_cast_progress(
     target.last_dur = duration;
     target.resume_done = true;
     let now = now_secs();
-    let due = (position - target.last_saved_pos).abs() >= PROGRESS_MIN_DELTA_SECS
-        || (!paused && now.saturating_sub(target.last_saved_at) >= PROGRESS_SAVE_INTERVAL_SECS)
+    let due = (!paused && now.saturating_sub(target.last_saved_at) >= PROGRESS_SAVE_INTERVAL_SECS)
         || (paused && (position - target.last_saved_pos).abs() > 0.001);
     let key = progress_map_key(&target.series_id, &target.episode_id);
     let newly_watched = is_watched_position(position, duration)

@@ -647,15 +647,17 @@ impl Bridge {
         if let Some(app) = self.app() {
             let anim = app.global::<crate::Anim>();
             anim.set_enabled(settings.animations);
-            // Reduced effects also make page transitions instant (every
-            // slide/fade reads these durations) without touching the stored
-            // Look and feel switch, so turning them back restores the choice.
+            // Reduced effects also make page transitions and artwork fades
+            // instant (every slide/fade reads these durations) without
+            // touching the stored switches, so turning them back restores the
+            // choice. A fading poster is a translucent layer redrawn every
+            // frame: a screenful landing at once froze a TV box for seconds.
             let reduced = app.global::<nova_ui::Effects>().get_reduced();
             anim.set_transitions(settings.anim_transitions && !reduced);
             anim.set_hover(settings.anim_hover);
             anim.set_player(settings.anim_player);
             anim.set_nav_slide(settings.anim_nav_slide);
-            anim.set_content(settings.anim_content);
+            anim.set_content(settings.anim_content && !reduced);
         }
     }
 
