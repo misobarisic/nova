@@ -4,10 +4,20 @@
 //! come back through `invoke_from_event_loop`.
 use crate::{AppWindow, LogsBridge};
 use nova_ui::backend_text as text;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::time::Duration;
 
 const MAX_LINES: usize = 500;
+/// Shown characters per line. Each row is a wrapped monospace text that
+/// Slint lays out on the UI thread; a dump or stack trace line of several
+/// thousand characters made the page lag on a TV box. Copy and Share still
+/// send the whole lines (`FULL`).
+const SHOWN_CHARS: usize = 400;
+
+thread_local! {
+    /// The tail the page shows, uncut, for Copy and Share.
+    static FULL: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
 /// Share intents travel through Binder (about 1 MB per transaction).
 #[cfg(target_os = "android")]
 const SHARE_LIMIT: usize = 256 * 1024;
@@ -32,6 +42,7 @@ pub(super) fn install(app: &AppWindow) {
         ui.set_open(false);
         // Drop the text: up to 500 lines need not outlive the page.
         ui.set_lines(ModelRc::default());
+        FULL.with(|full| full.borrow_mut().clear());
         ui.set_status("".into());
         // The page owned focus; hand it back to Settings/More below.
         app.recover_back_focus();
@@ -44,7 +55,7 @@ pub(super) fn install(app: &AppWindow) {
         if ui.get_busy() {
             return;
         }
-        let log = joined(&ui.get_lines());
+        let log = full_log();
         // Capture the platform target on the UI thread; helpers may block.
         let target = super::clipboard::prepare_copy();
         ui.set_busy(true);
@@ -72,7 +83,7 @@ pub(super) fn install(app: &AppWindow) {
         }
         #[cfg(target_os = "android")]
         {
-            let mut log = joined(&ui.get_lines());
+            let mut log = full_log();
             if log.len() > SHARE_LIMIT {
                 // Keep the newest end, cut at a line start.
                 let mut cut = log.len() - SHARE_LIMIT;
@@ -141,6 +152,11 @@ fn reload(app: &AppWindow) {
     spawn(&ui, "nova-log-read", move || {
         let result = crate::log_file::tail(MAX_LINES);
         let path = crate::log_file::path().display().to_string();
+        // Split and cut here, off the UI thread.
+        let shown = result
+            .as_ref()
+            .map(|log| log.lines().map(shown_line).collect::<Vec<SharedString>>())
+            .map_err(|_| ());
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = weak.upgrade() else { return };
             let ui = app.global::<LogsBridge>();
@@ -148,9 +164,12 @@ fn reload(app: &AppWindow) {
             if !ui.get_open() {
                 return;
             }
-            let lines: Vec<SharedString> = match result {
-                Ok(log) => log.lines().map(SharedString::from).collect(),
-                Err(_) => {
+            let lines: Vec<SharedString> = match (result, shown) {
+                (Ok(log), Ok(shown)) => {
+                    FULL.with(|full| *full.borrow_mut() = log);
+                    shown
+                }
+                _ => {
                     ui.set_status(text::tr("Could not read the log.").into());
                     Vec::new()
                 }
@@ -192,13 +211,15 @@ fn finish(weak: slint::Weak<AppWindow>, status: &'static str, reload_after: bool
     });
 }
 
-fn joined(lines: &ModelRc<SharedString>) -> String {
-    let mut out = String::new();
-    for line in lines.iter() {
-        out.push_str(&line);
-        out.push('\n');
+fn full_log() -> String {
+    FULL.with(|full| full.borrow().clone())
+}
+
+fn shown_line(line: &str) -> SharedString {
+    match line.char_indices().nth(SHOWN_CHARS) {
+        Some((cut, _)) => format!("{}…", &line[..cut]).into(),
+        None => line.into(),
     }
-    out
 }
 
 /// Run `work` on a named worker; without one, `busy` is released at once.

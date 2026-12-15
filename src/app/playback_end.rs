@@ -775,6 +775,7 @@ impl Bridge {
             if !self.queue_accept_successor(entry) {
                 return;
             }
+            super::progress_projection::hold_pages_for_successor();
             self.note_player_progress_from_ui();
             self.player
                 .with_preserved_fullscreen_on_close(|| app.invoke_close_player());
@@ -813,6 +814,7 @@ impl Bridge {
         {
             return;
         }
+        super::progress_projection::hold_pages_for_successor();
         self.note_player_progress_from_ui();
         self.player
             .with_preserved_fullscreen_on_close(|| app.invoke_close_player());

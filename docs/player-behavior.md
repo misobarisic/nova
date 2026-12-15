@@ -197,6 +197,17 @@ download, every Settings/Detail row replaced) waits the same way
 worker. Saves happen every 30 s while playing, plus on pause, a watched flip
 and close; there is no extra save for a position change.
 
+A next-episode handoff (Up Next "Play now", automatic next, a queue
+successor) extends that hold (`hold_pages_for_successor`, checked by
+`pages_held`) from the close until the next video covers the pages again, at
+most 8 s: the close would otherwise rebuild Home, Library and Smart Offline
+while the picker opens. Switching episodes saves the outgoing one with
+`hand_off_outgoing_playback`, which queues the save without waiting for the
+disk or the local sync; `persist_outgoing_playback` (shutdown, profile
+switch) still waits. On Android key input arrives on the UI thread, so a
+multi-second wait there after a key press (the OK of "Play now") is an ANR,
+while the same wait without pending input only freezes the picture.
+
 The saved log (and `adb logcat`) names what held the thread, each as a
 "slow step during playback" line of 40 ms or more, at most once per 10 s per
 step: the tick's own sections (`ui.…`), `ui.render_pass` (mpv's render plus

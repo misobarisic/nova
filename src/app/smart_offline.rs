@@ -1109,7 +1109,7 @@ impl Bridge {
     /// download, every model replaced) took about 130 ms of the thread that
     /// draws the video, for Settings and Detail rows nobody can see under it.
     fn refresh_smart_offline_after_reconcile(&self) {
-        if self.video_covers_pages() {
+        if self.pages_held() {
             REFRESH_DEFERRED.store(true, Ordering::Relaxed);
             return;
         }
@@ -1120,11 +1120,59 @@ impl Bridge {
     /// Called from the UI tick.
     pub(super) fn resume_smart_offline_refresh(&self) {
         if REFRESH_DEFERRED.load(Ordering::Relaxed)
-            && !self.video_covers_pages()
+            && !self.pages_held()
             && REFRESH_DEFERRED.swap(false, Ordering::Relaxed)
         {
             self.refresh_smart_offline();
         }
+    }
+
+    /// Only what Detail shows: the open title's Auto-download rule and the
+    /// device switch. Opening a title used to run the whole refresh, which
+    /// also lists every profile, copies every download job and checks each
+    /// file on disk, for Settings rows nobody sees from Detail: about 130 ms
+    /// on a phone, more on a TV box, right after the OK press. The Settings
+    /// and Downloads pages refresh themselves when they open.
+    pub(super) fn refresh_smart_offline_detail(&self) {
+        if profile_policy::entry_blocked() {
+            return;
+        }
+        let Some(app) = self.app() else { return };
+        let global = app.global::<nova_ui_shared::OfflineBridge>();
+        let owner = profiles::ProfileStore::capture();
+        let policies = read_policies(&owner).unwrap_or_default();
+        let device = read_device().unwrap_or_default();
+        global.set_device_enabled(device.enabled_profiles.contains(owner.id()));
+        self.apply_detail_policy(&global, &policies);
+    }
+
+    fn apply_detail_policy(
+        &self,
+        global: &nova_ui_shared::OfflineBridge<'_>,
+        policies: &BTreeMap<String, Policy>,
+    ) {
+        let detail = self
+            .shared
+            .lock()
+            .unwrap()
+            .modal_item
+            .as_ref()
+            .map(|m| policy_key(&m.type_, &m.id));
+        // The episodes header's Auto-download chip reads the open title's
+        // rule: its count, its key for the stepper and whether a source is
+        // chosen (the first-tap explanation). No rule reads as 0/false/"".
+        let detail_policy = detail
+            .as_ref()
+            .and_then(|key| policies.get(key).map(|p| (key, p)));
+        global.set_detail_enabled(detail_policy.is_some_and(|(_, p)| p.enabled));
+        global.set_detail_keep_count(detail_policy.map_or(0, |(_, p)| i32::from(p.keep_count)));
+        global.set_detail_source_ready(detail_policy.is_some_and(|(_, p)| p.preference.is_some()));
+        global.set_detail_policy(
+            detail_policy
+                .map(|(key, _)| key.as_str())
+                .unwrap_or_default()
+                .into(),
+        );
     }
 
     pub(super) fn refresh_smart_offline(&self) {
@@ -1166,28 +1214,7 @@ impl Bridge {
             )
             .into(),
         );
-        let detail = self
-            .shared
-            .lock()
-            .unwrap()
-            .modal_item
-            .as_ref()
-            .map(|m| policy_key(&m.type_, &m.id));
-        // The episodes header's Auto-download chip reads the open title's
-        // rule: its count, its key for the stepper and whether a source is
-        // chosen (the first-tap explanation). No rule reads as 0/false/"".
-        let detail_policy = detail
-            .as_ref()
-            .and_then(|key| policies.get(key).map(|p| (key, p)));
-        global.set_detail_enabled(detail_policy.is_some_and(|(_, p)| p.enabled));
-        global.set_detail_keep_count(detail_policy.map_or(0, |(_, p)| i32::from(p.keep_count)));
-        global.set_detail_source_ready(detail_policy.is_some_and(|(_, p)| p.preference.is_some()));
-        global.set_detail_policy(
-            detail_policy
-                .map(|(key, _)| key.as_str())
-                .unwrap_or_default()
-                .into(),
-        );
+        self.apply_detail_policy(&global, &policies);
         let rows = policies
             .into_iter()
             .map(|(key, p)| {

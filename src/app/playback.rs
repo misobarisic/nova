@@ -678,7 +678,7 @@ impl Bridge {
                 (retry, bookmark, selected_stream)
             }
         };
-        self.persist_outgoing_playback();
+        self.hand_off_outgoing_playback();
         self.finish_playback_request();
         let (episode_label, osd_episode_title, episode_number) = self
             .app()
@@ -2006,19 +2006,38 @@ impl Bridge {
         }
     }
 
-    /// Save the last observation before another episode replaces its target.
+    /// Save the last observation and wait until it is on disk: shutdown and
+    /// profile switches, which must not go on before it is.
     pub(super) fn persist_outgoing_playback(&self) {
         self.finish_viewing_journal();
         self.persist_playback_checkpoint(true);
     }
 
+    /// Save the last observation before another episode replaces its target,
+    /// without waiting for the disk. This runs on the UI thread right after a
+    /// close queued its own full progress save: waiting for that commit held
+    /// the thread for seconds on a slow TV box, and a key press pending then
+    /// (Up Next "Play now") made Android kill Nova as not responding. The
+    /// persistence queue keeps the order, so nothing here needs the barrier.
+    pub(super) fn hand_off_outgoing_playback(&self) {
+        self.finish_viewing_journal_detached();
+        self.persist_playback_checkpoint_mode(true, false);
+    }
+
     // Android suspension also checkpoints the active player. PiP keeps that
     // session playing, so persistence alone must never emit a terminal scrobble.
     pub(super) fn persist_playback_checkpoint(&self, stopped: bool) {
+        self.persist_playback_checkpoint_mode(stopped, true);
+    }
+
+    /// `barrier`: wait for earlier writes and the local sync before returning.
+    fn persist_playback_checkpoint_mode(&self, stopped: bool, barrier: bool) {
         if self.last_time_replay_active() {
             return;
         }
-        persistence::flush_report();
+        if barrier {
+            persistence::flush_report();
+        }
         self.flush_playback_preferences(true);
         let outgoing = self.shared.lock().unwrap().playback.clone();
         if let Some(target) = outgoing.filter(|_| stopped) {
@@ -2037,7 +2056,11 @@ impl Bridge {
             write_progress_map(&map);
             self.request_progress_projection();
         }
-        nova_sync::flush_local_sync();
+        if barrier {
+            nova_sync::flush_local_sync();
+        } else {
+            persistence::request_local_sync();
+        }
         self.stremio_checkpoint();
     }
 

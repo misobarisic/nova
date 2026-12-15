@@ -473,6 +473,7 @@ impl Bridge {
             self.party_next_episode(&series, &episode);
             return;
         }
+        super::progress_projection::hold_pages_for_successor();
         // Cache the latest values before close resets the player properties.
         // The normal close callback finalizes history and torrent/brightness state.
         self.note_player_progress_from_ui();

@@ -455,9 +455,13 @@ impl JournalTracker {
         }
     }
 
+    /// Ends the active session and saves it on a worker: the caller holds
+    /// the shared state lock on the UI thread, and the save reads storage and
+    /// waits on the sync store's lock. `persist_captured` never lets an older
+    /// copy replace a newer one, so a late worker cannot undo a later save.
     fn finish(&mut self, at: u64) {
         if let Some((owner, row)) = self.capture_finish(at) {
-            persist_now(&owner, &row);
+            persist(owner, row);
         }
     }
 
@@ -735,7 +739,7 @@ impl Bridge {
     pub(super) fn note_viewing_journal(&self) {
         let Some(app) = self.app() else { return };
         if !app.get_player_open() {
-            self.finish_viewing_journal();
+            self.finish_viewing_journal_detached();
             return;
         }
         if !app.get_playback_started() {
@@ -806,7 +810,24 @@ impl Bridge {
         }
     }
 
+    /// Ends the active session and returns once it is saved: shutdown, a
+    /// profile switch and casting take over only after that. Saves outside
+    /// the shared state lock.
     pub(super) fn finish_viewing_journal(&self) {
+        let captured = self
+            .shared
+            .lock()
+            .unwrap()
+            .viewing_journal
+            .capture_finish(now_secs());
+        if let Some((owner, row)) = captured {
+            persist_now(&owner, &row);
+        }
+    }
+
+    /// Ends the active session and saves it on a worker (player close, the
+    /// next episode taking over).
+    pub(super) fn finish_viewing_journal_detached(&self) {
         self.shared
             .lock()
             .unwrap()

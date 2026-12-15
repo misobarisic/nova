@@ -347,7 +347,7 @@ impl Bridge {
 
         app.set_selected_title(SharedString::from(preview.title()));
         app.set_detail_is_movie(is_movie);
-        self.refresh_smart_offline();
+        self.refresh_smart_offline_detail();
         app.set_stream_selector_open(false);
         app.set_detail_episode_reveal_request(0);
         app.set_selected_year(SharedString::from(&paint_year));
@@ -2869,7 +2869,7 @@ impl Bridge {
             // progress target or opening its stream selector.
             let _ = self.execute_playback_action(nova_playback_api::PlaybackAction::Stop);
         }
-        self.persist_outgoing_playback();
+        self.hand_off_outgoing_playback();
         // Arm playback tracking for this episode, resolving a resume point
         // from history (fresh when watched / no saved position).
         {

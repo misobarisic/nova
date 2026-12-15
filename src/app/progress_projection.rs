@@ -396,6 +396,19 @@ pub(super) fn snapshot(bridge: &Bridge, current: impl Fn() -> bool) -> Option<Sh
 /// A projection was asked for while a video covered the pages it feeds.
 static DEFERRED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Until when a next-episode handoff holds page rebuilds back.
+static SUCCESSOR_UNTIL: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Hold Home, Library and Smart Offline rebuilds from a next-episode close
+/// until the next video covers the pages again, for at most a few seconds.
+/// The close queues them all at once on the UI thread, while it also opens
+/// the picker: a slow TV box then stalled long enough for Android to kill
+/// Nova when the handoff came from a key press (Up Next "Play now").
+pub(super) fn hold_pages_for_successor() {
+    *SUCCESSOR_UNTIL.lock().unwrap() =
+        Some(std::time::Instant::now() + std::time::Duration::from_secs(8));
+}
+
 impl Bridge {
     /// A playing video covers Home, Library and Detail.
     pub(super) fn video_covers_pages(&self) -> bool {
@@ -404,12 +417,26 @@ impl Bridge {
         })
     }
 
+    /// Page rebuilds wait: a video covers the pages, or one episode is
+    /// handing over to the next (`hold_pages_for_successor`).
+    pub(super) fn pages_held(&self) -> bool {
+        if self.video_covers_pages() {
+            return true;
+        }
+        let mut until = SUCCESSOR_UNTIL.lock().unwrap();
+        if until.is_some_and(|until| std::time::Instant::now() < until) {
+            return true;
+        }
+        *until = None;
+        false
+    }
+
     /// Run the projection that playback held back, once the video pauses or
     /// closes. Called from the UI tick.
     pub(super) fn resume_progress_projection(&self) {
         use std::sync::atomic::Ordering;
         if DEFERRED.load(Ordering::Relaxed)
-            && !self.video_covers_pages()
+            && !self.pages_held()
             && DEFERRED.swap(false, Ordering::Relaxed)
         {
             self.request_progress_projection();
@@ -421,7 +448,7 @@ impl Bridge {
         // posters and their layout on the UI thread, which also draws the
         // video: every 30 s progress save cost dropped frames for pages
         // nobody could see. The saved progress itself is not held back.
-        if self.video_covers_pages() {
+        if self.pages_held() {
             DEFERRED.store(true, std::sync::atomic::Ordering::Relaxed);
             return;
         }
