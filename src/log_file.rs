@@ -167,6 +167,19 @@ pub fn tail(max_lines: usize) -> io::Result<String> {
     Ok(lines[start..].join("\n"))
 }
 
+/// The whole saved log, oldest first: the rotated file, then the current one
+/// (at most about 4 MB). Blocking file I/O: call from a worker.
+pub fn whole() -> io::Result<String> {
+    flush();
+    let dir = dir();
+    let mut log = read_tail(&dir.join(ROTATED_NAME), FILE_CAP * 2).unwrap_or_default();
+    if !log.is_empty() && !log.ends_with('\n') {
+        log.push('\n');
+    }
+    log.push_str(&read_tail(&dir.join(FILE_NAME), FILE_CAP * 2)?);
+    Ok(log)
+}
+
 /// Delete both files and start an empty `nova.log`.
 pub fn clear() -> io::Result<()> {
     let mut sink = sink();

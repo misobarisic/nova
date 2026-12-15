@@ -24,7 +24,9 @@ export component LogsPanel inherits Rectangle {
     // Settings stays mounted below; blank margins must not reach it.
     TouchArea { width: 100%; height: 100%; clicked => {} scroll-event(event) => { accept } }
 
-    // 0 Back, 1 Copy, 2 Share/Open folder, 3 Clear.
+    // 0 Back, 1 Copy, 2 Share/Open folder, 3 Save to file, 4 Clear.
+    // The log itself lives in Nova's private storage; Save puts a copy
+    // where the user can reach it (Downloads, a USB stick, Drive).
     property <int> choice: 1;
     property <bool> kb: SettingsStyle.keyboard-mode;
     property <length> log-font-size: InterfaceStyle.tv ? 18px : 13px;
@@ -35,10 +37,13 @@ export component LogsPanel inherits Rectangle {
     property <string> share-label: LogsBridge.share_is_android ? @tr("Share log") : @tr("Open folder");
     property <bool> can-copy: root.active && !LogsBridge.busy && LogsBridge.lines.length > 0;
     property <bool> can-share: root.active && !LogsBridge.busy && (!LogsBridge.share_is_android || LogsBridge.lines.length > 0);
+    property <bool> can-save: root.can-copy;
     property <bool> can-clear: root.active && !LogsBridge.busy;
 
     changed focus-request => { if root.active { scope.focus(); } }
-    changed active => { if root.active { focus_timer.start(); } else { focus_timer.stop(); } }
+    // A Return/Space press seen by this page, waiting for its release.
+    property <bool> armed: false;
+    changed active => { root.armed = false; if root.active { focus_timer.start(); } else { focus_timer.stop(); } }
     init => { if root.active { focus_timer.start(); } }
     focus_timer := Timer { interval: 1ms; running: false; triggered => { self.stop(); if root.active { scope.focus(); } } }
 
@@ -66,7 +71,8 @@ export component LogsPanel inherits Rectangle {
         if LogsBridge.busy { return; }
         if root.choice == 1 { LogsBridge.copy(); }
         else if root.choice == 2 { LogsBridge.share(); }
-        else if root.choice == 3 { LogsBridge.clear(); }
+        else if root.choice == 3 { LogsBridge.save(); }
+        else if root.choice == 4 { LogsBridge.clear(); }
     }
 
     scope := FocusScope {
@@ -77,7 +83,7 @@ export component LogsPanel inherits Rectangle {
             else if e.text == Key.LeftArrow || e.text == Key.RightArrow || e.text == Key.Tab || e.text == Key.Backtab {
                 SettingsStyle.keyboard-mode = true;
                 let back = e.text == Key.LeftArrow || e.text == Key.Backtab || (e.text == Key.Tab && e.modifiers.shift);
-                root.choice = Math.mod(root.choice + 4 + (back ? -1 : 1), 4);
+                root.choice = Math.mod(root.choice + 5 + (back ? -1 : 1), 5);
                 accept
             }
             else if e.text == Key.UpArrow || e.text == Key.DownArrow {
@@ -94,7 +100,17 @@ export component LogsPanel inherits Rectangle {
             else if e.text == Key.End { root.scroll_by(-1000000px); accept }
             else { reject }
         }
-        key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.activate(); } accept } else { reject } }
+        // Act on release, and only for a press this page saw: the OK that
+        // opened the page, or one queued while a slow device lagged, must
+        // not land on Share or Copy (a tester saw the share sheet open by
+        // itself on a TV box).
+        key-pressed(e) => { if e.text == Key.Return || e.text == " " { if !e.repeat { root.armed = true; } accept } else { reject } }
+        key-released(e) => {
+            if e.text == Key.Return || e.text == " " {
+                if root.armed { root.armed = false; root.activate(); }
+                accept
+            } else { reject }
+        }
 
         VerticalLayout {
             x: root.safe-left + 18px; y: root.safe-top + 18px;
@@ -113,7 +129,8 @@ export component LogsPanel inherits Rectangle {
                 spacing: 12px; alignment: start;
                 PillButton { label: @tr("Copy log"); primary: true; focused: root.kb && root.choice == 1; enabled: root.can-copy; clicked => { root.choice = 1; LogsBridge.copy(); } }
                 PillButton { label: root.share-label; focused: root.kb && root.choice == 2; enabled: root.can-share; clicked => { root.choice = 2; LogsBridge.share(); } }
-                PillButton { label: @tr("Clear log"); destructive: true; focused: root.kb && root.choice == 3; enabled: root.can-clear; clicked => { root.choice = 3; LogsBridge.clear(); } }
+                PillButton { label: @tr("Save to file"); focused: root.kb && root.choice == 3; enabled: root.can-save; clicked => { root.choice = 3; LogsBridge.save(); } }
+                PillButton { label: @tr("Clear log"); destructive: true; focused: root.kb && root.choice == 4; enabled: root.can-clear; clicked => { root.choice = 4; LogsBridge.clear(); } }
             }
             if root.compact && LogsBridge.status != "": SettingsGroupNote { text: LogsBridge.status; }
             VerticalLayout {
@@ -177,6 +194,12 @@ export component LogsPanel inherits Rectangle {
                     focused: root.kb && root.choice == 2;
                     clicked => { root.choice = 2; LogsBridge.share(); }
                 }
+                SettingsActionRow {
+                    label: @tr("Save to file");
+                    enabled: root.can-save;
+                    focused: root.kb && root.choice == 3;
+                    clicked => { root.choice = 3; LogsBridge.save(); }
+                }
             }
             // Destructive, on its own at the end.
             if !root.compact: SettingsGroupBox {
@@ -184,8 +207,8 @@ export component LogsPanel inherits Rectangle {
                     label: @tr("Clear log");
                     danger: true;
                     enabled: root.can-clear;
-                    focused: root.kb && root.choice == 3;
-                    clicked => { root.choice = 3; LogsBridge.clear(); }
+                    focused: root.kb && root.choice == 4;
+                    clicked => { root.choice = 4; LogsBridge.clear(); }
                 }
             }
         }

@@ -18,6 +18,8 @@ export global LogsBridge {
     callback opened();
     callback closed();
     callback copy();
+    // Write the whole log to a file the user picks (system "Save as").
+    callback save();
     callback share();
     callback clear();
 }

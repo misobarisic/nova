@@ -1,6 +1,7 @@
 //! Settings → Advanced → Logs: shows the saved log's tail (`crate::log_file`)
-//! and runs Copy, Share (Android share sheet) / Open folder (desktop) and
-//! Clear. File reads and platform calls run on short-lived workers; results
+//! and runs Copy, Share (Android share sheet) / Open folder (desktop), Save
+//! to file (the whole log into the device's Download folder on Android, a
+//! "Save as" dialog on desktop) and Clear. File reads and platform calls run on short-lived workers; results
 //! come back through `invoke_from_event_loop`.
 use crate::{AppWindow, LogsBridge};
 use nova_ui::backend_text as text;
@@ -121,6 +122,29 @@ pub(super) fn install(app: &AppWindow) {
     });
 
     let weak = app.as_weak();
+    ui.on_save(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let ui = app.global::<LogsBridge>();
+        if ui.get_busy() {
+            return;
+        }
+        ui.set_busy(true);
+        let weak = app.as_weak();
+        spawn(&ui, "nova-log-save", move || {
+            // The whole log (both files), not only the lines on screen.
+            let log = match crate::log_file::whole() {
+                Ok(log) => log,
+                Err(_) => return finish(weak, "Could not read the log.", false),
+            };
+            let name = format!(
+                "nova-log-{}.txt",
+                chrono::Local::now().format("%Y%m%d-%H%M")
+            );
+            save_copy(name, log.into_bytes(), weak);
+        });
+    });
+
+    let weak = app.as_weak();
     ui.on_clear(move || {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<LogsBridge>();
@@ -184,6 +208,21 @@ fn reload(app: &AppWindow) {
 /// Back on the UI thread: clear `busy`, show `status` (English key for
 /// `text::tr`, "" for none) for a few seconds, optionally re-read the log.
 fn finish(weak: slint::Weak<AppWindow>, status: &'static str, reload_after: bool) {
+    show(
+        weak,
+        text::tr(status).to_string(),
+        reload_after,
+        Duration::from_secs(4),
+    );
+}
+
+/// Where the saved copy went: shown long enough to note the path down.
+#[cfg(target_os = "android")]
+fn finish_with(weak: slint::Weak<AppWindow>, notice: String) {
+    show(weak, notice, false, Duration::from_secs(15));
+}
+
+fn show(weak: slint::Weak<AppWindow>, notice: String, reload_after: bool, keep: Duration) {
     let _ = slint::invoke_from_event_loop(move || {
         let Some(app) = weak.upgrade() else { return };
         let ui = app.global::<LogsBridge>();
@@ -191,7 +230,7 @@ fn finish(weak: slint::Weak<AppWindow>, status: &'static str, reload_after: bool
         if !ui.get_open() {
             return;
         }
-        let notice: SharedString = text::tr(status).into();
+        let notice: SharedString = notice.into();
         ui.set_status(notice.clone());
         if reload_after {
             reload(&app);
@@ -200,7 +239,7 @@ fn finish(weak: slint::Weak<AppWindow>, status: &'static str, reload_after: bool
             return;
         }
         let weak = app.as_weak();
-        slint::Timer::single_shot(Duration::from_secs(4), move || {
+        slint::Timer::single_shot(keep, move || {
             if let Some(app) = weak.upgrade() {
                 let ui = app.global::<LogsBridge>();
                 if ui.get_status() == notice {
@@ -232,4 +271,56 @@ fn spawn(ui: &LogsBridge<'_>, name: &str, work: impl FnOnce() + Send + 'static) 
         eprintln!("nova: could not start {name}");
         ui.set_busy(false);
     }
+}
+
+/// Android: straight into the device's storage (Download/Nova; the app's
+/// shared folder before Android 10) with no picker, which many TV boxes lack.
+#[cfg(target_os = "android")]
+fn save_copy(name: String, bytes: Vec<u8>, weak: slint::Weak<AppWindow>) {
+    match save_to_device(&name, &bytes) {
+        Some(shown) => finish_with(weak, text::logs_saved_to(&shown)),
+        None => finish(weak, "Could not save the log.", false),
+    }
+}
+
+#[cfg(target_os = "android")]
+fn save_to_device(name: &str, bytes: &[u8]) -> Option<String> {
+    use jni::objects::{GlobalRef, JObject, JString, JValue};
+    static CLASS: std::sync::OnceLock<GlobalRef> = std::sync::OnceLock::new();
+    super::android_bg::with_app_context(|env, raw| {
+        // Safety: the Application context outlives this call.
+        let context = unsafe { JObject::from_raw(raw) };
+        let class =
+            super::android_bg::app_class(env, &context, "dev.misob.nova.LogExport", &CLASS)?;
+        let name = env.new_string(name)?;
+        let data = env.byte_array_from_slice(bytes)?;
+        let shown = env
+            .call_static_method(
+                &class,
+                "save",
+                "(Landroid/content/Context;Ljava/lang/String;[B)Ljava/lang/String;",
+                &[
+                    JValue::Object(&context),
+                    JValue::Object(&name),
+                    JValue::Object(&data),
+                ],
+            )?
+            .l()?;
+        let shown: String = env.get_string(&JString::from(shown))?.into();
+        Ok(shown)
+    })
+}
+
+/// Desktop: the system "Save as" dialog.
+#[cfg(not(target_os = "android"))]
+fn save_copy(name: String, bytes: Vec<u8>, weak: slint::Weak<AppWindow>) {
+    super::documents::save(&name, "text/plain", bytes, move |result| match result {
+        Ok(true) => finish(weak, "Log saved.", false),
+        // The dialog was cancelled.
+        Ok(false) => finish(weak, "", false),
+        Err(error) => {
+            tracing::warn!(%error, "saving the log failed");
+            finish(weak, "Could not save the log.", false);
+        }
+    });
 }

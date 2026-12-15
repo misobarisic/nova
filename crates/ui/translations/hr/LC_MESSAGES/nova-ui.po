@@ -7608,3 +7608,6 @@ msgstr "Posljednje zatvaranje Nove"
 
 msgid "More in Settings → Advanced → Logs."
 msgstr "Više u Postavke → Napredno → Zapisnici."
+
+msgid "Save to file"
+msgstr "Spremi u datoteku"

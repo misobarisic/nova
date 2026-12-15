@@ -78,6 +78,14 @@ pub fn logs_summary(lines: usize, path: &str) -> String {
 }
 
 /// Settings → Advanced → Logs, desktop "Open folder" result.
+pub fn logs_saved_to(path: &str) -> String {
+    if croatian() {
+        format!("Zapisnik je spremljen: {path}")
+    } else {
+        format!("Log saved: {path}")
+    }
+}
+
 pub fn logs_folder_opened(path: &str) -> String {
     if croatian() {
         format!("Mapa zapisnika otvorena: {path}")
@@ -1619,6 +1627,8 @@ pub fn tr(english: &str) -> &str {
         "Diagnostics are not available yet." => "Dijagnostika još nije dostupna.",
         // ---- Settings → Advanced → Logs ------------------------------
         "Log copied." => "Zapisnik je kopiran.",
+        "Log saved." => "Zapisnik je spremljen.",
+        "Could not save the log." => "Nije moguće spremiti zapisnik.",
         "Could not copy the log." => "Nije moguće kopirati zapisnik.",
         "Log cleared." => "Zapisnik je obrisan.",
         "Could not clear the log." => "Nije moguće obrisati zapisnik.",
