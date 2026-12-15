@@ -368,11 +368,18 @@ impl JournalTracker {
             .map(|active| (active.row.id.clone(), active.row.watched_seconds.to_bits()))
     }
     fn ensure_loaded(&mut self, owner: &profiles::ProfileStore) {
+        self.ensure_loaded_from(|| load(owner));
+    }
+
+    fn ensure_loaded_from(
+        &mut self,
+        read: impl FnOnce() -> Result<(BTreeMap<String, ViewingSession>, bool), ()>,
+    ) {
         let recovering_active = self
             .active
             .as_ref()
             .is_some_and(|active| !active.history_known);
-        self.try_load(Instant::now(), || load(owner));
+        self.try_load(Instant::now(), read);
         if recovering_active
             && let Some(active) = self
                 .active
@@ -861,7 +868,57 @@ impl Bridge {
             .capture_finish(now_secs())
     }
 
+    /// Scan the profile's sessions on a worker. Otherwise the UI thread
+    /// scanned and parsed all of them, holding the shared state lock, the
+    /// first time playback or the Journal page needed them, and again after
+    /// every profile switch.
+    pub(super) fn preload_viewing_journal(&self) {
+        static LOADING: AtomicBool = AtomicBool::new(false);
+        {
+            let state = self.shared.lock().unwrap();
+            let tracker = &state.viewing_journal;
+            if tracker.loaded || tracker.retry_at.is_some_and(|at| Instant::now() < at) {
+                return;
+            }
+        }
+        if LOADING.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let bridge = self.clone();
+        let owner = profiles::ProfileStore::capture();
+        profiles::thread::spawn(move || {
+            let loaded = load(&owner);
+            let _ = profiles::invoke_from_event_loop(move || {
+                LOADING.store(false, Ordering::Release);
+                if profiles::ProfileStore::capture() != owner {
+                    return;
+                }
+                bridge
+                    .shared
+                    .lock()
+                    .unwrap()
+                    .viewing_journal
+                    .ensure_loaded_from(|| loaded);
+                if bridge
+                    .app()
+                    .is_some_and(|app| app.global::<JournalBridge>().get_open())
+                {
+                    bridge.render_viewing_journal();
+                }
+            });
+        });
+    }
+
+    /// Opening the page explicitly retries a failed scan.
     pub(super) fn refresh_viewing_journal(&self) {
+        self.shared.lock().unwrap().viewing_journal.retry_at = None;
+        self.preload_viewing_journal();
+        self.render_viewing_journal();
+    }
+
+    /// Show what is loaded; `preload_viewing_journal` renders again once
+    /// the scan is in.
+    fn render_viewing_journal(&self) {
         let policy =
             profile_policy::TitlePolicySnapshot::capture(&profiles::ProfileStore::capture());
         if profile_policy::entry_blocked() {
@@ -873,10 +930,6 @@ impl Bridge {
         journal.set_current_year(now_year);
         let mut state = self.shared.lock().unwrap();
         let tracker = &mut state.viewing_journal;
-        // Opening the journal explicitly retries a failed initial scan; normal
-        // playback ticks retain the backoff instead of hammering storage.
-        tracker.retry_at = None;
-        tracker.ensure_loaded(&profiles::ProfileStore::capture());
         let oldest = tracker
             .rows
             .values()

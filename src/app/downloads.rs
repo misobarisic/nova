@@ -3525,7 +3525,47 @@ impl Bridge {
         }
     }
 
+    /// The 250 ms downloads tick. Everything that takes the coordinator lock
+    /// (reaping, the notification status, the snapshot) runs on a worker: a
+    /// transfer thread holds that lock around file work, and on a slow TV box
+    /// the UI thread, which also draws the video, waited for it. Only the
+    /// row updates come back to the UI thread. One pass at a time.
     pub(super) fn refresh_download_rows(&self) {
+        #[cfg(test)]
+        {
+            let (snapshot, changed) = self.download_tick_work();
+            self.apply_download_tick(&snapshot, changed);
+        }
+        #[cfg(not(test))]
+        {
+            static RUNNING: AtomicBool = AtomicBool::new(false);
+            if RUNNING.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let bridge = self.clone();
+            // Runs in the tick's profile context; a reply after a profile
+            // switch is dropped by `invoke_from_event_loop`.
+            let spawned = profiles::thread::Builder::new()
+                .name("nova-downloads-tick".into())
+                .spawn(move || {
+                    let (snapshot, changed) = bridge.download_tick_work();
+                    RUNNING.store(false, Ordering::Release);
+                    // Nothing for the rows: stay off the UI thread entirely.
+                    if !changed && snapshot.transfers.is_empty() {
+                        return;
+                    }
+                    let _ = profiles::invoke_from_event_loop(move || {
+                        bridge.apply_download_tick(&snapshot, changed);
+                    });
+                });
+            if spawned.is_err() {
+                RUNNING.store(false, Ordering::Release);
+            }
+        }
+    }
+
+    /// The coordinator-lock half of the tick; any thread.
+    fn download_tick_work(&self) -> (DownloadProjectionSnapshot, bool) {
         // Reap a transfer thread that died without finalizing before reading
         // the revision: recovery bumps it, so the UI picks up the Failed row
         // and the next queued job on this same tick.
@@ -3541,14 +3581,24 @@ impl Bridge {
         let changed = previous != snapshot.revisions.progress;
         self.downloads_seen
             .store(snapshot.revisions.progress, Ordering::Release);
-        self.refresh_stream_transfer_progress(&snapshot, changed);
+        (snapshot, changed)
+    }
+
+    /// The UI half: stream-list progress and the Settings downloads list.
+    fn apply_download_tick(&self, snapshot: &DownloadProjectionSnapshot, changed: bool) {
+        self.refresh_stream_transfer_progress(snapshot, changed);
         if !changed {
             return;
         }
-        // Only rebuild the settings list while it could be on screen; this
-        // runs on the 250 ms tick and active-transfer progress bumps the
-        // revision often.
-        if self.app().is_some_and(|app| app.get_show_settings()) {
+        // Only rebuild the settings list while it could be on screen, and
+        // only when a job changed phase: it lists completed episodes, which
+        // byte progress never changes. This runs on the 250 ms tick, and each
+        // rebuild re-read every listed show's episode cache.
+        static LISTED_STRUCTURE: AtomicU64 = AtomicU64::new(u64::MAX);
+        if self.app().is_some_and(|app| app.get_show_settings())
+            && LISTED_STRUCTURE.swap(snapshot.revisions.structure, Ordering::AcqRel)
+                != snapshot.revisions.structure
+        {
             self.downloads_list_to_ui();
         }
     }

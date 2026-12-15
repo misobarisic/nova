@@ -525,6 +525,11 @@ impl Bridge {
     /// availability is read only while work is pending. Settled models are
     /// scanned again only after an actual recipe change.
     pub(super) fn poster_intake_tick(&self) {
+        // Posters only reach pages the video covers. The queue keeps its
+        // work, and the first tick after a pause or close loads it.
+        if self.video_covers_pages() {
+            return;
+        }
         if self
             .poster_intake
             .needs_pump(nova_media::net::artwork_availability_revision)

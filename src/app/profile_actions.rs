@@ -1387,6 +1387,8 @@ impl Bridge {
             );
         }
         self.shared.lock().unwrap().loading_addons = false;
+        // Installs skipped this while loading (`persist_installed`).
+        self.publish_metadata_addons();
         self.refresh_all(true);
         addon_packages::reconcile(self);
         // Storage migrations, seed/replay and alias reconciliation completed

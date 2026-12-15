@@ -763,10 +763,13 @@ impl Bridge {
     /// Snapshot the installed addons (URLs + enabled flags + configure
     /// verdicts) into the KV store.
     pub(super) fn persist_installed(&self) {
-        self.publish_metadata_addons();
+        // While startup or a profile load installs the saved addons one by
+        // one, each install would copy every manifest installed so far; the
+        // call after loading ends publishes them once.
         if self.shared.lock().unwrap().loading_addons {
             return;
         }
+        self.publish_metadata_addons();
         let persisted = read_persisted_addons();
         let addons: Vec<AddonStore> = {
             let state = self.shared.lock().unwrap();
@@ -1259,7 +1262,7 @@ impl Bridge {
     }
 
     /// Publish only active sources to the worker-side metadata service.
-    fn publish_metadata_addons(&self) {
+    pub(super) fn publish_metadata_addons(&self) {
         let addons = self
             .shared
             .lock()

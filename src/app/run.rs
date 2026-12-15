@@ -1312,6 +1312,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if sync_settings.enabled {
                 b.start_sync();
             }
+            b.preload_viewing_journal();
         }));
     }
     #[cfg(feature = "desktop")]
@@ -1324,6 +1325,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if nova_sync::read_settings().enabled {
                 b.start_sync();
             }
+            b.preload_viewing_journal();
         }));
     }
 
