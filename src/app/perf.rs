@@ -1,6 +1,6 @@
 //! Opt-in, payload-free UI timing through the existing tracing subscriber.
-//! While a video plays the timers always run, and a step slow enough to make a
-//! frame late is named in the saved log.
+//! The timers always run: a step slow enough to make a frame late during
+//! playback, or to freeze the pages otherwise, is named in the saved log.
 use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::sync::Mutex;
@@ -27,6 +27,9 @@ pub(super) fn enabled() -> bool {
 /// About one film frame: the UI thread draws the video, so a longer step can
 /// show up as a dropped frame.
 const SLOW: Duration = Duration::from_millis(40);
+/// Outside playback: long enough to feel like a freeze (a missed touch or a
+/// stuck scroll), short enough to catch the step that caused it.
+const FREEZE: Duration = Duration::from_millis(250);
 /// One line per step this often, however slow it stays. Shorter than the
 /// 30 s progress save, whose work would otherwise be named every other time.
 const REPORT_EVERY: Duration = Duration::from_secs(10);
@@ -48,13 +51,11 @@ pub(super) fn playing() -> bool {
 /// Run work a worker posted to the UI thread. The 250 ms tick only sees such
 /// work as its own lateness ("ui.other_work"); this names where it came from.
 pub(super) fn posted(from: &'static std::panic::Location<'static>, work: impl FnOnce()) {
-    if !playing() {
-        return work();
-    }
     let start = Instant::now();
     work();
     let took = start.elapsed();
-    if took >= SLOW
+    let playing = playing();
+    if took >= if playing { SLOW } else { FREEZE }
         && due(
             &mut POSTED.lock().unwrap(),
             (from.file(), from.line()),
@@ -65,7 +66,8 @@ pub(super) fn posted(from: &'static std::panic::Location<'static>, work: impl Fn
             operation = "ui.posted",
             from = %from,
             took_ms = took.as_millis() as u64,
-            "slow step during playback"
+            playing,
+            "slow step"
         );
     }
 }
@@ -84,16 +86,17 @@ fn due<K: std::hash::Hash + Eq>(
     due
 }
 
-/// Note that `operation` kept the UI thread for `took` during playback.
+/// Note that `operation` kept the UI thread for `took`.
 pub(super) fn note_slow(operation: &'static str, took: Duration) {
-    if took >= SLOW
-        && PLAYING.load(Ordering::Relaxed)
+    let playing = PLAYING.load(Ordering::Relaxed);
+    if took >= if playing { SLOW } else { FREEZE }
         && due(&mut REPORTED.lock().unwrap(), operation, Instant::now())
     {
         tracing::info!(
             operation,
             took_ms = took.as_millis() as u64,
-            "slow step during playback"
+            playing,
+            "slow step"
         );
     }
 }
@@ -105,11 +108,7 @@ pub(super) struct Timer {
 
 impl Timer {
     pub(super) fn new(operation: &'static str) -> Self {
-        Self::with_clock(
-            operation,
-            enabled() || PLAYING.load(Ordering::Relaxed),
-            Instant::now,
-        )
+        Self::with_clock(operation, true, Instant::now)
     }
 
     fn with_clock(operation: &'static str, enabled: bool, now: impl FnOnce() -> Instant) -> Self {
