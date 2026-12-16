@@ -2,6 +2,17 @@
 use super::*;
 use std::time::Instant;
 
+/// Work that has to wait for an opening's cached episode list, which is read
+/// on a worker (see `prepare_episodes`).
+type AfterCachedEpisodes = Box<dyn FnOnce(&Bridge)>;
+
+thread_local! {
+    /// The opening whose cached episode read is in flight, and what runs
+    /// once its list is shown.
+    static CACHED_EPISODES_READ: std::cell::RefCell<Option<(std::sync::Weak<()>, Vec<AfterCachedEpisodes>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 const STREAM_PAGE_SIZE: usize = 25;
 const STREAM_REFRESH_COOLDOWN: Duration = Duration::from_secs(2);
 
@@ -921,9 +932,12 @@ impl Bridge {
         // that opened Detail; it is read on a worker and shown from there.
         if cfg!(test) {
             let cached = read_episodes_cache_for(&modal_type, &id);
-            self.prepare_episodes_with(id, modal_type, open_token, cached);
+            self.prepare_episodes_with(id, modal_type, open_token, cached, false);
             return;
         }
+        CACHED_EPISODES_READ.with(|read| {
+            *read.borrow_mut() = Some((Arc::downgrade(&open_token), Vec::new()));
+        });
         let bridge = self.clone();
         thread::spawn(move || {
             let cached = read_episodes_cache_for(&modal_type, &id);
@@ -936,10 +950,39 @@ impl Bridge {
                     .as_ref()
                     .is_some_and(|m| m.id == id && Arc::ptr_eq(&m.open_token, &open_token));
                 if current {
-                    bridge.prepare_episodes_with(id, modal_type, open_token, cached);
+                    bridge.prepare_episodes_with(id, modal_type, open_token, cached, true);
                 }
             });
         });
+    }
+
+    /// Main thread: run `f` once the open Detail item's cached episode list
+    /// is in `modal_item` (now, unless its worker read is still in flight).
+    /// Callers that open Detail and then act on the list, like Continue
+    /// Watching jumping to the resume episode's streams, go through this.
+    pub(super) fn after_cached_episodes(&self, f: impl FnOnce(&Bridge) + 'static) {
+        let token = self
+            .shared
+            .lock()
+            .unwrap()
+            .modal_item
+            .as_ref()
+            .map(|m| m.open_token.clone());
+        let f = CACHED_EPISODES_READ.with(|read| {
+            let mut read = read.borrow_mut();
+            match (read.as_mut(), token) {
+                (Some((pending, waiting)), Some(token))
+                    if pending.upgrade().is_some_and(|p| Arc::ptr_eq(&p, &token)) =>
+                {
+                    waiting.push(Box::new(f));
+                    None
+                }
+                _ => Some(f),
+            }
+        });
+        if let Some(f) = f {
+            f(self);
+        }
     }
 
     fn prepare_episodes_with(
@@ -948,24 +991,55 @@ impl Bridge {
         modal_type: String,
         open_token: Arc<()>,
         cached: Option<Vec<Video>>,
+        late: bool,
     ) {
+        let waiting = CACHED_EPISODES_READ.with(|read| {
+            let mut read = read.borrow_mut();
+            let ours = read.as_ref().is_some_and(|(pending, _)| {
+                pending
+                    .upgrade()
+                    .is_some_and(|p| Arc::ptr_eq(&p, &open_token))
+            });
+            if ours {
+                read.take().map(|(_, waiting)| waiting).unwrap_or_default()
+            } else {
+                Vec::new()
+            }
+        });
         let had_cache =
             if let Some(cached) = cached.filter(|videos| !ordered_seasons(videos).is_empty()) {
-                let still_open = {
+                let (still_open, watch_now) = {
                     let state = self.shared.lock().unwrap();
                     state
                         .modal_item
                         .as_ref()
-                        .map(|m| m.id == id)
-                        .unwrap_or(false)
+                        .filter(|m| m.id == id)
+                        .map(|m| (true, m.pending_watch_now.is_some()))
+                        .unwrap_or((false, false))
                 };
-                if still_open {
+                // A deep link (history, queue, bookmark, party, search) may
+                // have opened this episode's streams while the list was read
+                // on the worker; the late list must not pull it back to the
+                // episode picker, so it is merged in place instead.
+                let deep = late
+                    && !watch_now
+                    && self.app().is_some_and(|app| {
+                        !app.get_modal_episodes()
+                            || !app.get_episode_context().is_empty()
+                            || app.get_stream_selector_open()
+                    });
+                if still_open && deep {
+                    self.update_episode_videos(id.clone(), cached);
+                } else if still_open {
                     self.show_episode_picker(id.clone(), cached);
                 }
                 true
             } else {
                 false
             };
+        for f in waiting {
+            f(self);
+        }
 
         let candidates: Vec<Installed> = {
             let state = self.shared.lock().unwrap();

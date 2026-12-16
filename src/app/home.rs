@@ -3022,6 +3022,14 @@ impl Bridge {
         if !self.episode_home_enter(&c.type_, &c.series_id) {
             return;
         }
+        // Detail reads the cached episode list on a worker; the jump to the
+        // resume episode's streams needs it, so it runs once it is shown.
+        self.after_cached_episodes(move |bridge| bridge.episode_home_jump(&c));
+    }
+
+    /// Main thread: Detail is open on `c`'s title with its cached episode
+    /// list (if any); open the resume episode's streams.
+    fn episode_home_jump(&self, c: &ContinueEntry) {
         let is_movie = self
             .shared
             .lock()
