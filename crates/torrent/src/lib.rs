@@ -376,6 +376,7 @@ impl TorrentEngine {
     ) -> Self {
         let rt = match tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
+            .on_thread_start(lower_thread_priority)
             .enable_all()
             .build()
         {
@@ -404,7 +405,7 @@ impl TorrentEngine {
                     None => storage_guard::GuardedFactory.boxed(),
                 }),
                 disable_upload: memory.is_some(),
-                peer_limit: memory.as_ref().map(|_| 16),
+                peer_limit: memory.as_ref().map(|_| 16).or_else(disk_peer_limit),
                 client_name_and_version: Some("nova/0.1".to_string()),
                 persistence: None,
                 dht: Some(librqbit::DhtSessionConfig {
@@ -2742,6 +2743,37 @@ pub fn uninstall() {
 }
 
 /// The installed engine, if any.
+/// Peer connections per torrent in disk sessions; 0 leaves librqbit's 128.
+static DISK_PEER_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Cap peer connections per torrent for disk sessions created after this
+/// call (RAM sessions keep their 16). A TV box spends a large share of its
+/// slow CPU on 128 connections' traffic, hashing and bookkeeping, next to
+/// the video it is decoding. `None` restores librqbit's default.
+pub fn set_disk_peer_limit(limit: Option<usize>) {
+    DISK_PEER_LIMIT.store(limit.unwrap_or(0), Ordering::Relaxed);
+}
+
+fn disk_peer_limit() -> Option<usize> {
+    match DISK_PEER_LIMIT.load(Ordering::Relaxed) {
+        0 => None,
+        limit => Some(limit),
+    }
+}
+
+/// Android: run the engine's threads (peers, hashing, disk and the stream
+/// server, blocking pool included) just below normal priority. On a TV box
+/// with four slow cores they competed evenly with the video decoder, audio
+/// and the UI thread that draws the picture, and playback stuttered. Nice 5
+/// still leaves them most of an idle CPU, so downloading keeps up.
+fn lower_thread_priority() {
+    #[cfg(target_os = "android")]
+    // Safety: plain syscall on the calling thread's own id.
+    unsafe {
+        let _ = libc::setpriority(libc::PRIO_PROCESS as _, libc::gettid() as libc::id_t, 5);
+    }
+}
+
 pub fn engine() -> Option<Arc<TorrentEngine>> {
     ENGINE.lock().unwrap().clone()
 }
