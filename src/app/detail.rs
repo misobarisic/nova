@@ -1021,12 +1021,12 @@ impl Bridge {
                 // have opened this episode's streams while the list was read
                 // on the worker; the late list must not pull it back to the
                 // episode picker, so it is merged in place instead.
+                // Opening Detail hides the episode list until this shows it,
+                // so only an episode's streams being open counts.
                 let deep = late
                     && !watch_now
                     && self.app().is_some_and(|app| {
-                        !app.get_modal_episodes()
-                            || !app.get_episode_context().is_empty()
-                            || app.get_stream_selector_open()
+                        !app.get_episode_context().is_empty() || app.get_stream_selector_open()
                     });
                 if still_open && deep {
                     self.update_episode_videos(id.clone(), cached);
