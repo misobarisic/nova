@@ -1490,11 +1490,13 @@ impl Bridge {
         if BUILTIN_FILTERS.contains(&name.as_str()) {
             return;
         }
-        {
+        let settings = {
             let mut state = self.shared.lock().unwrap();
             add_category(&mut state.cache_settings.categories, &name);
-            write_settings(&state.cache_settings);
-        }
+            state.cache_settings.clone()
+        };
+        // Not under the shared lock: the save waits for queued commits.
+        write_settings(&settings);
         self.apply_category_rows();
     }
 
@@ -1527,7 +1529,9 @@ impl Bridge {
             app.set_library_filter_category(SharedString::default());
         }
         self.apply_category_rows();
-        self.apply_library_to_ui();
+        // The cards follow from the worker projection: a full rebuild here
+        // read every title's episode list on the UI thread.
+        self.request_progress_projection();
     }
 
     pub(super) fn toggle_entry_category(&self, cat_name: &str) {
@@ -1708,7 +1712,7 @@ impl Bridge {
     /// Settings → Categories: switch one category between a tag and a status
     /// of its own. Titles keep the category either way; only grouping changes.
     pub(super) fn toggle_category_status(&self, index: usize) {
-        {
+        let settings = {
             let mut state = self.shared.lock().unwrap();
             let Some(name) = state.cache_settings.categories.get(index).cloned() else {
                 return;
@@ -1730,10 +1734,15 @@ impl Bridge {
             }
             let categories = settings.categories.clone();
             nova_config::custom_statuses::normalize(&categories, &mut settings.status_categories);
-            write_settings(&state.cache_settings);
-        }
+            state.cache_settings.clone()
+        };
+        // Not under the shared lock: the save waits for queued commits.
+        write_settings(&settings);
         self.apply_category_rows();
-        self.apply_library_to_ui();
+        // Card statuses and the filtered Library follow from the worker
+        // projection. A full `apply_library_to_ui` here read and decoded
+        // every title's episode list on the UI thread: seconds of frozen UI
+        // per switch press on a large library.
         self.request_progress_projection();
     }
 }
