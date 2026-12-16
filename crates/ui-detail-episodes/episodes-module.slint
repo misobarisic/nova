@@ -635,8 +635,6 @@ export component DetailEpisodesModule inherits Window {
     private property <length> swipe_y;
     private property <length> swipe_dx;
     private property <length> swipe_dy;
-    // The page waits for the direction of a drag whose press it still holds.
-    private property <bool> swipe_held: false;
     private property <duration> swipe_last;
     // Window coordinates throughout: the cards move under the finger.
     function swipe_begin(x: length, y: length) {
@@ -648,12 +646,6 @@ export component DetailEpisodesModule inherits Window {
         root.swipe_dy = 0px;
         root.swipe_last = animation-tick();
     }
-    function swipe_let_go() {
-        if root.swipe_held {
-            root.swipe_held = false;
-            DetailContent.filters_pan_released();
-        }
-    }
     function swipe_move(x: length, y: length, down: bool) {
         if !root.swipe_enabled { return; }
         let now = animation-tick();
@@ -661,11 +653,10 @@ export component DetailEpisodesModule inherits Window {
         if !down && now - root.swipe_last > 100ms {
             root.swipe_end(true);
             root.swipe_begin(x, y);
-            // One move cannot tell the direction yet, and the page may take
-            // the drag at the next one. It keeps the press meanwhile, so a
-            // scroll that is let go catches up with the finger by itself.
-            root.swipe_held = true;
-            DetailContent.filters_panned();
+            // The page keeps its pan until the drag is known to be sideways.
+            // Switching it off here, before the direction was known, dropped
+            // the page's hold on the touch: a list still coasting from a
+            // flick could then be neither stopped nor flung again.
         }
         root.swipe_last = now;
         let dx = x - root.swipe_x;
@@ -677,10 +668,11 @@ export component DetailEpisodesModule inherits Window {
                 root.swipe_sideways = true;
             } else if Math.abs(dy) > 8px || (Math.abs(dy) > 3px && Math.abs(dy) > Math.abs(dx)) {
                 root.swipe_axis = 2;
-                root.swipe_let_go();
             }
         }
-        if root.swipe_axis == 1 {
+        // Only a live sideways swipe moves the cards: a move handled after
+        // `swipe_end` (the release's last move) must not set them off again.
+        if root.swipe_axis == 1 && root.swipe_sideways {
             root.swipe_dx = dx;
             root.swipe_follow = Math.clamp(dx * 0.3, -40px, 40px);
             // Re-armed on every move: the page must not pan under the swipe.
@@ -691,8 +683,18 @@ export component DetailEpisodesModule inherits Window {
     }
     // `taken`: the gesture was cancelled (a second finger, the system).
     function swipe_end(taken: bool) {
-        root.swipe_let_go();
-        if !root.swipe_sideways { return; }
+        if !root.swipe_sideways {
+            // Cards left off-centre by a stray move ease back.
+            if root.swipe_follow != 0px {
+                swipe_guard.stop();
+                root.swipe_snap = true;
+                root.swipe_shift = root.swipe_follow;
+                root.swipe_follow = 0px;
+                swipe_settle.start();
+                swipe_settle.restart();
+            }
+            return;
+        }
         let dx = taken ? 0px : root.swipe_dx;
         let from = DetailBridge.season_combo_idx;
         let to = Math.clamp(from + (dx < -56px ? 1 : dx > 56px ? -1 : 0), 0, DetailBridge.season_cards.length - 1);
