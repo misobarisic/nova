@@ -530,6 +530,9 @@ pub(super) fn reconcile(bridge: &Bridge) {
     let (fingerprint, retry_due) = {
         let state = bridge.shared.lock().unwrap();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        // Another profile reads its own stored list, even one like this.
+        let profile = profiles::capture();
+        (&profile.id, profile.epoch).hash(&mut hasher);
         for addon in &state.installed {
             (
                 &addon.url,

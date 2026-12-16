@@ -5,7 +5,7 @@ use std::time::Instant;
 type EpisodeMemo = Option<(
     String,
     String,
-    u64,
+    library::DisplayProofStamp,
     Instant,
     Option<std::rc::Rc<Vec<Video>>>,
 )>;
@@ -13,12 +13,13 @@ type EpisodeMemo = Option<(
 thread_local! {
     /// The saved episode list behind the end menu and auto-next. They ask on
     /// every 250 ms tick; each ask was a storage read, a zstd decode and a
-    /// JSON parse. Kept per title for a short while and per metadata revision.
+    /// JSON parse. Kept per title for a short while, until an episode list is
+    /// saved (fetched, refreshed or synced) or the addons change.
     static END_EPISODES: std::cell::RefCell<EpisodeMemo> = const { std::cell::RefCell::new(None) };
 }
 
 fn cached_episodes(type_: &str, id: &str) -> Option<std::rc::Rc<Vec<Video>>> {
-    let revision = nova_providers::metadata_revision();
+    let revision = library::display_proof_stamp();
     let remembered = END_EPISODES.with(|memo| {
         memo.borrow()
             .as_ref()
