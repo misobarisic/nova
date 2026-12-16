@@ -527,7 +527,9 @@ export component LibraryPage {
     // (All first, no wrap). The grid slides in from the swiped side.
     private property <length> swipe_shift: 0px;
     private property <bool> swipe_snap: false;
-    animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
+    // `swipe_out`: the released grid finishing its way off the side.
+    private property <bool> swipe_out: false;
+    animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : root.swipe_out ? 160ms : Anim.transition_slide; easing: ease-out; }
     swipe_settle := Timer {
         interval: 16ms;
         running: false;
@@ -538,13 +540,81 @@ export component LibraryPage {
             if !root.view_loading { root.swipe_pending = false; root.swipe_shift = 0px; }
         }
     }
-    function edge_swiped(dx: length, dy: length) {
-        if Math.abs(dx) > Math.abs(dy) * 1.7 {
-            if dx < -56px { root.swipe_filter(1); } else if dx > 56px { root.swipe_filter(-1); }
+    // Pager-like category swipe (as in Mihon): the grid follows the finger
+    // 1:1; released past half its width, or flicked that way (about
+    // 400 dp/s), it goes on off that side and the neighbouring category
+    // comes in from the other; anything else springs back. Without a
+    // neighbour that way the grid only gives a little.
+    private property <bool> swipe_live: false;
+    private property <float> swipe_v: 0;
+    private property <length> swipe_vx;
+    private property <duration> swipe_vt;
+    private property <int> swipe_dir: 0;
+    // The finger's speed, px per ms (positive: rightwards).
+    function swipe_track(x: length) {
+        let t = animation-tick();
+        if root.swipe_live {
+            let dt = (t - root.swipe_vt) / 1ms;
+            if dt > 0 {
+                let v = (x - root.swipe_vx) / 1px / dt;
+                root.swipe_v = dt > 48 ? v : root.swipe_v * 0.35 + v * 0.65;
+            }
+        } else {
+            root.swipe_live = true;
+            root.swipe_v = 0;
+        }
+        root.swipe_vx = x;
+        root.swipe_vt = t;
+    }
+    pure function swipe_has(d: int) -> bool {
+        return Math.clamp(root.kb_f + d, -1, root.category_names.length - 1) != root.kb_f;
+    }
+    // Where the grid sits for a sideways travel of `dx`.
+    pure function swipe_offset(dx: length) -> length {
+        return root.swipe_has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
+    }
+    function swipe_release(dx: length) {
+        root.swipe_live = false;
+        // A finger that rested before lifting does not flick.
+        let v = animation-tick() - root.swipe_vt > 80ms ? 0 : root.swipe_v;
+        let d = dx < 0 ? 1 : -1;
+        let go = dx != 0px && root.swipe_has(d)
+            && (Math.abs(dx) > lib_scroll.width / 2 || (v * d < -0.4 && Math.abs(dx) > 16px));
+        // Hold the grid where the finger left it, then move it from there.
+        root.swipe_snap = true;
+        root.swipe_shift = root.swipe_offset(dx);
+        if go {
+            root.swipe_dir = d;
+            swipe_out_begin.restart();
+            swipe_out_begin.start();
+        } else {
+            swipe_settle.stop();
+            swipe_settle.start();
+        }
+    }
+    swipe_out_begin := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.swipe_snap = false;
+            root.swipe_out = true;
+            root.swipe_shift = -root.swipe_dir * lib_scroll.width;
+            swipe_out_done.restart();
+            swipe_out_done.start();
+        }
+    }
+    swipe_out_done := Timer {
+        interval: 160ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.swipe_out = false;
+            root.swipe_filter(root.swipe_dir);
         }
     }
     // The finger's sideways travel while a category swipe is live, from
-    // whichever handler owns it; the grid follows it a little.
+    // whichever handler owns it.
     property <length> swipe_drag_dx: lib_swipe.swiping ? lib_swipe.current-position.x - lib_swipe.pressed-position.x
         : left_edge_swipe.swiping ? left_edge_swipe.current-position.x - left_edge_swipe.pressed-position.x
         : right_edge_swipe.swiping ? right_edge_swipe.current-position.x - right_edge_swipe.pressed-position.x : 0px;
@@ -555,7 +625,8 @@ export component LibraryPage {
         root.swipe_snap = true;
         root.swipe_pending = true;
         root.results_offset = 0px;
-        root.swipe_shift = d * 48px;
+        // In from the far side, continuing the swipe.
+        root.swipe_shift = d * lib_scroll.width;
         swipe_settle.stop(); swipe_settle.start();
         if (v < 0) {
             root.library_filter_picked("");
@@ -1082,10 +1153,11 @@ export component LibraryPage {
                         enabled: !InterfaceStyle.tv && root.kb_filter_on() && !root.view_loading;
                         handle-swipe-left: true;
                         handle-swipe-right: true;
-                        swiped => {
-                            root.edge_swiped(self.current-position.x - self.pressed-position.x,
-                                self.current-position.y - self.pressed-position.y);
-                        }
+                        // The scroller already kept every drag that went
+                        // vertical first; a thumb's arc may still end steep.
+                        moved => { root.swipe_track(self.current-position.x); }
+                        swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
+                        cancelled => { root.swipe_release(0px); }
 
                         // Left align the grid like the reference, including when
                         // only one title is saved; wide screens add more columns.
@@ -1096,7 +1168,7 @@ export component LibraryPage {
                             // Follows the finger a little while swiping, then
                             // slides in from the swiped side.
                             x: (root.results_motion ? root.swipe_shift : 0px)
-                                + Math.clamp(root.swipe_drag_dx * 0.3, -40px, 40px);
+                                + root.swipe_offset(root.swipe_drag_dx);
                             width: 100%;
                             // Keep the first row's pointer hover lift inside the
                             // ScrollView's clip, just like Home's landing rails.
@@ -1772,7 +1844,9 @@ export component LibraryPage {
             enabled: lib_swipe.enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
-            swiped => { root.edge_swiped(self.current-position.x - self.pressed-position.x, self.current-position.y - self.pressed-position.y); }
+            moved => { root.swipe_track(self.current-position.x); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
+            cancelled => { root.swipe_release(0px); }
         }
         right_edge_swipe := SwipeGestureHandler {
             x: root.width - self.width;
@@ -1782,7 +1856,9 @@ export component LibraryPage {
             enabled: lib_swipe.enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
-            swiped => { root.edge_swiped(self.current-position.x - self.pressed-position.x, self.current-position.y - self.pressed-position.y); }
+            moved => { root.swipe_track(self.current-position.x); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
+            cancelled => { root.swipe_release(0px); }
         }
 
         // Left navigation rail (wide layouts only; narrow uses the bottom
