@@ -1310,6 +1310,22 @@ impl DownloadCoordinator {
         cleanup: bool,
     ) {
         use crate::download::offline::PauseReason;
+        // One file check per completed job: done before taking the lock the
+        // UI tick shares, not while holding it.
+        let completed = {
+            let state = self.inner.state();
+            state
+                .manifest
+                .jobs
+                .iter()
+                .filter(|job| job.phase == DownloadPhase::Completed)
+                .filter_map(|job| Some((job.id.clone(), job.artifact_path.clone()?)))
+                .collect::<Vec<_>>()
+        };
+        let missing = completed
+            .into_iter()
+            .filter(|(_, path)| !path.is_file())
+            .collect::<HashMap<_, _>>();
         let mut state = self.inner.state();
         let before = state.manifest.clone();
         let mut remove = HashSet::new();
@@ -1319,7 +1335,7 @@ impl DownloadCoordinator {
                 && job
                     .artifact_path
                     .as_ref()
-                    .is_none_or(|path| !path.is_file())
+                    .is_none_or(|path| missing.get(&job.id) == Some(path))
             {
                 job.phase = DownloadPhase::Failed;
                 job.error = Some("Downloaded file is missing.".into());
@@ -2800,10 +2816,66 @@ fn adopted_job(id: String, source: JobSource, path: &Path, len: u64) -> Download
     job
 }
 
+/// Manifest writes waiting for the writer thread, oldest first, and whether
+/// it runs. Callers hold the coordinator lock, which the UI tick takes about
+/// seven times; the storage write takes the global write lock, which a
+/// progress commit holds for its whole commit, so the UI waited on the
+/// commit through the download thread. Each entry is the whole manifest:
+/// adjacent writes for the same profile collapse to the newest.
+type ManifestWrites = (
+    std::collections::VecDeque<(profiles::Context, String)>,
+    bool,
+);
+static MANIFEST_WRITES: Mutex<ManifestWrites> =
+    Mutex::new((std::collections::VecDeque::new(), false));
+
 fn persist_manifest(manifest: &DownloadManifest) {
-    match manifest.to_json() {
-        Ok(raw) => crate::storage::set_str(DOWNLOADS_KEY, &raw),
-        Err(error) => eprintln!("nova downloads: could not serialize manifest: {error}"),
+    let raw = match manifest.to_json() {
+        Ok(raw) => raw,
+        Err(error) => {
+            eprintln!("nova downloads: could not serialize manifest: {error}");
+            return;
+        }
+    };
+    if cfg!(test) {
+        crate::storage::set_str(DOWNLOADS_KEY, &raw);
+        return;
+    }
+    let context = profiles::capture();
+    let mut writes = MANIFEST_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+    match writes.0.back_mut() {
+        Some((owner, pending)) if owner.id == context.id && owner.epoch == context.epoch => {
+            *pending = raw;
+        }
+        _ => writes.0.push_back((context, raw)),
+    }
+    if std::mem::replace(&mut writes.1, true) {
+        return;
+    }
+    drop(writes);
+    let spawned = std::thread::Builder::new()
+        .name("nova-manifest-save".into())
+        .spawn(write_queued_manifests);
+    if spawned.is_err() {
+        write_queued_manifests();
+    }
+}
+
+/// Store every queued manifest, oldest first (one writer keeps the order).
+fn write_queued_manifests() {
+    loop {
+        let next = {
+            let mut writes = MANIFEST_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+            match writes.0.pop_front() {
+                Some(next) => next,
+                None => {
+                    writes.1 = false;
+                    return;
+                }
+            }
+        };
+        let (context, raw) = next;
+        profiles::with_context(context, || crate::storage::set_str(DOWNLOADS_KEY, &raw));
     }
 }
 

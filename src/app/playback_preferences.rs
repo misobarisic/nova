@@ -272,7 +272,15 @@ impl Bridge {
         self.flush_playback_preferences(immediate);
     }
 
+    /// Save the pending per-title picks. The tick's save (600 ms after a
+    /// pick, mid-video) runs on a worker: `write_json` waits for every queued
+    /// commit first, and on a TV box's slow storage that held the thread
+    /// drawing the video after each audio, subtitle or speed change. Forced
+    /// saves (close, profile switch, shutdown) stay synchronous. One writer
+    /// at a time, reading the edits when it writes, so neither path can land
+    /// older picks over newer ones.
     pub(super) fn flush_playback_preferences(&self, force: bool) {
+        static SAVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let due = self
             .shared
             .lock()
@@ -282,13 +290,25 @@ impl Bridge {
         if !due || !writable_key(PREFERENCES_KEY) {
             return;
         }
-        let values = self.playback_preferences();
-        let failures = write_failures();
-        write_json(PREFERENCES_KEY, &values);
-        if failures == write_failures() {
-            let mut state = self.shared.lock().unwrap();
-            state.playback_preference_edits.clear();
-            state.playback_preference_save_at = None;
+        if force {
+            save_playback_preferences(self);
+            return;
+        }
+        if SAVING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+        // This round is underway; a pick made meanwhile sets a new time.
+        self.shared.lock().unwrap().playback_preference_save_at = None;
+        let bridge = self.clone();
+        let spawned = profiles::thread::Builder::new()
+            .name("nova-preferences-save".into())
+            .spawn(move || {
+                save_playback_preferences(&bridge);
+                SAVING.store(false, std::sync::atomic::Ordering::Release);
+            });
+        if spawned.is_err() {
+            SAVING.store(false, std::sync::atomic::Ordering::Release);
+            save_playback_preferences(self);
         }
     }
 
@@ -680,5 +700,35 @@ mod tests {
             title_preferences(&values, "series", "same").speed,
             Some(1.3)
         );
+    }
+}
+
+/// One read-merge-write of the per-title picks; any thread. Clears only the
+/// edits it wrote (a pick changed meanwhile stays pending), and on failure
+/// keeps them due for the next tick.
+fn save_playback_preferences(bridge: &Bridge) {
+    static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _writer = WRITER.lock().unwrap_or_else(|e| e.into_inner());
+    let edits = {
+        let mut state = bridge.shared.lock().unwrap();
+        if state.playback_preference_edits.is_empty() {
+            state.playback_preference_save_at = None;
+            return;
+        }
+        state.playback_preference_edits.clone()
+    };
+    let values = bridge.playback_preferences();
+    let failures = write_failures();
+    write_json(PREFERENCES_KEY, &values);
+    let mut state = bridge.shared.lock().unwrap();
+    if failures == write_failures() {
+        state
+            .playback_preference_edits
+            .retain(|key, value| edits.get(key) != Some(value));
+        if state.playback_preference_edits.is_empty() {
+            state.playback_preference_save_at = None;
+        }
+    } else if state.playback_preference_save_at.is_none() {
+        state.playback_preference_save_at = Some(std::time::Instant::now());
     }
 }

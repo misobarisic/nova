@@ -122,6 +122,9 @@ pub(super) struct SourceSubtitles {
     subtitles: Vec<SourceSubtitle>,
     headers: Vec<(String, String)>,
     files: Vec<PreparedSubtitle>,
+    /// Last (raw track list, prepared file count) → enriched list. The tick
+    /// asks up to twice per 250 ms; each was a full JSON parse and rewrite.
+    enriched: Option<(String, usize, String)>,
 }
 
 impl SourceSubtitles {
@@ -225,10 +228,24 @@ impl SourceSubtitles {
         *self = Self::default();
     }
 
-    pub(super) fn enrich(&self, source: &str, session: u64, raw: String) -> String {
+    pub(super) fn enrich(&mut self, source: &str, session: u64, raw: String) -> String {
         if self.subtitles.is_empty() || source != self.source || session != self.session {
             return raw;
         }
+        // `begin`/`clear` reset the memo with the source and session; new
+        // prepared files change the count.
+        if let Some((old, files, enriched)) = &self.enriched
+            && *old == raw
+            && *files == self.files.len()
+        {
+            return enriched.clone();
+        }
+        let enriched = self.enrich_uncached(raw.clone());
+        self.enriched = Some((raw, self.files.len(), enriched.clone()));
+        enriched
+    }
+
+    fn enrich_uncached(&self, raw: String) -> String {
         let Ok(serde_json::Value::Array(mut tracks)) = serde_json::from_str(&raw) else {
             return raw;
         };

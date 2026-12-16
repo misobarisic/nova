@@ -3166,8 +3166,18 @@ impl Bridge {
                 old.is_none_or(|old| old.subtitle_style != snapshot.subtitle_style),
                 old.is_none_or(|old| old.chapters != snapshot.chapters),
                 old.is_none_or(|old| old.bookmarks != snapshot.bookmarks),
+                // Rows or buttons that can appear or vanish: only then can
+                // the focused control be gone.
+                old.is_none_or(|old| {
+                    old.capabilities != snapshot.capabilities
+                        || old.resume_prompt != snapshot.resume_prompt
+                        || old.next_episode_token != snapshot.next_episode_token
+                        || old.queue.is_some() != snapshot.queue.is_some()
+                }),
             )
         };
+        let layout_changed =
+            changed.0 || changed.1 || changed.2 || changed.3 || changed.4 || changed.5 || changed.6;
         app.global::<crate::RemoteBridge>()
             .set_queue_active(snapshot.queue.is_some());
         app.global::<crate::RemoteBridge>()
@@ -3366,7 +3376,10 @@ impl Bridge {
         }
         state.remote_playback.snapshot = Some(snapshot);
         drop(state);
-        if app.get_remote_controls_open() {
+        // Recovering focus walks and instantiates the whole window tree. Every
+        // snapshot (four a second during playback) did it, and the phone
+        // controlling another device stuttered; only a changed layout needs it.
+        if layout_changed && app.get_remote_controls_open() {
             app.recover_back_focus();
         }
     }
@@ -3794,6 +3807,9 @@ impl Bridge {
                 .into_iter()
                 .filter_map(|h| h.join().ok())
                 .collect::<Vec<_>>();
+            // Names come from the sync store, whose lock a sync exchange holds
+            // across its database commit: read them here, not on the UI thread.
+            let names = engine.peer_names();
             let _ = crate::app::profiles::invoke_from_event_loop(move || {
                 {
                     let mut state = b.shared.lock().unwrap();
@@ -3811,7 +3827,6 @@ impl Bridge {
                 }
                 let Some(app) = b.app() else { return };
                 let allowed = current.peers();
-                let names = current.peer_names();
                 let (rows, refresh_pending) = {
                     let mut state = b.shared.lock().unwrap();
                     let r = &mut state.remote_playback;

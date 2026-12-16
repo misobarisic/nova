@@ -1730,10 +1730,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let today = today_days();
             if today != episode_day {
                 episode_day = today;
-                {
-                    let _section = perf::Timer::new("ui.refresh_library_progress_ui");
-                    tick_bridge.refresh_library_progress_ui();
-                }
+                // New/Upcoming move with the day. Prepared on the worker
+                // projection (held while a video covers the pages), not
+                // rebuilt here: that read every title's episode cache.
+                tick_bridge.request_progress_projection();
             }
             if episode_inventory_check.elapsed() >= Duration::from_secs(60) {
                 episode_inventory_check = std::time::Instant::now();

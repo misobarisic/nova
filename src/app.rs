@@ -763,6 +763,7 @@ mod addon_packages;
 mod addon_picker;
 mod android_cast;
 pub mod backdrop_blur;
+mod background_json;
 mod bookmarks;
 mod bridge;
 mod cache_gc;

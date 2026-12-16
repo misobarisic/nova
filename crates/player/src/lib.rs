@@ -1636,8 +1636,13 @@ impl State {
     /// this side is too fresh for the latest snapshot.
     fn live_values(&self) -> Option<Arc<live::Values>> {
         self.live.current().or_else(|| {
-            let mpv = self.mpv.lock().ok()?;
-            Some(Arc::new(live::Values::read(mpv.as_ref()?)))
+            let epoch = self.live.epoch();
+            let values = {
+                let mpv = self.mpv.lock().ok()?;
+                Arc::new(live::Values::read(mpv.as_ref()?))
+            };
+            self.live.offer(epoch, values.clone());
+            Some(values)
         })
     }
 
@@ -3545,7 +3550,21 @@ impl Player {
     }
 
     /// The selected mpv track ID belongs only to the currently loaded stream.
+    /// From the latest snapshot: a phone controlling this player asks four
+    /// times a second, and each answer read mpv on the UI thread mid-video.
+    /// A change from this side voids the snapshot, so a pick reads fresh.
     pub fn selected_track_id(&self, audio: bool) -> i32 {
+        self.state
+            .live_values()
+            .and_then(|live| if audio { live.aid } else { live.sid })
+            .and_then(|id| i32::try_from(id).ok())
+            .unwrap_or(-1)
+    }
+
+    /// The selected track read from mpv now, for internal steps that act on
+    /// it right away.
+    #[cfg(target_os = "android")]
+    fn selected_track_id_now(&self, audio: bool) -> i32 {
         self.state
             .mpv
             .lock()

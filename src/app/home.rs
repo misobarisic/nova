@@ -762,8 +762,7 @@ impl Bridge {
         }
         let bridge = self.clone();
         thread::spawn(move || {
-            let mut cached =
-                read_json::<HomeShowcaseCache>(HOME_SHOWCASE_CACHE_KEY).unwrap_or_default();
+            let mut cached = read_home_cache(HOME_SHOWCASE_CACHE_KEY);
             cached.update(&selected, Vec::new());
             let _ = profiles::invoke_from_event_loop(move || {
                 if bridge.home_showcase_gen.load(Ordering::Relaxed) != generation
@@ -863,8 +862,7 @@ impl Bridge {
         }
         let bridge = self.clone();
         thread::spawn(move || {
-            let mut cached =
-                read_json::<HomeShowcaseCache>(HOME_CATALOG_ROWS_CACHE_KEY).unwrap_or_default();
+            let mut cached = read_home_cache(HOME_CATALOG_ROWS_CACHE_KEY);
             cached.update_with_limit(&selected, Vec::new(), HOME_RAW_CANDIDATES_PER_CATALOG);
             let _ = profiles::invoke_from_event_loop(move || {
                 if bridge.home_catalog_rows_gen.load(Ordering::Relaxed) != generation
@@ -1000,7 +998,7 @@ impl Bridge {
         // Reusing it keeps a redb read and JSON decode off the UI thread.
         let mut cached = base.clone();
         cached.update_with_limit(&selected, batches, HOME_RAW_CANDIDATES_PER_CATALOG);
-        write_json(HOME_CATALOG_ROWS_CACHE_KEY, &cached);
+        write_home_cache(HOME_CATALOG_ROWS_CACHE_KEY, cached.clone());
         let groups = self.project_home_row_cache(&cached, &sources, &installed);
         crate::startup_trace::mark_with(
             "home.network_rows_all",
@@ -1283,10 +1281,9 @@ impl Bridge {
             }
             state.cache_settings.home_catalog_sources.clone()
         };
-        let mut cached =
-            read_json::<HomeShowcaseCache>(HOME_SHOWCASE_CACHE_KEY).unwrap_or_default();
+        let mut cached = read_home_cache(HOME_SHOWCASE_CACHE_KEY);
         cached.update(&selected, batches);
-        write_json(HOME_SHOWCASE_CACHE_KEY, &cached);
+        write_home_cache(HOME_SHOWCASE_CACHE_KEY, cached.clone());
         crate::startup_trace::mark("home.network_showcase_done");
         let previews = self.project_home_showcase_cache(&cached, &sources);
         if self.shared.lock().unwrap().home_showcase.is_empty() {
@@ -1567,15 +1564,25 @@ impl Bridge {
         if let Some(item) = item {
             // Share successful metadata with Detail/Library and keep the richer
             // Home snapshot across restarts and later sparse catalog refreshes.
+            // Three storage writes behind the persistence barrier: off the
+            // UI thread (the hero rotates every 9 s on TV Home).
             let header = meta_header_from_item(&item);
-            merge_meta_header_for(&requested.type_, &requested.id, &header);
-            if !item.videos.is_empty() {
-                write_episode_meta_cache_for(&requested.type_, &requested.id, &item);
-            }
-            let mut cached =
-                read_json::<HomeShowcaseCache>(HOME_SHOWCASE_CACHE_KEY).unwrap_or_default();
+            let mut cached = read_home_cache(HOME_SHOWCASE_CACHE_KEY);
             cached.enrich(&requested, &item.preview);
-            write_json(HOME_SHOWCASE_CACHE_KEY, &cached);
+            write_home_cache(HOME_SHOWCASE_CACHE_KEY, cached);
+            let metadata = (requested.clone(), item.clone());
+            let bridge = self.clone();
+            thread::spawn(move || {
+                let (requested, item) = metadata;
+                merge_meta_header_for(&requested.type_, &requested.id, &header);
+                if !item.videos.is_empty() {
+                    write_episode_meta_cache_for(&requested.type_, &requested.id, &item);
+                    // The watch action reads these episodes.
+                    let _ = profiles::invoke_from_event_loop(move || {
+                        bridge.refresh_home_watch_action();
+                    });
+                }
+            });
         }
         self.refresh_home_watch_action();
         self.ensure_home_showcase_art(index, generation);
@@ -4172,6 +4179,103 @@ fn new_episode_ids(
     ids.sort();
     ids.dedup();
     ids
+}
+
+/// Home's own caches (catalog rows, showcase), written off the UI thread.
+/// `write_json` first waits for every queued commit and its local sync (the
+/// persistence barrier) and then commits; Home stored up to 120 previews per
+/// catalog that way on the UI thread. One writer keeps the order; the newest
+/// value per profile and key waits here, and reads see it before storage.
+struct HomeCacheWrites {
+    pending: std::collections::VecDeque<HomeCacheWrite>,
+    next: u64,
+    running: bool,
+}
+
+type HomeCacheWrite = (u64, profiles::Context, &'static str, HomeShowcaseCache);
+
+static HOME_CACHE_WRITES: std::sync::Mutex<HomeCacheWrites> =
+    std::sync::Mutex::new(HomeCacheWrites {
+        pending: std::collections::VecDeque::new(),
+        next: 0,
+        running: false,
+    });
+
+fn same_profile(a: &profiles::Context, b: &profiles::Context) -> bool {
+    a.id == b.id && a.epoch == b.epoch
+}
+
+fn read_home_cache(key: &'static str) -> HomeShowcaseCache {
+    let context = profiles::capture();
+    let pending = HOME_CACHE_WRITES
+        .lock()
+        .unwrap()
+        .pending
+        .iter()
+        .rev()
+        .find(|(_, owner, pending, _)| *pending == key && same_profile(owner, &context))
+        .map(|(.., value)| value.clone());
+    pending.unwrap_or_else(|| read_json::<HomeShowcaseCache>(key).unwrap_or_default())
+}
+
+fn write_home_cache(key: &'static str, value: HomeShowcaseCache) {
+    if cfg!(test) {
+        write_json(key, &value);
+        return;
+    }
+    let context = profiles::capture();
+    let mut writes = HOME_CACHE_WRITES.lock().unwrap();
+    writes.next += 1;
+    let sequence = writes.next;
+    match writes
+        .pending
+        .iter_mut()
+        .find(|(_, owner, pending, _)| *pending == key && same_profile(owner, &context))
+    {
+        Some(entry) => {
+            entry.0 = sequence;
+            entry.3 = value;
+        }
+        None => writes.pending.push_back((sequence, context, key, value)),
+    }
+    if std::mem::replace(&mut writes.running, true) {
+        return;
+    }
+    drop(writes);
+    if std::thread::Builder::new()
+        .name("nova-home-cache".into())
+        .spawn(write_home_caches)
+        .is_err()
+    {
+        write_home_caches();
+    }
+}
+
+fn write_home_caches() {
+    loop {
+        let front = {
+            let mut writes = HOME_CACHE_WRITES.lock().unwrap();
+            let front = writes.pending.front().cloned();
+            if front.is_none() {
+                writes.running = false;
+            }
+            front
+        };
+        let Some((sequence, context, key, value)) = front else {
+            return;
+        };
+        profiles::with_context(context, || write_json(key, &value));
+        // Readers saw the pending value until now; a replaced one stays
+        // queued (with a new sequence) for the next pass.
+        let mut writes = HOME_CACHE_WRITES.lock().unwrap();
+        if writes
+            .pending
+            .front()
+            .is_some_and(|(seen, ..)| *seen == sequence)
+        {
+            writes.pending.pop_front();
+        }
+    }
 }
 
 #[cfg(test)]

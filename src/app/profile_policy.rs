@@ -131,6 +131,12 @@ impl TitlePolicySnapshot {
     pub(super) fn capture(owner: &profiles::ProfileStore) -> Result<Self, String> {
         #[cfg(test)]
         SNAPSHOT_CAPTURES.with(|count| count.set(count.get() + 1));
+        // The default profile has no policy: answer before the write lock.
+        // Every progress commit holds that lock for its whole commit, and
+        // Home, Watch queue and Downloads capture this on the UI thread.
+        if !owner.is_scoped() {
+            return Self::capture_from(false, || unreachable!(), || unreachable!());
+        }
         // Scoped writers, sync publication and deletion use the same serial
         // boundary, so policy and library cannot come from different writes.
         // Release it before filtering, cache reads or UI publication.

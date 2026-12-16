@@ -30,6 +30,62 @@ pub(super) fn successor<'a>(
     today: i64,
 ) -> Option<&'a Video> {
     let policy = nova_config::progress::active_progress_policy(series_id);
+    // The footer, the banner and the end menu ask this on every 250 ms tick;
+    // each answer grouped and sorted the whole episode list under the shared
+    // lock. Same list (address and length), episode, day and policy: reuse.
+    let key = SuccessorKey {
+        series: series_id.to_owned(),
+        current: current.to_owned(),
+        today,
+        videos: (videos.as_ptr() as usize, videos.len()),
+        policy: policy.clone(),
+    };
+    let remembered = SUCCESSOR.with(|memo| {
+        memo.borrow()
+            .as_ref()
+            .filter(|(old, _)| *old == key)
+            .map(|(_, found)| found.clone())
+    });
+    if let Some(found) = remembered {
+        // The id check covers a list rebuilt in the same allocation.
+        return match found {
+            Some((index, id)) => videos.get(index).filter(|v| v.id == id),
+            None => None,
+        };
+    }
+    let next = successor_uncached(videos, current, today, &policy);
+    let found = next.map(|next| {
+        let index = videos
+            .iter()
+            .position(|v| std::ptr::eq(v, next))
+            .unwrap_or_default();
+        (index, next.id.clone())
+    });
+    SUCCESSOR.with(|memo| *memo.borrow_mut() = Some((key, found)));
+    next
+}
+
+#[derive(PartialEq)]
+struct SuccessorKey {
+    series: String,
+    current: String,
+    today: i64,
+    videos: (usize, usize),
+    policy: nova_config::progress::ProgressPolicy,
+}
+
+type SuccessorMemo = Option<(SuccessorKey, Option<(usize, String)>)>;
+
+thread_local! {
+    static SUCCESSOR: std::cell::RefCell<SuccessorMemo> = const { std::cell::RefCell::new(None) };
+}
+
+fn successor_uncached<'a>(
+    videos: &'a [Video],
+    current: &str,
+    today: i64,
+    policy: &nova_config::progress::ProgressPolicy,
+) -> Option<&'a Video> {
     // Absolute-numbered episodes (no season) form their own bucket after the
     // numbered seasons, so such shows still get a successor.
     let mut unseasoned: Vec<&Video> = videos.iter().filter(|v| v.season.is_none()).collect();

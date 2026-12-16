@@ -2,6 +2,50 @@
 use super::*;
 use std::time::Instant;
 
+type EpisodeMemo = Option<(
+    String,
+    String,
+    u64,
+    Instant,
+    Option<std::rc::Rc<Vec<Video>>>,
+)>;
+
+thread_local! {
+    /// The saved episode list behind the end menu and auto-next. They ask on
+    /// every 250 ms tick; each ask was a storage read, a zstd decode and a
+    /// JSON parse. Kept per title for a short while and per metadata revision.
+    static END_EPISODES: std::cell::RefCell<EpisodeMemo> = const { std::cell::RefCell::new(None) };
+}
+
+fn cached_episodes(type_: &str, id: &str) -> Option<std::rc::Rc<Vec<Video>>> {
+    let revision = nova_providers::metadata_revision();
+    let remembered = END_EPISODES.with(|memo| {
+        memo.borrow()
+            .as_ref()
+            .filter(|(kind, title, seen, at, _)| {
+                kind == type_
+                    && title == id
+                    && *seen == revision
+                    && at.elapsed() < std::time::Duration::from_secs(30)
+            })
+            .map(|(.., videos)| videos.clone())
+    });
+    if let Some(videos) = remembered.filter(|_| !cfg!(test)) {
+        return videos;
+    }
+    let videos = read_episodes_cache_for(type_, id).map(std::rc::Rc::new);
+    END_EPISODES.with(|memo| {
+        *memo.borrow_mut() = Some((
+            type_.to_owned(),
+            id.to_owned(),
+            revision,
+            Instant::now(),
+            videos.clone(),
+        ))
+    });
+    videos
+}
+
 const MENU_DELAY: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,7 +251,7 @@ impl Bridge {
                 .can_play_locally()
     }
 
-    fn playback_end_videos(&self, context: &Context) -> Vec<Video> {
+    fn playback_end_videos(&self, context: &Context) -> std::rc::Rc<Vec<Video>> {
         let current = self
             .shared
             .lock()
@@ -220,9 +264,10 @@ impl Bridge {
             .map(|modal| modal.videos.clone());
         current
             .filter(|videos| !videos.is_empty())
-            .or_else(|| read_episodes_cache_for(&context.session.type_, &context.session.title))
+            .map(std::rc::Rc::new)
+            .or_else(|| cached_episodes(&context.session.type_, &context.session.title))
             .unwrap_or_else(|| {
-                if self.remote_receiver_playback() {
+                std::rc::Rc::new(if self.remote_receiver_playback() {
                     self.shared
                         .lock()
                         .unwrap()
@@ -231,13 +276,30 @@ impl Bridge {
                         .clone()
                 } else {
                     Vec::new()
-                }
+                })
             })
     }
 
     fn playback_end_next_video(&self, context: &Context) -> Option<Video> {
         if context.session.type_ == "movie" {
             return None;
+        }
+        // Asked every tick: read the open title in place, not a copy of it.
+        {
+            let state = self.shared.lock().unwrap();
+            if let Some(modal) = state.modal_item.as_ref().filter(|modal| {
+                modal.id == context.session.title
+                    && modal.type_ == context.session.type_
+                    && !modal.videos.is_empty()
+            }) {
+                return next_episode::successor(
+                    &context.session.title,
+                    &modal.videos,
+                    &context.session.episode,
+                    today_days(),
+                )
+                .cloned();
+            }
         }
         next_episode::successor(
             &context.session.title,
@@ -395,14 +457,19 @@ impl Bridge {
     }
 
     fn playback_end_next_video_unlocked(&self, context: &Context, state: &Shared) -> Option<Video> {
-        let videos = state
-            .modal_item
-            .as_ref()
-            .filter(|m| m.id == context.session.title && m.type_ == context.session.type_)
-            .map(|m| m.videos.clone())
-            .filter(|videos| !videos.is_empty())
-            .or_else(|| read_episodes_cache_for(&context.session.type_, &context.session.title))
-            .or_else(|| {
+        if let Some(modal) = state.modal_item.as_ref().filter(|m| {
+            m.id == context.session.title
+                && m.type_ == context.session.type_
+                && !m.videos.is_empty()
+        }) {
+            return automatic_successor(
+                &context.session.title,
+                &modal.videos,
+                &context.session.episode,
+            );
+        }
+        let videos =
+            cached_episodes(&context.session.type_, &context.session.title).or_else(|| {
                 // Remote starts may carry the controller's inventory only.
                 state
                     .playback_intent
@@ -410,6 +477,7 @@ impl Bridge {
                     .is_some_and(|intent| intent.detached)
                     .then(|| state.remote_playback.receiver_videos.clone())
                     .filter(|videos| !videos.is_empty())
+                    .map(std::rc::Rc::new)
             })?;
         // Automatic playback needs positive release evidence; the explicit
         // source picker remains available for dateless provider episodes.
@@ -637,7 +705,7 @@ impl Bridge {
             };
             // Use the playing title's confirmed episode mapping. Browsing a
             // different title cannot retarget the lookup or its aliases.
-            let lookup = lookup_context.lookup(videos);
+            let lookup = lookup_context.lookup(std::rc::Rc::unwrap_or_clone(videos));
             let modal = state
                 .modal_item
                 .as_ref()
@@ -832,7 +900,7 @@ impl Bridge {
                 return;
             };
             modal.seasons = ordered_seasons(&videos);
-            modal.videos = videos;
+            modal.videos = std::rc::Rc::unwrap_or_clone(videos);
             modal.request_id = automatic.next.id.clone();
             state.playback = Some(PlaybackTarget {
                 series_id: context.session.title,
@@ -1016,7 +1084,7 @@ impl Bridge {
                 return;
             };
             modal.seasons = ordered_seasons(&videos);
-            modal.videos = videos;
+            modal.videos = std::rc::Rc::unwrap_or_clone(videos);
             let Some(target) = state.playback.as_mut().filter(|target| {
                 target.session == context.session.playback
                     && target.series_id == context.session.title

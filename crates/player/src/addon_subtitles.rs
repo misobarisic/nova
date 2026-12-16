@@ -196,7 +196,7 @@ fn automatic_online_choice(
 impl Player {
     #[cfg(target_os = "android")]
     pub(super) fn arm_online_subtitle_restore(&self) {
-        let selected = self.selected_track_id(false);
+        let selected = self.selected_track_id_now(false);
         let secondary = self
             .state
             .mpv

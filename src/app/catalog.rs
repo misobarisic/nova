@@ -1875,49 +1875,66 @@ impl Bridge {
         };
         // Detail or another metadata request may publish while this slower
         // background fetch is in flight. Keep that newer inventory intact.
-        let baseline = storage::get_str(&episodes_key(&job.type_, &job.id));
+        // The episode list is read, compared and written on workers: each
+        // was a full read (zstd, JSON) or a write behind the persistence
+        // barrier on the UI thread, once per saved title.
         let bridge = self.clone();
-        net::fetch_bytes(url, move |result| {
-            let item = result
-                .ok()
-                .and_then(|bytes| Addon::parse_meta(&bytes).ok().flatten())
-                .filter(|item| meta_matches_request(item, &job.type_, &job.id));
-            // Publication is UI-thread/profile gated: old profile completions
-            // cannot mutate replacement Shared state or its caches. Validate
-            // the source generation/inventory again after the HTTP/broker work.
-            let _ = profiles::invoke_from_event_loop(move || {
-                let current = {
-                    let state = bridge.shared.lock().unwrap();
-                    metadata_owners(&state) == owners
-                        && revision == nova_providers::metadata_revision()
-                        && storage::get_str(&episodes_key(&job.type_, &job.id)) == baseline
-                        && state.entries.iter().any(|entry| {
-                            entry.id == job.id
-                                && entry.type_ == job.type_
-                                && entry.allows_episode_refresh(release_reminders::subscribed(
-                                    &profiles::ProfileStore::capture(),
-                                    &entry.type_,
-                                    &entry.id,
-                                ))
-                        })
-                };
-                if !current {
-                    bridge.finish_saved_episode_refresh(&job, false);
-                    bridge.run_saved_episode_refresh(work, owners, revision);
-                    return;
-                }
-                if item
-                    .as_ref()
-                    .is_some_and(|item| bridge.cache_background_meta(&job.type_, &job.id, item) > 0)
-                {
-                    bridge.finish_saved_episode_refresh(&job, true);
-                    bridge.request_progress_projection();
-                } else {
-                    // A failed/empty source must not replace the known episode
-                    // list; try the next accepting addon within the same slot.
-                    work.push_front(job);
-                }
-                bridge.run_saved_episode_refresh(work, owners, revision);
+        thread::spawn(move || {
+            let baseline = storage::get_str(&episodes_key(&job.type_, &job.id));
+            net::fetch_bytes(url, move |result| {
+                let item = result
+                    .ok()
+                    .and_then(|bytes| Addon::parse_meta(&bytes).ok().flatten())
+                    .filter(|item| meta_matches_request(item, &job.type_, &job.id));
+                // Publication is UI-thread/profile gated: old profile completions
+                // cannot mutate replacement Shared state or its caches. Validate
+                // the source generation/inventory again after the HTTP/broker work.
+                let _ = profiles::invoke_from_event_loop(move || {
+                    let current = {
+                        let state = bridge.shared.lock().unwrap();
+                        metadata_owners(&state) == owners
+                            && revision == nova_providers::metadata_revision()
+                            && state.entries.iter().any(|entry| {
+                                entry.id == job.id
+                                    && entry.type_ == job.type_
+                                    && entry.allows_episode_refresh(release_reminders::subscribed(
+                                        &profiles::ProfileStore::capture(),
+                                        &entry.type_,
+                                        &entry.id,
+                                    ))
+                            })
+                    };
+                    if !current {
+                        bridge.finish_saved_episode_refresh(&job, false);
+                        bridge.run_saved_episode_refresh(work, owners, revision);
+                        return;
+                    }
+                    let Some(item) = item else {
+                        // A failed/empty source must not replace the known episode
+                        // list; try the next accepting addon within the same slot.
+                        work.push_front(job);
+                        bridge.run_saved_episode_refresh(work, owners, revision);
+                        return;
+                    };
+                    let worker = bridge.clone();
+                    thread::spawn(move || {
+                        let unchanged =
+                            storage::get_str(&episodes_key(&job.type_, &job.id)) == baseline;
+                        let cached = unchanged
+                            && worker.cache_background_meta(&job.type_, &job.id, &item) > 0;
+                        let _ = profiles::invoke_from_event_loop(move || {
+                            if !unchanged {
+                                worker.finish_saved_episode_refresh(&job, false);
+                            } else if cached {
+                                worker.finish_saved_episode_refresh(&job, true);
+                                worker.request_progress_projection();
+                            } else {
+                                work.push_front(job);
+                            }
+                            worker.run_saved_episode_refresh(work, owners, revision);
+                        });
+                    });
+                });
             });
         });
     }
@@ -3546,7 +3563,7 @@ impl Bridge {
         };
         let mut history = read_search_history();
         remember_search_entry(&mut history, entry);
-        write_json("discover:search_history:v2", &history);
+        background_json::write("discover:search_history:v2", &history);
         self.apply_search_history(&history);
     }
 
@@ -3571,7 +3588,7 @@ impl Bridge {
     pub(super) fn clear_search_history(&self) {
         let history = Vec::<SearchHistoryEntry>::new();
         // An explicit empty v2 list prevents legacy entries reappearing.
-        write_json("discover:search_history:v2", &history);
+        background_json::write("discover:search_history:v2", &history);
         write_json("discover:search_history", &Vec::<String>::new());
         self.apply_search_history(&history);
     }
@@ -3585,14 +3602,14 @@ impl Bridge {
             return;
         }
         history.remove(index);
-        write_json("discover:search_history:v2", &history);
+        background_json::write("discover:search_history:v2", &history);
         self.apply_search_history(&history);
     }
 
     pub(super) fn remove_search_history_item(&self, query: &str) {
         let mut history = read_search_history();
         history.retain(|entry| entry.query != query);
-        write_json("discover:search_history:v2", &history);
+        background_json::write("discover:search_history:v2", &history);
         self.apply_search_history(&history);
     }
 
@@ -4103,7 +4120,7 @@ fn restore_search_context(
 
 fn read_search_history() -> Vec<SearchHistoryEntry> {
     normalize_search_history(
-        read_json::<Vec<SearchHistoryEntry>>("discover:search_history:v2"),
+        background_json::read::<Vec<SearchHistoryEntry>>("discover:search_history:v2"),
         || read_json::<Vec<String>>("discover:search_history").unwrap_or_default(),
     )
 }
@@ -5406,7 +5423,7 @@ impl SearchProjectionProcessor {
             let mut history = read_search_history();
             remember_search_entry(&mut history, request.history_entry.clone());
             if current() {
-                write_json("discover:search_history:v2", &history);
+                background_json::write("discover:search_history:v2", &history);
                 Some(history)
             } else {
                 None

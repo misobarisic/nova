@@ -916,25 +916,56 @@ impl Bridge {
         };
         self.refresh_watch_action();
         // Fast path: if this item's episode list was fetched before, show the
-        // cached version instantly while the background refresh below runs.
-        let had_cache = if let Some(cached) = read_episodes_cache_for(&modal_type, &id)
-            .filter(|videos| !ordered_seasons(videos).is_empty())
-        {
-            let still_open = {
-                let state = self.shared.lock().unwrap();
-                state
+        // cached version while the background refresh below runs. Reading it
+        // (storage, zstd, JSON; megabytes for long shows) held the OK press
+        // that opened Detail; it is read on a worker and shown from there.
+        if cfg!(test) {
+            let cached = read_episodes_cache_for(&modal_type, &id);
+            self.prepare_episodes_with(id, modal_type, open_token, cached);
+            return;
+        }
+        let bridge = self.clone();
+        thread::spawn(move || {
+            let cached = read_episodes_cache_for(&modal_type, &id);
+            let _ = profiles::invoke_from_event_loop(move || {
+                let current = bridge
+                    .shared
+                    .lock()
+                    .unwrap()
                     .modal_item
                     .as_ref()
-                    .map(|m| m.id == id)
-                    .unwrap_or(false)
+                    .is_some_and(|m| m.id == id && Arc::ptr_eq(&m.open_token, &open_token));
+                if current {
+                    bridge.prepare_episodes_with(id, modal_type, open_token, cached);
+                }
+            });
+        });
+    }
+
+    fn prepare_episodes_with(
+        &self,
+        id: String,
+        modal_type: String,
+        open_token: Arc<()>,
+        cached: Option<Vec<Video>>,
+    ) {
+        let had_cache =
+            if let Some(cached) = cached.filter(|videos| !ordered_seasons(videos).is_empty()) {
+                let still_open = {
+                    let state = self.shared.lock().unwrap();
+                    state
+                        .modal_item
+                        .as_ref()
+                        .map(|m| m.id == id)
+                        .unwrap_or(false)
+                };
+                if still_open {
+                    self.show_episode_picker(id.clone(), cached);
+                }
+                true
+            } else {
+                false
             };
-            if still_open {
-                self.show_episode_picker(id.clone(), cached);
-            }
-            true
-        } else {
-            false
-        };
 
         let candidates: Vec<Installed> = {
             let state = self.shared.lock().unwrap();

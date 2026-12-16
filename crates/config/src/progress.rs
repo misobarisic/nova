@@ -11,7 +11,7 @@ pub struct TitleProgress {
     pub excluded_seasons: BTreeSet<u32>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProgressPolicy {
     pub include_specials: bool,
     pub title: TitleProgress,

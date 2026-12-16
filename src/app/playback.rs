@@ -2688,37 +2688,47 @@ impl Bridge {
         let Some(engine) = crate::torrent::engine() else {
             return;
         };
-        if let Some((source, duration, stalled, rate)) = self.player.ram_torrent_telemetry() {
-            engine.note_playback(&source, duration, stalled, rate);
+        let telemetry = self.player.ram_torrent_telemetry();
+        let started = app.get_playback_started();
+        // librqbit's stats take the torrent's main lock, which every peer
+        // connection also takes to write. With many peers on a slow TV box
+        // the 250 ms tick, on the thread that draws the video, waited for
+        // them. Ask on a worker, one at a time, and post only the status line.
+        #[cfg(test)]
+        {
+            let status = torrent_progress_work(&self.player, &engine, &hash, telemetry, started);
+            if let Some(status) = status {
+                app.set_player_status(SharedString::from(&status));
+            }
         }
-        let stats = engine.stats(&hash);
-        if stats.ram_limit_bytes > 0 {
-            self.player.note_ram_torrent_progress(stats.received_bytes);
+        #[cfg(not(test))]
+        {
+            static RUNNING: std::sync::atomic::AtomicBool =
+                std::sync::atomic::AtomicBool::new(false);
+            if RUNNING.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let bridge = self.clone();
+            let spawned = profiles::thread::Builder::new()
+                .name("nova-torrent-stats".into())
+                .spawn(move || {
+                    let status =
+                        torrent_progress_work(&bridge.player, &engine, &hash, telemetry, started);
+                    RUNNING.store(false, Ordering::Release);
+                    let Some(status) = status else { return };
+                    let _ = profiles::invoke_from_event_loop(move || {
+                        let Some(app) = bridge.app() else { return };
+                        let still_this = bridge.shared.lock().unwrap().active_torrent.as_deref()
+                            == Some(hash.as_str());
+                        if still_this && app.get_player_open() && !app.get_playback_started() {
+                            app.set_player_status(SharedString::from(&status));
+                        }
+                    });
+                });
+            if spawned.is_err() {
+                RUNNING.store(false, Ordering::Release);
+            }
         }
-        if app.get_playback_started() {
-            return;
-        }
-        if stats.ram_limit_bytes > 0 {
-            app.set_player_status(SharedString::from(&text::torrent_ram_buffer(
-                stats.ram_used_bytes,
-                stats.ram_limit_bytes,
-                stats.down_bps,
-                stats.peers,
-            )));
-            return;
-        }
-        // Before any peer connects there is nothing useful to show; keep the
-        // player's own "Loading stream…" line instead of "↓ 0 B/s · 0 peers".
-        if stats.peers == 0 && stats.down_bps == 0 && stats.progress <= 0.0 {
-            return;
-        }
-        app.set_player_status(SharedString::from(&format!(
-            "{} ↓ {}/s · {} · {:.0}%",
-            text::tr("Connecting…"),
-            format_rate(stats.down_bps),
-            text::peers(stats.peers),
-            stats.progress * 100.0,
-        )));
     }
 
     /// Poll the player overlay props (called right after the 250 ms player
@@ -3003,10 +3013,10 @@ impl Bridge {
                 let map = state.progress.clone();
                 drop(state);
                 if paused || newly_watched {
-                    write_progress_map(&map);
+                    persistence::write_progress_owned(map);
                     persistence::request_local_sync();
                 } else {
-                    nova_sync::playback_checkpoint(|| write_progress_map(&map));
+                    nova_sync::playback_checkpoint(|| persistence::write_progress_owned(map));
                 }
             }
             laps.lap("write");
@@ -3015,7 +3025,9 @@ impl Bridge {
             if newly_watched {
                 self.auto_delete_watched_downloads(&target.series_id, &[target.episode_id.clone()]);
             }
-            if ui_refresh {
+            // The watched flip rebuilds Library badges (an episode-cache read
+            // per title) mid-video; behind the picture it waits for the pages.
+            if ui_refresh && !self.hold_page_refresh(true) {
                 self.refresh_progress_ui();
             }
         } else {
@@ -3061,7 +3073,7 @@ impl Bridge {
                     }
                     let map = state.progress.clone();
                     drop(state);
-                    write_progress_map(&map);
+                    persistence::write_progress_owned(map);
                 }
             }
             persistence::request_local_sync();
@@ -5155,4 +5167,45 @@ mod cast_observation_tests {
         assert_eq!(expected.last_pos, 42.);
         assert!(state.progress.is_empty());
     }
+}
+
+/// The engine half of the torrent tick; any thread. Returns the player
+/// status line to show while the stream is still starting.
+fn torrent_progress_work(
+    player: &crate::player::Player,
+    engine: &crate::torrent::TorrentEngine,
+    hash: &str,
+    telemetry: Option<(String, f64, bool, f64)>,
+    started: bool,
+) -> Option<String> {
+    if let Some((source, duration, stalled, rate)) = telemetry {
+        engine.note_playback(&source, duration, stalled, rate);
+    }
+    let stats = engine.stats(hash);
+    if stats.ram_limit_bytes > 0 {
+        player.note_ram_torrent_progress(stats.received_bytes);
+    }
+    if started {
+        return None;
+    }
+    if stats.ram_limit_bytes > 0 {
+        return Some(text::torrent_ram_buffer(
+            stats.ram_used_bytes,
+            stats.ram_limit_bytes,
+            stats.down_bps,
+            stats.peers,
+        ));
+    }
+    // Before any peer connects there is nothing useful to show; keep the
+    // player's own "Loading stream…" line instead of "↓ 0 B/s · 0 peers".
+    if stats.peers == 0 && stats.down_bps == 0 && stats.progress <= 0.0 {
+        return None;
+    }
+    Some(format!(
+        "{} ↓ {}/s · {} · {:.0}%",
+        text::tr("Connecting…"),
+        format_rate(stats.down_bps),
+        text::peers(stats.peers),
+        stats.progress * 100.0,
+    ))
 }

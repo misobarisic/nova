@@ -517,7 +517,51 @@ pub(super) fn remove(bridge: &Bridge, url: &str) {
     publish(bridge);
 }
 
+/// The 2 s sync timer's pass. Unchanged input skips it: each pass read and
+/// parsed the stored addon list twice plus the known ids, and re-registered
+/// every package, on the UI thread, every 2 s. Changes arrive through the
+/// in-memory state hashed here (projections call `reconcile_after_projection`
+/// themselves); a due fetch retry and a full pass every minute still run.
 pub(super) fn reconcile(bridge: &Bridge) {
+    use std::hash::{Hash, Hasher};
+    use std::sync::Mutex;
+    static LAST: Mutex<Option<(u64, std::time::Instant)>> = Mutex::new(None);
+    let now = std::time::Instant::now();
+    let (fingerprint, retry_due) = {
+        let state = bridge.shared.lock().unwrap();
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for addon in &state.installed {
+            (
+                &addon.url,
+                addon.enabled,
+                addon.available,
+                addon.configure_ok,
+            )
+                .hash(&mut hasher);
+        }
+        for (id, descriptor) in &state.package_descriptors {
+            (id, &descriptor.sha256).hash(&mut hasher);
+        }
+        let mut loaded: Vec<_> = state.loaded_packages.keys().collect();
+        loaded.sort();
+        loaded.hash(&mut hasher);
+        let mut fetching: Vec<_> = state.package_fetches.keys().collect();
+        fetching.sort();
+        fetching.hash(&mut hasher);
+        let retry_due = state.package_retry_at.values().any(|at| *at <= now);
+        (hasher.finish(), retry_due)
+    };
+    {
+        let mut last = LAST.lock().unwrap();
+        if !retry_due
+            && last.is_some_and(|(seen, at)| {
+                seen == fingerprint && now.duration_since(at) < std::time::Duration::from_secs(60)
+            })
+        {
+            return;
+        }
+        *last = Some((fingerprint, now));
+    }
     reconcile_inner(bridge, true);
 }
 pub(super) fn reconcile_after_projection(bridge: &Bridge) {

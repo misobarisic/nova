@@ -458,10 +458,13 @@ impl Queue {
         Ok(Reservation(Some(reserved)))
     }
 
+    #[cfg(test)]
     fn enqueue(&self, snapshot: Snapshot) -> Result<bool, String> {
         // Allocate immutable ownership before taking the queue lock. Worker
         // attempts and pending readers retain handles, never copy this payload.
-        let snapshot = Arc::new(snapshot);
+        self.enqueue_shared(Arc::new(snapshot))
+    }
+    fn enqueue_shared(&self, snapshot: Arc<Snapshot>) -> Result<bool, String> {
         let owner = profiles::ProfileStore::capture();
         let reserved = RESERVATIONS.with(|slots| {
             slots
@@ -912,6 +915,10 @@ pub(super) fn running() -> bool {
     ACTIVE.lock().unwrap().is_some()
 }
 fn enqueue(snapshot: Snapshot) -> Result<bool, String> {
+    enqueue_shared(Arc::new(snapshot))
+}
+/// [`enqueue`] for a caller that still reads the payload after queuing it.
+fn enqueue_shared(snapshot: Arc<Snapshot>) -> Result<bool, String> {
     if !profiles::authoritative_edits_allowed() {
         return Err("Profile reload in progress; edit not accepted".into());
     }
@@ -922,7 +929,7 @@ fn enqueue(snapshot: Snapshot) -> Result<bool, String> {
     let Some(queue) = queue else {
         return Ok(false);
     };
-    if queue.enqueue(snapshot)? {
+    if queue.enqueue_shared(snapshot)? {
         Ok(true)
     } else {
         Err("persistence worker closing; edit not accepted".into())
@@ -1039,13 +1046,22 @@ pub(super) fn write_library(entries: &[LibraryEntry]) {
     }
 }
 pub(super) fn write_progress(map: &HashMap<String, EpisodeProgress>) {
+    write_progress_owned(map.clone());
+}
+/// Takes the map by value: the playback save copies it out of the shared
+/// state once and the queue keeps that copy (it was copied twice per save).
+pub(super) fn write_progress_owned(map: HashMap<String, EpisodeProgress>) {
     progress_projection::invalidate();
     let tag = projection_tag(EPISODE_PROGRESS_KEY);
-    match enqueue(Snapshot::Progress(
-        map.clone(),
+    let snapshot = Arc::new(Snapshot::Progress(
+        map,
         nova_sync::is_playback_checkpoint(),
         tag,
-    )) {
+    ));
+    let Snapshot::Progress(map, _, _) = snapshot.as_ref() else {
+        unreachable!()
+    };
+    match enqueue_shared(snapshot.clone()) {
         Ok(true) => unified_search::progress_admitted(&profiles::ProfileStore::capture(), map),
         Ok(false) => write_json(EPISODE_PROGRESS_KEY, map),
         Err(error) => {

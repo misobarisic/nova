@@ -40,6 +40,9 @@ pub(crate) struct Values {
     pub eof: bool,
     pub volume: f64,
     pub mute: bool,
+    /// Selected audio and subtitle track ids (`None`: off or nothing loaded).
+    pub aid: Option<i64>,
+    pub sid: Option<i64>,
     pub speed: Option<f64>,
     /// mpv's `track-list` as JSON.
     pub tracks: Option<String>,
@@ -78,6 +81,8 @@ impl Values {
             eof: mpv.get_property("eof-reached").unwrap_or(false),
             volume: mpv.get_property("volume").unwrap_or(100.0),
             mute: mpv.get_property("mute").unwrap_or(false),
+            aid: mpv.get_property("aid").ok(),
+            sid: mpv.get_property("sid").ok(),
             speed: mpv.get_property("speed").ok(),
             tracks: mpv.get_property("track-list").ok(),
             canvas: canvas(mpv),
@@ -195,6 +200,25 @@ impl Live {
         self.worker.lock().unwrap().as_ref()?;
         let slot = self.shared.slot.lock().unwrap();
         slot.values.as_ref().map(|values| values.canvas)
+    }
+
+    /// The change count a direct read starts under, for [`Live::offer`].
+    pub(crate) fn epoch(&self) -> u64 {
+        self.shared.slot.lock().unwrap().epoch
+    }
+
+    /// Keep a direct read begun after the last change as the latest snapshot.
+    /// After a seek or pause about nine callers in one tick each read all of
+    /// mpv again on the UI thread until the worker caught up; now the first
+    /// read serves the rest. A change since the read began voids it.
+    pub(crate) fn offer(&self, epoch: u64, values: Arc<Values>) {
+        if self.worker.lock().unwrap().is_none() {
+            return;
+        }
+        let mut slot = self.shared.slot.lock().unwrap();
+        if slot.epoch == epoch && slot.values.is_none() {
+            slot.values = Some(values);
+        }
     }
 
     /// Playback was just changed from this side. Call after the change.

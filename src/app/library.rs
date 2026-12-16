@@ -743,7 +743,9 @@ impl Bridge {
                 },
             );
             write_json(VIEWING_ACTIVITY_KEY, &activity);
-            self.refresh_library_progress_ui();
+            // Home and the badges follow from the worker projection; the
+            // synchronous rebuild read every title's episode cache here.
+            self.request_progress_projection();
             return;
         }
         let statuses = nova_config::active_status_set();
@@ -794,7 +796,7 @@ impl Bridge {
         if changed {
             self.persist_library();
             self.apply_library_to_ui();
-            self.refresh_library_progress_ui();
+            self.request_progress_projection();
         }
     }
 
@@ -1732,7 +1734,7 @@ impl Bridge {
         }
         self.apply_category_rows();
         self.apply_library_to_ui();
-        self.refresh_library_progress_ui();
+        self.request_progress_projection();
     }
 }
 

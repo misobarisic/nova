@@ -397,6 +397,10 @@ pub(super) fn snapshot(bridge: &Bridge, current: impl Fn() -> bool) -> Option<Sh
 static DEFERRED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Until when a next-episode handoff holds page rebuilds back.
+/// Page rebuilds owed from while the video covered the pages
+/// (`hold_page_refresh`): the episode rows and progress, and the Library.
+static OWED_ROWS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static OWED_LIBRARY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SUCCESSOR_UNTIL: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
 /// Hold Home, Library and Smart Offline rebuilds from a next-episode close
@@ -433,8 +437,31 @@ impl Bridge {
 
     /// Run the projection that playback held back, once the video pauses or
     /// closes. Called from the UI tick.
+    /// Library and Home rebuilds a sync batch or a watched flip asked for
+    /// while the video covered the pages. Returns whether they wait.
+    pub(super) fn hold_page_refresh(&self, library: bool) -> bool {
+        use std::sync::atomic::Ordering;
+        if !self.pages_held() {
+            return false;
+        }
+        OWED_ROWS.store(true, Ordering::Relaxed);
+        if library {
+            OWED_LIBRARY.store(true, Ordering::Relaxed);
+        }
+        true
+    }
+
     pub(super) fn resume_progress_projection(&self) {
         use std::sync::atomic::Ordering;
+        // Owed page rebuilds land once, on the first tick the pages show.
+        if OWED_ROWS.load(Ordering::Relaxed) && !self.pages_held() {
+            OWED_ROWS.store(false, Ordering::Relaxed);
+            if OWED_LIBRARY.swap(false, Ordering::Relaxed) {
+                self.apply_library_to_ui();
+            }
+            self.apply_episode_rows();
+            self.refresh_library_progress_ui();
+        }
         if DEFERRED.load(Ordering::Relaxed)
             && !self.pages_held()
             && DEFERRED.swap(false, Ordering::Relaxed)

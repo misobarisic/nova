@@ -5572,19 +5572,24 @@ impl Bridge {
             .filter(|row| row.owner == input.owner)
             .map(|row| row.base.as_str())
             .collect();
-        if active.contains(DOMAIN_LIBRARY) {
-            self.apply_library_to_ui();
-        }
-        if active.contains(DOMAIN_LIBRARY)
+        let pages = active.contains(DOMAIN_LIBRARY)
             || active.contains(DOMAIN_PROGRESS)
-            || active.contains(DOMAIN_CONTINUE_HIDDEN)
-        {
+            || active.contains(DOMAIN_CONTINUE_HIDDEN);
+        // Behind a playing video these rebuilds (every library title's
+        // episode cache read and parsed, all Home rows replaced) stalled the
+        // thread that draws it; they run once the pages show again.
+        if pages && !self.hold_page_refresh(active.contains(DOMAIN_LIBRARY)) {
+            if active.contains(DOMAIN_LIBRARY) {
+                self.apply_library_to_ui();
+            }
             self.apply_episode_rows();
             self.refresh_library_progress_ui();
         }
         for base in active {
             match base {
-                release_reminders::DOMAIN => self.reconcile_release_reminders(),
+                // Deliver in the background; rebuild the reminder panel (a
+                // full library parse) only while the Calendar shows it.
+                release_reminders::DOMAIN => self.reconcile_release_reminders_periodic(),
                 watch_queue::ITEMS | watch_queue::ORDER | watch_queue::CURSOR => {
                     self.shared.lock().unwrap().watch_queue.entries = None;
                     self.refresh_watch_queue();
