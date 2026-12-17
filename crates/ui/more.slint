@@ -5,6 +5,8 @@ import { ProfilesPage } from "profiles.slint";
 import { ViewingJournalPage } from "viewing-journal.slint";
 import { WatchQueuePage } from "watch-queue.slint";
 import { BookmarksPage } from "bookmarks.slint";
+import { BackupPanel } from "backup.slint";
+import { LogsPanel } from "logs.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { BottomNav } from "bottomnav.slint";
@@ -18,30 +20,77 @@ import { IndexRow, IndexGroupLabel, IndexGroup, IndexTile, IndexValue } from "mo
 // layouts (`two_pane`) it is a fixed-width column beside the section AppWindow
 // mounts to its right; the right side stays blank until something is picked.
 // On narrow layouts the index is the whole page and a picked entry slides in
-// over it. Local destinations (Profiles, Stats, Watch queue, Bookmarks) are
-// hosted here; Settings sections, About, Sync, Devices and Watch party are
-// routed through AppWindow.
+// over it. Local destinations (Profiles, Stats, Watch queue, Bookmarks, and
+// Data and Logs when picked here) are hosted here; Settings sections, About,
+// Sync, Devices and Watch party are routed through AppWindow.
 export component MorePage inherits Rectangle {
     // Called after publication only while AppWindow retains baseline focus.
-    public function focus_shell() { if root.active { if BookmarksBridge.open { bookmarks_page.focus_shell(); } else if JournalBridge.open { journal_page.focus_shell(); } else if QueueBridge.open { queue_page.focus_shell(); } else if root.profiles_open { profiles_page.focus_shell(); } else if root.landing-active { nav_scope.focus(); } } }
+    public function focus_shell() { if root.active { if root.data_live { root.data_focus += 1; } else if root.logs_live { root.logs_focus += 1; } else if BookmarksBridge.open { bookmarks_page.focus_shell(); } else if JournalBridge.open { journal_page.focus_shell(); } else if QueueBridge.open { queue_page.focus_shell(); } else if root.profiles_open { profiles_page.focus_shell(); } else if root.landing-active { nav_scope.focus(); } } }
 
     private property <bool> bookmarks_open: BookmarksBridge.open;
     changed bookmarks_open => {
         root.update_bookmarks_transition();
-        if root.bookmarks_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.opened(); }
+        if root.bookmarks_open { JournalBridge.open = false; QueueBridge.open = false; root.close_tools(); BookmarksBridge.opened(); }
         entry_focus.start();
     }
     private property <bool> journal_open: JournalBridge.open;
     private property <bool> queue_open: QueueBridge.open;
     changed journal_open => {
         root.update_journal_transition();
-        if root.journal_open { BookmarksBridge.open = false; QueueBridge.open = false; JournalBridge.opened(); }
+        if root.journal_open { BookmarksBridge.open = false; QueueBridge.open = false; root.close_tools(); JournalBridge.opened(); }
         entry_focus.start();
     }
     changed queue_open => {
         root.update_queue_transition();
-        if root.queue_open { BookmarksBridge.open = false; JournalBridge.open = false; QueueBridge.opened(); }
+        if root.queue_open { BookmarksBridge.open = false; JournalBridge.open = false; root.close_tools(); QueueBridge.opened(); }
         entry_focus.start();
+    }
+    // Data and Logs (Settings' tools) picked from this index open here as
+    // More pages, in the pane beside the wide index or over the phone's
+    // index, with the same push motion and the row selected. `*_open` is
+    // set before asking the bridge (the PIN gate may still refuse, or open
+    // it later); a page shows while its bridge is open too. AppWindow keeps
+    // its own mounts for Data and Logs opened from Settings.
+    in-out property <bool> data_open: false;
+    in-out property <bool> logs_open: false;
+    in property <int> backup_focus_request;
+    in property <int> logs_focus_request;
+    private property <int> data_focus;
+    private property <int> logs_focus;
+    private property <bool> data_live: root.data_open && BackupBridge.open;
+    private property <bool> logs_live: root.logs_open && LogsBridge.open;
+    private property <float> data-slide: 0.0;
+    animate data-slide { duration: root.profile-motion ? Anim.transition_slide : 0ms; easing: ease-out; }
+    private property <float> data-alpha: 0.0;
+    animate data-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
+    private property <float> logs-slide: 0.0;
+    animate logs-slide { duration: root.profile-motion ? Anim.transition_slide : 0ms; easing: ease-out; }
+    private property <float> logs-alpha: 0.0;
+    animate logs-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
+    function update_tools_transition() {
+        root.data-slide = root.data_live ? 1.0 : 0.0;
+        root.data-alpha = root.data_live ? 1.0 : 0.0;
+        root.logs-slide = root.logs_live ? 1.0 : 0.0;
+        root.logs-alpha = root.logs_live ? 1.0 : 0.0;
+    }
+    changed data_live => {
+        root.update_tools_transition();
+        if root.data_live { root.selected = root.dest_stable(15); root.logs_open = false; JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; }
+        else if !BackupBridge.open { root.data_open = false; if root.selected == root.dest_stable(15) { root.selected = ""; } }
+        entry_focus.start();
+    }
+    changed logs_live => {
+        root.update_tools_transition();
+        if root.logs_live { root.selected = root.dest_stable(19); root.data_open = false; JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; }
+        else if !LogsBridge.open { root.logs_open = false; if root.selected == root.dest_stable(19) { root.selected = ""; } }
+        entry_focus.start();
+    }
+    // Another More page or section was picked: leave Data or Logs first.
+    function close_tools() {
+        if root.data_live { BackupBridge.closed(); }
+        if root.logs_live { LogsBridge.closed(); }
+        root.data_open = false;
+        root.logs_open = false;
     }
     in-out property <bool> profiles_open;
     in property <bool> profiles_require_selection;
@@ -78,9 +127,9 @@ export component MorePage inherits Rectangle {
         root.bookmarks-slide = root.bookmarks_open ? 1.0 : 0.0;
         root.bookmarks-alpha = root.bookmarks_open ? 1.0 : 0.0;
     }
-    private property <bool> local-open: root.profiles_open || root.journal_open || root.queue_open || root.bookmarks_open;
-    private property <float> local-slide: Math.max(root.profile-slide, root.journal-slide, root.queue-slide, root.bookmarks-slide);
-    private property <float> local-alpha: Math.max(root.profile-alpha, root.journal-alpha, root.queue-alpha, root.bookmarks-alpha);
+    private property <bool> local-open: root.profiles_open || root.journal_open || root.queue_open || root.bookmarks_open || root.data_live || root.logs_live;
+    private property <float> local-slide: Math.max(root.profile-slide, root.journal-slide, root.queue-slide, root.bookmarks-slide, root.data-slide, root.logs-slide);
+    private property <float> local-alpha: Math.max(root.profile-alpha, root.journal-alpha, root.queue-alpha, root.bookmarks-alpha, root.data-alpha, root.logs-alpha);
     // The index column never leaves on wide layouts, so it is only gated by
     // local input ownership there; narrow layouts also wait for the push.
     private property <bool> landing-active: root.active && !root.profiles_require_selection && !root.local-open
@@ -95,12 +144,14 @@ export component MorePage inherits Rectangle {
     init => {
         root.update_profile_transition(); root.update_journal_transition();
         root.update_queue_transition(); root.update_bookmarks_transition();
+        root.update_tools_transition();
     }
-    changed profiles_open => { root.update_profile_transition(); }
+    changed profiles_open => { root.update_profile_transition(); if root.profiles_open { root.close_tools(); } }
     changed profile-motion => {
         if !root.profile-motion {
             root.update_profile_transition(); root.update_journal_transition();
             root.update_queue_transition(); root.update_bookmarks_transition();
+            root.update_tools_transition();
         }
     }
     in property <length> safe-top;
@@ -376,19 +427,25 @@ export component MorePage inherits Rectangle {
 
     // ---- Destination activation ----------------------------------------
     function open_profiles() { root.choice = 2; root.kb_zone = 1; root.selected = "more:profiles"; root.profiles_open = true; }
-    function open_sync() { root.choice = 3; root.kb_zone = 1; root.selected = "more:sync"; root.sync_picked(); }
-    function open_devices() { root.choice = 4; root.kb_zone = 1; root.selected = "more:devices"; RemoteBridge.devices_open = true; RemoteBridge.device_refresh(); }
-    function open_party() { root.choice = 5; root.kb_zone = 1; root.selected = "more:party"; PartyBridge.page_open = true; }
-    function open_about() { root.choice = 7; root.kb_zone = 1; root.selected = "more:about"; root.about_picked(); }
+    function open_sync() { root.close_tools(); root.choice = 3; root.kb_zone = 1; root.selected = "more:sync"; root.sync_picked(); }
+    function open_devices() { root.close_tools(); root.choice = 4; root.kb_zone = 1; root.selected = "more:devices"; RemoteBridge.devices_open = true; RemoteBridge.device_refresh(); }
+    function open_party() { root.close_tools(); root.choice = 5; root.kb_zone = 1; root.selected = "more:party"; PartyBridge.page_open = true; }
+    function open_about() { root.close_tools(); root.choice = 7; root.kb_zone = 1; root.selected = "more:about"; root.about_picked(); }
     function open_journal() { root.choice = 8; root.kb_zone = 1; root.selected = "more:journal"; JournalBridge.open = true; }
     function open_queue() { root.choice = 9; root.kb_zone = 1; root.selected = "more:queue"; QueueBridge.open = true; }
     function open_bookmarks() { root.choice = 10; root.kb_zone = 1; root.selected = "more:bookmarks"; BookmarksBridge.open = true; }
     function open_destination(id: int) {
         root.choice = 100 + id; root.kb_zone = 1;
-        // Data opens the backup sheet rather than a page, as in Settings.
-        if id == 15 { BackupBridge.opened(); return; }
-        // Logs opens its own page over the index too.
-        if id == 19 { LogsBridge.opened(); return; }
+        // Data and Logs open here as More pages (see `data_open`).
+        if id == 15 || id == 19 {
+            if (id == 15 && root.data_live) || (id == 19 && root.logs_live) { return; }
+            root.close_tools();
+            if id == 15 { root.data_open = true; } else { root.logs_open = true; }
+            // The row is selected once the page opens (see `data_live`).
+            if id == 15 { BackupBridge.opened(); } else { LogsBridge.opened(); }
+            return;
+        }
+        root.close_tools();
         root.selected = root.dest_stable(id);
         // Index-only rows open their section at one row.
         IndexValue.request_reveal(id);
@@ -816,7 +873,7 @@ export component MorePage inherits Rectangle {
                     }
                     if root.dest_avail(19): IndexRow {
                         destination-id: root.dest_stable(19); icon-kind: 19; title: root.dest_row_title(19); trailing: root.dest_trailing(19); chevron: !root.split; dense: root.split;
-                        interactive: root.index_live; focused: root.kb_active && root.kb_zone == 1 && root.choice == 119; reveal-request: root.reveal_request;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(19); focused: root.kb_active && root.kb_zone == 1 && root.choice == 119; reveal-request: root.reveal_request;
                         picked => { root.open_destination(19); }
                         reveal(y, h) => { root.reveal_abs(y, h); }
                     }
@@ -894,6 +951,30 @@ export component MorePage inherits Rectangle {
         safe-left: root.pane_safe_left;
         safe-right: root.safe-right;
         back => { BookmarksBridge.open = false; root.selected = ""; entry_focus.start(); }
+    }
+    data_page := BackupPanel {
+        visible: !root.profiles_require_selection && (root.data_live || (root.profile-motion && (root.data-slide > 0.0 || root.data-alpha > 0.0)));
+        x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.data-slide) : 0px);
+        opacity: root.profile-motion ? root.data-alpha : 1.0;
+        active: root.active && root.data_live && !root.profiles_require_selection;
+        focus-request: root.backup_focus_request + root.data_focus;
+        width: root.pane_width; height: 100%;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        safe-left: root.pane_safe_left;
+        safe-right: root.safe-right;
+    }
+    logs_page := LogsPanel {
+        visible: !root.profiles_require_selection && (root.logs_live || (root.profile-motion && (root.logs-slide > 0.0 || root.logs-alpha > 0.0)));
+        x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.logs-slide) : 0px);
+        opacity: root.profile-motion ? root.logs-alpha : 1.0;
+        active: root.active && root.logs_live && !root.profiles_require_selection;
+        focus-request: root.logs_focus_request + root.logs_focus;
+        width: root.pane_width; height: 100%;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        safe-left: root.pane_safe_left;
+        safe-right: root.safe-right;
     }
     if !root.narrow && !root.external_navigation && !root.profiles_require_selection: SideNav {
         viewport-width: root.nav-viewport-width;

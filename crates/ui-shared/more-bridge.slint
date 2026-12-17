@@ -72,4 +72,10 @@ export global MoreBridge {
     in-out property <bool> two_pane;
     in-out property <bool> peer_open;
     in-out property <string> selected;
+    // Data and Logs picked from the More index open as More pages (see
+    // more.slint); AppWindow keeps its own mounts for Settings' rows.
+    in-out property <bool> data_open;
+    in-out property <bool> logs_open;
+    in-out property <int> backup_focus_request;
+    in-out property <int> logs_focus_request;
 }

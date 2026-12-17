@@ -947,6 +947,15 @@ export component AppWindow inherits Window {
     // the compiled shell. Keep the outgoing surface until push/pop completes.
     private property <bool> backup_open: BackupBridge.open;
     private property <bool> backup_visual_retained: false;
+    // Data and Logs picked from the More index are More pages (more.slint):
+    // these mounts then stay away, and only Settings' rows use them.
+    private property <bool> backup_in_more: MoreBridge.data_open && (root.more_open || root.more_index_beside);
+    private property <bool> logs_in_more: MoreBridge.logs_open && (root.more_open || root.more_index_beside);
+    private property <bool> more_tool_open: MoreBridge.data_open || MoreBridge.logs_open;
+    // Picked beside a mounted section: bring More's own pane back for it.
+    changed more_tool_open => { if root.more_tool_open && !root.more_open { root.more_index_return(); } }
+    changed backup_focus_request => { MoreBridge.backup_focus_request = root.backup_focus_request; }
+    changed logs_focus_request => { MoreBridge.logs_focus_request = root.logs_focus_request; }
     private property <bool> backup_motion: Anim.enabled && Anim.transitions;
     private property <float> backup_slide: 0.0;
     animate backup_slide { duration: root.backup_motion ? Anim.transition_slide : 0ms; easing: ease-out; }
@@ -962,6 +971,7 @@ export component AppWindow inherits Window {
     }
     changed backup_open => {
         backup_entry_tick.stop(); backup_exit_tick.stop();
+        if root.backup_open && root.backup_in_more { return; }
         if root.backup_open {
             root.backup_visual_retained = true;
             if root.backup_motion { backup_entry_tick.start(); }
@@ -1421,7 +1431,23 @@ export component AppWindow inherits Window {
     // More owns transient navigation state while its children share stationary chrome.
     in-out property <bool> more_open: false;
     changed more_open => {
-        if !root.more_open { JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false; }
+        if !root.more_open {
+            JournalBridge.open = false; QueueBridge.open = false; BookmarksBridge.open = false;
+            // Leaving More leaves its Data and Logs pages too. A running
+            // backup refuses to close: it carries on in the Settings mount.
+            if MoreBridge.data_open {
+                if BackupBridge.open { BackupBridge.closed(); }
+                MoreBridge.data_open = false;
+                if BackupBridge.open {
+                    root.backup_visual_retained = true;
+                    root.backup_slide = 1.0; root.backup_alpha = 1.0;
+                }
+            }
+            if MoreBridge.logs_open {
+                if LogsBridge.open { LogsBridge.closed(); }
+                MoreBridge.logs_open = false;
+            }
+        }
         else if root.tv_profiles_pending && !root.profiles_require_selection { root.show_tv_profiles(); }
     }
     in-out property <bool> bookmarks_open <=> BookmarksBridge.open;
@@ -3314,7 +3340,7 @@ export component AppWindow inherits Window {
     }
     // Phone bar over More and over Downloads, which the redesign made a bar
     // tab: opened from the bar (not as a More subpage) it keeps the bar.
-    if !root.profiles_require_selection && (root.more_open || root.more_return_pending || root.downloads_bar_tab) && !root.journal_open && !root.watch_queue_open && !root.bookmarks_open && root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_return_pending) && !root.remote_controls_open && (!root.remote_devices_open || root.more_return_pending) && !root.modal_visible: family_bottom_nav := BottomNav {
+    if !root.profiles_require_selection && (root.more_open || root.more_return_pending || root.downloads_bar_tab) && !root.journal_open && !root.watch_queue_open && !root.bookmarks_open && !(root.backup_in_more && BackupBridge.open) && !(root.logs_in_more && LogsBridge.open) && root.narrow_ui && !root.player_open && (!root.party_page_open || root.more_return_pending) && !root.remote_controls_open && (!root.remote_devices_open || root.more_return_pending) && !root.modal_visible: family_bottom_nav := BottomNav {
         y: root.height - self.height; width: root.width;
         active: root.downloads_bar_tab && !root.more_open && !root.more_return_pending ? 5 : 3; kb_zone: root.more_focus_zone; kb_nav: root.more_open || root.more_return_pending ? root.more_nav_index : root.family_nav_index; kb_active <=> root.kb_active;
         safe-bottom: root.ui-inset-bottom; safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
@@ -3521,7 +3547,7 @@ export component AppWindow inherits Window {
         safe-left: root.ui-inset-left;
         safe-right: root.ui-inset-right;
     }
-    if root.backup_open || root.backup_visual_retained: backup_host := Rectangle {
+    if (root.backup_open || root.backup_visual_retained) && !root.backup_in_more: backup_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
         // Input still covers the whole window (the rail and index must not
         // act on the page below mid-flow); a click outside the pane leaves
@@ -3546,7 +3572,7 @@ export component AppWindow inherits Window {
             safe-left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left; safe-right: root.ui-inset-right;
         }
     }
-    if LogsBridge.open: logs_host := Rectangle {
+    if LogsBridge.open && !root.logs_in_more: logs_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
         TouchArea {
             width: 100%; height: 100%;
