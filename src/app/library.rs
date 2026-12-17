@@ -2056,6 +2056,9 @@ pub(super) struct ViewState(Arc<Mutex<PendingView>>);
 struct PendingView {
     generation: u64,
     view: super::progress_projection::View,
+    /// The category pills' filter values, in order (`library_category_names`):
+    /// which categories neighbour the shown one for the swipe pages.
+    names: Vec<String>,
     running: bool,
     cached: Option<CachedView>,
 }
@@ -2103,7 +2106,70 @@ struct ViewIndex {
     groups: LibraryDisplayGroups,
 }
 
+/// Cards drawn for a neighbouring category beside the swiped grid: enough
+/// for a screenful on a wide window.
+const LIBRARY_PAGE_PREVIEW: usize = 40;
+/// Posters fetched per page when they are not decoded yet: a phone's first
+/// screenful. The rest arrive once the category is shown.
+const LIBRARY_PAGE_FETCH: usize = 15;
+
+fn library_media_card(snapshot: LibraryCardSnapshot, poster: Option<Image>) -> MediaCard {
+    let is_loaded = poster.is_some();
+    MediaCard {
+        id: snapshot.id.into(),
+        title: snapshot.title.into(),
+        year: snapshot.year.into(),
+        poster_path: snapshot.poster_url.into(),
+        poster: poster.unwrap_or_default(),
+        is_loaded,
+        badge: snapshot.badge.into(),
+        badge_long: snapshot.badge_long.into(),
+        status: text::tr(&snapshot.status).into(),
+        status_key: snapshot.status.as_str().into(),
+        activity_action: snapshot.activity_action,
+        media_type: text::tr(if snapshot.is_movie { "Movie" } else { "TV" }).into(),
+        watched_count: snapshot.watched_count,
+        episode_count: snapshot.episode_count,
+        watched: snapshot.watched,
+    }
+}
+
 impl CachedView {
+    /// The first cards of the categories either side of `view`'s, in pill
+    /// order (All first, no wrap), for the Library's swipe pages. Smart
+    /// collections have no swipe, and so no pages.
+    pub(super) fn neighbours(
+        &self,
+        view: &super::progress_projection::View,
+        names: &[String],
+    ) -> (Vec<LibraryCardSnapshot>, Vec<LibraryCardSnapshot>) {
+        if view.smart.is_some() {
+            return Default::default();
+        }
+        let index = if view.filter.is_empty() {
+            -1
+        } else if let Some(index) = names.iter().position(|name| *name == view.filter) {
+            index as i64
+        } else {
+            return Default::default();
+        };
+        let page = |at: i64| {
+            if at < -1 || at >= names.len() as i64 {
+                return Vec::new();
+            }
+            let mut neighbour = view.clone();
+            neighbour.filter = if at < 0 {
+                String::new()
+            } else {
+                names[at as usize].clone()
+            };
+            let mut cards = self.select(&neighbour);
+            cards.truncate(LIBRARY_PAGE_PREVIEW);
+            cards
+        };
+        (page(index - 1), page(index + 1))
+    }
+
     pub(super) fn select(
         &self,
         view: &super::progress_projection::View,
@@ -2593,11 +2659,21 @@ impl Bridge {
         if loading && let Some(app) = self.app() {
             app.set_library_view_loading(true);
         }
+        let names = self
+            .app()
+            .map(|app| {
+                app.get_library_category_names()
+                    .iter()
+                    .map(|name| name.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         let owner = self.shared.lock().unwrap().library_view.clone();
         {
             let mut pending = owner.0.lock().unwrap();
             pending.generation = pending.generation.wrapping_add(1);
             pending.view = view;
+            pending.names = names;
             if pending.running {
                 return;
             }
@@ -2611,9 +2687,13 @@ impl Bridge {
                     owner.0.lock().unwrap().running = false;
                     return;
                 }
-                let (generation, view) = {
+                let (generation, view, names) = {
                     let pending = owner.0.lock().unwrap();
-                    (pending.generation, pending.view.clone())
+                    (
+                        pending.generation,
+                        pending.view.clone(),
+                        pending.names.clone(),
+                    )
                 };
                 let modal = bridge
                     .shared
@@ -2673,6 +2753,7 @@ impl Bridge {
                     }
                 }
                 let cards = cached.select(&view);
+                let (prev, next) = cached.neighbours(&view, &names);
                 let counts = cached.counts(&view);
                 let callback_owner = owner.clone();
                 let queued = profiles::invoke_from_event_loop(move || {
@@ -2697,6 +2778,7 @@ impl Bridge {
                         return;
                     }
                     bridge.publish_progress_cards(cards);
+                    bridge.publish_library_neighbours(prev, next);
                     if let Some(app) = bridge.app() {
                         app.set_library_view_loading(false);
                         publish_library_counts(&app, &counts);
@@ -2806,6 +2888,98 @@ impl Bridge {
 
     /// Publish prepared values in place whenever the visible identities remain
     /// the same. A newly matching automatic filter retains artwork by URL.
+    /// The Library's swipe pages: the first cards of the categories either
+    /// side of the shown one. Posters come from rows already showing them or
+    /// the decoded cache; missing ones are fetched for the rows a page shows.
+    pub(super) fn publish_library_neighbours(
+        &self,
+        prev: Vec<LibraryCardSnapshot>,
+        next: Vec<LibraryCardSnapshot>,
+    ) {
+        let Some(app) = self.app() else { return };
+        let ui = app.global::<crate::LibraryBridge>();
+        let shown: HashMap<_, _> = app
+            .get_library()
+            .iter()
+            .chain(ui.get_library_prev().iter())
+            .chain(ui.get_library_next().iter())
+            .filter(|card| card.is_loaded)
+            .map(|card| {
+                (
+                    (card.id.to_string(), card.poster_path.to_string()),
+                    card.poster,
+                )
+            })
+            .collect();
+        let page = |cards: Vec<LibraryCardSnapshot>| -> Vec<MediaCard> {
+            cards
+                .into_iter()
+                .map(|snapshot| {
+                    let poster = shown
+                        .get(&(snapshot.id.clone(), snapshot.poster_url.clone()))
+                        .cloned()
+                        .or_else(|| {
+                            (!snapshot.poster_url.is_empty())
+                                .then(|| {
+                                    decoded_cache_get(&image_cache_key(
+                                        &snapshot.poster_url,
+                                        ImageUse::Fixed(Some(DISPLAY_POSTER_SIDE)),
+                                    ))
+                                })
+                                .flatten()
+                                .map(Image::from_rgba8)
+                        });
+                    library_media_card(snapshot, poster)
+                })
+                .collect()
+        };
+        let prev = page(prev);
+        let next = page(next);
+        let missing = |cards: &[MediaCard]| {
+            cards
+                .iter()
+                .enumerate()
+                .filter(|(_, card)| !card.is_loaded && !card.poster_path.is_empty())
+                .map(|(index, card)| (index, card.id.to_string(), card.poster_path.to_string()))
+                .take(LIBRARY_PAGE_FETCH)
+                .collect::<Vec<_>>()
+        };
+        let fetch = [(false, missing(&prev)), (true, missing(&next))];
+        ui.set_library_prev(Rc::new(VecModel::from(prev)).into());
+        ui.set_library_next(Rc::new(VecModel::from(next)).into());
+        for (is_next, rows) in fetch {
+            for (index, id, url) in rows {
+                let bridge = self.clone();
+                let image_revision = image_settings_revision();
+                net::fetch_image(url.clone(), Some(DISPLAY_POSTER_SIDE), move |pixels| {
+                    let Some(pixels) = pixels else { return };
+                    let _ = crate::app::profiles::invoke_from_event_loop(move || {
+                        let Some(app) = bridge.app() else { return };
+                        if image_settings_revision() != image_revision {
+                            return;
+                        }
+                        let ui = app.global::<crate::LibraryBridge>();
+                        let model = if is_next {
+                            ui.get_library_next()
+                        } else {
+                            ui.get_library_prev()
+                        };
+                        // The pages may have been replaced meanwhile.
+                        if let Some(mut card) = model.row_data(index)
+                            && card.id.as_str() == id
+                            && card.poster_path.as_str() == url
+                            && !card.is_loaded
+                        {
+                            card.poster = Image::from_rgba8(pixels);
+                            card.is_loaded = true;
+                            model.set_row_data(index, card);
+                        }
+                    });
+                });
+            }
+        }
+    }
+
     pub(super) fn publish_progress_cards(&self, cards: Vec<LibraryCardSnapshot>) {
         self.refresh_unified_search_library();
         let Some(app) = self.app() else { return };
@@ -2833,8 +3007,13 @@ impl Bridge {
             self.dispatch_library_posters();
             return;
         }
+        // The neighbouring swipe pages count too: a swiped-to category's
+        // grid takes over from its page with the posters that page showed.
+        let ui = app.global::<crate::LibraryBridge>();
         let artwork: HashMap<_, _> = model
             .iter()
+            .chain(ui.get_library_prev().iter())
+            .chain(ui.get_library_next().iter())
             .filter(|card| card.is_loaded)
             .map(|card| {
                 (

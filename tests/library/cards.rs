@@ -9,7 +9,13 @@ fn settle() {
     }
 }
 fn elements(app: &nova::AppWindow, id: &str) -> Vec<ElementHandle> {
-    ElementHandle::find_by_element_id(app, &format!("LibraryPage::{id}")).collect()
+    // A card's poster, status, progress and caption live in its face component.
+    ElementHandle::find_by_element_id(app, &format!("LibraryPage::{id}"))
+        .chain(ElementHandle::find_by_element_id(
+            app,
+            &format!("LibraryCardFace::{id}"),
+        ))
+        .collect()
 }
 fn click(_app: &nova::AppWindow, item: ElementHandle) {
     item.mock_single_click(slint::platform::PointerEventButton::Left);

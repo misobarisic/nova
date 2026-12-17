@@ -643,6 +643,10 @@ export component DetailEpisodesModule inherits Window {
     private property <float> swipe_v: 0;
     private property <length> swipe_vx;
     private property <duration> swipe_vt;
+    // When the swipe took the drag: a small flick gives only a move or two,
+    // too few for a speed, so short swipes use their average.
+    private property <length> swipe_x0;
+    private property <duration> swipe_t0;
     private property <int> swipe_dir: 0;
     pure function swipe_has(d: int) -> bool {
         let to = DetailBridge.season_combo_idx + d;
@@ -721,6 +725,8 @@ export component DetailEpisodesModule inherits Window {
                 root.swipe_v = 0;
                 root.swipe_vx = x;
                 root.swipe_vt = now;
+                root.swipe_x0 = x;
+                root.swipe_t0 = now;
             } else if Math.abs(dy) > 8px || (Math.abs(dy) > 3px && Math.abs(dy) > Math.abs(dx)) {
                 root.swipe_axis = 2;
             }
@@ -758,11 +764,18 @@ export component DetailEpisodesModule inherits Window {
             return;
         }
         let dx = taken ? 0px : root.swipe_dx;
+        let now = animation-tick();
         // A finger that rested before lifting does not flick.
-        let v = animation-tick() - root.swipe_vt > 80ms ? 0 : root.swipe_v;
+        let recent = now - root.swipe_vt > 80ms ? 0 : root.swipe_v;
+        let span = (now - root.swipe_t0) / 1ms;
+        let average = span > 0 && span < 200 ? (root.swipe_x + dx - root.swipe_x0) / 1px / span : 0;
+        let v = Math.abs(average) > Math.abs(recent) ? average : recent;
         let d = dx < 0 ? 1 : -1;
+        // Past half the width; or flicked that way, however short, as in
+        // Mihon (about 250 dp/s); or a quick swipe a speed alone can miss.
         let go = dx != 0px && root.swipe_has(d)
-            && (Math.abs(dx) > root.width / 2 || (v * d < -0.4 && Math.abs(dx) > 16px));
+            && (Math.abs(dx) > root.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
+                || (span < 300 && Math.abs(dx) > 20px));
         swipe_guard.stop();
         // Hold the cards where the finger left them, then move them from there.
         root.swipe_snap = true;

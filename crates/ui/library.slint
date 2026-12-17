@@ -24,6 +24,216 @@ import { SearchField } from "searchfield.slint";
 import { LibraryFilterChip } from "filter-chip.slint";
 export { LibraryFilterChip }
 
+// One Library card's face: poster, status, progress and caption. The grid
+// wraps it with touch, menus and focus; the neighbouring categories beside a
+// category swipe (see `pager`) draw the same face, so the page that slides in
+// is the page that stays.
+component LibraryCardFace inherits Rectangle {
+    in property <MediaCard> card;
+    in property <bool> list_view;
+    in property <length> item-width;
+    in property <bool> card_facts;
+    // The category shown: a card does not repeat it as its status.
+    in property <string> filter-category;
+    in property <bool> lifted;
+    in property <bool> tv-focused;
+    width: 100%;
+    height: 100%;
+    // Grid posters carry no card chrome (Cinema); list rows keep the card.
+    background: root.list_view || InterfaceStyle.tv ? Theme.current.card : transparent;
+    border-radius: Theme.card_corner_radius;
+    // Phones and desktop focus with the shared outside ring (below); TV scales with its ring.
+    border-width: root.list_view || InterfaceStyle.tv ? 1px : 0px;
+    border-color: Theme.current.border_card;
+    transform-scale: root.tv-focused ? TvFocus.card-scale : 1.0;
+    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
+    clip: true;
+    y: root.lifted ? -6px : 0px;
+    animate y { duration: Anim.hover_lift; easing: ease-in-out; }
+
+    library_poster := Rectangle {
+        x: 1px; y: 1px;
+        width: root.list_view ? 92px : parent.width - 2px;
+        height: root.list_view ? parent.height - 2px : root.item-width * 3 / 2;
+        border-radius: Math.max(0px, Theme.card_corner_radius - 1px);
+        clip: true;
+        background: Theme.current.home_artwork_placeholder;
+        if root.card.is_loaded: Image {
+            source: root.card.poster;
+            image-fit: cover;
+            width: 100%; height: 100%;
+        }
+        // Unloaded art: a plain surface with a hairline.
+        if !root.card.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
+        // Artwork fades into the caption, leaving the
+        // progress rail readable over a dark surface.
+        if !root.list_view: Rectangle {
+            y: parent.height - 70px;
+            height: 70px;
+            background: @linear-gradient(180deg, transparent, root.list_view || InterfaceStyle.tv ? Theme.current.card : #000000b0);
+        }
+    }
+
+    // The shared quiet pill (dark fill, colour dot); TV keeps the fill.
+    // A grid already filtered by this status says it once in
+    // the selected chip; repeating it on every poster is noise.
+    // Bucket names and `status_key` share the stored English value.
+    // A category never repeats its own name on its cards; New's filter key
+    // is a builtin id rather than the status name.
+    if root.card.status != "" && root.card.status_key != root.filter-category
+        && !(root.card.status_key == "New episodes" && root.filter-category == "builtin:new_episodes"): library_status := NvStatusPill {
+        // Category colors must not depend on translated captions.
+        // Anything outside the built-in buckets is a user status.
+        status: root.card.status_key == "Watching" ? 0 : root.card.status_key == "Completed" ? 1
+            : root.card.status_key == "Plan to Watch" ? 2 : root.card.status_key == "On Hold" ? 3
+            : root.card.status_key == "Dropped" ? 4 : 5;
+        label: root.card.status;
+        // Narrow posters swap the longest captions for short
+        // forms instead of eliding them to "Pla…".
+        short-label: root.card.status_key == "Plan to Watch" ? @tr("Planned")
+            : root.card.status_key == "New episodes" ? @tr("New")
+            : root.card.status_key == "Completed" ? @tr("Done") : "";
+        x: root.list_view ? 104px : 8px;
+        y: root.list_view ? 10px : 8px;
+        // Nothing shares the poster's top edge: the pill may span it.
+        max-width-cap: root.list_view ? parent.width - 152px : parent.width - 16px;
+    }
+
+    if root.card.watched_count > 0 && root.card.episode_count > 0: library_progress := HorizontalLayout {
+        x: root.list_view ? 104px : 9px;
+        y: root.list_view ? parent.height - 26px : root.item-width * 3 / 2 - 25px;
+        width: parent.width - self.x - 9px;
+        height: 18px;
+        spacing: root.item-width > 100px ? 8px : 4px;
+        // The layout top-aligns fixed-height children, so
+        // center the rail inside a full-height slot.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 1px;
+            height: 100%;
+            library_progress_track := Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: 100%;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.current.progress_track_overlay;
+                library_progress_fill := Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width * Math.min(1, root.card.watched_count * 1.0 / root.card.episode_count);
+                    height: 100%;
+                    border-radius: 3px;
+                    background: Theme.current.progress_fill;
+                }
+            }
+        }
+        library_episode_count := Text {
+            text: root.card.watched_count + " / " + root.card.episode_count;
+            min-width: 0px;
+            max-width: parent.width * 0.65;
+            overflow: elide;
+            color: Theme.current.text_primary;
+            font-size: InterfaceStyle.tv ? 20px : 12px;
+            vertical-alignment: center;
+        }
+    }
+
+    library_caption := VerticalLayout {
+        x: root.list_view ? 104px : 9px;
+        y: root.list_view ? 42px : root.item-width * 3 / 2 + 6px;
+        width: parent.width - self.x - 9px;
+        height: InterfaceStyle.tv ? (root.list_view ? 96px : 72px) : (root.list_view ? 62px : 42px);
+        spacing: 4px;
+        alignment: start;
+        // Posters carry one fact in place of year · type (the
+        // setting turns it off); list rows keep both lines.
+        property <bool> fact: root.card_facts && (root.list_view ? root.card.badge_long != "" : root.card.badge != "");
+        library_title := Text {
+            text: root.card.title;
+            color: Theme.current.text_home_title;
+            font-size: InterfaceStyle.tv ? 22px : (root.list_view ? 15px : 14px);
+            font-weight: 600;
+            overflow: elide;
+            min-width: 0px;
+        }
+        if root.list_view || !library_caption.fact: library_metadata := Text {
+            text: root.card.year + (root.card.year != "" && root.card.media_type != "" ? " · " : "") + root.card.media_type;
+            color: Theme.current.text_home_metadata;
+            font-size: InterfaceStyle.tv ? 20px : 13px;
+            overflow: elide;
+            min-width: 0px;
+        }
+        // Resume facts lead with the SVG play icon; the text
+        // glyph rendered as a colour emoji on Android.
+        if library_caption.fact: library_resume := Rectangle {
+            property <string> raw: root.list_view ? root.card.badge_long : root.card.badge;
+            property <bool> resume: self.raw.starts-with("▶ ");
+            min-width: 0px;
+            // A fact that changes on a live card eases in. A card that
+            // is created (first load, return from Detail, scrolling)
+            // shows its fact at once instead of fading every caption.
+            property <bool> settled: true;
+            opacity: self.settled ? 1.0 : 0.0;
+            animate opacity { duration: self.settled ? Anim.transition_fade : 0ms; easing: ease-out; }
+            changed raw => { self.settled = false; fact_settle_t.running = true; }
+            fact_settle_t := Timer {
+                interval: 16ms;
+                running: false;
+                triggered => { self.running = false; library_resume.settled = true; }
+            }
+            HorizontalLayout {
+                spacing: InterfaceStyle.tv ? 8px : 5px;
+                alignment: start;
+                if library_resume.resume: VerticalLayout {
+                    alignment: center;
+                    IcPlay {
+                        width: InterfaceStyle.tv ? 18px : 12px;
+                        height: self.width;
+                        fill: Theme.current.text_download;
+                    }
+                }
+                Text {
+                    text: library_resume.resume ? library_resume.raw.replace-all("▶ ", "") : library_resume.raw;
+                    color: Theme.current.text_download;
+                    font-size: InterfaceStyle.tv ? 20px : 13px;
+                    font-weight: 600;
+                    overflow: elide;
+                    min-width: 0px;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}
+
+// A neighbouring category's first screenful, laid out exactly as the grid
+// lays out its cards (see `pager`). Inert: it only shows during a swipe.
+component LibraryPagerPage inherits Rectangle {
+    in property <[MediaCard]> cards;
+    in property <string> filter-category;
+    in property <int> cols;
+    in property <length> item-width;
+    in property <length> item-gap;
+    in property <length> card-height;
+    // Where the first row sits, as the grid's would after the switch.
+    in property <length> top;
+    in property <bool> list_view;
+    in property <bool> card_facts;
+    for card[i] in root.cards: Rectangle {
+        x: Math.mod(i, root.cols) * (root.item-width + root.item-gap);
+        y: root.top + Math.floor(i / root.cols) * (root.card-height + root.item-gap);
+        width: root.item-width;
+        height: root.card-height;
+        if root.top + Math.floor(i / root.cols) * (root.card-height + root.item-gap) < root.height: LibraryCardFace {
+            card: card;
+            list_view: root.list_view;
+            item-width: root.item-width;
+            card_facts: root.card_facts;
+            filter-category: root.filter-category;
+        }
+    }
+}
+
 // Grid / list switch. Shared by the toolbar and, on narrow windows, the
 // heading row, where it sits beside the title.
 component LibraryViewSwitch inherits Rectangle {
@@ -206,16 +416,16 @@ export component LibraryPage {
     preferred-height: 100%;
 
     in-out property <[MediaCard]> library: [];
+    // The neighbouring categories' first cards (see `pager`).
+    in property <[MediaCard]> library_prev: [];
+    in property <[MediaCard]> library_next: [];
     in property <bool> view_loading: false;
     private property <bool> results_motion: Anim.enabled && Anim.transitions;
     private property <float> results_alpha: root.view_loading ? 0 : 1;
     private property <length> results_offset: root.view_loading ? 12px : 0px;
-    // A category swipe brings its results in sideways only: no rise, so the
-    // grid never travels diagonally (see swipe_filter).
-    private property <bool> swipe_pending: false;
     // Match Search's incoming result fade/rise. Hiding the outgoing grid is
     // immediate; poster updates and ordinary scrolling never replay this.
-    animate results_alpha { duration: root.view_loading || !root.results_motion ? 0ms : Anim.transition_fade; easing: ease-out; }
+    animate results_alpha { duration: root.view_loading || !root.results_motion || root.pager_held ? 0ms : Anim.transition_fade; easing: ease-out; }
     animate results_offset { duration: root.view_loading || !root.results_motion ? 0ms : Anim.transition_slide; easing: ease-out; }
     changed results_motion => {
         if !root.results_motion {
@@ -225,13 +435,11 @@ export component LibraryPage {
     }
     changed view_loading => {
         root.results_alpha = root.view_loading ? 0 : 1;
-        root.results_offset = root.view_loading && !root.swipe_pending ? 12px : 0px;
-        if !root.view_loading && root.swipe_pending {
-            // The new category's rows are here: slide them in from the side.
-            root.swipe_pending = false;
-            root.swipe_snap = false;
-            root.swipe_shift = 0px;
-        }
+        // A category swipe brings its results in sideways only: no rise, so
+        // the grid never travels diagonally (see pager_land).
+        root.results_offset = root.view_loading && !root.pager_held ? 12px : 0px;
+        // The swiped-to page was held in place: its own grid takes over there.
+        if !root.view_loading && root.pager_held { root.pager_held = false; }
         if root.view_loading { lib_scroll.stop(); glide_timer.running = false; root.close_menu(); }
     }
     in-out property <[CategoryRow]> category_rows: [];
@@ -529,15 +737,18 @@ export component LibraryPage {
     private property <bool> swipe_snap: false;
     // `swipe_out`: the released grid finishing its way off the side.
     private property <bool> swipe_out: false;
-    animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : root.swipe_out ? 160ms : Anim.transition_slide; easing: ease-out; }
+    // Quick, as a pager should be: a released page finishes at the flick's
+    // own pace (`swipe_out_time`), and one that springs back takes 180ms.
+    private property <duration> swipe_out_time: 160ms;
+    animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : root.swipe_out ? root.swipe_out_time : 180ms; easing: ease-out; }
     swipe_settle := Timer {
         interval: 16ms;
         running: false;
         triggered => {
             self.stop();
             root.swipe_snap = false;
-            // Results still loading slide in when they arrive instead.
-            if !root.view_loading { root.swipe_pending = false; root.swipe_shift = 0px; }
+            // From where the finger left it back to its place, animated.
+            root.swipe_shift = 0px;
         }
     }
     // Pager-like category swipe (as in Mihon): the grid follows the finger
@@ -549,10 +760,20 @@ export component LibraryPage {
     private property <float> swipe_v: 0;
     private property <length> swipe_vx;
     private property <duration> swipe_vt;
+    // Where the finger went down and when it first moved: a small flick
+    // gives only a move or two, too few for a speed, so short swipes use
+    // their average.
+    private property <length> swipe_x0;
+    private property <length> swipe_y0;
+    private property <duration> swipe_t0;
     private property <int> swipe_dir: 0;
-    // The finger's speed, px per ms (positive: rightwards).
-    function swipe_track(x: length) {
+    // The finger's speed, px per ms (positive: rightwards). Every handler
+    // reports moves from the press on, also for drags the list then takes
+    // to scroll, which never end in a swipe: a new press starts afresh, or
+    // the next flick was measured against that stale drag and bounced back.
+    function swipe_track(x: length, press_x: length, press_y: length) {
         let t = animation-tick();
+        if root.swipe_live && (press_x != root.swipe_x0 || press_y != root.swipe_y0) { root.swipe_live = false; }
         if root.swipe_live {
             let dt = (t - root.swipe_vt) / 1ms;
             if dt > 0 {
@@ -562,6 +783,9 @@ export component LibraryPage {
         } else {
             root.swipe_live = true;
             root.swipe_v = 0;
+            root.swipe_x0 = press_x;
+            root.swipe_y0 = press_y;
+            root.swipe_t0 = t;
         }
         root.swipe_vx = x;
         root.swipe_vt = t;
@@ -573,18 +797,28 @@ export component LibraryPage {
     pure function swipe_offset(dx: length) -> length {
         return root.swipe_has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
     }
-    function swipe_release(dx: length) {
+    function swipe_release(dx: length, x: length) {
         root.swipe_live = false;
+        let now = animation-tick();
         // A finger that rested before lifting does not flick.
-        let v = animation-tick() - root.swipe_vt > 80ms ? 0 : root.swipe_v;
+        let recent = now - root.swipe_vt > 80ms ? 0 : root.swipe_v;
+        let span = (now - root.swipe_t0) / 1ms;
+        let average = span > 0 && span < 200 ? (x - root.swipe_x0) / 1px / span : 0;
+        let v = Math.abs(average) > Math.abs(recent) ? average : recent;
         let d = dx < 0 ? 1 : -1;
+        // Past half the width; or flicked that way, however short, as in
+        // Mihon (about 250 dp/s); or a quick swipe a speed alone can miss.
         let go = dx != 0px && root.swipe_has(d)
-            && (Math.abs(dx) > lib_scroll.width / 2 || (v * d < -0.4 && Math.abs(dx) > 16px));
+            && (Math.abs(dx) > lib_scroll.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
+                || (span < 300 && Math.abs(dx) > 20px));
         // Hold the grid where the finger left it, then move it from there.
         root.swipe_snap = true;
         root.swipe_shift = root.swipe_offset(dx);
         if go {
             root.swipe_dir = d;
+            // The rest of the way at the finger's speed (at least 1.2 px/ms).
+            let left = (lib_scroll.width - Math.abs(root.swipe_offset(dx))) / 1px;
+            root.swipe_out_time = Math.clamp(left / Math.max(Math.abs(v), 1.2), 80, 200) * 1ms;
             swipe_out_begin.restart();
             swipe_out_begin.start();
         } else {
@@ -605,12 +839,12 @@ export component LibraryPage {
         }
     }
     swipe_out_done := Timer {
-        interval: 160ms;
+        interval: root.swipe_out_time;
         running: false;
         triggered => {
             self.stop();
             root.swipe_out = false;
-            root.swipe_filter(root.swipe_dir);
+            root.pager_land(root.swipe_dir);
         }
     }
     // The finger's sideways travel while a category swipe is live, from
@@ -618,21 +852,40 @@ export component LibraryPage {
     property <length> swipe_drag_dx: lib_swipe.swiping ? lib_swipe.current-position.x - lib_swipe.pressed-position.x
         : left_edge_swipe.swiping ? left_edge_swipe.current-position.x - left_edge_swipe.pressed-position.x
         : right_edge_swipe.swiping ? right_edge_swipe.current-position.x - right_edge_swipe.pressed-position.x : 0px;
-    function swipe_filter(d: int) {
+    // Pages, as in Mihon: the categories either side are drawn beside the
+    // grid from their first cards (Rust publishes `library_prev`/`_next`),
+    // so a swipe drags the next page in rather than leaving a gap. Swiped
+    // past, the next page slides fully in and is held there (`pager_held`,
+    // a copy of its model, which Rust replaces for the new neighbours) while
+    // the category's own grid is built; that grid then takes over in place.
+    private property <length> page_x: (root.results_motion ? root.swipe_shift : 0px) + root.swipe_offset(root.swipe_drag_dx);
+    // The first row's place once a category is switched to: the grid goes
+    // back to its first row but a collapsed header stays collapsed (see
+    // `changed library_filter_category`).
+    private property <length> pager_top: root.grid-top + Math.max(root.scroll_y, -library_hero.height - 14px);
+    private property <bool> pager_held: false;
+    private property <[MediaCard]> pager_held_cards: [];
+    private property <string> pager_held_filter;
+    pure function category_at(v: int) -> string { return v < 0 ? "" : root.category_names[v]; }
+    function pager_land(d: int) {
         let v = Math.clamp(root.kb_f + d, -1, root.category_names.length - 1);
-        if v == root.kb_f { return; }
-        root.kb_f = v;
         root.swipe_snap = true;
-        root.swipe_pending = true;
+        if v == root.kb_f { root.swipe_shift = 0px; swipe_settle.stop(); swipe_settle.start(); return; }
+        root.selected_filter_left = root.target_filter_left;
+        root.selected_filter_width = root.target_filter_width;
+        root.pill_hold = true;
+        pill_hold_timer.restart();
+        pill_hold_timer.start();
+        root.pager_held_cards = d > 0 ? root.library_next : root.library_prev;
+        root.pager_held_filter = root.category_at(v);
+        root.pager_held = true;
+        root.kb_f = v;
         root.results_offset = 0px;
-        // In from the far side, continuing the swipe.
-        root.swipe_shift = d * lib_scroll.width;
+        // Rust hides the old grid (`view_loading`) before this returns.
+        root.library_filter_picked(root.category_at(v));
+        root.swipe_shift = 0px;
+        if !root.view_loading { root.pager_held = false; }
         swipe_settle.stop(); swipe_settle.start();
-        if (v < 0) {
-            root.library_filter_picked("");
-        } else {
-            root.library_filter_picked(root.category_names[v]);
-        }
     }
 
     function kb_cycle_filter(d: int) {
@@ -985,15 +1238,48 @@ export component LibraryPage {
     changed category_index => { root.kb_f = root.category_index; }
     property <length> selected_filter_left: 0px;
     property <length> selected_filter_width: 0px;
+    // The category bar follows the pages as Mihon's tabs do: while a swipe
+    // moves the page, the highlight passes from the selected pill to the
+    // next one (`pill_lit`), and the bar glides to keep the point between
+    // them centred (`rail_glide`); a pick or a landed swipe centres its pill.
+    private property <bool> pager_live: root.page_x != 0px || root.pager_held;
+    private property <float> pager_p: root.pager_held ? 0 : Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width), 0, 1);
+    private property <int> pager_d: root.page_x < 0px ? 1 : -1;
+    private property <int> pager_target: root.page_x != 0px && root.swipe_has(root.pager_d) ? root.kb_f + root.pager_d : -2;
+    property <length> target_filter_left: 0px;
+    property <length> target_filter_width: 0px;
+    // After a landing the new pill's own selection fade is still running:
+    // keep handing out the highlight until it has settled.
+    private property <bool> pill_hold: false;
+    pill_hold_timer := Timer { interval: 250ms; running: false; triggered => { self.stop(); root.pill_hold = false; } }
+    pure function pill_lit(i: int) -> float {
+        if !root.pager_live && !root.pill_hold { return -1; }
+        if i == root.kb_f { return 1 - (root.pager_target == -2 ? 0 : root.pager_p); }
+        if i == root.pager_target { return root.pager_p; }
+        return 0;
+    }
+    changed pager_live => { if root.pager_live { rail_glide.start(); } }
     function reveal_filter(left: length, w: length) {
         root.selected_filter_left = left;
         root.selected_filter_width = w;
-        let min_x = Math.min(0px, filter_rail.width - filter_rail.content-width);
-        filter_rail.content-x = Math.max(min_x, Math.min(0px, filter_rail.content-x));
-        if (left < -filter_rail.content-x) {
-            filter_rail.content-x = -left;
-        } else if (left + w > -filter_rail.content-x + filter_rail.width) {
-            filter_rail.content-x = Math.max(filter_rail.width - filter_rail.content-width, filter_rail.width - left - w);
+        rail_glide.start();
+    }
+    rail_glide := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            let from = root.selected_filter_left + root.selected_filter_width / 2;
+            let to = root.target_filter_left + root.target_filter_width / 2;
+            let centre = root.pager_target == -2 ? from : from + (to - from) * root.pager_p;
+            let min_x = Math.min(0px, filter_rail.width - filter_rail.content-width);
+            let goal = Math.max(min_x, Math.min(0px, filter_rail.width / 2 - centre));
+            let gap = goal - filter_rail.content-x;
+            if Math.abs(gap) < 0.5px {
+                filter_rail.content-x = goal;
+                if !root.pager_live { self.stop(); }
+            } else {
+                filter_rail.content-x += gap * 0.35;
+            }
         }
     }
     changed library_filter_category => {
@@ -1143,10 +1429,12 @@ export component LibraryPage {
 
                     // A sideways swipe over the grid steps to the neighbouring
                     // category. The handler sits inside the scroller, which
-                    // decides first: a drag that travels 8px vertically scrolls
-                    // natively (its own momentum, stopped by a touch). Only a
-                    // drag that goes sideways first reaches this handler, and
-                    // `interactive` above then keeps it from the scroller.
+                    // decides first: a drag that travels 8px mostly vertically
+                    // scrolls natively (its own momentum, stopped by a touch;
+                    // the direction check is Nova's Slint patch, see
+                    // vendor/i-slint-core/NOVA_PATCH.md). A drag that goes
+                    // mostly sideways reaches this handler, and `interactive`
+                    // above then keeps it from the scroller.
                     lib_swipe := SwipeGestureHandler {
                         width: 100%;
                         height: library_content.preferred-height;
@@ -1155,9 +1443,9 @@ export component LibraryPage {
                         handle-swipe-right: true;
                         // The scroller already kept every drag that went
                         // vertical first; a thumb's arc may still end steep.
-                        moved => { root.swipe_track(self.current-position.x); }
-                        swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
-                        cancelled => { root.swipe_release(0px); }
+                        moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+                        swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
+                        cancelled => { root.swipe_release(0px, self.current-position.x); }
 
                         // Left align the grid like the reference, including when
                         // only one title is saved; wide screens add more columns.
@@ -1167,8 +1455,7 @@ export component LibraryPage {
                             y: root.results_motion ? root.results_offset : 0px;
                             // Follows the finger a little while swiping, then
                             // slides in from the swiped side.
-                            x: (root.results_motion ? root.swipe_shift : 0px)
-                                + root.swipe_offset(root.swipe_drag_dx);
+                            x: root.page_x;
                             width: 100%;
                             // Keep the first row's pointer hover lift inside the
                             // ScrollView's clip, just like Home's landing rails.
@@ -1271,180 +1558,48 @@ export component LibraryPage {
                                     radius: Theme.card_corner_radius;
                                     target-width: library_lift.width; target-height: library_lift.height;
                                 }
-                                library_lift := Rectangle {
-                                    width: 100%;
-                                    height: 100%;
-                                    // Grid posters carry no card chrome (Cinema); list rows keep the card.
-                                    background: root.list_view || InterfaceStyle.tv ? Theme.current.card : transparent;
-                                    border-radius: Theme.card_corner_radius;
-                                    // Phones and desktop focus with the shared outside ring (below); TV scales with its ring.
-                                    border-width: root.list_view || InterfaceStyle.tv ? 1px : 0px;
-                                    border-color: Theme.current.border_card;
-                                    transform-scale: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i ? TvFocus.card-scale : 1.0;
-                                    animate transform-scale { duration: TvFocus.duration; easing: ease-out; }
-                                    clip: true;
-                                    y: touch_lib.has-hover && !touch_lib.pressed && !root.touch_menus ? -6px : 0px;
-                                    animate y { duration: Anim.hover_lift; easing: ease-in-out; }
-
-                                    library_poster := Rectangle {
-                                        x: 1px; y: 1px;
-                                        width: root.list_view ? 92px : parent.width - 2px;
-                                        height: root.list_view ? parent.height - 2px : root.item-width * 3 / 2;
-                                        border-radius: Math.max(0px, Theme.card_corner_radius - 1px);
-                                        clip: true;
-                                        background: Theme.current.home_artwork_placeholder;
-                                        if card.is_loaded: Image {
-                                            source: card.poster;
-                                            image-fit: cover;
-                                            width: 100%; height: 100%;
-                                        }
-                                        // Unloaded art: a plain surface with a hairline.
-                                        if !card.is_loaded: Rectangle { border-radius: parent.border-radius; border-width: 1px; border-color: NovaTheme.line; }
-                                        // Artwork fades into the caption, leaving the
-                                        // progress rail readable over a dark surface.
-                                        if !root.list_view: Rectangle {
-                                            y: parent.height - 70px;
-                                            height: 70px;
-                                            background: @linear-gradient(180deg, transparent, root.list_view || InterfaceStyle.tv ? Theme.current.card : #000000b0);
-                                        }
-                                    }
-
-                                    // The shared quiet pill (dark fill, colour dot); TV keeps the fill.
-                                    // A grid already filtered by this status says it once in
-                                    // the selected chip; repeating it on every poster is noise.
-                                    // Bucket names and `status_key` share the stored English value.
-                                    // A category never repeats its own name on its cards; New's filter key
-                                    // is a builtin id rather than the status name.
-                                    if card.status != "" && card.status_key != root.library_filter_category
-                                        && !(card.status_key == "New episodes" && root.library_filter_category == "builtin:new_episodes"): library_status := NvStatusPill {
-                                        // Category colors must not depend on translated captions.
-                                        // Anything outside the built-in buckets is a user status.
-                                        status: card.status_key == "Watching" ? 0 : card.status_key == "Completed" ? 1
-                                            : card.status_key == "Plan to Watch" ? 2 : card.status_key == "On Hold" ? 3
-                                            : card.status_key == "Dropped" ? 4 : 5;
-                                        label: card.status;
-                                        // Narrow posters swap the longest captions for short
-                                        // forms instead of eliding them to "Pla…".
-                                        short-label: card.status_key == "Plan to Watch" ? @tr("Planned")
-                                            : card.status_key == "New episodes" ? @tr("New")
-                                            : card.status_key == "Completed" ? @tr("Done") : "";
-                                        x: root.list_view ? 104px : 8px;
-                                        y: root.list_view ? 10px : 8px;
-                                        // Nothing shares the poster's top edge: the pill may span it.
-                                        max-width-cap: root.list_view ? parent.width - 152px : parent.width - 16px;
-                                    }
-
-                                    if card.watched_count > 0 && card.episode_count > 0: library_progress := HorizontalLayout {
-                                        x: root.list_view ? 104px : 9px;
-                                        y: root.list_view ? parent.height - 26px : root.item-width * 3 / 2 - 25px;
-                                        width: parent.width - self.x - 9px;
-                                        height: 18px;
-                                        spacing: root.item-width > 100px ? 8px : 4px;
-                                        // The layout top-aligns fixed-height children, so
-                                        // center the rail inside a full-height slot.
-                                        Rectangle {
-                                            horizontal-stretch: 1;
-                                            min-width: 1px;
-                                            height: 100%;
-                                            library_progress_track := Rectangle {
-                                                y: (parent.height - self.height) / 2;
-                                                width: 100%;
-                                                height: 6px;
-                                                border-radius: 3px;
-                                                background: Theme.current.progress_track_overlay;
-                                                library_progress_fill := Rectangle {
-                                                    x: 0px;
-                                                    y: 0px;
-                                                    width: parent.width * Math.min(1, card.watched_count * 1.0 / card.episode_count);
-                                                    height: 100%;
-                                                    border-radius: 3px;
-                                                    background: Theme.current.progress_fill;
-                                                }
-                                            }
-                                        }
-                                        library_episode_count := Text {
-                                            text: card.watched_count + " / " + card.episode_count;
-                                            min-width: 0px;
-                                            max-width: parent.width * 0.65;
-                                            overflow: elide;
-                                            color: Theme.current.text_primary;
-                                            font-size: InterfaceStyle.tv ? 20px : 12px;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-
-                                    library_caption := VerticalLayout {
-                                        x: root.list_view ? 104px : 9px;
-                                        y: root.list_view ? 42px : root.item-width * 3 / 2 + 6px;
-                                        width: parent.width - self.x - 9px;
-                                        height: InterfaceStyle.tv ? (root.list_view ? 96px : 72px) : (root.list_view ? 62px : 42px);
-                                        spacing: 4px;
-                                        alignment: start;
-                                        // Posters carry one fact in place of year · type (the
-                                        // setting turns it off); list rows keep both lines.
-                                        property <bool> fact: root.card_facts && (root.list_view ? card.badge_long != "" : card.badge != "");
-                                        library_title := Text {
-                                            text: card.title;
-                                            color: Theme.current.text_home_title;
-                                            font-size: InterfaceStyle.tv ? 22px : (root.list_view ? 15px : 14px);
-                                            font-weight: 600;
-                                            overflow: elide;
-                                            min-width: 0px;
-                                        }
-                                        if root.list_view || !library_caption.fact: library_metadata := Text {
-                                            text: card.year + (card.year != "" && card.media_type != "" ? " · " : "") + card.media_type;
-                                            color: Theme.current.text_home_metadata;
-                                            font-size: InterfaceStyle.tv ? 20px : 13px;
-                                            overflow: elide;
-                                            min-width: 0px;
-                                        }
-                                        // Resume facts lead with the SVG play icon; the text
-                                        // glyph rendered as a colour emoji on Android.
-                                        if library_caption.fact: library_resume := Rectangle {
-                                            property <string> raw: root.list_view ? card.badge_long : card.badge;
-                                            property <bool> resume: self.raw.starts-with("▶ ");
-                                            min-width: 0px;
-                                            // A fact that changes on a live card eases in. A card that
-                                            // is created (first load, return from Detail, scrolling)
-                                            // shows its fact at once instead of fading every caption.
-                                            property <bool> settled: true;
-                                            opacity: self.settled ? 1.0 : 0.0;
-                                            animate opacity { duration: self.settled ? Anim.transition_fade : 0ms; easing: ease-out; }
-                                            changed raw => { self.settled = false; fact_settle_t.running = true; }
-                                            fact_settle_t := Timer {
-                                                interval: 16ms;
-                                                running: false;
-                                                triggered => { self.running = false; library_resume.settled = true; }
-                                            }
-                                            HorizontalLayout {
-                                                spacing: InterfaceStyle.tv ? 8px : 5px;
-                                                alignment: start;
-                                                if library_resume.resume: VerticalLayout {
-                                                    alignment: center;
-                                                    IcPlay {
-                                                        width: InterfaceStyle.tv ? 18px : 12px;
-                                                        height: self.width;
-                                                        fill: Theme.current.text_download;
-                                                    }
-                                                }
-                                                Text {
-                                                    text: library_resume.resume ? library_resume.raw.replace-all("▶ ", "") : library_resume.raw;
-                                                    color: Theme.current.text_download;
-                                                    font-size: InterfaceStyle.tv ? 20px : 13px;
-                                                    font-weight: 600;
-                                                    overflow: elide;
-                                                    min-width: 0px;
-                                                    horizontal-stretch: 1;
-                                                }
-                                            }
-                                        }
-                                    }
+                                library_lift := LibraryCardFace {
+                                    card: card;
+                                    list_view: root.list_view;
+                                    item-width: root.item-width;
+                                    card_facts: root.card_facts;
+                                    filter-category: root.library_filter_category;
+                                    lifted: touch_lib.has-hover && !touch_lib.pressed && !root.touch_menus;
+                                    tv-focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
                                 }
 
                             }
                         }
                         }
                         }
+                    }
+                }
+                // The neighbouring pages beside the swiped grid (see `page_x`),
+                // under the header like the grid itself.
+                pager := Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    clip: true;
+                    visible: root.pager_held || root.page_x != 0px;
+                    if root.pager_held: LibraryPagerPage {
+                        width: parent.width; height: parent.height;
+                        cards: root.pager_held_cards; filter-category: root.pager_held_filter;
+                        cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
+                        top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
+                    }
+                    if !root.pager_held && root.swipe_has(-1): LibraryPagerPage {
+                        x: root.page_x - parent.width;
+                        width: parent.width; height: parent.height;
+                        cards: root.library_prev; filter-category: root.category_at(root.kb_f - 1);
+                        cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
+                        top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
+                    }
+                    if !root.pager_held && root.swipe_has(1): LibraryPagerPage {
+                        x: root.page_x + parent.width;
+                        width: parent.width; height: parent.height;
+                        cards: root.library_next; filter-category: root.category_at(root.kb_f + 1);
+                        cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
+                        top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
                     }
                 }
                 // Fixed viewport, like Settings: scroll a placeholder for
@@ -1603,6 +1758,9 @@ export component LibraryPage {
                                             label: @tr("All");
                                             count: root.filter_counts.length > 0 ? "" + root.filter_counts[0] : "";
                                             selected: root.library_filter_category == "";
+                                            lit: root.pill_lit(-1);
+                                            property <bool> pager-target: root.pager_target == -1;
+                                            changed pager-target => { if self.pager-target { root.target_filter_left = self.x; root.target_filter_width = self.width; } }
                                             picked => { root.library_filter_picked(""); }
                                             reveal(left, w) => { root.reveal_filter(left, w); }
                                         }
@@ -1613,6 +1771,9 @@ export component LibraryPage {
                                             label: i < root.category_labels.length ? root.category_labels[i] : name;
                                             count: i + 1 < root.filter_counts.length ? "" + root.filter_counts[i + 1] : "";
                                             selected: root.library_filter_category == name;
+                                            lit: root.pill_lit(i);
+                                            property <bool> pager-target: root.pager_target == i;
+                                            changed pager-target => { if self.pager-target { root.target_filter_left = self.x; root.target_filter_width = self.width; } }
                                             // Empty filters stay reachable but step back.
                                             opacity: self.count == "0" && !self.selected ? 0.5 : 1.0;
                                             animate opacity { duration: Anim.transition_fade; }
@@ -1844,9 +2005,9 @@ export component LibraryPage {
             enabled: lib_swipe.enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
-            moved => { root.swipe_track(self.current-position.x); }
-            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
-            cancelled => { root.swipe_release(0px); }
+            moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
+            cancelled => { root.swipe_release(0px, self.current-position.x); }
         }
         right_edge_swipe := SwipeGestureHandler {
             x: root.width - self.width;
@@ -1856,9 +2017,9 @@ export component LibraryPage {
             enabled: lib_swipe.enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
-            moved => { root.swipe_track(self.current-position.x); }
-            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x); }
-            cancelled => { root.swipe_release(0px); }
+            moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
+            cancelled => { root.swipe_release(0px, self.current-position.x); }
         }
 
         // Left navigation rail (wide layouts only; narrow uses the bottom

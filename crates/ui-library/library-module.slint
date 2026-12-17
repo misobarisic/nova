@@ -12,6 +12,8 @@ export component LibraryModule inherits Window {
     page := LibraryPage {
         width: 100%; height: 100%;
         library <=> LibraryBridge.library;
+        library_prev <=> LibraryBridge.library_prev;
+        library_next <=> LibraryBridge.library_next;
         view_loading <=> LibraryBridge.view_loading;
         category_rows <=> LibraryBridge.category_rows;
         status_items <=> LibraryBridge.status_items;

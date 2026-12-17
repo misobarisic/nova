@@ -20,6 +20,10 @@ export component LibraryFilterChip inherits Rectangle {
     // Visible height. Below 44px the touch and focus areas still span 44px.
     in property <length> chip-height: InterfaceStyle.tv ? 56px : 40px;
     in property <bool> selected;
+    // 0-1 replaces the selection's own fade while it is set: My Library's
+    // category bar hands the highlight from pill to pill as a swipe moves
+    // the page. Negative (the default) leaves it to `selected`.
+    in property <float> lit: -1;
     in property <bool> focused: false;
     in property <bool> touch_feedback: false;
     in property <bool> keyboard-focusable: false;
@@ -64,6 +68,7 @@ export component LibraryFilterChip inherits Rectangle {
     // Android keeps the touch pointer over the last tapped item after Up.
     // Pressed clears on release/cancel; desktop still has real hover.
     selection := FeedbackProgress { active: root.selected; }
+    private property <float> shown: root.lit >= 0 ? root.lit : selection.value;
     hover := FeedbackProgress { active: root.touch_feedback ? chip_touch.pressed : chip_touch.has-hover; motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast; }
     background: InterfaceStyle.tv ? transparent
         : root.tonal ? Theme.current.control_hover.mix(Theme.current.hover_subtle, hover.value)
@@ -74,7 +79,7 @@ export component LibraryFilterChip inherits Rectangle {
             : root.tonal ? Theme.current.selection_fill : Theme.current.primary_button;
         border-width: InterfaceStyle.tv ? 0px : root.border-width;
         border-color: root.focus-visible ? Theme.current.focus_ring : root.tonal ? Theme.current.focus_soft : Theme.current.accent;
-        opacity: root.tv-lit ? 0 : selection.value;
+        opacity: root.tv-lit ? 0 : root.shown;
     }
     // One plain rectangle, drawn only on TV under the remote's focus.
     if root.tv-lit: Rectangle {
@@ -105,7 +110,7 @@ export component LibraryFilterChip inherits Rectangle {
         height: 100%;
         text: root.label;
         color: root.tv-lit ? Theme.current.canvas : Theme.current.text_secondary;
-        opacity: root.tv-lit ? 1 : 1 - selection.value;
+        opacity: root.tv-lit ? 1 : 1 - root.shown;
         accessible-role: none;
         font-size: root.label-font;
         font-weight: root.tonal || InterfaceStyle.tv ? 600 : 400;
@@ -117,7 +122,7 @@ export component LibraryFilterChip inherits Rectangle {
         height: 100%;
         text: root.label;
         color: InterfaceStyle.tv ? Theme.current.text_selected : root.tonal ? Theme.current.text_selected : Theme.current.on_accent;
-        opacity: root.tv-lit ? 0 : selection.value;
+        opacity: root.tv-lit ? 0 : root.shown;
         accessible-role: none;
         font-size: root.label-font;
         font-weight: 600;
@@ -128,7 +133,7 @@ export component LibraryFilterChip inherits Rectangle {
         x: chip_text.x + chip_measure.preferred-width + 6px; width: count_measure.preferred-width; height: 100%;
         text: root.count;
         color: root.tv-lit ? Theme.current.canvas.with-alpha(0.7) : Theme.current.text_hint;
-        opacity: root.tv-lit ? 1 : 1 - selection.value;
+        opacity: root.tv-lit ? 1 : 1 - root.shown;
         accessible-role: none;
         font-size: InterfaceStyle.tv ? 16px : 11px; font-weight: 600;
         vertical-alignment: center;
@@ -137,7 +142,7 @@ export component LibraryFilterChip inherits Rectangle {
         x: chip_text.x + chip_measure.preferred-width + 6px; width: count_measure.preferred-width; height: 100%;
         text: root.count;
         color: root.tonal || InterfaceStyle.tv ? Theme.current.text_selected.with-alpha(0.7) : Theme.current.on_accent.with-alpha(0.7);
-        opacity: root.tv-lit ? 0 : selection.value;
+        opacity: root.tv-lit ? 0 : root.shown;
         accessible-role: none;
         font-size: InterfaceStyle.tv ? 16px : 11px; font-weight: 600;
         vertical-alignment: center;
