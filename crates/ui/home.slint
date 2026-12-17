@@ -439,6 +439,9 @@ component UpcomingCard inherits Rectangle {
     in property <bool> touch_menus: false;
     callback picked();
     callback menu_requested();
+    // A right-click or a hold: the page opens the card menu at that point
+    // (window coordinates), as on Continue Watching.
+    callback context_requested(length, length);
 
     // Card shape (see ContinueCard): landscape crops to a 16:9 still.
     out property <bool> wide: !InterfaceStyle.tv && SettingsBridge.home_landscape_cards;
@@ -464,6 +467,9 @@ component UpcomingCard inherits Rectangle {
             // the pick once the finger travels, and re-arm on the next press.
             enabled: root.tappable;
             property <bool> dragged: false;
+            // Release after a hold: the menu is already open, so the pending
+            // tap must not open the series too.
+            property <bool> menu_suppress: false;
             property <length> hint_x: 0px;
             property <length> hint_y: 0px;
             property <bool> hint_live: false;
@@ -484,15 +490,24 @@ component UpcomingCard inherits Rectangle {
                     touch.hint_y = touch.mouse-y;
                     touch.hint_live = true;
                     touch.dragged = false;
+                    touch.menu_suppress = false;
+                    if (root.touch_menus) {
+                        up_hold_t.stop();
+                        up_hold_t.start();
+                    }
                 } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
                     touch.hint_stop();
                     root.rail_up();
+                    up_hold_t.stop();
+                    if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
+                        root.context_requested(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
+                    }
                 } else if (ev.kind == PointerEventKind.move && root.rail-gesture) {
                     if (!(touch.pressed || ev.touch-finger-id != 0)) {
                         touch.hint_stop();
                         return;
                     }
-                    if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; }
+                    if (root.rail_move(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y)) { touch.dragged = true; up_hold_t.stop(); }
                     if (!touch.hint_live) {
                         touch.hint_x = touch.mouse-x;
                         touch.hint_y = touch.mouse-y;
@@ -515,13 +530,28 @@ component UpcomingCard inherits Rectangle {
                 if (Math.abs(touch.mouse-x - touch.pressed-x)
                     + Math.abs(touch.mouse-y - touch.pressed-y) > 12px) {
                     touch.dragged = true;
+                    up_hold_t.stop();
                 }
             }
             clicked => {
-                if (!touch.dragged) {
+                up_hold_t.stop();
+                if (!touch.dragged && !touch.menu_suppress) {
                     root.picked();
                 }
                 touch.dragged = false;
+                touch.menu_suppress = false;
+            }
+        }
+
+        // A 600ms stationary hold opens the card menu from the held point
+        // (pinned off until a press arms it).
+        up_hold_t := Timer {
+            interval: 600ms;
+            running: false;
+            triggered => {
+                self.stop();
+                touch.menu_suppress = true;
+                root.context_requested(touch.absolute-position.x + touch.pressed-x, touch.absolute-position.y + touch.pressed-y);
             }
         }
 
@@ -3664,6 +3694,7 @@ export component HomePage {
                                                                 root.upcoming_picked(i);
                                                             }
                                                             menu_requested => { root.open_upcoming_menu(i); }
+                                                            context_requested(x, y) => { root.open_upcoming_menu(i); root.menu_anchor_x = x; root.menu_anchor_y = y; root.menu_anchored = true; }
                                                             pan_hint => {
                                                                 root.kb_active = false;
                                                                 root.rail_panned();
@@ -4066,6 +4097,7 @@ export component HomePage {
                                                     reveal-delay: root.stagger ? Math.min(i, 8) * 30ms : 0ms;
                                                     pointer_pressed => { root.kb_active = false; }
                                                     menu_requested => { root.open_upcoming_menu(i); }
+                                                    context_requested(x, y) => { root.open_upcoming_menu(i); root.menu_anchor_x = x; root.menu_anchor_y = y; root.menu_anchored = true; }
                                                     picked => {
                                                         root.kb_active = false;
                                                         root.kb_zone = 1;
@@ -4297,6 +4329,7 @@ export component HomePage {
                                                     reveal: root.sub_revealed;
                                                     pointer_pressed => { root.kb_active = false; }
                                                     menu_requested => { root.open_upcoming_menu(u.index); }
+                                                    context_requested(x, y) => { root.open_upcoming_menu(u.index); root.menu_anchor_x = x; root.menu_anchor_y = y; root.menu_anchored = true; }
                                                     picked => {
                                                         root.kb_active = false;
                                                         root.upcoming_picked(u.index);
