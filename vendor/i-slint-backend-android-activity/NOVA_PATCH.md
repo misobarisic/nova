@@ -21,7 +21,8 @@ notices are retained; the normalized registry manifest is used unchanged.
   The scale is recomputed on `InitWindow`, resizes and configuration changes;
   without a fixed length the upstream density behaviour is unchanged.
 
-The root `[patch.crates-io]` selects this backend; Slint's core, API, and renderer
+The root `[patch.crates-io]` selects this backend; Slint's core (apart from the Flickable patch in
+`vendor/i-slint-core`), API, and renderer
 remain pinned upstream at 1.18.0. On a Slint upgrade, compare the upstream window
 lifecycle handling and remove this patch once equivalent teardown is provided.
 
