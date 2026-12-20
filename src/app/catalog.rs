@@ -1543,8 +1543,12 @@ impl Bridge {
 
     /// Older imports could save an entry with an empty media type (and often
     /// no name or poster). Such a card stays blank because every metadata
-    /// request is keyed by type. Ask meta addons for the ID as a movie, then as
-    /// a series, and adopt the first response that names that exact ID.
+    /// request is keyed by type. Ask meta addons for the ID as a series, then
+    /// as a movie, and adopt the first response that names that exact ID.
+    /// Series go first and need episodes: Cinemeta answers any IMDb ID as a
+    /// movie, turning a show into the TMDB movie that shares its number (Good
+    /// Omens came back as a 2013 AC/DC documentary), but only answers real
+    /// shows as series.
     pub(super) fn repair_untyped_library_entries(
         &self,
         ids: Vec<String>,
@@ -1567,7 +1571,7 @@ impl Bridge {
             .into_iter()
             .filter_map(|id| {
                 let mut urls = Vec::new();
-                for type_ in ["movie", "series"] {
+                for type_ in ["series", "movie"] {
                     for addon in installed
                         .iter()
                         .filter(|a| a.manifest.accepts("meta", type_, &id))
@@ -1609,6 +1613,7 @@ impl Bridge {
                     .filter(|item| {
                         meta_matches_request(item, &type_, &id)
                             && !item.preview.title().trim().is_empty()
+                            && (type_ != "series" || !item.videos.is_empty())
                     });
                 if let Some(item) = item {
                     bridge2.cache_background_meta(&type_, &id, &item);
