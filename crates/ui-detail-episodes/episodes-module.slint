@@ -546,6 +546,10 @@ export component DetailEpisodesModule inherits Window {
     private property <length> settled_viewport_height;
     private property <length> settled_viewport_top;
     private property <bool> settled_narrow;
+    // The grid as last settled: only a change here moves the cards, so only
+    // then does the anchor need restoring.
+    private property <int> settled_cols;
+    private property <length> settled_card_w;
     private property <length> viewport_width: DetailBridge.viewport_width;
     private property <length> viewport_height: DetailBridge.viewport_height;
     private property <length> viewport_top: DetailContent.episodes_viewport_top;
@@ -579,20 +583,47 @@ export component DetailEpisodesModule inherits Window {
         root.settled_viewport_height = root.viewport_height;
         root.settled_viewport_top = root.viewport_top;
         root.settled_narrow = DetailBridge.narrow;
+        root.settled_cols = root.ep_cols;
+        root.settled_card_w = root.ep_card_w;
         root.restored_scroll_y = DetailContent.scroll_y();
         root.ignore_restored_scroll = true;
         root.reflow_pending = false;
+    }
+    // The anchored card restores from its own change handler. Cards rebuilt
+    // in between (a new episode model, say when stills arrive) never see that
+    // change: the reflow then stayed pending, the anchor stopped following
+    // the scroll, and the next restore threw the page back to a stale card.
+    restore_guard_t := Timer {
+        interval: 50ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if root.reflow_pending {
+                root.anchor_index = -1;
+                root.finish_reflow();
+            }
+        }
     }
     reflow_t := Timer {
         interval: 1ms;
         triggered => {
             self.stop();
             root.publish_size();
-            if root.anchor_index >= 0 && root.anchor_index < DetailBridge.episode_rows.length
+            // A new height or top edge (system bars, the sticky title) leaves
+            // the cards where they are. Restoring then scrolled the page back
+            // to the anchor under a finger that was still dragging it.
+            if (root.ep_cols != root.settled_cols || Math.abs(root.ep_card_w - root.settled_card_w) > 0.5px)
+                && root.anchor_index >= 0 && root.anchor_index < DetailBridge.episode_rows.length
                 && DetailBridge.episode_rows[root.anchor_index].id == root.anchor_id {
                 root.restore_request += 1;
+                restore_guard_t.start();
+                restore_guard_t.restart();
             } else {
-                root.anchor_index = -1;
+                // Keep a still valid anchor for the next real reflow.
+                if root.anchor_index >= DetailBridge.episode_rows.length
+                    || (root.anchor_index >= 0 && DetailBridge.episode_rows[root.anchor_index].id != root.anchor_id) {
+                    root.anchor_index = -1;
+                }
                 root.finish_reflow();
             }
         }
