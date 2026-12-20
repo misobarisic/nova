@@ -1561,9 +1561,13 @@ impl<T: nova_stremio::Transport> Worker<T> {
                         if title.binding.is_some()
                             || title.mapping.id != title.item.id()
                             || title.mapping.media_type != title.item.media_type()
+                            || reason == stremio_metadata::PendingReason::InvalidIdentity
                         {
                             // A revoked/unverifiable provider alias cannot
                             // authorize even a membership write to that source.
+                            // Nor can a record without a usable type or ID:
+                            // saving its membership made typeless, nameless
+                            // library entries out of old Stremio records.
                             self.titles.insert(slot, title);
                             continue;
                         }
