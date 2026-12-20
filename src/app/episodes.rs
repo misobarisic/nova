@@ -198,6 +198,7 @@ pub(crate) fn library_card_fact(
     }
     let today = today_days();
     let mut unwatched = 0usize;
+    let mut unaired = 0usize;
     let mut next_air: Option<i64> = None;
     for v in episodes {
         if !policy.includes(&v.id, v.season) {
@@ -207,6 +208,7 @@ pub(crate) fn library_card_fact(
             continue;
         };
         if day > today {
+            unaired += 1;
             next_air = Some(next_air.map_or(day, |best| best.min(day)));
         } else if !map
             .get(&progress_map_key(series_id, &v.id))
@@ -216,9 +218,16 @@ pub(crate) fn library_card_fact(
         }
     }
     if new_episodes && unwatched > 0 {
+        // Episodes still to come ride along ("3 new · 2 unaired"), as the
+        // old "N left" badge did.
+        let suffix = if unaired > 0 {
+            text::unaired(unaired, true)
+        } else {
+            String::new()
+        };
         return (
-            text::card_new(unwatched, false),
-            text::card_new(unwatched, true),
+            format!("{}{suffix}", text::card_new(unwatched, false)),
+            format!("{}{suffix}", text::card_new(unwatched, true)),
         );
     }
     if let Some(day) = next_air {
