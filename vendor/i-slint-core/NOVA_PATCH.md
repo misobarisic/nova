@@ -5,7 +5,7 @@ commit `bd20dab8529add087b5cbc81aec70bf30861ae4c`, directory `internal/core`.
 Upstream source and licensing notices are retained; the normalized registry
 manifest is used unchanged.
 
-`items/flickable.rs` is patched in one place, `should_capture_mouse_direction`:
+`items/flickable.rs`, `should_capture_mouse_direction`:
 
 - Upstream, a Flickable takes over a touch drag as soon as it has moved more
   than 8 logical px on an axis the Flickable can pan, within 500 ms of the
@@ -18,6 +18,20 @@ manifest is used unchanged.
   ways keep the upstream rule. Sideways rails inside vertical pages benefit the
   same way: the page no longer takes a mostly horizontal drag from the rail.
 
-The root `[patch.crates-io]` selects this crate. On a Slint upgrade, re-apply the
-change to `should_capture_mouse_direction` or drop it if upstream gains an
-equivalent direction check.
+`input.rs` and `window.rs`, a held-back press that becomes a drag:
+
+- Upstream, a Flickable or `SwipeGestureHandler` holds each press for 100 ms
+  before the items inside see it. A sideways flick over a vertical list that
+  ended sooner was lost, and the card under the finger could count it as a tap.
+- Patched, once the pointer has moved more than 8 px and the item holding the
+  press has not taken the drag, the press goes through at once, followed by the
+  move. Drags the holding item takes, taps and holds are unchanged.
+- A `SwipeGestureHandler` that held the press and found nothing inside to take
+  it keeps the grab, as it already did when it was not the item holding it.
+  Otherwise moves reached it only inside its own geometry, so Library's narrow
+  edge strips rarely saw a swipe leave them.
+- `tests/library/category_swipe.rs` covers it. Nova Reader carries the same
+  change, with `tests/nested_flick.rs`.
+
+The root `[patch.crates-io]` selects this crate. On a Slint upgrade, re-apply
+these changes or drop the ones upstream has gained an equivalent for.

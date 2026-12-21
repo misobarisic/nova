@@ -1005,6 +1005,7 @@ impl WindowInner {
 
         let mut dispatch_accepted = false;
         mouse_input_state = if let Some(mut event) = grab_result.event {
+            let window_event = event.clone();
             // The grab handler may have fired callbacks that modified models or
             // other state, so materialize any pending repeater/conditional
             // changes before hit-testing with the returned event.
@@ -1066,6 +1067,16 @@ impl WindowInner {
                     );
                 state.offset = offset;
                 dispatch_accepted = accepted;
+                // Nova patch: a drag the delaying item did not take goes to
+                // the items underneath now, press first, instead of after the
+                // delay, which a quick flick does not outlast.
+                if state.delayed_press_is_dragged(&window_event) {
+                    state = crate::input::process_delayed_event(&window_adapter, state);
+                    self.ensure_tree_instantiated();
+                    dispatch_accepted |=
+                        crate::input::handle_mouse_grab(&window_event, &window_adapter, &mut state)
+                            .accepted;
+                }
                 state
             } else {
                 // When outside, send exit event

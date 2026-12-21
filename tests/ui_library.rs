@@ -9,6 +9,9 @@ mod cards;
 #[path = "library/category_filters.rs"]
 mod category_filters;
 
+#[path = "library/category_swipe.rs"]
+mod category_swipe;
+
 #[path = "library/duplicates.rs"]
 mod duplicates;
 

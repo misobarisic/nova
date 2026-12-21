@@ -1428,6 +1428,9 @@ pub struct MouseInputState {
     /// target that didn't previously accept never receives a drop.
     pub(crate) drop_target: Option<ItemWeak>,
     delayed: Option<(crate::timers::Timer, MouseEvent)>,
+    /// Nova patch: where the delayed press landed, in the coordinates
+    /// `process_mouse_input` was given. See `delayed_press_is_dragged`.
+    delayed_position: Option<LogicalPoint>,
     delayed_exit_items: Vec<ItemWeak>,
     pub(crate) cursor: MouseCursorInner,
 }
@@ -1461,6 +1464,24 @@ impl MouseInputState {
     /// Returns true if there is a pending delayed event (e.g. from a Flickable)
     pub fn has_delayed_event(&self) -> bool {
         self.delayed.is_some()
+    }
+
+    /// Nova patch: whether a press still held back by a Flickable or a
+    /// SwipeGestureHandler has moved past the drag threshold without that item
+    /// taking it. Waiting out the delay would lose a quick flick: it can end
+    /// before the items underneath ever see the press.
+    pub(crate) fn delayed_press_is_dragged(&self, event: &MouseEvent) -> bool {
+        const THRESHOLD: Coord = 8 as Coord;
+        let (Some(pressed), MouseEvent::Moved { position, .. }) = (self.delayed_position, event)
+        else {
+            return false;
+        };
+        let moved = *position - self.offset.to_vector() - pressed;
+        self.delayed.is_some()
+            && (moved.x > THRESHOLD
+                || moved.x < -THRESHOLD
+                || moved.y > THRESHOLD
+                || moved.y < -THRESHOLD)
     }
 
     /// The action negotiated with the `DropArea` that accepted the most recent
@@ -1738,6 +1759,9 @@ pub fn process_mouse_input(
         mouse_input_state.cursor = result.cursor;
         return MouseInputResult { state: mouse_input_state, accepted };
     }
+    if result.delayed.is_some() {
+        result.delayed_position = mouse_event.position();
+    }
     send_exit_events(&mouse_input_state, &mut result, mouse_event.position(), window_adapter);
 
     if let MouseEvent::Wheel { position, .. } = mouse_event
@@ -1794,6 +1818,17 @@ pub(crate) fn process_delayed_event(
         crate::item_tree::TraversalOrder::FrontToBack,
         actual_visitor,
     );
+    // Nova patch: nothing inside took the press, so a SwipeGestureHandler
+    // keeps it, as it does when it is not the item delaying it. Ungrabbed, its
+    // moves only reached it while they stayed inside its geometry, and a swipe
+    // leaves a narrow strip along the screen edge at once.
+    if !mouse_input_state.grabbed
+        && mouse_input_state.top_item().is_some_and(|item| {
+            item == top_item && item.downcast::<crate::items::SwipeGestureHandler>().is_some()
+        })
+    {
+        mouse_input_state.grabbed = true;
+    }
     mouse_input_state
 }
 
