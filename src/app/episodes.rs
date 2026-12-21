@@ -193,7 +193,11 @@ pub(crate) fn library_card_fact(
         } else {
             text::card_resume(&short, None, false)
         };
-        return (short, text::card_resume(&long, minutes, true), String::new());
+        return (
+            short,
+            text::card_resume(&long, minutes, true),
+            String::new(),
+        );
     }
     if is_movie || episodes.is_empty() {
         return Default::default();

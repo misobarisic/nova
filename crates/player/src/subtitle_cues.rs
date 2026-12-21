@@ -169,6 +169,9 @@ mod tests {
     fn legacy_encodings_pass_through_byte_for_byte() {
         let srt = b"1\n00:00:01,000 --> 00:00:03,000\n\xe8a\xb9\n\n2\n00:00:01,000 --> 00:00:03,000\n\x9ea\n";
         let out = merge_stacked_cues(srt).unwrap();
-        assert_eq!(out, b"1\n00:00:01,000 --> 00:00:03,000\n\xe8a\xb9\n\x9ea\n\n");
+        assert_eq!(
+            out,
+            b"1\n00:00:01,000 --> 00:00:03,000\n\xe8a\xb9\n\x9ea\n\n"
+        );
     }
 }
