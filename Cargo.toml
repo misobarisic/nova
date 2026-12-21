@@ -103,7 +103,7 @@ tracing = "0.1"
 
 [package]
 name = "nova"
-version = "0.0.97-beta.2"
+version = "0.0.97-beta.3"
 edition = "2024"
 license.workspace = true
 
