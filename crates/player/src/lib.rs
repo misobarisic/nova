@@ -1531,7 +1531,7 @@ struct State {
     /// Android: last `hwdec-current` survey value logged for the session, so
     /// the per-tick codec survey only prints when the decoder actually changes
     /// (initialized to a sentinel to force one line per session).
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "windows", target_os = "linux"))]
     last_hwdec_log: Mutex<String>,
     /// Android: container frame rate of the current stream (mpv `container-fps`),
     /// or `None` until known. Drives the display refresh-rate request when the
@@ -1822,8 +1822,21 @@ impl Player {
         let mpv = Mpv::new();
         let mpv_error = match &mpv {
             Ok(mpv) => {
-                let _ = mpv.set_property("terminal", "no");
-                let _ = mpv.set_property("msg-level", "all=no");
+                #[cfg(target_os = "android")]
+                {
+                    let _ = mpv.set_property("terminal", "no");
+                    let _ = mpv.set_property("msg-level", "all=no");
+                }
+                // Desktop: only the video decoder's own lines reach stderr,
+                // which the saved log captures, so a fall back to software
+                // says why ("Could not create device", an unsupported
+                // profile). Terminal input stays off.
+                #[cfg(not(target_os = "android"))]
+                {
+                    let _ = mpv.set_property("input-terminal", "no");
+                    let _ = mpv.set_property("terminal", "yes");
+                    let _ = mpv.set_property("msg-level", "all=no,vd=info,ffmpeg/video=warn");
+                }
                 let _ = mpv.set_property("vo", "libmpv");
                 #[cfg(not(target_os = "android"))]
                 let _ = mpv.set_property(
@@ -1994,7 +2007,7 @@ impl Player {
             last_hwdec_pref: Mutex::new(None),
             #[cfg(target_os = "android")]
             session_hwdec: Mutex::new(None),
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "windows", target_os = "linux"))]
             last_hwdec_log: Mutex::new(String::from("<unset>")),
             #[cfg(target_os = "android")]
             content_fps: Mutex::new(None),
@@ -4851,6 +4864,8 @@ impl Player {
         // changes — lets us correlate a playback glitch with a decoder switch.
         #[cfg(target_os = "android")]
         self.survey_hwdec(snapshot.hwdec_current.as_str());
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        self.survey_desktop_hwdec(snapshot.hwdec_current.as_str());
 
         // Android: mirror the live decoder into the overlay on every tick — even
         // before frames progress or while paused — so the settings modal's
@@ -5488,6 +5503,40 @@ impl Player {
         };
         alog(&format!("hwdec survey: {current:?} ({label})"));
         *last = current.to_string();
+    }
+
+    /// Desktop: one saved-log line (stderr reaches Settings → Logs) each time
+    /// the running decoder settles or changes, with what was asked for and the
+    /// video's format, so a quiet fall back to software can be explained.
+    /// mpv's own messages are off, and the URL is only used as a key.
+    #[cfg(any(target_os = "windows", target_os = "linux"))]
+    fn survey_desktop_hwdec(&self, current: &str) {
+        if current.is_empty() {
+            return;
+        }
+        let Ok(guard) = self.state.mpv.try_lock() else {
+            return;
+        };
+        let Some(mpv) = guard.as_ref() else {
+            return;
+        };
+        let read = |name: &str| mpv.get_property::<String>(name).unwrap_or_default();
+        let key = format!("{}|{current}", read("path"));
+        let Ok(mut last) = self.state.last_hwdec_log.lock() else {
+            return;
+        };
+        if *last == key {
+            return;
+        }
+        *last = key;
+        eprintln!(
+            "nova-player: hwdec requested {:?}, running {current:?} (codec {:?}, {}x{} {:?})",
+            read("hwdec"),
+            read("video-format"),
+            read("video-params/w"),
+            read("video-params/h"),
+            read("video-params/pixelformat"),
+        );
     }
 }
 
