@@ -109,6 +109,9 @@ export global DetailBridge {
     in-out property <int> season_combo_idx;
     in-out property <[SeasonCard]> season_cards;
     in-out property <[EpisodeRow]> episode_rows;
+    // Season swipe neighbours (see AppWindow.episode_rows_prev).
+    in-out property <[EpisodeRow]> episode_rows_prev;
+    in-out property <[EpisodeRow]> episode_rows_next;
     in-out property <int> episode_page;
     in-out property <int> episode_page_count;
     in-out property <int> episode_page_start;

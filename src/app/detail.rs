@@ -1940,6 +1940,19 @@ impl Bridge {
     }
 
     pub(super) fn current_episode_page(&self) -> (usize, usize, Vec<EpisodeRow>) {
+        self.episode_page_rows(None)
+    }
+
+    /// The first cards of the season `offset` steps from the current one,
+    /// for the pages beside a season swipe: unfiltered, from its first page,
+    /// bounded to one screenful. Empty when there is no season that way.
+    pub(super) fn neighbour_season_rows(&self, offset: isize) -> Vec<EpisodeRow> {
+        self.episode_page_rows(Some(offset)).2
+    }
+
+    fn episode_page_rows(&self, offset: Option<isize>) -> (usize, usize, Vec<EpisodeRow>) {
+        /// Enough cards to fill a tall screen at the widest grid.
+        const NEIGHBOUR_ROWS: usize = 12;
         struct RowSeed {
             progress_excluded: bool,
             id: SharedString,
@@ -1966,24 +1979,46 @@ impl Bridge {
             let date_relative = state.cache_settings.date_relative;
             let show_unwatched = state.cache_settings.show_unwatched_thumbs;
             let progress_policy = state.cache_settings.progress_policy(&m.id);
-            let season = visible_seasons[m.season_index.min(visible_seasons.len() - 1)];
+            let current = m.season_index.min(visible_seasons.len() - 1);
+            let season = match offset {
+                None => visible_seasons[current],
+                Some(d) => match current
+                    .checked_add_signed(d)
+                    .and_then(|i| visible_seasons.get(i))
+                {
+                    Some(season) => *season,
+                    None => return (0, 0, Vec::new()),
+                },
+            };
             // The card filter box narrows the same season list the picker
             // shows (episode_picked resolves through this same filter).
-            let filter = self
-                .app()
-                .map(|a| a.get_episode_filter().to_string())
-                .unwrap_or_default();
+            // Swipes are off while it is open, so neighbours never use it.
+            let filter = if offset.is_some() {
+                String::new()
+            } else {
+                self.app()
+                    .map(|a| a.get_episode_filter().to_string())
+                    .unwrap_or_default()
+            };
             let episodes: Vec<_> = catalog_detail::episodes(&state, m, season)
                 .into_iter()
                 .filter(|v| spoiler::matches_filter(&state, m, v, &filter))
                 .collect();
             let total = episodes.len();
-            let page = m.episode_page.min(page_count(total).saturating_sub(1));
+            let page = if offset.is_some() {
+                0
+            } else {
+                m.episode_page.min(page_count(total).saturating_sub(1))
+            };
             // Do not construct images or display strings for other pages.
             let seeds: Vec<RowSeed> = episodes
                 .into_iter()
                 .skip(page * EPISODE_PAGE_SIZE)
-                .take(EPISODE_PAGE_SIZE)
+                .take(if offset.is_some() {
+                    NEIGHBOUR_ROWS
+                } else {
+                    EPISODE_PAGE_SIZE
+                })
                 .map(|v| {
                     let (watched, progress) =
                         Self::episode_watch_state(&state.progress, &m.id, &v.id);
@@ -2127,6 +2162,8 @@ impl Bridge {
         app.set_episode_page_count(page_count(total) as i32);
         app.set_episode_page_start(start as i32);
         app.set_episode_total(total as i32);
+        app.set_episode_rows_prev(Rc::new(VecModel::from(self.neighbour_season_rows(-1))).into());
+        app.set_episode_rows_next(Rc::new(VecModel::from(self.neighbour_season_rows(1))).into());
         // Late detail enrichment can supply the mappings needed by an open
         // move review. Recompute its counts instead of leaving an initial 0.
         if app.get_library_duplicates_open() && app.get_library_duplicate_selection() >= 0 {

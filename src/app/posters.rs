@@ -740,6 +740,41 @@ impl Bridge {
                         ));
                     }
                 }
+                // After them, the first cards of the seasons beside it, which
+                // a season swipe shows next to the list.
+                let visible = catalog_detail::seasons(&state, m);
+                for neighbour in [m.season_index.checked_sub(1), m.season_index.checked_add(1)]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|index| visible.get(index))
+                {
+                    for v in catalog_detail::episodes(&state, m, *neighbour)
+                        .into_iter()
+                        .take(12)
+                    {
+                        let (watched, progress) =
+                            Self::episode_watch_state(&state.progress, &m.id, &v.id);
+                        if !spoiler::hidden(&state, &m.type_, &m.id, &v.id)
+                            && Self::episode_thumb_visible(
+                                state.cache_settings.show_unwatched_thumbs,
+                                watched,
+                                progress,
+                            )
+                            && let Some(url) =
+                                v.thumbnail.as_deref().filter(|url| !url.trim().is_empty())
+                        {
+                            candidates.push((
+                                url.to_owned(),
+                                super::detail::detail_artwork_identity(
+                                    m,
+                                    "episode",
+                                    &v.id,
+                                    Some(url),
+                                ),
+                            ));
+                        }
+                    }
+                }
             }
             if seasons {
                 for season in catalog_detail::seasons(&state, m) {
@@ -930,15 +965,20 @@ impl Bridge {
             identities
         };
         let image = Image::from_rgba8(pixels);
-        let episodes = app.get_episode_rows();
-        for index in 0..episodes.row_count() {
-            if let Some(mut row) = episodes.row_data(index)
-                && identities.contains(row.artwork_identity.as_str())
-            {
-                row.thumb = image.clone();
-                row.has_thumb = true;
-                row.displayed_artwork_identity = row.artwork_identity.clone();
-                episodes.set_row_data(index, row);
+        for episodes in [
+            app.get_episode_rows(),
+            app.get_episode_rows_prev(),
+            app.get_episode_rows_next(),
+        ] {
+            for index in 0..episodes.row_count() {
+                if let Some(mut row) = episodes.row_data(index)
+                    && identities.contains(row.artwork_identity.as_str())
+                {
+                    row.thumb = image.clone();
+                    row.has_thumb = true;
+                    row.displayed_artwork_identity = row.artwork_identity.clone();
+                    episodes.set_row_data(index, row);
+                }
             }
         }
         let seasons = app.get_season_cards();

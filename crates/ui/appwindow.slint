@@ -669,6 +669,8 @@ export component AppWindow inherits Window {
         season_combo_idx <=> root.season_combo_idx;
         season_cards <=> root.season_cards;
         episode_rows <=> root.episode_rows;
+        episode_rows_prev <=> root.episode_rows_prev;
+        episode_rows_next <=> root.episode_rows_next;
         episode_page <=> root.episode_page;
         episode_page_count <=> root.episode_page_count;
         episode_page_start <=> root.episode_page_start;
@@ -2044,6 +2046,10 @@ export component AppWindow inherits Window {
     // Art-backed season picker cards, same order as season_names.
     in-out property <[SeasonCard]> season_cards: [];
     in-out property <[EpisodeRow]> episode_rows: [];
+    // The first cards of the seasons before and after, for the pages beside
+    // a season swipe (empty when there is no season that way).
+    in-out property <[EpisodeRow]> episode_rows_prev: [];
+    in-out property <[EpisodeRow]> episode_rows_next: [];
     // Episodes tab pagination (Rust slices a season into pages of 50 rows).
     in-out property <int> episode_page: 0;
     in-out property <int> episode_page_count: 1;
