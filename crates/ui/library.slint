@@ -734,6 +734,9 @@ export component LibraryPage {
     // A sideways swipe over the grid steps to the neighbouring category
     // (All first, no wrap). The grid slides in from the swiped side.
     private property <length> swipe_shift: 0px;
+    // Space between neighbouring category pages while swiping, so the two
+    // grids never read as one.
+    private property <length> pager_gap: 32px;
     private property <bool> swipe_snap: false;
     // `swipe_out`: the released grid finishing its way off the side.
     private property <bool> swipe_out: false;
@@ -817,7 +820,7 @@ export component LibraryPage {
         if go {
             root.swipe_dir = d;
             // The rest of the way at the finger's speed (at least 1.2 px/ms).
-            let left = (lib_scroll.width - Math.abs(root.swipe_offset(dx))) / 1px;
+            let left = (lib_scroll.width + root.pager_gap - Math.abs(root.swipe_offset(dx))) / 1px;
             root.swipe_out_time = Math.clamp(left / Math.max(Math.abs(v), 1.2), 80, 200) * 1ms;
             swipe_out_begin.restart();
             swipe_out_begin.start();
@@ -833,7 +836,7 @@ export component LibraryPage {
             self.stop();
             root.swipe_snap = false;
             root.swipe_out = true;
-            root.swipe_shift = -root.swipe_dir * lib_scroll.width;
+            root.swipe_shift = -root.swipe_dir * (lib_scroll.width + root.pager_gap);
             swipe_out_done.restart();
             swipe_out_done.start();
         }
@@ -1243,7 +1246,7 @@ export component LibraryPage {
     // next one (`pill_lit`), and the bar glides to keep the point between
     // them centred (`rail_glide`); a pick or a landed swipe centres its pill.
     private property <bool> pager_live: root.page_x != 0px || root.pager_held;
-    private property <float> pager_p: root.pager_held ? 0 : Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width), 0, 1);
+    private property <float> pager_p: root.pager_held ? 0 : Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width + root.pager_gap), 0, 1);
     private property <int> pager_d: root.page_x < 0px ? 1 : -1;
     private property <int> pager_target: root.page_x != 0px && root.swipe_has(root.pager_d) ? root.kb_f + root.pager_d : -2;
     property <length> target_filter_left: 0px;
@@ -1588,14 +1591,14 @@ export component LibraryPage {
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
                     }
                     if !root.pager_held && root.swipe_has(-1): LibraryPagerPage {
-                        x: root.page_x - parent.width;
+                        x: root.page_x - parent.width - root.pager_gap;
                         width: parent.width; height: parent.height;
                         cards: root.library_prev; filter-category: root.category_at(root.kb_f - 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
                     }
                     if !root.pager_held && root.swipe_has(1): LibraryPagerPage {
-                        x: root.page_x + parent.width;
+                        x: root.page_x + parent.width + root.pager_gap;
                         width: parent.width; height: parent.height;
                         cards: root.library_next; filter-category: root.category_at(root.kb_f + 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
