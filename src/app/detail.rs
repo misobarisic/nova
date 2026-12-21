@@ -1864,16 +1864,9 @@ impl Bridge {
         // does); release-availability checks keep the UTC `today_days`.
         let today = calendar::calendar_today_days();
 
-        let diff = today - days;
-
-        if diff != 0 {
-            // Relative wording (plural forms included) is language-specific —
-            // see `text::relative_days`.
-            return Some(text::relative_days(diff));
-        }
-
-        // Fallback: absolute date.
-        Some(abs())
+        // Relative wording (plural forms included) is language-specific —
+        // see `text::relative_days`.
+        Some(text::relative_days(today - days))
     }
 
     /// Grid-card synopsis: the episode overview truncated to `max_chars` at
