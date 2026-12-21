@@ -47,6 +47,9 @@ export struct MediaCard {
     /// The same fact as a sentence for list rows ("▶ Resume S2 E6 · 18 min
     /// left", "2 new episodes", "Next episode Fri").
     badge_long: string,
+    /// A shorter `badge` for a grid card too narrow for it ("9 new" for
+    /// "9 new · 1 unaired"); empty when `badge` has no shorter form.
+    badge_fit: string,
     /// True when a movie is watched or a series' currently available episodes
     /// are completed (drives the library watched/unwatched menu; always false
     /// for Discover catalog cards).

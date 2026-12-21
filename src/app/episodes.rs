@@ -139,8 +139,10 @@ pub(crate) fn library_badge_for(
     }
 }
 
-/// One fact under a Library poster, `(short, long)`: the grid shows the
-/// short form in place of the year/type line, list rows the sentence. In
+/// One fact under a Library poster, `(short, long, fit)`: the grid shows the
+/// short form in place of the year/type line, list rows the sentence, and a
+/// grid card too narrow for the short form shows `fit` when it is not empty
+/// ("9 new" for "9 new · 1 unaired"). In
 /// order: a resume point, unwatched new episodes (only while the card's
 /// status says so), then the next air date. Empty when none applies.
 pub(crate) fn library_card_fact(
@@ -149,7 +151,7 @@ pub(crate) fn library_card_fact(
     map: &HashMap<String, EpisodeProgress>,
     is_movie: bool,
     new_episodes: bool,
-) -> (String, String) {
+) -> (String, String, String) {
     let policy = nova_config::progress::active_progress_policy(series_id);
     let spoilers = active_cache_settings().spoiler_protection;
     let mut resume: Option<(&EpisodeProgress, Option<&Video>)> = None;
@@ -191,7 +193,7 @@ pub(crate) fn library_card_fact(
         } else {
             text::card_resume(&short, None, false)
         };
-        return (short, text::card_resume(&long, minutes, true));
+        return (short, text::card_resume(&long, minutes, true), String::new());
     }
     if is_movie || episodes.is_empty() {
         return Default::default();
@@ -225,9 +227,16 @@ pub(crate) fn library_card_fact(
         } else {
             String::new()
         };
+        let short = text::card_new(unwatched, false);
+        let fit = if suffix.is_empty() {
+            String::new()
+        } else {
+            short.clone()
+        };
         return (
-            format!("{}{suffix}", text::card_new(unwatched, false)),
+            format!("{short}{suffix}"),
             format!("{}{suffix}", text::card_new(unwatched, true)),
+            fit,
         );
     }
     if let Some(day) = next_air {
@@ -238,6 +247,7 @@ pub(crate) fn library_card_fact(
         return (
             text::card_airs(diff, weekday, date, month, year, this_year, false),
             text::card_airs(diff, weekday, date, month, year, this_year, true),
+            String::new(),
         );
     }
     Default::default()

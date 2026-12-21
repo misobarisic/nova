@@ -502,6 +502,7 @@ impl Bridge {
                     is_loaded: previous.is_some(),
                     badge: snapshot.badge.into(),
                     badge_long: snapshot.badge_long.into(),
+                    badge_fit: snapshot.badge_fit.into(),
                     status: text::tr(&snapshot.status).into(),
                     status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
@@ -2040,6 +2041,7 @@ pub(super) struct LibraryCardSnapshot {
     poster_url: String,
     badge: String,
     badge_long: String,
+    badge_fit: String,
     /// Built-in bucket (stored English value) or a user status name.
     status: String,
     activity_action: i32,
@@ -2124,6 +2126,7 @@ fn library_media_card(snapshot: LibraryCardSnapshot, poster: Option<Image>) -> M
         is_loaded,
         badge: snapshot.badge.into(),
         badge_long: snapshot.badge_long.into(),
+        badge_fit: snapshot.badge_fit.into(),
         status: text::tr(&snapshot.status).into(),
         status_key: snapshot.status.as_str().into(),
         activity_action: snapshot.activity_action,
@@ -3038,6 +3041,7 @@ impl Bridge {
                     is_loaded,
                     badge: snapshot.badge.into(),
                     badge_long: snapshot.badge_long.into(),
+                    badge_fit: snapshot.badge_fit.into(),
                     status: text::tr(&snapshot.status).into(),
                     status_key: snapshot.status.as_str().into(),
                     activity_action: snapshot.activity_action,
@@ -3251,7 +3255,7 @@ fn project_library_card(
     } else {
         library_episode_counts(&candidate.id, videos, progress)
     };
-    let (badge, badge_long) = library_card_fact(
+    let (badge, badge_long, badge_fit) = library_card_fact(
         &candidate.id,
         videos,
         progress,
@@ -3266,6 +3270,7 @@ fn project_library_card(
         poster_url: candidate.poster_url.clone(),
         badge,
         badge_long,
+        badge_fit,
         status,
         activity_action: viewing_menu_action(
             current,
@@ -3285,6 +3290,7 @@ fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnap
     let media_type = text::tr(if snapshot.is_movie { "Movie" } else { "TV" });
     if card.badge.as_str() == snapshot.badge
         && card.badge_long.as_str() == snapshot.badge_long
+        && card.badge_fit.as_str() == snapshot.badge_fit
         && card.watched == snapshot.watched
         && card.status.as_str() == status
         && card.status_key.as_str() == snapshot.status.as_str()
@@ -3297,6 +3303,7 @@ fn update_library_card_progress(card: &mut MediaCard, snapshot: &LibraryCardSnap
     }
     card.badge = snapshot.badge.clone().into();
     card.badge_long = snapshot.badge_long.clone().into();
+    card.badge_fit = snapshot.badge_fit.clone().into();
     card.status = status.into();
     card.status_key = snapshot.status.as_str().into();
     card.activity_action = snapshot.activity_action;
@@ -4187,6 +4194,7 @@ mod tests {
             is_loaded: true,
             badge: String::new().into(),
             badge_long: String::new().into(),
+            badge_fit: String::new().into(),
             watched: false,
             status: String::new().into(),
             status_key: String::new().into(),

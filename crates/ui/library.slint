@@ -166,7 +166,10 @@ component LibraryCardFace inherits Rectangle {
         // Resume facts lead with the SVG play icon; the text
         // glyph rendered as a colour emoji on Android.
         if library_caption.fact: library_resume := Rectangle {
-            property <string> raw: root.list_view ? root.card.badge_long : root.card.badge;
+            // A grid fact with extras ("9 new · 1 unaired") drops them on a
+            // card too narrow for the whole line rather than eliding.
+            property <bool> fits: root.list_view || root.card.badge_fit == "" || fact_measure.preferred-width <= self.width;
+            property <string> raw: root.list_view ? root.card.badge_long : self.fits ? root.card.badge : root.card.badge_fit;
             property <bool> resume: self.raw.starts-with("▶ ");
             min-width: 0px;
             // A fact that changes on a live card eases in. A card that
@@ -180,6 +183,14 @@ component LibraryCardFace inherits Rectangle {
                 interval: 16ms;
                 running: false;
                 triggered => { self.running = false; library_resume.settled = true; }
+            }
+            fact_measure := Text {
+                visible: false;
+                width: 0px;
+                height: 0px;
+                text: root.card.badge;
+                font-size: InterfaceStyle.tv ? 20px : 13px;
+                font-weight: 600;
             }
             HorizontalLayout {
                 spacing: InterfaceStyle.tv ? 8px : 5px;
