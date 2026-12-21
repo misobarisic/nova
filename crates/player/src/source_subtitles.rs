@@ -40,7 +40,10 @@ impl SourceSubtitleFile {
         }
         let mut output = options.open(&path).map_err(|error| error.to_string())?;
         let file = Self(path);
-        output.write_all(bytes).map_err(|error| error.to_string())?;
+        let merged = crate::merge_stacked_cues(bytes);
+        output
+            .write_all(merged.as_deref().unwrap_or(bytes))
+            .map_err(|error| error.to_string())?;
         Ok(file)
     }
 }

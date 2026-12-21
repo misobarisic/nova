@@ -69,6 +69,8 @@ mod autocrop;
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 mod desktop_decoder;
 mod picture;
+mod subtitle_cues;
+pub use subtitle_cues::merge_stacked_cues;
 mod subtitle_position;
 mod subtitle_sync;
 pub use addon_subtitles::OnlineSubtitle;

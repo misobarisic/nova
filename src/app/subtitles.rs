@@ -141,8 +141,9 @@ fn download(url: &str) -> Result<SubtitleFile, String> {
         .open(&path)
         .map_err(|error| error.to_string())?;
     let file = SubtitleFile(path);
+    let merged = crate::player::merge_stacked_cues(&bytes);
     output
-        .write_all(&bytes)
+        .write_all(merged.as_deref().unwrap_or(&bytes))
         .map_err(|error| error.to_string())?;
     Ok(file)
 }
