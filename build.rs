@@ -63,6 +63,9 @@ fn main() {
         // Android refuses to load a library with a missing function, so the app would
         // crash on every start. Fail the build instead.
         println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
+        // One copy of functions that compile to the same code; the generated
+        // screens have many.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--icf=all");
         println!("cargo:rerun-if-env-changed=NOVA_ANDROID_LIBS");
         let source = env::var_os("NOVA_ANDROID_LIBS").map(PathBuf::from).expect(
             "NOVA_ANDROID_LIBS must point to the built Android media directory (use nix develop .#android)",

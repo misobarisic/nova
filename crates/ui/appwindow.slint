@@ -12,7 +12,6 @@ export { OfflineBridge, BackupBridge }
 import { LogsBridge } from "@NovaUiShared";
 export { LogsBridge }
 import { CompletionHost, CastingHost, ProfilePinHost, ProfilePolicyHost } from "overlays-host.slint";
-import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
 import { PartyPlayerBadge } from "party.slint";
 import { PartyHost, PartySheetHost } from "party-host.slint";
@@ -1193,7 +1192,8 @@ export component AppWindow inherits Window {
     callback tracking_assign(int,string);
     callback tracking_edit(string,string,int,string,bool,string,bool,string);
     callback tracking_action(string,int);
-    icon: PlatformIcon.image;
+    // Phones never show it, so one small picture does for every system.
+    icon: @image-url("../../assets/logo-desktop.png");
     preferred-width: 1100px;
     preferred-height: 750px;
     min-width: root.android_pip_active ? 1px : 360px;
