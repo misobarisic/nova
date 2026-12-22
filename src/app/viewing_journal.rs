@@ -188,9 +188,11 @@ fn title_facts(genres: &[String], poster_url: &str) -> (Vec<String>, String) {
             break;
         }
     }
-    let poster = (poster_url.starts_with("http") && poster_url.len() <= 1024)
-        .then(|| poster_url.to_owned())
-        .unwrap_or_default();
+    let poster = if poster_url.starts_with("http") && poster_url.len() <= 1024 {
+        poster_url.to_owned()
+    } else {
+        String::new()
+    };
     (kept, poster)
 }
 

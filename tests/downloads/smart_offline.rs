@@ -368,8 +368,11 @@ fn coming_next_offers_what_helps_and_shows_open_one_at_a_time() {
                 .push((rule.to_string(), job.to_string(), action))
         });
         for heading in ["Downloading now", "Next in line"] {
+            // The Downloads page underneath has the same headings at its right.
             assert_eq!(
-                ElementHandle::find_by_accessible_label(&app, heading).count(),
+                ElementHandle::find_by_accessible_label(&app, heading)
+                    .filter(|item| item.absolute_position().x < 1000.)
+                    .count(),
                 1,
                 "{heading} once at {width}"
             );

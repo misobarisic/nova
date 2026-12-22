@@ -351,7 +351,7 @@ fn coming_next(rules: &[Rule], jobs: &[DownloadJob], waiting: Option<PauseReason
             });
         }
     }
-    rows.sort_by(|a, b| (a.group, a.day).cmp(&(b.group, b.day)));
+    rows.sort_by_key(|row| (row.group, row.day));
     rows
 }
 

@@ -126,7 +126,7 @@ pub(super) fn day_month(day: i64) -> (u32, u32) {
 
 pub(super) fn long_day(day: i64) -> String {
     let (date, month) = day_month(day);
-    text::stats_long_day(weekday_monday0(day) as u32, date, month)
+    text::stats_long_day(weekday_monday0(day), date, month)
 }
 
 pub(super) fn cached_poster(url: &str) -> Image {
@@ -331,7 +331,7 @@ fn period_chart(
                 .map(|(index, day)| TimeBar {
                     label: long_day(day),
                     tick: if period == Period::Week {
-                        text::stats_weekday(weekday_monday0(day) as u32).into()
+                        text::stats_weekday(weekday_monday0(day)).into()
                     } else if index % 7 == 0 {
                         (index + 1).to_string()
                     } else {
