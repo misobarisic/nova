@@ -9,6 +9,9 @@ mod destinations;
 #[path = "settings_navigation/about.rs"]
 mod about;
 
+#[path = "settings_navigation/folders.rs"]
+mod folders;
+
 #[path = "settings_navigation/updates.rs"]
 mod updates;
 

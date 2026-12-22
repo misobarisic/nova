@@ -464,9 +464,9 @@ component TitleActions inherits VerticalLayout {
     MenuRow {
         reveal(y, h) => { root.reveal(y, h); }
         icon: @image-url("../../assets/icons/player/play.svg");
-        label: @tr("Choose streams");
-        value: @tr("All available streams");
-        enabled: root.usable;
+        label: PlayerOsdBridge.file_without_title ? @tr("Choose title") : @tr("Choose streams");
+        value: PlayerOsdBridge.file_without_title ? @tr("Then it counts in your history") : @tr("All available streams");
+        enabled: root.usable || PlayerOsdBridge.file_without_title;
         focused: root.focused_idx == 0;
         activate => { root.choose_streams(); }
     }
@@ -3313,7 +3313,7 @@ export component PlayerOverlay {
         let usable = PlayerOsdBridge.title_actions_available && !PartyBridge.active && !PartyBridge.busy;
         if idx == 1 {
             if root.try_another_stream_available { root.open_popup = 0; root.try_another_stream(); }
-        } else if !usable {
+        } else if !usable && !(idx == 0 && PlayerOsdBridge.file_without_title) {
             return;
         } else if idx == 0 {
             root.open_popup = 0; PlayerOsdBridge.choose_title_streams();

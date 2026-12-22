@@ -23,7 +23,7 @@ pub(super) struct Plan {
 }
 
 pub(super) fn downloadable(row: &StreamUi) -> bool {
-    row.download.is_none()
+    !row.is_on_device()
         && match &row.source {
             StreamSource::Url(url) | StreamSource::UrlWithOptions { url, .. } => {
                 crate::download::validate_download_url(url).is_ok()
@@ -720,6 +720,18 @@ mod tests {
             })
         ));
         assert!(!duplicate_source(&torrent(Some(1)), &torrent(Some(2))));
+    }
+    #[test]
+    fn own_files_are_never_offered_as_a_season_download() {
+        let local = row(StreamSource::Local {
+            file_id: "file".into(),
+        });
+        assert!(local.is_on_device());
+        assert!(!downloadable(&local));
+        assert!(!downloads::stream_source_downloadable(&local.source));
+        assert!(downloadable(&row(StreamSource::Url(
+            "https://example.test/video.mp4".into()
+        ))));
     }
     #[test]
     fn estimates_use_listing_numbers_and_prefer_selected_file_size() {

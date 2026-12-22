@@ -692,11 +692,8 @@ impl Bridge {
         let media = media.filter(|_| title_allowed)?;
         room.as_ref()?;
         rows.iter().position(|source| {
-            let source_allowed = source.download.as_ref().map_or_else(
-                || profile_policy::allows_addon(&owner, &source.owner_url),
-                |job| smart_offline::allows_download(&owner, job),
-            );
-            source_allowed && party_source::recommended(room.as_ref(), &media, &source.source)
+            source.source_allowed(&owner)
+                && party_source::recommended(room.as_ref(), &media, &source.source)
         })
     }
 
@@ -716,7 +713,7 @@ impl Bridge {
                 flagged == [index]
                     && rows
                         .iter()
-                        .position(|row| row.download.is_none())
+                        .position(|row| !row.is_on_device())
                         .unwrap_or(index)
                         >= index
             }
@@ -2535,7 +2532,7 @@ impl Bridge {
                     b.party_browse(None);
                 }
                 if let Some(id) = download {
-                    b.play_download(&id);
+                    b.play_party_file(&id);
                 }
                 if let Some(index) = stream
                     && b.party_current_guard().is_ok()

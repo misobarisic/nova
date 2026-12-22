@@ -1398,6 +1398,7 @@ impl Bridge {
         self.apply_library_to_ui();
         self.refresh_watch_queue();
         self.refresh_bookmarks();
+        self.publish_open_file();
         self.refresh_viewing_journal();
         self.refresh_playback_tools();
         self.profile_loaded_epoch

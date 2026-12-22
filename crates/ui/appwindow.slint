@@ -20,11 +20,11 @@ import { RemoteControlsHost, RemoteDevicesHost, RemoteReplacementHost } from "re
 import { OverlayBindings } from "overlay-bindings.slint";
 import { PageSlot, OverlayFrame } from "@NovaUiShared";
 import { LibraryBindings, MoreBindings, AboutBindings, DownloadsBindings } from "collection-bindings.slint";
-import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, LibraryFacetOption, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
+import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LocalFoldersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, LibraryFacetOption, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
 // Types and globals have one shared compiled definition. Page visual trees
 // live in independent factory products, never imported into AppWindow.
 
-export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
+export { CatalogGroupingBridge, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LocalFoldersBridge, LastTimeBridge, JournalBridge, QueueBridge, CompletionBridge, PartyBridge, RemoteBridge, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge }
 // Bundle the same UI family on desktop and Android, including a real bold face.
 import "../../assets/fonts/Roboto-Regular.ttf";
 import "../../assets/fonts/Roboto-Bold.ttf";
@@ -2389,6 +2389,9 @@ export component AppWindow inherits Window {
     in-out property <string> time_text: "00:00 / 00:00";
     in-out property <string> player_status: "";
     changed sleep_timer_notice => { if root.sleep_timer_notice != "" { sleep_notice_timer.start(); sleep_notice_timer.restart(); } }
+    private property <string> file_notice: MoreBridge.file_notice;
+    changed file_notice => { if root.file_notice != "" { file_notice_timer.start(); file_notice_timer.restart(); } }
+    file_notice_timer := Timer { interval: 6s; running: false; triggered => { self.stop(); MoreBridge.file_notice = ""; } }
     sleep_notice_timer := Timer { interval: 6s; running: false; triggered => { self.stop(); root.sleep_timer_notice = ""; } }
     in-out property <string> sleep_timer_label <=> PlayerOsdBridge.sleep_timer_label;
     in-out property <string> sleep_timer_notice <=> PlayerOsdBridge.sleep_timer_notice;
@@ -3008,6 +3011,10 @@ export component AppWindow inherits Window {
                     page_release_timer.start();
                 }
                 accept
+            } else if MoreBridge.open_file_offered && e.modifiers.control && (e.text == "o" || e.text == "O")
+                && !root.resume_prompt_visible && !root.onboarding_visible && !root.profiles_require_selection {
+                if !e.repeat { MoreBridge.open_file(); }
+                accept
             } else if resume_prompt.visual-retained && !root.resume_prompt_visible { accept
             } else if InterfaceStyle.tv && root.resume_prompt_visible {
                 if e.text == Key.Escape || e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) {
@@ -3621,12 +3628,12 @@ export component AppWindow inherits Window {
         view_release => { root.update_release_requested(); root.update_notice_visible = false; root.preserve_back_focus(); page_release_timer.start(); }
     }
 
-    if root.sleep_timer_notice != "" && !root.player_open: Rectangle {
+    if (root.sleep_timer_notice != "" || root.file_notice != "") && !root.player_open: Rectangle {
         x: (root.width - self.width) / 2; y: Math.max(root.ui-inset-top + 12px, root.height - root.ui-inset-bottom - self.height - (root.narrow_ui ? 88px : 24px));
         width: Math.max(0px, Math.min(InterfaceStyle.tv ? 600px : 460px, root.width - root.ui-inset-left - root.ui-inset-right - 36px));
         height: sleep_notice_label.preferred-height + 24px;
         border-radius: 10px; background: Theme.current.popup;
-        sleep_notice_label := Text { x: 12px; y: 12px; width: Math.max(0px, parent.width - 24px); text: root.sleep_timer_notice; wrap: word-wrap; color: Theme.current.text_primary; }
+        sleep_notice_label := Text { x: 12px; y: 12px; width: Math.max(0px, parent.width - 24px); text: root.file_notice != "" ? root.file_notice : root.sleep_timer_notice; wrap: word-wrap; color: Theme.current.text_primary; }
     }
 
     if root.completion_prompt_visible: CompletionHost {

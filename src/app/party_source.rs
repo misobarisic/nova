@@ -340,6 +340,13 @@ mod tests {
             })
             .is_none()
         );
+        // The user's own file says nothing about itself to the room.
+        assert!(
+            fingerprint(&StreamSource::Local {
+                file_id: "file".into()
+            })
+            .is_none()
+        );
     }
     #[test]
     fn only_another_connected_pick_for_this_media_can_recommend_an_existing_local_source() {

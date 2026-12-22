@@ -19,6 +19,7 @@ members = [
     "crates/ui-settings-home",
     "crates/ui-settings-downloads",
     "crates/ui-settings-downloaded-episodes",
+    "crates/ui-settings-folders",
     "crates/ui-shared",
     "crates/ui-home",
     "crates/ui-discover",
@@ -49,6 +50,7 @@ members = [
     "crates/tracking",
     "crates/stremio",
     "crates/list-services",
+    "crates/local-media",
 ]
 resolver = "3"
 
@@ -169,6 +171,7 @@ nova-sync = { workspace = true }
 nova-tracking = { path = "crates/tracking" }
 nova-stremio = { path = "crates/stremio" }
 nova-list-services = { path = "crates/list-services" }
+nova-local-media = { path = "crates/local-media" }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"

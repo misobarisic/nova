@@ -2698,3 +2698,8 @@ msgstr "Sliding track"
 
 msgid "Show titles"
 msgstr "Show titles"
+
+msgid "Add {n} matched title to My Library"
+msgid_plural "Add {n} matched titles to My Library"
+msgstr[0] "Add {n} matched title to My Library"
+msgstr[1] "Add {n} matched titles to My Library"

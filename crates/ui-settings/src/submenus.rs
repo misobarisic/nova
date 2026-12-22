@@ -25,6 +25,7 @@ pub fn prepare_submenus(shared: &std::rc::Rc<NovaUiSharedSharedGlobals>) {
     content.set_home_factory(slint::ComponentFactory::default());
     content.set_downloads_factory(slint::ComponentFactory::default());
     content.set_downloaded_episodes_factory(slint::ComponentFactory::default());
+    content.set_folders_factory(slint::ComponentFactory::default());
 }
 
 /// Install all submenu factories on the shell’s existing window adapter.
@@ -373,6 +374,27 @@ pub fn install_submenus(app: &SettingsModule) {
             Ok(page) => Some(page),
             Err(error) => {
                 eprintln!("nova-ui: could not attach Settings/downloaded-episodes: {error}");
+                None
+            }
+        }
+    }));
+    let weak = app.as_weak();
+    content.set_folders_factory(slint::ComponentFactory::new(move |context| {
+        let app = weak.upgrade()?;
+        app.invoke_content_prepare();
+        let shared = app.shared_globals_novauishared();
+        let content = SettingsContent(
+            shared.global_SettingsContent.clone(),
+            std::marker::PhantomData,
+        );
+        content.set_content_min_height(0.0);
+        content.set_content_preferred_height(0.0);
+        match nova_ui_settings_folders::SettingsFoldersModule::new_embedded_with_shared_globals(
+            context, shared,
+        ) {
+            Ok(page) => Some(page),
+            Err(error) => {
+                eprintln!("nova-ui: could not attach Settings/folders: {error}");
                 None
             }
         }

@@ -445,6 +445,45 @@ fn selected_service_data_never_exports_pending_service_jobs() {
 }
 
 #[test]
+fn own_video_files_are_in_no_backup_and_no_sync_record() {
+    let owner = ProfileStore::for_profile("test");
+    let keys = [
+        nova_local_media::FOLDERS_KEY.to_owned(),
+        nova_local_media::CHOICES_KEY.to_owned(),
+        nova_local_media::POSITIONS_KEY.to_owned(),
+        nova_local_media::index_key("f1"),
+    ];
+    let raw = r#"{"Private":"Holiday"}"#;
+    let rows: BTreeMap<_, _> = keys
+        .iter()
+        .map(|key| (key.clone(), raw.to_owned()))
+        .collect();
+    for (name, _) in adapters::COMPONENTS {
+        // Some components refuse a store without their own data; none may
+        // hand out these keys.
+        let Ok(payload) = adapters::capture(name, &owner, &rows, &nova_sync::Store::default())
+        else {
+            continue;
+        };
+        let text = format!("{:?}", payload.records);
+        assert!(
+            !text.contains("Private") && !text.contains("local_media"),
+            "{name} exports the user's own files"
+        );
+    }
+    for key in &keys {
+        assert!(
+            app::sync::snapshot_domains(key, raw).unwrap().is_empty(),
+            "{key} is synced"
+        );
+    }
+    // Folders and choices belong to the device, positions to the profile.
+    for (key, scoped) in keys.iter().zip([false, false, true, false]) {
+        assert_eq!(app::profiles::scoped_key(key), scoped, "{key}");
+    }
+}
+
+#[test]
 fn import_commits_snapshots_baselines_fresh_records_receipt_and_safe_undo_together() {
     const ROOT: &str = "NOVA_BACKUP_ATOMIC_TEST_ROOT";
     let Some(root) = std::env::var_os(ROOT) else {

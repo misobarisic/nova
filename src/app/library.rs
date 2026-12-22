@@ -898,10 +898,19 @@ impl Bridge {
     /// and card sheet). Idempotent: removal stays on Detail, and the
     /// possible-duplicate prompt lives in the Detail modal, so it is skipped.
     pub(super) fn add_preview_to_library(&self, preview: &MetaPreview) {
+        self.add_previews_to_library(std::slice::from_ref(preview));
+    }
+
+    /// The same for several titles, saved and shown once.
+    pub(super) fn add_previews_to_library(&self, previews: &[MetaPreview]) {
         if profile_policy::restricted() && !self.require_profile_management() {
             return;
         }
-        if self.library_contains(&preview.type_, &preview.id) {
+        let new: Vec<&MetaPreview> = previews
+            .iter()
+            .filter(|preview| !self.library_contains(&preview.type_, &preview.id))
+            .collect();
+        if new.is_empty() {
             return;
         }
         let Some(_reservation) = persistence::reserve(1) else {
@@ -909,23 +918,25 @@ impl Bridge {
         };
         {
             let mut state = self.shared.lock().unwrap();
-            upsert_library(
-                &mut state.entries,
-                LibraryEntry {
-                    id: preview.id.clone(),
-                    type_: preview.type_.clone(),
-                    name: preview.title(),
-                    year: preview.year_str().unwrap_or_default(),
-                    poster_url: preview.poster.clone().unwrap_or_default(),
-                    background_url: preview.background.clone().unwrap_or_default(),
-                    genres: preview.genres.clone(),
-                    description: preview.description.clone().unwrap_or_default(),
-                    categories: Vec::new(),
-                    watch_status: WatchStatus::Auto,
-                    imported_tracking_status: None,
-                    added_at_secs: now_secs(),
-                },
-            );
+            for preview in new {
+                upsert_library(
+                    &mut state.entries,
+                    LibraryEntry {
+                        id: preview.id.clone(),
+                        type_: preview.type_.clone(),
+                        name: preview.title(),
+                        year: preview.year_str().unwrap_or_default(),
+                        poster_url: preview.poster.clone().unwrap_or_default(),
+                        background_url: preview.background.clone().unwrap_or_default(),
+                        genres: preview.genres.clone(),
+                        description: preview.description.clone().unwrap_or_default(),
+                        categories: Vec::new(),
+                        watch_status: WatchStatus::Auto,
+                        imported_tracking_status: None,
+                        added_at_secs: now_secs(),
+                    },
+                );
+            }
         }
         self.persist_library();
         self.apply_library_to_ui();

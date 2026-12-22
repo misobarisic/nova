@@ -3072,7 +3072,8 @@ pub(super) fn stream_source_downloadable(source: &StreamSource) -> bool {
         StreamSource::Torrent { .. } | StreamSource::Resolver { .. } => true,
         StreamSource::Unsupported
         | StreamSource::ExternalUrl(_)
-        | StreamSource::Downloaded { .. } => false,
+        | StreamSource::Downloaded { .. }
+        | StreamSource::Local { .. } => false,
     }
 }
 
@@ -3094,7 +3095,7 @@ impl Bridge {
             app.set_stream_action_items(
                 Rc::new(VecModel::from(vec![SheetItem {
                     label: text::tr("Select stream").into(),
-                    enabled: stream.download.is_none(),
+                    enabled: !stream.is_on_device(),
                 }]))
                 .into(),
             );
@@ -3149,6 +3150,21 @@ impl Bridge {
                     SharedString::from(format!("{} · {}", first_line(&job.display), job.addon)),
                     items,
                 )
+            }
+            None if matches!(stream.source, StreamSource::Local { .. }) => {
+                let mut items = vec![SheetItem {
+                    label: text::tr("Play stream").into(),
+                    enabled: true,
+                }];
+                icons.push(STREAM_ICON_PLAY);
+                for label in self.local_row_actions() {
+                    items.push(SheetItem {
+                        label: text::tr(label).into(),
+                        enabled: true,
+                    });
+                    icons.push(local_streams::action_icon(label));
+                }
+                (first_line(&stream.display).into(), items)
             }
             None => {
                 let downloadable = stream_source_downloadable(&stream.source);
@@ -3247,6 +3263,8 @@ impl Bridge {
             {
                 self.stream_picked(index);
             }
+        } else if let StreamSource::Local { file_id } = &stream.source {
+            self.local_row_action(file_id, action);
         } else if action == 1 {
             self.download_stream(&stream);
         } else if action == 2 {
@@ -3272,7 +3290,7 @@ impl Bridge {
         }
         if matches!(
             stream.source,
-            StreamSource::Unsupported | StreamSource::ExternalUrl(_)
+            StreamSource::Unsupported | StreamSource::ExternalUrl(_) | StreamSource::Local { .. }
         ) {
             self.set_stream_hint(Some(StreamHint::Fixed(
                 "This stream cannot be downloaded here.",
@@ -3393,7 +3411,7 @@ impl Bridge {
                 source
             }
             StreamSource::Unsupported | StreamSource::ExternalUrl(_) => return None,
-            StreamSource::Downloaded { .. } => return None,
+            StreamSource::Downloaded { .. } | StreamSource::Local { .. } => return None,
         };
         Some((source, resolver))
     }

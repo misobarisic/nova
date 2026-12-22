@@ -1,0 +1,585 @@
+import { LocalFoldersBridge, LocalFolderRow, SettingsBridge, SettingsContent, Theme, Anim, SettingsStyle, InterfaceStyle } from "@NovaUiShared";
+import { SearchField } from "../ui/searchfield.slint";
+import { PillButton, SettingsActionRow, SettingsNavRow, ToggleSwitch, FocusRing } from "../ui/settings-controls.slint";
+import { ControlTouchArea } from "@NovaUiBase/control-input.slint";
+import { IcMoreHoriz } from "@NovaUiBase/icons.slint";
+import { SettingsGroupBox, SettingsGroupNote } from "@NovaUiBase/system-list.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
+
+// Settings → Your folders, and the page to choose a title for files that
+// Nova is not sure about. Both are one submenu: Back on the title page
+// returns to the list.
+
+component RowTitle inherits Text {
+    color: Theme.current.text_bright;
+    font-size: InterfaceStyle.tv ? 22px : 16px;
+    font-weight: 500;
+    wrap: word-wrap;
+    min-width: 0px;
+}
+
+component RowNote inherits Text {
+    color: Theme.current.text_settings;
+    font-size: InterfaceStyle.tv ? 18px : 13px;
+    wrap: word-wrap;
+    min-width: 0px;
+}
+
+component Hairline inherits Rectangle {
+    Rectangle {
+        x: 16px; y: 0px;
+        width: parent.width - 16px; height: 1px;
+        background: Cinema.line;
+    }
+}
+
+// A row's keyboard mark. The shell owns the selection, so the row also asks
+// to be scrolled into view.
+component RowFocus inherits Rectangle {
+    in property <bool> on;
+    in property <bool> ring: true;
+    Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: Cinema.r-sm;
+        border-width: root.on && root.ring ? 2px : 0px;
+        border-color: Theme.current.focus_ring;
+    }
+    changed on => {
+        if root.on { SettingsStyle.reveal_control(root.absolute-position.y, root.height, true); }
+    }
+}
+
+component WorkingMark inherits Rectangle {
+    private property <bool> motion: Anim.enabled && Anim.transitions;
+    width: 22px; height: 22px;
+    Path {
+        width: 18px; height: 18px; x: 2px; y: 2px;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M21 12a9 9 0 1 1-6.2-8.56";
+        fill: transparent;
+        stroke: Theme.current.accent_soft; stroke-width: 2px; stroke-line-cap: round;
+        transform-rotation: root.motion ? Math.mod(animation-tick(), 1200ms) / 1200ms * 360deg : 0deg;
+        accessible-role: none;
+    }
+}
+
+component FolderRow inherits Rectangle {
+    in property <LocalFolderRow> folder;
+    in property <bool> divider;
+    in property <bool> open;
+    in property <bool> focused;
+    callback actions();
+    callback stop();
+    // Text wraps at its real width only inside a layout, and the page reports
+    // this height to the shell.
+    min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, content.preferred-height);
+    accessible-role: groupbox;
+    accessible-label: root.folder.name;
+    accessible-description: root.folder.status;
+    if root.divider: Hairline { }
+    content := HorizontalLayout {
+        padding-left: 16px; padding-right: 8px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+            RowTitle { text: root.folder.name; }
+            // A path has no spaces to break at.
+            if root.folder.place != "": RowNote { text: root.folder.place; wrap: char-wrap; color: Cinema.text-meta; }
+            RowNote {
+                text: root.folder.status;
+                color: root.folder.warning ? Theme.current.text_tracking_warning : Theme.current.text_settings;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            if root.folder.note != "": RowNote { text: root.folder.note; }
+        }
+        if root.folder.scanning: VerticalLayout {
+            alignment: center;
+            WorkingMark { }
+        }
+        if root.folder.scanning: VerticalLayout {
+            alignment: center;
+            // The kit's PillButton has no action for screen readers yet, so each
+            // one on this page brings its own.
+            PillButton {
+                accessible-action-default => { if self.enabled { self.clicked(); } }
+                label: @tr("Stop");
+                roomy: true;
+                focused: root.focused;
+                clicked => { root.stop(); }
+            }
+        }
+        if !root.folder.scanning: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: InterfaceStyle.tv ? 56px : 44px; height: self.width;
+                border-radius: self.width / 2;
+                background: more_touch.feedback-active ? Theme.current.settings_control_hover
+                    : more_touch.has-hover || root.open ? Theme.current.settings_control : transparent;
+                animate background { duration: Anim.hover_fast; }
+                accessible-role: button;
+                accessible-label: @tr("More actions for {}", root.folder.name);
+                accessible-expandable: true;
+                accessible-expanded: root.open;
+                accessible-action-default => { root.actions(); }
+                IcMoreHoriz {
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    width: 22px; height: 22px;
+                    fill: Theme.current.text_settings;
+                }
+                more_touch := ControlTouchArea {
+                    width: 100%; height: 100%;
+                    mouse-cursor: pointer;
+                    clicked => { SettingsStyle.keyboard-mode = false; root.actions(); }
+                }
+            }
+        }
+    }
+    RowFocus { on: root.focused; }
+}
+
+// − value + for the season and the episode of files whose names do not fit.
+component StepRow inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> value;
+    in property <bool> focused;
+    in property <bool> divider: root.y > 0;
+    callback step(int);
+    min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, step_content.preferred-height);
+    accessible-role: spinbox;
+    accessible-label: root.title;
+    accessible-value: root.value;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+    if root.divider: Hairline { }
+    step_content := HorizontalLayout {
+        padding-left: 16px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+            RowTitle { text: root.title; }
+            if root.note != "": RowNote { text: root.note; }
+        }
+        VerticalLayout {
+            // Next to the value at every width, not spread over a wide row.
+            horizontal-stretch: 0;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+                PillButton { label: "−"; btn_min_width: 44px; roomy: true; accessible-action-default => { self.clicked(); } clicked => { root.step(-1); } }
+                Text {
+                    text: root.value;
+                    width: Math.max(72px, self.preferred-width);
+                    color: Theme.current.text_bright;
+                    font-size: InterfaceStyle.tv ? 20px : 14px;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+                PillButton { label: "+"; btn_min_width: 44px; roomy: true; accessible-action-default => { self.clicked(); } clicked => { root.step(1); } }
+            }
+        }
+    }
+    RowFocus { on: root.focused; }
+}
+
+component ResultRow inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> fit;
+    in property <image> poster;
+    in property <bool> chosen;
+    in property <bool> focused;
+    in property <bool> divider;
+    callback picked();
+    min-height: Math.max(InterfaceStyle.tv ? 92px : 86px, result_content.preferred-height);
+    background: result_touch.feedback-active ? Theme.current.settings_control
+        : result_touch.has-hover ? Cinema.hover-wash : transparent;
+    animate background { duration: Anim.hover_fast; }
+    accessible-role: radio-button;
+    accessible-label: root.title;
+    accessible-description: root.note + (root.fit != "" ? ". " + root.fit : "");
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.picked(); }
+    if root.divider: Hairline { }
+    result_content := HorizontalLayout {
+        padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 44px; height: 66px;
+                border-radius: Cinema.r-xs;
+                clip: true;
+                background: Theme.current.settings_control;
+                Image { source: root.poster; width: 100%; height: 100%; image-fit: cover; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+            RowTitle { text: root.title; }
+            RowNote { text: root.note; }
+            // The place stays reserved while the episode list is on its way.
+            RowNote { text: root.fit; height: Math.max(self.preferred-height, 18px); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px; height: 22px;
+                border-radius: 11px;
+                border-width: 2px;
+                border-color: root.chosen ? Theme.current.accent_soft : Theme.current.text_muted;
+                Rectangle {
+                    width: 10px; height: 10px;
+                    border-radius: 5px;
+                    background: Theme.current.accent_soft;
+                    opacity: root.chosen ? 1 : 0;
+                    animate opacity { duration: Anim.hover_fast; easing: ease-out; }
+                }
+            }
+        }
+    }
+    result_touch := ControlTouchArea {
+        width: 100%; height: 100%;
+        mouse-cursor: pointer;
+        clicked => { SettingsStyle.keyboard-mode = false; root.picked(); }
+    }
+    RowFocus { on: root.focused; }
+}
+
+export component SettingsFoldersModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: SettingsContent.slot_width; height: SettingsContent.slot_height;
+    // The shell owns scrolling and transitions. Report intrinsic layout sizes
+    // only while this section is selected, so outgoing instances cannot
+    // resize it.
+    private property <length> measured_min: body_layout.min-height;
+    private property <length> measured_preferred: body_layout.preferred-height;
+    changed measured_min => { root.publish_size(); }
+    changed measured_preferred => { root.publish_size(); }
+    init => {
+        root.publish_size();
+        LocalFoldersBridge.opened();
+    }
+    function publish_size() {
+        if SettingsBridge.sel == 21 {
+            SettingsContent.content_min_height = root.measured_min;
+            SettingsContent.content_preferred_height = root.measured_preferred;
+        }
+    }
+    pure function on(row: int) -> bool {
+        return SettingsBridge.kb_active && SettingsBridge.kb_zone == 21 && LocalFoldersBridge.kb == row;
+    }
+    // A tap moves the keyboard selection along, like on every Settings page.
+    function touched(row: int) {
+        SettingsBridge.kb_active = SettingsStyle.keyboard-mode;
+        SettingsBridge.kb_zone = 21;
+        LocalFoldersBridge.kb = row;
+    }
+
+    private property <int> acted: LocalFoldersBridge.kb_act;
+    changed acted => { root.act(LocalFoldersBridge.kb); }
+    private property <int> sided: LocalFoldersBridge.kb_side;
+    changed sided => {
+        if LocalFoldersBridge.match_open {
+            if LocalFoldersBridge.season_offered && LocalFoldersBridge.kb == LocalFoldersBridge.season_row() { LocalFoldersBridge.step_season(LocalFoldersBridge.kb_dir); }
+            else if LocalFoldersBridge.episode_offered && LocalFoldersBridge.kb == LocalFoldersBridge.episode_row() { LocalFoldersBridge.step_episode(LocalFoldersBridge.kb_dir); }
+        }
+    }
+    function act(row: int) {
+        if LocalFoldersBridge.match_open {
+            if row == 0 { SettingsContent.kb_edit = 21; }
+            else if row <= LocalFoldersBridge.results.length { LocalFoldersBridge.pick(row - 1); }
+            else if LocalFoldersBridge.season_offered && row == LocalFoldersBridge.season_row() { LocalFoldersBridge.step_season(1); }
+            else if LocalFoldersBridge.episode_offered && row == LocalFoldersBridge.episode_row() { LocalFoldersBridge.step_episode(1); }
+            else if LocalFoldersBridge.folder_offered && row == LocalFoldersBridge.whole_row() { LocalFoldersBridge.whole_folder = !LocalFoldersBridge.whole_folder; }
+            else if row == LocalFoldersBridge.use_row() { if LocalFoldersBridge.can_use { LocalFoldersBridge.use_title(); } }
+            else if LocalFoldersBridge.can_undo && row == LocalFoldersBridge.undo_row() { LocalFoldersBridge.undo_match(); }
+            else if LocalFoldersBridge.can_ignore && row == LocalFoldersBridge.use_row() + 1 { LocalFoldersBridge.ignore_files(); }
+            return;
+        }
+        if row == 0 { LocalFoldersBridge.open_file(); }
+        else if row == LocalFoldersBridge.add_row() { LocalFoldersBridge.add_folder(); }
+        else if row > LocalFoldersBridge.add_row() {
+            let choice = row - LocalFoldersBridge.choice_row(0);
+            if choice < LocalFoldersBridge.choices.length { LocalFoldersBridge.open_match(LocalFoldersBridge.choices[choice].id); }
+            else { LocalFoldersBridge.show_ignored(); }
+        } else {
+            let open = LocalFoldersBridge.actions_index;
+            let first = open >= 0 ? LocalFoldersBridge.folder_row(open) + 1 : 0;
+            if open >= 0 && row >= first && row < first + LocalFoldersBridge.actions_count {
+                root.folder_action(LocalFoldersBridge.folders[open], row - first);
+            } else {
+                let i = open >= 0 && row > first ? row - 1 - LocalFoldersBridge.actions_count : row - 1;
+                let folder = LocalFoldersBridge.folders[i];
+                if folder.scanning { LocalFoldersBridge.stop_scan(); }
+                else { LocalFoldersBridge.toggle_actions(folder.id); }
+            }
+        }
+    }
+    // Scan, add to the library (when there is something to add), remove.
+    function folder_action(folder: LocalFolderRow, action: int) {
+        if action == 0 { LocalFoldersBridge.scan_folder(folder.id); }
+        else if action == 1 && folder.new_titles > 0 { LocalFoldersBridge.add_to_library(folder.id); }
+        else if LocalFoldersBridge.remove_armed { LocalFoldersBridge.remove_folder(folder.id); }
+        else { LocalFoldersBridge.remove_armed = true; }
+    }
+
+    body_layout := VerticalLayout {
+        width: 100%; height: 100%; spacing: 0px;
+        if !LocalFoldersBridge.match_open: VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 22px;
+
+            SettingsGroupBox {
+                label: @tr("One file");
+                Rectangle {
+                    min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, open_content.preferred-height);
+                    open_content := HorizontalLayout {
+                        padding-left: 16px; padding-right: 12px; padding-top: 10px; padding-bottom: 10px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                            RowTitle { text: @tr("Open a video file"); }
+                            RowNote { text: @tr("Play it once, without adding its folder."); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            PillButton {
+                                accessible-action-default => { if self.enabled { self.clicked(); } }
+                                label: @tr("Open file");
+                                roomy: true;
+                                focused: root.on(0);
+                                clicked => { root.touched(0); LocalFoldersBridge.open_file(); }
+                            }
+                        }
+                    }
+                    // The pill draws the ring here.
+                    RowFocus { on: root.on(0); ring: false; }
+                }
+            }
+
+            SettingsGroupBox {
+                label: @tr("Folders");
+                for folder[i] in LocalFoldersBridge.folders: VerticalLayout {
+                    property <bool> open: LocalFoldersBridge.actions_index == i;
+                    property <int> at: LocalFoldersBridge.folder_row(i);
+                    FolderRow {
+                        folder: folder;
+                        divider: i > 0;
+                        open: open;
+                        focused: root.on(at);
+                        stop => { root.touched(at); LocalFoldersBridge.stop_scan(); }
+                        actions => { root.touched(at); LocalFoldersBridge.toggle_actions(folder.id); }
+                    }
+                    if open: SettingsActionRow {
+                        divider: true;
+                        label: @tr("Scan now");
+                        focused: root.on(at + 1);
+                        clicked => { root.touched(at + 1); root.folder_action(folder, 0); }
+                    }
+                    if open && folder.new_titles > 0: SettingsActionRow {
+                        divider: true;
+                        label: @tr("Add {n} matched title to My Library" | "Add {n} matched titles to My Library" % folder.new_titles);
+                        focused: root.on(at + 2);
+                        clicked => { root.touched(at + 2); root.folder_action(folder, 1); }
+                    }
+                    if open: SettingsActionRow {
+                        property <int> own: at + LocalFoldersBridge.actions_count;
+                        divider: true;
+                        danger: true;
+                        label: LocalFoldersBridge.remove_armed ? @tr("Press again to remove") : @tr("Remove from Nova");
+                        subtitle: @tr("The files stay where they are.");
+                        focused: root.on(self.own);
+                        clicked => { root.touched(self.own); root.folder_action(folder, 2); }
+                    }
+                }
+                SettingsActionRow {
+                    divider: LocalFoldersBridge.folders.length > 0;
+                    label: @tr("Add folder");
+                    focused: root.on(LocalFoldersBridge.add_row());
+                    clicked => { root.touched(LocalFoldersBridge.add_row()); LocalFoldersBridge.add_folder(); }
+                }
+            }
+
+            if LocalFoldersBridge.choices.length > 0 || LocalFoldersBridge.ignored != "": SettingsGroupBox {
+                label: @tr("Needs your choice");
+                for choice[i] in LocalFoldersBridge.choices: SettingsNavRow {
+                    divider: i > 0;
+                    title: choice.name;
+                    subtitle: choice.note;
+                    focused: root.on(LocalFoldersBridge.choice_row(i));
+                    clicked => { root.touched(LocalFoldersBridge.choice_row(i)); LocalFoldersBridge.open_match(choice.id); }
+                }
+                if LocalFoldersBridge.ignored != "": SettingsActionRow {
+                    property <int> own: LocalFoldersBridge.choice_row(LocalFoldersBridge.choices.length);
+                    divider: LocalFoldersBridge.choices.length > 0;
+                    label: @tr("Stop ignoring");
+                    subtitle: LocalFoldersBridge.ignored;
+                    focused: root.on(self.own);
+                    clicked => { root.touched(self.own); LocalFoldersBridge.show_ignored(); }
+                }
+            }
+
+            SettingsGroupNote {
+                text: @tr("Nova only reads these files. It never moves, renames or deletes them. Folders and matches stay on this device.");
+            }
+        }
+
+        if LocalFoldersBridge.match_open: VerticalLayout {
+            vertical-stretch: 0;
+            spacing: 22px;
+
+            SettingsGroupBox {
+                label: LocalFoldersBridge.match_label;
+                VerticalLayout {
+                    padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px;
+                    spacing: 6px;
+                    for file in LocalFoldersBridge.match_files: RowNote { text: file; wrap: char-wrap; }
+                    if LocalFoldersBridge.match_more != "": RowNote { text: LocalFoldersBridge.match_more; color: Cinema.text-meta; }
+                }
+            }
+
+            search_field := SearchField {
+                prominent: true;
+                search-icon: true;
+                keyboard-mode: SettingsBridge.kb_active;
+                text <=> LocalFoldersBridge.match_query;
+                placeholder-text: @tr("Search for a title");
+                height: 48px;
+                focus_changed(focused) => {
+                    SettingsContent.input_focused = focused;
+                    if focused && SettingsBridge.kb_active { SettingsContent.reveal_detail_control(self.absolute-position.y, self.height); }
+                }
+                accepted(query) => {
+                    SettingsContent.kb_edit = 0;
+                    SettingsContent.focus_shell();
+                    LocalFoldersBridge.search(query);
+                }
+                RowFocus { on: root.on(0); }
+            }
+            // Focuses the field on demand (keyboard edit mode).
+            Timer {
+                interval: 80ms;
+                running: SettingsContent.kb_edit == 21;
+                triggered => { SettingsContent.kb_edit = 1; search_field.focus_at_end(); }
+            }
+
+            SettingsGroupBox {
+                label: @tr("Results");
+                if LocalFoldersBridge.results.length == 0: Rectangle {
+                    min-height: 64px;
+                    HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 12px;
+                        spacing: 12px;
+                        if LocalFoldersBridge.searching: VerticalLayout { alignment: center; WorkingMark { } }
+                        VerticalLayout {
+                            alignment: center; horizontal-stretch: 1; min-width: 0px;
+                            RowNote { text: LocalFoldersBridge.searching ? @tr("Searching") : LocalFoldersBridge.search_note; }
+                        }
+                    }
+                }
+                for result[i] in LocalFoldersBridge.results: ResultRow {
+                    divider: i > 0;
+                    title: result.title;
+                    note: result.note;
+                    fit: result.fit;
+                    poster: result.poster;
+                    chosen: LocalFoldersBridge.selected == i;
+                    focused: root.on(1 + i);
+                    picked => { root.touched(1 + i); LocalFoldersBridge.pick(i); }
+                }
+            }
+
+            if LocalFoldersBridge.season_offered || LocalFoldersBridge.episode_offered || LocalFoldersBridge.folder_offered: SettingsGroupBox {
+                if LocalFoldersBridge.season_offered: StepRow {
+                    divider: false;
+                    title: @tr("Season");
+                    note: @tr("Change it when the file names count differently.");
+                    value: LocalFoldersBridge.season > 0 ? LocalFoldersBridge.season : @tr("As in name");
+                    focused: root.on(LocalFoldersBridge.season_row());
+                    step(by) => { root.touched(LocalFoldersBridge.season_row()); LocalFoldersBridge.step_season(by); }
+                }
+                if LocalFoldersBridge.episode_offered: StepRow {
+                    divider: LocalFoldersBridge.season_offered;
+                    title: @tr("Episode");
+                    value: LocalFoldersBridge.episode > 0 ? LocalFoldersBridge.episode : @tr("As in name");
+                    focused: root.on(LocalFoldersBridge.episode_row());
+                    step(by) => { root.touched(LocalFoldersBridge.episode_row()); LocalFoldersBridge.step_episode(by); }
+                }
+                if LocalFoldersBridge.folder_offered: whole := Rectangle {
+                    function flip() {
+                        root.touched(LocalFoldersBridge.whole_row());
+                        LocalFoldersBridge.whole_folder = !LocalFoldersBridge.whole_folder;
+                    }
+                    min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, whole_content.preferred-height);
+                    if LocalFoldersBridge.season_offered || LocalFoldersBridge.episode_offered: Hairline { }
+                    ControlTouchArea {
+                        width: 100%; height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => { SettingsStyle.keyboard-mode = false; whole.flip(); }
+                    }
+                    whole_content := HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                            RowTitle { text: @tr("Use for the whole folder"); }
+                            RowNote { text: @tr("New videos in this folder get the same title."); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleSwitch {
+                                name: @tr("Use for the whole folder");
+                                checked: LocalFoldersBridge.whole_folder;
+                                toggled => { whole.flip(); }
+                            }
+                        }
+                    }
+                    RowFocus { on: root.on(LocalFoldersBridge.whole_row()); }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 10px;
+                if SettingsContent.narrow: PillButton {
+                    accessible-action-default => { if self.enabled { self.clicked(); } }
+                    label: @tr("Use this title");
+                    primary: true; roomy: true;
+                    enabled: LocalFoldersBridge.can_use;
+                    width: 100%;
+                    focused: root.on(LocalFoldersBridge.use_row());
+                    clicked => { root.touched(LocalFoldersBridge.use_row()); LocalFoldersBridge.use_title(); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    if !SettingsContent.narrow: PillButton {
+                        accessible-action-default => { if self.enabled { self.clicked(); } }
+                        label: @tr("Use this title");
+                        primary: true; roomy: true;
+                        enabled: LocalFoldersBridge.can_use;
+                        focused: root.on(LocalFoldersBridge.use_row());
+                        clicked => { root.touched(LocalFoldersBridge.use_row()); LocalFoldersBridge.use_title(); }
+                    }
+                    if LocalFoldersBridge.can_ignore: PillButton {
+                        accessible-action-default => { if self.enabled { self.clicked(); } }
+                        label: @tr("Ignore these videos");
+                        roomy: true;
+                        focused: root.on(LocalFoldersBridge.use_row() + 1);
+                        clicked => { root.touched(LocalFoldersBridge.use_row() + 1); LocalFoldersBridge.ignore_files(); }
+                    }
+                    if LocalFoldersBridge.can_undo: PillButton {
+                        accessible-action-default => { if self.enabled { self.clicked(); } }
+                        label: @tr("Undo match");
+                        roomy: true;
+                        focused: root.on(LocalFoldersBridge.undo_row());
+                        clicked => { root.touched(LocalFoldersBridge.undo_row()); LocalFoldersBridge.undo_match(); }
+                    }
+                }
+            }
+        }
+    }
+}

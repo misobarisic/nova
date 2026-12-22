@@ -256,6 +256,7 @@ impl Bridge {
         ) {
             return;
         }
+        self.scan_stale_folders();
         if watch_now
             && preview.type_ == "movie"
             && !self.party_preflight_media(nova_party::PartyMedia {
@@ -3681,6 +3682,7 @@ impl Bridge {
     /// active per-addon filter: the pinned download rows for this request
     /// first, then the filtered addon rows, plus the status hint.
     fn compute_stream_view(&self) -> (Vec<StreamUi>, Vec<StreamRow>, String) {
+        let local = self.local_rows_for_modal();
         let (
             filtered,
             filter,
@@ -3694,6 +3696,7 @@ impl Bridge {
             series_id,
         ) = {
             let mut state = self.shared.lock().unwrap();
+            local_streams::show_pill(&mut state, local.len());
             refresh_stream_owner_order(&mut state);
             let request_id = state
                 .modal_item
@@ -3708,17 +3711,7 @@ impl Bridge {
             let mut filtered: Vec<StreamUi> = state
                 .stream_all
                 .iter()
-                .filter(|s| {
-                    s.download.as_ref().map_or_else(
-                        || {
-                            profile_policy::allows_addon(
-                                &profiles::ProfileStore::capture(),
-                                &s.owner_url,
-                            )
-                        },
-                        |j| smart_offline::allows_download(&profiles::ProfileStore::capture(), j),
-                    )
-                })
+                .filter(|s| s.source_allowed(&profiles::ProfileStore::capture()))
                 .filter(|s| filter == 0 || selected.as_deref().is_some_and(|a| a == s.addon))
                 .cloned()
                 .collect();
@@ -3732,7 +3725,11 @@ impl Bridge {
             (
                 filtered,
                 filter,
-                state.stream_addons.len(),
+                state
+                    .stream_addons
+                    .iter()
+                    .filter(|label| *label != local_streams::PILL)
+                    .count(),
                 state.stream_all.len(),
                 state.stream_pending.len(),
                 selected,
@@ -3754,8 +3751,13 @@ impl Bridge {
             )
         };
 
-        let mut hint = if pending_count > 0 {
+        let own_files = addon_label.as_deref() == Some(local_streams::PILL);
+        let mut hint = if own_files {
+            String::new()
+        } else if pending_count > 0 {
             text::searching_streams(pending_count)
+        } else if total == 0 && !local.is_empty() {
+            String::new()
         } else if total == 0 {
             text::tr("No streams found.").to_string()
         } else if filter == 0 {
@@ -3812,36 +3814,42 @@ impl Bridge {
                 hint.push_str(&text::stream_rules_hidden(hidden));
             }
         }
-        let mut displayed: Vec<StreamUi> = self
-            .downloads
-            .jobs_for_request(&request_id)
-            .into_iter()
-            .filter(|job| job.media_type == media_type && job.media_id == media_id)
-            .map(|job| {
-                let path = job.artifact_path.clone().unwrap_or_default();
-                StreamUi {
-                    id: format!("download:{}", job.id),
-                    choice_id: Some(stream_choice_identity(
-                        "",
-                        &media_type,
-                        &request_id,
-                        &addons::Stream {
-                            url: Some(format!("nova-download:{}", job.id)),
-                            ..Default::default()
+        let mut displayed: Vec<StreamUi> = local;
+        if filter != 0 && !own_files {
+            displayed.clear();
+        }
+        displayed.extend(
+            self.downloads
+                .jobs_for_request(&request_id)
+                .into_iter()
+                .filter(|job| {
+                    !own_files && job.media_type == media_type && job.media_id == media_id
+                })
+                .map(|job| {
+                    let path = job.artifact_path.clone().unwrap_or_default();
+                    StreamUi {
+                        id: format!("download:{}", job.id),
+                        choice_id: Some(stream_choice_identity(
+                            "",
+                            &media_type,
+                            &request_id,
+                            &addons::Stream {
+                                url: Some(format!("nova-download:{}", job.id)),
+                                ..Default::default()
+                            },
+                        )),
+                        owner_url: String::new(),
+                        display: job.display.clone(),
+                        card: downloaded_stream_card(&job),
+                        source: StreamSource::Downloaded {
+                            job_id: job.id.clone(),
+                            path,
                         },
-                    )),
-                    owner_url: String::new(),
-                    display: job.display.clone(),
-                    card: downloaded_stream_card(&job),
-                    source: StreamSource::Downloaded {
-                        job_id: job.id.clone(),
-                        path,
-                    },
-                    addon: job.addon.clone(),
-                    download: Some(job),
-                }
-            })
-            .collect();
+                        addon: job.addon.clone(),
+                        download: Some(job),
+                    }
+                }),
+        );
         displayed.extend(filtered);
         if self.shared.lock().unwrap().season_download.is_some() {
             // Planning offers downloadable files only. Browser handoffs and
@@ -3884,7 +3892,7 @@ impl Bridge {
         let party_index = self.party_recommended_index(&displayed).map(|index| {
             let first_remote = displayed
                 .iter()
-                .position(|row| row.download.is_none())
+                .position(|row| !row.is_on_device())
                 .unwrap_or(index)
                 .min(index);
             let row = displayed.remove(index);
@@ -3901,7 +3909,7 @@ impl Bridge {
         let recommended_index = recommended_id.as_deref().and_then(|id| {
             displayed
                 .iter()
-                .position(|row| row.download.is_none() && row.choice_id.as_deref() == Some(id))
+                .position(|row| !row.is_on_device() && row.choice_id.as_deref() == Some(id))
         });
         let original_language = self.modal_original_language();
         let stream_rows: Vec<StreamRow> = displayed
@@ -3918,11 +3926,25 @@ impl Bridge {
                 };
                 let lines = Self::estimate_stream_lines(&row.display)
                     + if details.is_empty() { 0 } else { 1 };
-                let facts = super::streams::stream_row_facts(&row.card);
-                let (audio, audio_dub, subs) = stream_audio::row_chips(&stream_audio::row_audio(
-                    &row.card,
-                    original_language.as_deref(),
-                ));
+                let own = matches!(row.source, StreamSource::Local { .. });
+                let facts = if own {
+                    local_streams::row_facts(&row.card)
+                } else {
+                    super::streams::stream_row_facts(&row.card)
+                };
+                let (audio, audio_dub, subs) = if own {
+                    // Its facts line already names the subtitle files.
+                    let card = local_streams::name_only(&row.card);
+                    stream_audio::row_chips(&stream_audio::row_audio(
+                        &card,
+                        original_language.as_deref(),
+                    ))
+                } else {
+                    stream_audio::row_chips(&stream_audio::row_audio(
+                        &row.card,
+                        original_language.as_deref(),
+                    ))
+                };
                 let last_used = last_used_index == Some(index);
                 let party_recommended = party_index == Some(index);
                 // One badge per row, most specific first: a party pick or the
@@ -3969,7 +3991,7 @@ impl Bridge {
                     addon: facts.addon.into(),
                     meta: facts.meta.into(),
                     extra: facts.extra.into(),
-                    downloadable: row.download.is_none()
+                    downloadable: !row.is_on_device()
                         && super::downloads::stream_source_downloadable(&row.source),
                     audio: audio.into(),
                     audio_dub,
@@ -4022,8 +4044,11 @@ impl Bridge {
         // by identity. Avoid rebuilding unchanged models on progress ticks.
         let (addons, loading, counts, filter) = {
             let state = self.shared.lock().unwrap();
-            let addons: Vec<SharedString> =
-                state.stream_addons.iter().map(SharedString::from).collect();
+            let addons: Vec<SharedString> = state
+                .stream_addons
+                .iter()
+                .map(|label| local_streams::pill_text(label).into())
+                .collect();
             let loading: Vec<bool> = state
                 .stream_addons
                 .iter()
@@ -4036,8 +4061,12 @@ impl Bridge {
                 .collect();
             // TV filter chips carry counts (tv.html): every resolved row per
             // addon before the addon filter narrows the list; index 0 is All.
-            let mut counts = vec![state.stream_all.len().min(i32::MAX as usize) as i32];
+            let own = state.local_folders.view.shown;
+            let mut counts = vec![(state.stream_all.len() + own).min(i32::MAX as usize) as i32];
             counts.extend(state.stream_addons.iter().map(|label| {
+                if label == local_streams::PILL {
+                    return own.min(i32::MAX as usize) as i32;
+                }
                 state
                     .stream_all
                     .iter()
@@ -4190,15 +4219,14 @@ impl Bridge {
         {
             let state = self.shared.lock().unwrap();
             let owner = profiles::ProfileStore::capture();
-            if state.streams.get(index).is_none_or(|s| {
-                !s.download.as_ref().map_or_else(
-                    || profile_policy::allows_addon(&owner, &s.owner_url),
-                    |j| smart_offline::allows_download(&owner, j),
-                )
-            }) || state
-                .modal_item
-                .as_ref()
-                .is_some_and(|m| !profile_policy::allows_title(&owner, &m.type_, &m.id))
+            if state
+                .streams
+                .get(index)
+                .is_none_or(|s| !s.source_allowed(&owner))
+                || state
+                    .modal_item
+                    .as_ref()
+                    .is_some_and(|m| !profile_policy::allows_title(&owner, &m.type_, &m.id))
             {
                 return;
             }
@@ -4255,7 +4283,7 @@ impl Bridge {
             Some(s) => s,
             None => return,
         };
-        if !matches!(stream.source, StreamSource::Downloaded { .. })
+        if !stream.source.is_on_device()
             && !self
                 .effective_stream_filter_rules()
                 .accepts(&stream.card.filter_facts)
@@ -4309,7 +4337,7 @@ impl Bridge {
         {
             self.last_stream
                 .remember(identity.clone(), nova_config::now_secs());
-            if stream.download.is_none() {
+            if !stream.is_on_device() {
                 let series_id = self
                     .shared
                     .lock()
@@ -4389,6 +4417,9 @@ impl Bridge {
                 );
             }
             StreamSource::ExternalUrl(_) => {} // Handled before any playback effects above.
+            StreamSource::Local { file_id } => {
+                self.play_local_row(file_id);
+            }
             StreamSource::Unsupported => {
                 self.set_stream_hint(Some(StreamHint::Fixed(
                     "This stream cannot be played here.",
@@ -5757,19 +5788,19 @@ fn sort_streams_by_owner(rows: &mut [StreamUi], owner_order: &[String]) {
     });
 }
 
-/// Downloads remain pinned first. Promote only the first matching remote row;
+/// Files on this device remain pinned first. Promote only the first matching remote row;
 /// all other rows retain installed-owner order and each owner's own ranking.
 fn promote_last_stream(rows: &mut Vec<StreamUi>, identity: Option<&str>) {
     let Some(identity) = identity else { return };
     let Some(index) = rows
         .iter()
-        .position(|row| row.download.is_none() && row.choice_id.as_deref() == Some(identity))
+        .position(|row| !row.is_on_device() && row.choice_id.as_deref() == Some(identity))
     else {
         return;
     };
     let first_remote = rows
         .iter()
-        .position(|row| row.download.is_none())
+        .position(|row| !row.is_on_device())
         .unwrap_or(index);
     if index != first_remote {
         let row = rows.remove(index);
@@ -5793,11 +5824,14 @@ fn refresh_stream_owner_order(state: &mut Shared) {
         .stream_owner_order
         .sort_by_key(|owner| installed.get(owner).copied().unwrap_or(usize::MAX));
     state.stream_addons.sort_by_key(|label| {
+        if label == local_streams::PILL {
+            return 0;
+        }
         state
             .stream_owner_order
             .iter()
             .position(|owner| state.stream_owner_labels.get(owner) == Some(label))
-            .unwrap_or(usize::MAX)
+            .map_or(usize::MAX, |at| at + 1)
     });
     state.stream_filter = selected
         .as_ref()
@@ -7896,6 +7930,18 @@ mod tests {
         promote_last_stream(&mut rows, Some("missing"));
         assert_eq!(rows[0].id, "download:one");
         assert_eq!(rows[1].id, "b2");
+
+        let mut local = row("", "local:one");
+        local.source = StreamSource::Local {
+            file_id: "one".into(),
+        };
+        local.choice_id = Some("own".into());
+        rows.insert(0, local);
+        rows.swap(2, 3);
+        promote_last_stream(&mut rows, Some("own"));
+        assert_eq!(rows[0].id, "local:one", "own files keep their place");
+        promote_last_stream(&mut rows, Some("choice"));
+        assert_eq!(rows[2].id, "b2", "after the files of this device");
     }
 }
 
