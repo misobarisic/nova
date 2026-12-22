@@ -1,0 +1,101 @@
+import { Theme, Anim, InterfaceStyle } from "@NovaUiShared";
+import { FeedbackProgress } from "feedback-motion.slint";
+import { IcClose } from "icons.slint";
+
+// The Filters button and the chips of what it has on, shared by My Library
+// and Discover.
+// Filters: a funnel, the word, and how many filters are on.
+export component LibraryFiltersButton inherits Rectangle {
+    in property <int> active: 0;
+    in property <bool> focused;
+    in property <bool> open;
+    in property <bool> touch_feedback;
+    callback clicked();
+    private property <bool> on: root.active > 0;
+    height: InterfaceStyle.tv ? 56px : 44px;
+    preferred-width: label.preferred-width + 44px + (root.on ? badge.width + 8px : 0px) + 14px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 3px : 1px;
+    on_feedback := FeedbackProgress { active: root.on; }
+    hover := FeedbackProgress {
+        active: root.open || (root.touch_feedback ? touch.pressed : touch.has-hover);
+        motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
+    }
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.accent_soft.mix(Theme.current.border_medium, on_feedback.value);
+    background: Theme.current.control_hover.mix(Theme.current.selection_wash.mix(Theme.current.hero_control, on_feedback.value), hover.value);
+    accessible-role: button;
+    accessible-label: root.on ? @tr("Filters, {} on", root.active) : @tr("Filters");
+    accessible-action-default => { root.clicked(); }
+    Path {
+        x: 12px; y: (parent.height - 18px) / 2; width: 18px; height: 18px;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M4 5h16l-6 7.5V19l-4-2v-4.5z";
+        stroke: Theme.current.accent.mix(Theme.current.text_primary, on_feedback.value);
+        stroke-width: 2px;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    label := Text {
+        x: 38px;
+        height: parent.height;
+        text: @tr("Filters");
+        font-size: InterfaceStyle.tv ? 20px : 15px;
+        color: Theme.current.text_primary;
+        vertical-alignment: center;
+    }
+    badge := Rectangle {
+        x: label.x + label.preferred-width + 8px;
+        y: (parent.height - self.height) / 2;
+        width: Math.max(20px, count.preferred-width + 10px);
+        height: 20px;
+        border-radius: 10px;
+        background: Theme.current.primary_button;
+        opacity: on_feedback.value;
+        count := Text {
+            text: root.active;
+            font-size: 12px;
+            font-weight: 800;
+            color: Theme.current.on_accent;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// An active filter under the toolbar; tapping it removes the filter.
+export component LibraryActiveChip inherits Rectangle {
+    in property <string> label;
+    callback removed();
+    height: 32px;
+    width: text.preferred-width + 40px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Theme.current.accent_soft;
+    background: touch.has-hover ? Theme.current.control_hover : Theme.current.selection_wash;
+    accessible-role: button;
+    accessible-label: @tr("Remove filter {}", root.label);
+    accessible-action-default => { root.removed(); }
+    text := Text {
+        x: 12px;
+        height: parent.height;
+        text: root.label;
+        font-size: InterfaceStyle.tv ? 18px : 13px;
+        font-weight: 600;
+        color: Theme.current.text_bright;
+        vertical-alignment: center;
+    }
+    IcClose {
+        x: parent.width - 24px; y: (parent.height - 14px) / 2; width: 14px; height: 14px;
+        fill: Theme.current.text_secondary;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.removed(); }
+    }
+}

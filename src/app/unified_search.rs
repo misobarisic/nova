@@ -1475,6 +1475,20 @@ pub(super) fn merge(state: &Shared, remote: Vec<MetaPreview>) -> Vec<MetaPreview
     merge_plain(&state.unified_search.projection_local(), &saved, remote)
 }
 
+fn in_scope(scope: i32, meta: &MetaPreview, saved: &HashSet<(String, String)>) -> bool {
+    match (scope, action(meta)) {
+        (0, _) => true,
+        (2, Some(Action::Title)) => true,
+        (2, Some(Action::Download { .. })) => {
+            saved.contains(&(meta.type_.clone(), title_id(meta).to_owned()))
+        }
+        (3, Some(Action::Episode { .. }))
+        | (4, Some(Action::Download { .. }))
+        | (5, Some(Action::Bookmark { .. })) => true,
+        _ => false,
+    }
+}
+
 pub(super) fn merge_plain(
     local: &ProjectionLocal,
     saved: &HashSet<(String, String)>,
@@ -1483,17 +1497,7 @@ pub(super) fn merge_plain(
     let mut results: Vec<_> = local
         .results
         .iter()
-        .filter(|meta| match (local.scope, action(meta)) {
-            (0, _) => true,
-            (2, Some(Action::Title)) => true,
-            (2, Some(Action::Download { .. })) => {
-                saved.contains(&(meta.type_.clone(), title_id(meta).to_owned()))
-            }
-            (3, Some(Action::Episode { .. }))
-            | (4, Some(Action::Download { .. }))
-            | (5, Some(Action::Bookmark { .. })) => true,
-            _ => false,
-        })
+        .filter(|meta| in_scope(local.scope, meta, saved))
         .take(LIMIT)
         .cloned()
         .collect();
@@ -1525,6 +1529,35 @@ pub(super) fn merge_plain(
         );
     }
     results
+}
+
+/// How many results `merge_plain` gives in each scope, in their order.
+pub(super) fn scope_counts(
+    local: &ProjectionLocal,
+    saved: &HashSet<(String, String)>,
+    remote: &[MetaPreview],
+) -> [i32; 6] {
+    let mut counts = [0, 2, 3, 4, 5].map(|scope| {
+        let hits = local.results.iter();
+        hits.filter(|meta| in_scope(scope, meta, saved))
+            .take(LIMIT)
+            .count()
+    });
+    let titles: HashSet<_> = local
+        .results
+        .iter()
+        .take(LIMIT)
+        .filter(|meta| matches!(action(meta), Some(Action::Title | Action::Download { .. })))
+        .map(|meta| (meta.type_.as_str(), title_id(meta)))
+        .collect();
+    counts[0] += remote
+        .iter()
+        .filter(|meta| {
+            !global_id(&meta.id) || !titles.contains(&(meta.type_.as_str(), meta.id.as_str()))
+        })
+        .count();
+    let [all, library, episodes, downloads, bookmarks] = counts;
+    [all, remote.len(), library, episodes, downloads, bookmarks].map(|count| count as i32)
 }
 
 pub(super) fn card_text(meta: &MetaPreview) -> (String, String) {
@@ -3323,6 +3356,18 @@ mod tests {
             "addon cannot forge Saved"
         );
         let remote = vec![a.clone(), b.clone(), unsaved, opaque_one, opaque_two];
+        // The numbers beside the scopes are what picking each one shows.
+        let owned = state
+            .entries
+            .iter()
+            .map(|entry| (entry.type_.clone(), entry.id.clone()))
+            .collect();
+        let counts = scope_counts(&state.unified_search.projection_local(), &owned, &remote);
+        for (scope, count) in (0..).zip(counts) {
+            state.unified_search.scope = scope;
+            assert_eq!(merge(&state, remote.clone()).len() as i32, count, "{scope}");
+        }
+        state.unified_search.scope = 1;
         let catalog = merge(&state, remote.clone());
         assert_eq!(
             catalog.len(),

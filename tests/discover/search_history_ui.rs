@@ -161,7 +161,7 @@ fn history_focus_replay_back_and_clear() {
                         .next()
                         .is_some()
                 );
-                let filter = ElementHandle::find_by_accessible_label(&app, "Search addon")
+                let filter = ElementHandle::find_by_accessible_label(&app, "Filters")
                     .next()
                     .unwrap();
                 let weak = app.as_weak();
@@ -169,11 +169,11 @@ fn history_focus_replay_back_and_clear() {
                     filter
                         .single_click(slint::platform::PointerEventButton::Left)
                         .await;
-                    settle(100).await;
+                    settle(300).await;
                     let app = weak.upgrade().unwrap();
                     assert!(
                         !app.get_discover_search_focused(),
-                        "the dropdown must take focus"
+                        "the filter sheet must take focus"
                     );
                     assert!(
                         ElementHandle::find_by_accessible_label(&app, "Recent searches")
@@ -187,10 +187,17 @@ fn history_focus_replay_back_and_clear() {
                     choice
                         .single_click(slint::platform::PointerEventButton::Left)
                         .await;
-                    settle(100).await;
+                    settle(300).await;
                     let app = weak.upgrade().unwrap();
                     assert_eq!(app.get_search_addon_combo_idx(), 1);
                     assert_eq!(filter_picks.borrow().as_slice(), [(0, 1)]);
+                    let done = ElementHandle::find_by_accessible_label(&app, "Show titles")
+                        .next()
+                        .expect("the sheet's own button closes it");
+                    done.single_click(slint::platform::PointerEventButton::Left)
+                        .await;
+                    settle(300).await;
+                    let app = weak.upgrade().unwrap();
                     assert!(
                         ElementHandle::find_by_accessible_label(&app, "Recent searches")
                             .next()

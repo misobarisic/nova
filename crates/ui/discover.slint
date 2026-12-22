@@ -1,7 +1,7 @@
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TvSearchPanel } from "tv-keyboard.slint";
 import { TvFocus, TvLegend } from "tv-focus.slint";
-import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim, Effects } from "@NovaUiShared";
+import { DiscoverBridge, SettingsBridge, InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim, Effects } from "@NovaUiShared";
 import { Spinner } from "std-widgets.slint";
 import { PillButton } from "settings-controls.slint";
 import { ScrollView } from "scrollview.slint";
@@ -13,12 +13,17 @@ import { Dropdown } from "dropdown.slint";
 import { SearchField } from "searchfield.slint";
 import { NvFocusRing } from "nv-controls.slint";
 import { LibraryFilterChip } from "filter-chip.slint";
+import { LibraryFiltersButton, LibraryActiveChip } from "filter-controls.slint";
+import { DiscoverFilterSheet } from "discover-filter-sheet.slint";
+import { SwipePager } from "swipe-pager.slint";
+import { CategoryRow as CategoryTabs } from "@NovaUiBase/category-row.slint";
 
 
 import { IcChevronLeft, IcChevronRight, IcDelete, IcSearch, IcImage, IcExtension } from "icons.slint";
 
-// Browse and temporary search filters share the same dropdown rail. It keeps
-// readable widths on phones and leaves vertical drags to the enclosing page.
+// TV's search filters, as a dropdown rail; phones and desktop have the
+// category row, the Filters sheet and its chips instead. It leaves vertical
+// drags to the enclosing page.
 component DiscoverFilters inherits Flickable {
     in property <[string]> addon_names;
     in property <[string]> type_names;
@@ -294,6 +299,41 @@ component DiscoverHeader {
             ? (root.catalog_combo_idx < root.catalog_labels.length ? root.catalog_labels[root.catalog_combo_idx] : root.catalog_names[root.catalog_combo_idx]) : ""),
         root.genre_names.length > 1 && root.genre_combo_idx >= 0 && root.genre_combo_idx < root.genre_names.length ? root.genre_names[root.genre_combo_idx] : "");
 
+    // Phones and desktop: the types (browse) or places to search, as My
+    // Library's category row, which follows the page's sideways swipe.
+    in property <[int]> scope_counts: [];
+    in property <bool> swipe_live;
+    in property <int> swipe_way;
+    in property <float> swipe_progress;
+    in property <bool> filters_open;
+    in property <bool> touch_feedback;
+    // The keyboard opens the sheet under the same button.
+    in property <int> filters_request;
+    // The Filters button's bottom left corner, in window coordinates.
+    callback filters_clicked(length, length);
+    callback row_picked(int);
+    // Kind (0 source, 1 type, 2 catalog, 3 genre) and its choice.
+    callback filter_picked(int, int);
+    callback filters_cleared();
+    private property <bool> filterable: root.search_mode ? root.search_filters_open && root.search_scope <= 1
+        : root.genre_names.length > 1 || root.addon_names.length > 1;
+    private property <int> active_filters: root.search_mode
+        ? (root.search_type_combo_idx > 0 ? 1 : 0) + (root.search_genre_combo_idx > 0 ? 1 : 0)
+            + (root.search_catalog_combo_idx > 0 ? 1 : 0) + (root.search_addon_combo_idx > 0 ? 1 : 0)
+        : (root.genre_combo_idx > 0 ? 1 : 0) + (root.addon_combo_idx > 0 ? 1 : 0);
+    // What filter `kind` has on, or "".
+    pure function active_label(kind: int) -> string {
+        if root.search_mode {
+            return kind == 1 ? (root.search_type_combo_idx > 0 ? root.search_type_names[root.search_type_combo_idx] : "")
+                : kind == 3 ? (root.search_genre_combo_idx > 0 ? root.search_genre_names[root.search_genre_combo_idx] : "")
+                : kind == 2 ? (root.search_catalog_combo_idx > 0 ? (root.search_catalog_combo_idx < root.search_catalog_labels.length
+                    ? root.search_catalog_labels[root.search_catalog_combo_idx] : root.search_catalog_names[root.search_catalog_combo_idx]) : "")
+                : (root.search_addon_combo_idx > 0 ? root.search_addon_names[root.search_addon_combo_idx] : "");
+        }
+        return kind == 3 ? (root.genre_combo_idx > 0 ? root.genre_names[root.genre_combo_idx] : "")
+            : kind == 0 ? (root.addon_combo_idx > 0 ? root.addon_names[root.addon_combo_idx] : "") : "";
+    }
+
     callback addon_picked(string);
     callback type_picked(string);
     callback catalog_picked(string);
@@ -461,7 +501,24 @@ component DiscoverHeader {
         }
         }
 
-        if root.search_mode: Dropdown {
+        if root.search_mode && !InterfaceStyle.tv: Rectangle {
+            height: 44px;
+            vertical-stretch: 0;
+            opacity: root.context_revealed ? 1.0 : 0.0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+            accessible-role: groupbox;
+            accessible-label: @tr("Search scope");
+            CategoryTabs {
+                track: SettingsBridge.library_category_style_index == 1;
+                labels: [@tr("All"), @tr("Catalogs"), @tr("Library"), @tr("Episodes"), @tr("Downloads"), @tr("Bookmarks")];
+                counts: root.scope_counts;
+                selected: root.search_scope;
+                live: root.swipe_live; way: root.swipe_way; progress: root.swipe_progress;
+                focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 4;
+                picked(i) => { root.row_picked(i); }
+            }
+        }
+        if root.search_mode && InterfaceStyle.tv: Dropdown {
             // Cinema: the scope is a chip like the filter chips (sized to its
             // value, outlined, transparent).
             property <bool> kb_focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 4;
@@ -479,7 +536,7 @@ component DiscoverHeader {
             selected(v) => { root.search_scope_picked(root.search_scope); }
         }
 
-        if root.search_filters_open && root.search_scope <= 1: VerticalLayout {
+        if InterfaceStyle.tv && root.search_filters_open && root.search_scope <= 1: VerticalLayout {
             opacity: root.context_revealed ? 1.0 : 0.0;
             animate opacity { duration: Anim.transition_fade; easing: ease-out; }
             vertical-stretch: 0;
@@ -508,6 +565,97 @@ component DiscoverHeader {
                 picked(kind, index) => { root.search_filter_picked(kind, index); }
                 filters_panned => { root.filters_panned(); }
                 filters_pan_released => { root.filters_pan_released(); }
+            }
+        }
+
+        if !root.search_mode && !InterfaceStyle.tv && root.type_names.length > 0: type_row := Rectangle {
+            height: 44px;
+            vertical-stretch: 0;
+            opacity: root.context_revealed ? 1.0 : 0.0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+            accessible-role: groupbox;
+            accessible-label: @tr("Type");
+            CategoryTabs {
+                track: SettingsBridge.library_category_style_index == 1;
+                labels: root.type_names;
+                selected: root.type_combo_idx;
+                live: root.swipe_live; way: root.swipe_way; progress: root.swipe_progress;
+                focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 0;
+                picked(i) => { root.row_picked(i); }
+            }
+        }
+
+        if !InterfaceStyle.tv && (root.filterable || (!root.search_mode && root.catalog_names.length > 0)): controls := HorizontalLayout {
+            height: 44px;
+            vertical-stretch: 0;
+            spacing: 10px;
+            alignment: start;
+            opacity: root.context_revealed ? 1.0 : 0.0;
+            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
+            if !root.search_mode && root.catalog_names.length > 0: Dropdown {
+                property <bool> kb_focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 1;
+                // Room for the Filters button beside it on a phone.
+                width: Math.min(self.preferred-width, Math.min(280px, controls.width - (root.filterable ? 154px : 0px)));
+                height: 44px;
+                border-radius: self.height / 2;
+                roomy: true; prominent: true;
+                background: Theme.current.hero_control;
+                border-width: self.kb_focused ? 3px : 1px;
+                border-color: self.kb_focused ? Theme.current.focus_ring : Theme.current.border_medium;
+                accessible-label: @tr("Catalog");
+                accessible-value: root.catalog_combo_idx >= 0 && root.catalog_combo_idx < root.catalog_labels.length ? root.catalog_labels[root.catalog_combo_idx] : "";
+                model: root.catalog_names;
+                labels: root.catalog_labels;
+                current-index <=> root.catalog_combo_idx;
+                selected(v) => { root.filter_picked(2, root.catalog_combo_idx); }
+            }
+            if root.filterable: LibraryFiltersButton {
+                active: root.active_filters;
+                open: root.filters_open;
+                focused: root.kb_active && ((root.kb_zone == 2 && root.kb_ctl == 2) || root.kb_zone == 1);
+                touch_feedback: root.touch_feedback;
+                property <int> request: root.filters_request;
+                changed request => { self.clicked(); }
+                clicked => { root.filters_clicked(self.absolute-position.x, self.absolute-position.y + self.height); }
+            }
+        }
+
+        // What the Filters sheet has on; tap one to drop it.
+        if !InterfaceStyle.tv && root.filterable && root.active_filters > 0: Flickable {
+            height: 32px;
+            vertical-stretch: 0;
+            content-width: active_chips.preferred-width;
+            content-height: self.height;
+            interactive: self.content-width > self.width;
+            active_chips := HorizontalLayout {
+                alignment: start;
+                for kind in [1, 3, 2, 0]: Rectangle {
+                    property <string> label: root.active_label(kind);
+                    visible: self.label != "";
+                    width: self.label != "" ? chip.width + 8px : 0px;
+                    chip := LibraryActiveChip {
+                        x: 0px;
+                        label: parent.label;
+                        removed => { root.filter_picked(kind, 0); }
+                    }
+                }
+                Rectangle {
+                    width: clear_text.preferred-width + 16px;
+                    border-radius: 16px;
+                    background: clear_touch.has-hover ? Theme.current.control_hover : transparent;
+                    accessible-role: button;
+                    accessible-label: @tr("Clear filters");
+                    accessible-action-default => { root.filters_cleared(); }
+                    clear_text := Text {
+                        text: @tr("Clear");
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: Theme.current.accent_soft;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    clear_touch := TouchArea { mouse-cursor: pointer; clicked => { root.filters_cleared(); } }
+                }
             }
         }
 
@@ -681,34 +829,6 @@ component DiscoverHeader {
             }
         }
 
-        if !root.search_mode && !InterfaceStyle.tv: filter_flick := DiscoverFilters {
-            opacity: root.context_revealed ? 1.0 : 0.0;
-            animate opacity { duration: Anim.transition_fade; easing: ease-out; }
-            addon_names: root.addon_names;
-            type_names: root.type_names;
-            catalog_names: root.catalog_names;
-            catalog_labels: root.catalog_labels;
-            genre_names: root.genre_names;
-            addon_combo_idx <=> root.addon_combo_idx;
-            type_combo_idx <=> root.type_combo_idx;
-            catalog_combo_idx <=> root.catalog_combo_idx;
-            genre_combo_idx <=> root.genre_combo_idx;
-            narrow: root.narrow;
-            kb_zone: root.kb_zone;
-            kb_ctl: root.kb_ctl;
-            kb_active: root.kb_active;
-            kb_enabled: !root.search_filters_open;
-            picked(kind, index) => {
-                if (kind == 0) { root.addon_picked(root.addon_names[index]); }
-                else if (kind == 1) { root.type_picked(root.type_names[index]); }
-                else if (kind == 2) { root.catalog_picked(root.catalog_names[index]); }
-                else { root.genre_picked(root.genre_names[index]); }
-            }
-            filters_panned => { root.filters_panned(); }
-            filters_pan_released => { root.filters_pan_released(); }
-        }
-
-
     }
 
 }
@@ -743,11 +863,43 @@ component DiscoverGrid {
     visible: root.active;
     height: root.active ? grid_content.preferred-height : 0px;
     in property <bool> touch_menus: false;
+    // Sideways swipes (phones and desktop, see the page's `pager`): where the
+    // rows sit, and whether they are still those of the page just left.
+    in property <length> page_x: 0px;
+    in property <bool> swapping: false;
+    in property <bool> swipe_enabled: false;
+    callback swipe_moved(bool, length, length, length);
+    callback swipe_released(length, length, bool);
 
     callback item_selected(string, int);
 
+    // The scroller decides first and keeps vertical drags (as in My Library).
+    // As tall as the screen at least: few or no titles swipe as well.
+    swipe := SwipeGestureHandler {
+        // Taller than the grid when that is short: from its top all the same.
+        x: 0px; y: 0px;
+        width: 100%;
+        height: Math.max(grid_content.preferred-height, root.viewport_height);
+        enabled: root.swipe_enabled;
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        moved => { root.swipe_moved(self.swiping, self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+        swiped => { root.swipe_released(self.current-position.x, self.pressed-position.x, false); }
+        cancelled => { root.swipe_released(self.current-position.x, self.pressed-position.x, true); }
+
+    if root.swapping: Rectangle {
+        x: 0px; y: 0px;
+        width: 100%; height: 180px;
+        Spinner {
+            width: self.preferred-width; height: self.preferred-height;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        }
+    }
     grid_content := VerticalLayout {
         width: 100%;
+        height: self.preferred-height;
+        x: root.page_x;
+        visible: !root.swapping;
         padding-top: 8px;
         opacity: root.context_revealed ? 1.0 : 0.0;
         y: root.context_revealed ? 0px : 8px;
@@ -984,6 +1136,7 @@ component DiscoverGrid {
             }
         }
     }
+    }
 }
 
 export component DiscoverPage {
@@ -1161,6 +1314,8 @@ export component DiscoverPage {
     private property <bool> context_motion: Anim.enabled && Anim.transitions;
     private property <bool> view_reset_pending: true;
     changed search_mode => {
+        root.filters_open = false;
+        root.swapping = false;
         // Content shrinks while entering an empty search session. Its clamp
         // must not overwrite the browse offset that Back will restore.
         root.view_reset_pending = true;
@@ -1201,6 +1356,65 @@ export component DiscoverPage {
         }
     }
 
+    // ---- Phones and desktop: category row, Filters sheet, sideways swipe ----
+    // The row's entries are the types while browsing and the places to search
+    // in a search; a swipe over the grid steps along it.
+    private property <int> row_len: root.search_mode ? (root.search_results_open ? 6 : 0) : root.type_names.length;
+    private property <int> row_at: root.search_mode ? root.search_scope : root.type_combo_idx;
+    private property <bool> filters_open: false;
+    private property <[string]> no_names: [];
+    private property <length> filters_anchor_x: 0px;
+    private property <length> filters_anchor_y: 0px;
+    private property <int> filters_request: 0;
+    // The rows of the page just left stay hidden until the new ones are here,
+    // which then fade in where they belong.
+    private property <bool> swapping: false;
+    changed loading_more => { if !root.loading_more && !root.search_mode { root.swapping = false; } }
+    swap_t := Timer { interval: 90ms; running: false; triggered => { self.stop(); root.swapping = false; } }
+    pager := SwipePager {
+        motion: Anim.enabled && Anim.transitions;
+        page-width: root.grid-width;
+        has-next: root.row_at >= 0 && root.row_at + 1 < root.row_len;
+        has-prev: root.row_at > 0 && root.row_len > 0;
+        landed(way) => { root.pick_row(root.row_at + way); }
+    }
+    private property <bool> swipe_on: !InterfaceStyle.tv && !root.swapping && root.row_len > 1;
+    function pick_row(i: int) {
+        if i < 0 || i == root.row_at || i >= (root.search_mode ? 6 : root.type_names.length) { return; }
+        root.filters_open = false;
+        root.swapping = true;
+        // The new page starts at its first row; a collapsed title stays so.
+        root.set_display_scroll_y(Math.max(root.display_scroll_y, -root.sv_hero_height));
+        if root.search_mode {
+            root.search_scope = i;
+            root.search_scope_picked(i);
+            swap_t.stop(); swap_t.start();
+        } else {
+            root.apply_filter(1, i);
+            // Nothing to wait for: no source, or an answer already here.
+            if !root.loading_more { root.swapping = false; }
+        }
+    }
+    function open_filters(x: length, y: length) {
+        root.filters_anchor_x = x;
+        root.filters_anchor_y = y;
+        root.filters_open = true;
+        nav_scope.focus();
+        filter_sheet.start_keys();
+    }
+    function clear_filters() {
+        if root.search_mode {
+            // A new type or source drops the choices that depend on it.
+            if root.search_addon_combo_idx > 0 { root.apply_filter(0, 0); }
+            if root.search_type_combo_idx > 0 { root.apply_filter(1, 0); }
+            if root.search_catalog_combo_idx > 0 { root.apply_filter(2, 0); }
+            if root.search_genre_combo_idx > 0 { root.apply_filter(3, 0); }
+        } else {
+            if root.genre_combo_idx > 0 { root.apply_filter(3, 0); }
+            if root.addon_combo_idx > 0 { root.apply_filter(0, 0); }
+        }
+    }
+
     function kb_addon_on() -> bool { return root.search_mode ? root.search_addon_names.length > 0 : root.addon_names.length > 0; }
     function leave_search() {
         root.kb_edit = false;
@@ -1212,6 +1426,7 @@ export component DiscoverPage {
     }
 
     function system_back() {
+        if root.filters_open { root.filters_open = false; return; }
         if (!root.touch_menus) { root.kb_active = true; }
         if (root.search_mode) {
             root.leave_search();
@@ -1302,16 +1517,27 @@ export component DiscoverPage {
 
     // ---- Filter stops (phones and desktop, and TV search results) ----
     // Each control is its own Up/Down stop, in the order the header shows
-    // them (the preview's chip order): 0 search field (kb_ctl 3, scope 4 to
-    // its right), 1 type (kb_ctl 0), 2 genre (kb_ctl 2), 3 catalog (kb_ctl 1),
-    // 4 source (zone 1). Left/Right cycle the focused filter in place.
+    // them. Phones and desktop: 0 search field (kb_ctl 3), 1 the category row
+    // (types kb_ctl 0, places to search 4), 2 catalog (kb_ctl 1), 3 Filters
+    // (kb_ctl 2, whose sheet has its own keys). TV search results: 0 field
+    // (scope 4 to its right), 1 type (kb_ctl 0), 2 genre (kb_ctl 2), 3 catalog
+    // (kb_ctl 1), 4 source (zone 1). Left/Right cycle a row or filter in place.
     function stop_of() -> int {
+        if !InterfaceStyle.tv {
+            return root.kb_zone == 1 || root.kb_ctl == 2 ? 3 : root.kb_ctl == 1 ? 2 : root.kb_ctl == 3 ? 0 : 1;
+        }
         if root.kb_zone == 1 { return 4; }
         return root.kb_ctl == 0 ? 1 : root.kb_ctl == 2 ? 2 : root.kb_ctl == 1 ? 3 : 0;
     }
     function stop_on(i: int) -> bool {
         if i == 0 { return true; }
         if i < 0 || i > 4 { return false; }
+        if !InterfaceStyle.tv {
+            if i == 1 { return root.search_mode || root.type_names.length > 0; }
+            if i == 2 { return !root.search_mode && root.catalog_names.length > 0; }
+            return i == 3 && (root.search_mode ? root.search_filters_open && root.search_scope <= 1
+                : root.genre_names.length > 1 || root.addon_names.length > 1);
+        }
         if root.search_mode && !(root.search_filters_open && root.search_scope <= 1) { return false; }
         let types = root.search_mode ? root.search_type_names : root.type_names;
         let genres = root.search_mode ? root.search_genre_names : root.genre_names;
@@ -1331,6 +1557,11 @@ export component DiscoverPage {
         return -1;
     }
     function go_stop(i: int) {
+        if !InterfaceStyle.tv {
+            root.kb_zone = 2;
+            root.kb_ctl = i == 1 ? (root.search_mode ? 4 : 0) : i == 2 ? 1 : i == 3 ? 2 : 3;
+            return;
+        }
         if i == 4 { root.kb_zone = 1; return; }
         root.kb_zone = 2;
         root.kb_ctl = i == 1 ? 0 : i == 2 ? 2 : i == 3 ? 1 : 3;
@@ -1450,6 +1681,13 @@ export component DiscoverPage {
             }
             return;
         }
+        if !InterfaceStyle.tv && (root.kb_zone == 1 || root.kb_zone == 2) && root.kb_ctl != 1 {
+            // Along the category row; the Filters button goes back to the
+            // catalog beside it.
+            if root.kb_zone == 1 || root.kb_ctl == 2 { if root.stop_on(2) { root.go_stop(2); } }
+            else if root.kb_ctl != 3 { root.pick_row(root.row_at - 1); }
+            return;
+        }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1490,6 +1728,10 @@ export component DiscoverPage {
             if root.tv_chip + 1 < root.tv_row_len(root.tv_row()) { root.tv_chip += 1; }
             return;
         }
+        if !InterfaceStyle.tv && (root.kb_zone == 1 || (root.kb_zone == 2 && root.kb_ctl != 1 && root.kb_ctl != 3)) {
+            if root.kb_zone == 2 && root.kb_ctl != 2 { root.pick_row(root.row_at + 1); }
+            return;
+        }
         if (root.kb_zone == 0) {
             root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow);
         } else if (root.kb_zone == 1) {
@@ -1523,6 +1765,10 @@ export component DiscoverPage {
                 root.kb_idx = 0;
                 root.apply_filter(r == 3 ? 0 : r + 1, root.tv_chip);
             }
+            return;
+        }
+        if !InterfaceStyle.tv && (root.kb_zone == 1 || (root.kb_zone == 2 && root.kb_ctl == 2)) {
+            root.filters_request += 1;
             return;
         }
         if (root.kb_zone == 0) {
@@ -1724,6 +1970,11 @@ export component DiscoverPage {
             root.last_system_back_request = root.system_back_request;
         }
         key-pressed(e) => {
+            if root.filters_open {
+                root.kb_active = true;
+                if filter_sheet.key(e.text) { return accept; }
+                return reject;
+            }
             if (e.text == Key.UpArrow) {
                 root.kb_active = true;
                 root.kb_up();
@@ -1784,7 +2035,7 @@ export component DiscoverPage {
                 // Touch devices scroll by dragging (there is no wheel):
                 // the fluent-style ScrollView disables drag-pan by
                 // default, so opt in explicitly.
-                mouse-drag-pan-enabled: true;
+                mouse-drag-pan-enabled: !pager.held;
                 // This viewport survives the browse/results header switch.
                 // Move it to the newly active model's stored offset so the
                 // two views keep independent scroll positions.
@@ -1897,6 +2148,11 @@ export component DiscoverPage {
 
                 fix_grid := DiscoverGrid {
                     width: 100%;
+                    page_x: pager.offset;
+                    swapping: root.swapping;
+                    swipe_enabled: root.swipe_on;
+                    swipe_moved(swiping, x, px, py) => { pager.track(swiping, x, px, py); }
+                    swipe_released(x, px, off) => { pager.release(x, px, off); }
                     viewport_top: -root.display_scroll_y;
                     viewport_height: root.sv_vh;
                     grid_top: root.sv_grid_top;
@@ -1975,6 +2231,15 @@ export component DiscoverPage {
                     kb_nav: root.kb_nav;
                     kb_ctl: root.kb_ctl;
                     tv_chip: root.tv_chip;
+                    scope_counts: DiscoverBridge.search_scope_counts;
+                    swipe_live: pager.live; swipe_way: pager.way; swipe_progress: pager.progress;
+                    filters_open: root.filters_open;
+                    touch_feedback: root.touch_menus;
+                    filters_request: root.filters_request;
+                    filters_clicked(x, y) => { root.open_filters(x, y); }
+                    row_picked(i) => { root.kb_active = false; root.pick_row(i); }
+                    filter_picked(kind, i) => { root.apply_filter(kind, i); }
+                    filters_cleared => { root.clear_filters(); }
                     kb_active <=> root.kb_active;
                     kb_edit <=> root.kb_edit;
 
@@ -2060,7 +2325,7 @@ export component DiscoverPage {
         // Touch devices scroll by dragging (there is no wheel):
         // the fluent-style ScrollView disables drag-pan by default,
         // so opt in explicitly.
-        mouse-drag-pan-enabled: root.page_pan_enabled;
+        mouse-drag-pan-enabled: root.page_pan_enabled && !pager.held;
         property <bool> results_mode: root.search_mode;
         changed results_mode => {
             root.view_reset_pending = true;
@@ -2146,6 +2411,11 @@ export component DiscoverPage {
 
             and_grid := DiscoverGrid {
                 width: 100%;
+                page_x: pager.offset;
+                swapping: root.swapping;
+                swipe_enabled: root.swipe_on;
+                swipe_moved(swiping, x, px, py) => { pager.track(swiping, x, px, py); }
+                swipe_released(x, px, off) => { pager.release(x, px, off); }
                 viewport_top: -root.display_scroll_y;
                 viewport_height: root.sv_vh;
                 grid_top: root.sv_grid_top;
@@ -2223,6 +2493,15 @@ export component DiscoverPage {
                 kb_nav: root.kb_nav;
                 kb_ctl: root.kb_ctl;
                 tv_chip: root.tv_chip;
+                scope_counts: DiscoverBridge.search_scope_counts;
+                swipe_live: pager.live; swipe_way: pager.way; swipe_progress: pager.progress;
+                filters_open: root.filters_open;
+                touch_feedback: root.touch_menus;
+                filters_request: root.filters_request;
+                filters_clicked(x, y) => { root.open_filters(x, y); }
+                row_picked(i) => { root.kb_active = false; root.pick_row(i); }
+                filter_picked(kind, i) => { root.apply_filter(kind, i); }
+                filters_cleared => { root.clear_filters(); }
                 kb_active <=> root.kb_active;
                 kb_edit <=> root.kb_edit;
 
@@ -2278,6 +2557,31 @@ export component DiscoverPage {
         library_picked => { root.library_picked(); }
         more_picked => { root.more_picked(); }
     }
+    }
+
+    // The padding beside the grid sits outside its scroller: swipes that
+    // start at a screen edge are taken here (as in My Library).
+    if root.swipe_on: SwipeGestureHandler {
+        x: root.rail_w;
+        y: 18px + root.safe-top + root.header_cover;
+        width: 18px + root.safe-left;
+        height: Math.max(0px, root.height - self.y - (root.narrow ? 68px + root.safe-bottom : 0px));
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        moved => { pager.track(self.swiping, self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+        swiped => { pager.release(self.current-position.x, self.pressed-position.x, false); }
+        cancelled => { pager.release(self.current-position.x, self.pressed-position.x, true); }
+    }
+    if root.swipe_on: SwipeGestureHandler {
+        x: root.width - self.width;
+        y: 18px + root.safe-top + root.header_cover;
+        width: 18px + root.safe-right;
+        height: Math.max(0px, root.height - self.y - (root.narrow ? 68px + root.safe-bottom : 0px));
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        moved => { pager.track(self.swiping, self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
+        swiped => { pager.release(self.current-position.x, self.pressed-position.x, false); }
+        cancelled => { pager.release(self.current-position.x, self.pressed-position.x, true); }
     }
 
     // Left navigation rail (wide layouts only; narrow uses the bottom bar).
@@ -2340,6 +2644,29 @@ export component DiscoverPage {
             root.kb_zone = 0;
             nav_scope.focus();
         }
+    }
+
+    filter_sheet := DiscoverFilterSheet {
+        width: 100%; height: 100%;
+        z: 11;
+        open: root.filters_open;
+        sheet: root.narrow || root.touch_menus;
+        anchor_x: root.filters_anchor_x; anchor_y: root.filters_anchor_y;
+        safe-left: root.safe-left; safe-right: root.safe-right; safe-bottom: root.safe-bottom;
+        type_names: root.search_mode ? root.search_type_names : root.no_names;
+        genre_names: root.search_mode ? root.search_genre_names : root.genre_names;
+        catalog_names: root.search_mode ? root.search_catalog_names : root.no_names;
+        catalog_labels: root.search_catalog_labels;
+        addon_names: root.search_mode ? root.search_addon_names : root.addon_names;
+        type_idx: root.search_type_combo_idx;
+        genre_idx: root.search_mode ? root.search_genre_combo_idx : root.genre_combo_idx;
+        catalog_idx: root.search_catalog_combo_idx;
+        addon_idx: root.search_mode ? root.search_addon_combo_idx : root.addon_combo_idx;
+        touch_feedback: root.touch_menus;
+        keyboard: root.kb_active;
+        picked(kind, i) => { root.apply_filter(kind, i); }
+        reset => { root.clear_filters(); }
+        closed => { root.filters_open = false; nav_scope.focus(); }
     }
 
     // Fade-through gives the switch between browse and results a brief,

@@ -1,0 +1,116 @@
+import { InterfaceStyle } from "@NovaUiShared";
+import { LibraryFilterChip } from "filter-chip.slint";
+import { FilterSheet, FacetHeading } from "filter-sheet.slint";
+
+// One filter: its choices as chips. The model's first entry is "All …", so it
+// is not shown: tapping the chosen chip again goes back to it.
+component FacetChoices inherits VerticalLayout {
+    in property <string> title;
+    in property <[string]> names;
+    in property <[string]> labels;
+    in property <int> current;
+    // The keyboard's chip, or 0.
+    in property <int> keyed;
+    in property <bool> touch_feedback;
+    callback picked(int);
+    callback shown(length, length);
+    spacing: 10px;
+    FacetHeading { text: root.title; }
+    FlexboxLayout {
+        spacing: 8px;
+        for n in root.names.length - 1: LibraryFilterChip {
+            property <int> index: n + 1;
+            label: self.index < root.labels.length && root.labels[self.index] != "" ? root.labels[self.index] : root.names[self.index];
+            selected: root.current == self.index;
+            focused: root.keyed == self.index;
+            property <bool> led: self.focused;
+            changed led => { if self.led { root.shown(self.absolute-position.y, self.height); } }
+            touch_feedback: root.touch_feedback;
+            picked => { root.picked(self.selected ? 0 : self.index); }
+        }
+    }
+    Rectangle { height: 4px; }
+}
+
+// Discover's and Search's Filters. The numbers of the filters are the page's:
+// 0 source, 1 type, 2 catalog, 3 genre. Browsing has type and catalog on the
+// page itself, so only Search passes them here.
+export component DiscoverFilterSheet inherits FilterSheet {
+    in property <[string]> type_names;
+    in property <[string]> genre_names;
+    in property <[string]> catalog_names;
+    in property <[string]> catalog_labels;
+    in property <[string]> addon_names;
+    in property <int> type_idx;
+    in property <int> genre_idx;
+    in property <int> catalog_idx;
+    in property <int> addon_idx;
+    in property <bool> touch_feedback: false;
+    in property <bool> keyboard: false;
+    callback picked(int, int);
+
+    action: @tr("Show titles");
+
+    // Keyboard: Left/Right walk a filter's chips, Up/Down the filters.
+    private property <int> group: 0;
+    private property <int> chip: 1;
+    pure function kind-of(r: int) -> int { return r == 0 ? 1 : r == 1 ? 3 : r == 2 ? 2 : 0; }
+    pure function len(r: int) -> int {
+        return r == 0 ? root.type_names.length : r == 1 ? root.genre_names.length
+            : r == 2 ? root.catalog_names.length : r == 3 ? root.addon_names.length : 0;
+    }
+    pure function at(r: int) -> int {
+        return r == 0 ? root.type_idx : r == 1 ? root.genre_idx : r == 2 ? root.catalog_idx : root.addon_idx;
+    }
+    pure function seek(r: int, d: int) -> int {
+        return root.len(r) > 1 ? r : root.len(r + d) > 1 ? r + d : root.len(r + 2 * d) > 1 ? r + 2 * d
+            : root.len(r + 3 * d) > 1 ? r + 3 * d : -1;
+    }
+    function enter(r: int) {
+        if r < 0 { return; }
+        root.group = r;
+        root.chip = Math.max(1, root.at(r));
+    }
+    public function start_keys() { root.enter(root.seek(0, 1)); }
+    // Whether the sheet used the key.
+    public function key(text: string) -> bool {
+        if text == Key.LeftArrow { root.chip = Math.max(1, root.chip - 1); return true; }
+        if text == Key.RightArrow { root.chip = Math.max(1, Math.min(root.len(root.group) - 1, root.chip + 1)); return true; }
+        if text == Key.UpArrow { root.enter(root.seek(root.group - 1, -1)); return true; }
+        if text == Key.DownArrow { root.enter(root.seek(root.group + 1, 1)); return true; }
+        if text == Key.Return || text == " " {
+            if root.chip < root.len(root.group) {
+                root.picked(root.kind-of(root.group), root.at(root.group) == root.chip ? 0 : root.chip);
+            }
+            return true;
+        }
+        if text == Key.Escape || text == Key.Backspace || text == Key.Back { root.closed(); return true; }
+        return false;
+    }
+    pure function keyed(r: int) -> int { return root.keyboard && root.group == r ? root.chip : 0; }
+
+    if root.type_names.length > 1: FacetChoices {
+        title: @tr("Type"); names: root.type_names; current: root.type_idx;
+        keyed: root.keyed(0); touch_feedback: root.touch_feedback;
+        picked(i) => { root.picked(1, i); }
+        shown(y, h) => { root.reveal(y, h); }
+    }
+    if root.genre_names.length > 1: FacetChoices {
+        title: @tr("Genre"); names: root.genre_names; current: root.genre_idx;
+        keyed: root.keyed(1); touch_feedback: root.touch_feedback;
+        picked(i) => { root.picked(3, i); }
+        shown(y, h) => { root.reveal(y, h); }
+    }
+    if root.catalog_names.length > 1: FacetChoices {
+        title: @tr("Catalog"); names: root.catalog_names; labels: root.catalog_labels; current: root.catalog_idx;
+        keyed: root.keyed(2); touch_feedback: root.touch_feedback;
+        picked(i) => { root.picked(2, i); }
+        shown(y, h) => { root.reveal(y, h); }
+    }
+    if root.addon_names.length > 1: FacetChoices {
+        title: @tr("Addon"); names: root.addon_names; current: root.addon_idx;
+        keyed: root.keyed(3); touch_feedback: root.touch_feedback;
+        picked(i) => { root.picked(0, i); }
+        shown(y, h) => { root.reveal(y, h); }
+    }
+}

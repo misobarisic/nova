@@ -139,7 +139,7 @@ fn discover_hero_collapses_while_search_and_filters_stay_pinned() {
             let size = scroll.size();
             let hero = find(&app, "DiscoverHeader::discover_hero");
             let search = find(&app, "DiscoverHeader::search_line");
-            let filters = find(&app, "DiscoverHeader::filter_flick");
+            let filters = find(&app, "DiscoverHeader::type_row");
             let original_y = search.absolute_position().y;
             assert!(hero.absolute_position().y >= pos.y - 0.5);
             drag_up(

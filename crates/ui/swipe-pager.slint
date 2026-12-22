@@ -1,0 +1,88 @@
+import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
+
+// Pager-like sideways swipes for a page whose rows live in its own scroller
+// (Discover): the page adds `offset` to its content, reports the finger with
+// `track` and its lift with `release`, and changes what it shows in `landed`.
+// Same feel as My Library's category swipe: 1:1 with the finger; past half
+// the width, or flicked, it goes on; without a neighbour it gives a little.
+export component SwipePager inherits Rectangle {
+    in property <bool> motion: true;
+    in property <length> page-width;
+    in property <bool> has-next;
+    in property <bool> has-prev;
+    out property <length> offset: glide.offset + root.give(root.drag);
+    // For the kit's `CategoryRow`, which follows the pages.
+    out property <bool> live: root.offset != 0px;
+    out property <int> way: root.offset == 0px ? 0 : root.offset < 0px ? (root.has-next ? 1 : 0) : root.has-prev ? -1 : 0;
+    out property <float> progress: Math.clamp(Math.abs(root.offset) / Math.max(1px, root.page-width + root.gap), 0, 1);
+    // A finger holds the page: the scroller must not take the drag.
+    out property <bool> held: root.drag != 0px;
+    callback landed(int);
+
+    width: 0px; height: 0px;
+    visible: false;
+
+    private property <length> gap: 32px;
+    private property <length> drag: 0px;
+    private property <bool> live-finger: false;
+    private property <float> speed: 0;
+    private property <length> last-x;
+    private property <duration> last-at;
+    private property <length> from-x;
+    private property <length> from-y;
+    private property <duration> from-at;
+
+    glide := PagerGlide {
+        motion: root.motion;
+        stride: root.page-width + root.gap;
+        gap: root.gap;
+        landed(way) => { root.landed(way); }
+    }
+
+    pure function has(way: int) -> bool { return way > 0 ? root.has-next : root.has-prev; }
+    pure function give(dx: length) -> length {
+        return root.has(dx < 0px ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
+    }
+
+    // Every move from the press on, also of drags the scroller then takes and
+    // which never end here: a new press starts afresh.
+    public function track(swiping: bool, x: length, press-x: length, press-y: length) {
+        let now = animation-tick();
+        if root.live-finger && press-x == root.from-x && press-y == root.from-y {
+            let dt = (now - root.last-at) / 1ms;
+            if dt > 0 {
+                let v = (x - root.last-x) / 1px / dt;
+                root.speed = dt > 48 ? v : root.speed * 0.35 + v * 0.65;
+            }
+        } else {
+            root.live-finger = true;
+            root.speed = 0;
+            root.from-x = press-x;
+            root.from-y = press-y;
+            root.from-at = now;
+        }
+        root.last-x = x;
+        root.last-at = now;
+        root.drag = swiping ? x - press-x : 0px;
+    }
+    public function release(x: length, press-x: length, cancelled: bool) {
+        let dx = x - press-x;
+        root.live-finger = false;
+        root.drag = 0px;
+        // A second swipe before the first one landed: that one lands first.
+        let landing = glide.direction != 0;
+        if landing { glide.land(); }
+        let now = animation-tick();
+        // A finger that rested before lifting does not flick; a flick of only
+        // a move or two is judged by its average speed.
+        let recent = now - root.last-at > 80ms ? 0 : root.speed;
+        let span = (now - root.from-at) / 1ms;
+        let average = span > 0 && span < 200 ? dx / 1px / span : 0;
+        let v = Math.abs(average) > Math.abs(recent) ? average : recent;
+        let way = dx < 0px ? 1 : -1;
+        let go = !cancelled && !landing && dx != 0px && root.has(way)
+            && (Math.abs(dx) > root.page-width / 2 || (v * way < -0.25 && Math.abs(dx) > 10px)
+                || (span < 300 && Math.abs(dx) > 20px));
+        glide.release(go ? way : 0, glide.offset + root.give(dx), cancelled || !root.has(way) ? 0 : v);
+    }
+}
