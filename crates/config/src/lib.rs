@@ -1334,7 +1334,7 @@ cache_settings_type! {
     /// cards, cinema stills or compact phone rows. Synced unless overridden.
     #[serde(default)]
     pub episode_list_style: EpisodeListStyle,
-    /// My Library category row (Settings → Appearance → Library categories).
+    /// My Library category row (Settings → Appearance → Category rows).
     /// Synced unless overridden.
     #[serde(default)]
     pub library_category_style: LibraryCategoryStyle,

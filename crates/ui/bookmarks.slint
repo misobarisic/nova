@@ -5,6 +5,7 @@ import { SearchField } from "searchfield.slint";
 import { PillButton, SettingsCard, SettingsNote } from "settings-controls.slint";
 import { ControlTouchArea } from "control-input.slint";
 import { MenuSheet } from "menusheet.slint";
+import { FilterRow } from "filter-row.slint";
 import { IcPlay, IcMoreHoriz } from "icons.slint";
 import { MediaRow, CaptionRow, RowIconButton, MediaIcons } from "@NovaUiBase/media-list.slint";
 import { Cinema } from "@NovaUiBase/cinema.slint";
@@ -259,19 +260,22 @@ export component BookmarksPage inherits Rectangle {
             else if e.text == Key.Back || e.text == Key.Escape || (e.text == Key.Backspace && root.editing_id == "") { if !e.repeat { root.go_back(); } accept }
             else if (e.text == Key.UpArrow || e.text == Key.DownArrow) && root.editing_id == "" {
                 SettingsStyle.keyboard-mode = true;
-                // Above the first title sits the sort order.
-                let low = root.detail ? 0 : -1;
+                // Above the first title sits the sort order, over it the filters.
+                let low = root.detail ? 0 : -2;
                 root.selected = Math.max(low, Math.min((root.detail ? BookmarksBridge.scenes.length : BookmarksBridge.titles.length) - 1, root.selected + (e.text == Key.UpArrow ? -1 : 1)));
                 if root.selected < 0 { title_scroll.content-y = 0px; }
                 accept
+            } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) && !root.detail && root.selected == -2 {
+                SettingsStyle.keyboard-mode = true;
+                filters.step(e.text == Key.LeftArrow ? -1 : 1); accept
             } else if (e.text == Key.LeftArrow || e.text == Key.RightArrow) && root.detail && root.editing_id == "" {
                 SettingsStyle.keyboard-mode = true;
                 root.scene-action = Math.mod(root.scene-action + (e.text == Key.LeftArrow ? 2 : 1), 3); accept
             } else if (e.text == Key.Return || e.text == " ") && root.editing_id == "" {
                 if !e.repeat {
                     if root.detail && root.selected >= 0 && root.selected < BookmarksBridge.scenes.length { root.scene_act(root.selected, root.scene-action); }
-                    else if !root.detail && root.selected < 0 { root.toggle_sort(); }
-                    else if !root.detail && root.selected < BookmarksBridge.titles.length { root.enter_title(BookmarksBridge.titles[root.selected].id, root.selected); }
+                    else if !root.detail && root.selected == -1 { root.toggle_sort(); }
+                    else if !root.detail && root.selected >= 0 && root.selected < BookmarksBridge.titles.length { root.enter_title(BookmarksBridge.titles[root.selected].id, root.selected); }
                 } accept
             } else if e.text == Key.Delete && root.detail && root.editing_id == "" {
                 if !e.repeat && root.selected >= 0 && root.selected < BookmarksBridge.scenes.length { root.remove_scene(BookmarksBridge.scenes[root.selected].id); } accept
@@ -306,21 +310,30 @@ export component BookmarksPage inherits Rectangle {
                     edited(query) => { BookmarksBridge.query_changed(query); root.selected = 0; }
                     accepted(query) => { BookmarksBridge.query_changed(query); root.selected = 0; }
                 }
-                Rectangle { height: 16px; }
+                Rectangle { height: 12px; }
+                filters := FilterRow {
+                    labels: [@tr("All"), @tr("Movies"), @tr("Series"), @tr("With a note")];
+                    counts: BookmarksBridge.counts;
+                    selected: BookmarksBridge.filter;
+                    focused: root.keys && !root.detail && root.selected == -2;
+                    enabled: root.active && !root.detail && !root.returning;
+                    picked(i) => { root.selected = SettingsStyle.keyboard-mode ? -2 : 0; BookmarksBridge.filter_changed(i); page_focus.focus(); }
+                }
+                Rectangle { height: 14px; }
                 CaptionRow {
                     label: @tr("{n} title" | "{n} titles" % BookmarksBridge.titles.length);
                     action: BookmarksBridge.sort == 0 ? @tr("Latest added") : @tr("Title");
                     action-menu: true;
                     action-enabled: root.active && !root.detail && !root.returning;
-                    action-focused: root.keys && !root.detail && root.selected < 0;
+                    action-focused: root.keys && !root.detail && root.selected == -1;
                     action-clicked => { root.toggle_sort(); }
                 }
                 if BookmarksBridge.notice != "": Text { text: BookmarksBridge.notice; color: Theme.current.text_destructive; font-size: 14px; wrap: word-wrap; min-width: 0px; }
                 if BookmarksBridge.notice != "": Rectangle { height: 8px; }
                 if BookmarksBridge.titles.length == 0: VerticalLayout {
                     padding-top: 48px; padding-left: 4px; padding-right: 4px; spacing: 8px;
-                    Text { text: BookmarksBridge.query == "" ? @tr("Keep a moment worth revisiting") : @tr("No matching bookmarks"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
-                    Text { text: BookmarksBridge.query == "" ? @tr("Save a scene from the player's bookmark menu. Movies and shows with saved scenes will appear here.") : @tr("Try a title, an episode or a word from a note."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; }
+                    Text { text: BookmarksBridge.query == "" && BookmarksBridge.filter == 0 ? @tr("Keep a moment worth revisiting") : @tr("No matching bookmarks"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
+                    Text { text: BookmarksBridge.query == "" && BookmarksBridge.filter == 0 ? @tr("Save a scene from the player's bookmark menu. Movies and shows with saved scenes will appear here.") : BookmarksBridge.query == "" ? @tr("None of your bookmarks are in this group.") : @tr("Try a title, an episode or a word from a note."); color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; }
                 }
                 if BookmarksBridge.titles.length > 0: SettingsCard {
                     for row[index] in BookmarksBridge.titles: title_card := MediaRow {

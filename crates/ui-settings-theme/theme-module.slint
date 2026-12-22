@@ -196,12 +196,13 @@ export component SettingsThemeModule inherits Window {
                     }
                 }
             }
-            // The look of My Library's category row; TV always uses chips.
+            // The look of the category rows of My Library, Stats, Downloads,
+            // Bookmarks and Addons; TV always uses chips.
             if !InterfaceStyle.tv: SettingsGroup {
-                label: @tr("My Library");
+                label: @tr("Lists");
                 SettingsSegmentRow {
                     setting-key: "library_category_style";
-                    title: @tr("Library categories");
+                    title: @tr("Category rows");
                     labels: [@tr("Underline"), @tr("Sliding track")];
                     current-index: SettingsBridge.library_category_style_index;
                     focused: root.kb(14);

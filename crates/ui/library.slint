@@ -1667,7 +1667,7 @@ export component LibraryPage {
                                     height: root.category_names.length > 0 ? (InterfaceStyle.tv ? 56px : 44px) : 0px;
                                     vertical-stretch: 0;
                                     if !InterfaceStyle.tv: CategoryTabs {
-                                        // Settings → Appearance → Library categories.
+                                        // Settings → Appearance → Category rows.
                                         track: SettingsBridge.library_category_style_index == 1;
                                         lead: @tr("All");
                                         labels: root.category_labels.length >= root.category_names.length ? root.category_labels : root.category_names;

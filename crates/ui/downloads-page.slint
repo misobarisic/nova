@@ -7,7 +7,7 @@ import { Cinema } from "@NovaUiBase/cinema.slint";
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
-import { LibraryFilterChip } from "filter-chip.slint";
+import { FilterRow } from "filter-row.slint";
 import { IcChevronDown, IcDelete, IcPlay, IcPause } from "icons.slint";
 import { NvFocusRing, NvButton } from "nv-controls.slint";
 import { ToggleSwitch } from "settings-controls.slint";
@@ -581,17 +581,6 @@ export component DownloadsPage inherits Rectangle {
     private property <bool> smart-button-selected;
     private property <int> last-back;
     private property <[string]> filter-labels: [@tr("All"), @tr("Unwatched"), @tr("In progress"), @tr("Watched")];
-    private property <length> selected_filter_left;
-    private property <length> selected_filter_width;
-    function reveal_filter(left: length, w: length) {
-        root.selected_filter_left = left; root.selected_filter_width = w;
-        let min_x = Math.min(0px, filter_rail.width - filter_rail.content-width);
-        filter_rail.content-x = Math.max(min_x, Math.min(0px, filter_rail.content-x));
-        if (left < -filter_rail.content-x) { filter_rail.content-x = -left; }
-        else if (left + w > -filter_rail.content-x + filter_rail.width) {
-            filter_rail.content-x = Math.max(min_x, filter_rail.width - left - w);
-        }
-    }
     in property <bool> artwork-active: true;
     callback artwork-visible(string, bool);
     callback artwork-active-changed(bool);
@@ -787,29 +776,14 @@ export component DownloadsPage inherits Rectangle {
                     border-color: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? Theme.current.focus_ring : Theme.current.control_border;
                     edited(value) => { root.query_changed(value); }
                 }
-                filter_rail := Flickable {
-                    height: InterfaceStyle.tv ? 56px : 44px; vertical-stretch: 0; min-width: 0px;
-                    content-width: filter_chips.preferred-width;
-                    content-height: self.height;
-                    changed width => { root.reveal_filter(root.selected_filter_left, root.selected_filter_width); }
-                    changed content-width => { root.reveal_filter(root.selected_filter_left, root.selected_filter_width); }
-                    filter_chips := HorizontalLayout {
-                        x: 0px; y: 0px; width: self.preferred-width;
-                        spacing: 8px; alignment: start;
-                        for label[index] in root.filter-labels: LibraryFilterChip {
-                            label: label + " " + root.counts[index]; selected: root.filter == index;
-                            touch_feedback: ControlInput.touch-feedback;
-                            // TV (tv.html): selection is an accent wash and the
-                            // remote's chip is white (Nova's chip draws both).
-                            tonal: InterfaceStyle.tv;
-                            keyboard-focusable: true;
-                            property <bool> tv-highlight: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-filter == index;
-                            changed tv-highlight => { if self.tv-highlight { root.reveal_filter(self.x, self.width); } }
-                            focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-filter == index;
-                            picked => { root.filter_changed(index); }
-                            reveal(left, w) => { root.reveal_filter(left, w); }
-                        }
-                    }
+                filter_rail := FilterRow {
+                    labels: root.filter-labels;
+                    counts: root.counts;
+                    selected: root.filter;
+                    focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1;
+                    cursor: root.tv-filter;
+                    keyboard-focusable: !InterfaceStyle.tv;
+                    picked(i) => { root.filter_changed(i); }
                 }
             }
         }

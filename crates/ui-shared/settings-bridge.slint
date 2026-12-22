@@ -74,6 +74,8 @@ export global SettingsBridge {
     in-out property <string> addon_browser_source_url: "";
     in-out property <string> addon_browser_search: "";
     in-out property <int> addon_browser_filter: 0;
+    // How many addons each filter shows, in the order of its names.
+    in-out property <[int]> addon_browser_counts;
     in-out property <int> addon_browser_control: 0;
     in-out property <bool> addon_browser_copy_column: false;
     in-out property <bool> addon_browser_busy: false;
@@ -84,6 +86,7 @@ export global SettingsBridge {
     callback addon_browser_source_open();
     in-out property <string> addon_search_text: "";
     in-out property <int> addon_capability_filter: 0;
+    in-out property <[int]> addon_capability_counts;
     in-out property <bool> cinemeta_installed: false;
     in-out property <string> addon_url: "";
     in-out property <bool> addon_zip_import_busy: false;

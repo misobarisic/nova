@@ -157,14 +157,17 @@ fn submenu_navigation_and_installed_filters_pin_without_pinning_forms() {
             // both nested Flickables exercise their native gesture arbitration.
             app.set_is_android(true);
             app.set_addon_capability_filter(0);
-            settle(&app);
-            let rail = item(&app, "SettingsAddonsModule::capability_rail");
-            let chips = item(&app, "SettingsAddonsModule::capability_chips");
-            assert!(
-                chips.size().width > rail.size().width,
-                "phone rail must overflow"
+            // With their counts the categories are wider than a phone.
+            let settings = app.global::<nova_ui_shared::SettingsBridge>();
+            settings.set_addon_capability_counts(
+                std::rc::Rc::new(slint::VecModel::from(vec![120, 112, 108, 106, 104])).into(),
             );
-            let before_x = chips.absolute_position().x;
+            settle(&app);
+            let rail = item(&app, "SettingsAddonsModule::capability_row");
+            let first = ElementHandle::find_by_accessible_label(&app, "All, 120 titles")
+                .next()
+                .unwrap();
+            let before_x = first.absolute_position().x;
             let document_y = app.get_settings_scroll_y();
             let picks = filters.get();
             let start = slint::LogicalPosition::new(
@@ -193,7 +196,7 @@ fn submenu_navigation_and_installed_filters_pin_without_pinning_forms() {
                 });
             settle(&app);
             assert!(
-                chips.absolute_position().x < before_x - 8.0,
+                first.absolute_position().x < before_x - 8.0,
                 "finger swipe must move the pill rail"
             );
             assert_eq!(
@@ -207,7 +210,7 @@ fn submenu_navigation_and_installed_filters_pin_without_pinning_forms() {
                 "dragging across pills must not pick a filter"
             );
             assert_eq!(app.get_addon_capability_filter(), 0);
-            let streams = ElementHandle::find_by_accessible_label(&app, "Streams")
+            let streams = ElementHandle::find_by_accessible_label(&app, "Streams, 106 titles")
                 .find(|e| e.accessible_role() == Some(AccessibleRole::Button))
                 .expect("Streams revealed by touch swipe");
             let x = streams.absolute_position().x;
@@ -224,6 +227,7 @@ fn submenu_navigation_and_installed_filters_pin_without_pinning_forms() {
                 picks + 1,
                 "the revealed pill remains selectable"
             );
+            settings.set_addon_capability_counts(Default::default());
             app.set_is_android(false);
         }
         app.set_addon_capability_filter(2);
@@ -253,7 +257,7 @@ fn submenu_navigation_and_installed_filters_pin_without_pinning_forms() {
                 "pinned chip keyboard focus must not move the document"
             );
         }
-        let rail = item(&app, "SettingsAddonsModule::capability_rail");
+        let rail = item(&app, "SettingsAddonsModule::capability_row");
         let streams = ElementHandle::find_by_accessible_label(&app, "Metadata")
             .find(|e| e.accessible_role() == Some(AccessibleRole::Button))
             .unwrap();

@@ -178,7 +178,10 @@ fn stage(app: slint::Weak<nova::AppWindow>, step: usize, failures: Rc<RefCell<Ve
                         e.accessible_role() == Some(AccessibleRole::Button)
                             // Natural-width filter chips are clipped by their
                             // horizontal rail; partial neighbours are expected.
-                            && e.type_name().as_deref() != Some("LibraryFilterChip")
+                            && !matches!(
+                                e.type_name().as_deref(),
+                                Some("LibraryFilterChip" | "CategoryTab")
+                            )
                     })
                     .find_all()
                 {

@@ -346,6 +346,16 @@ impl Bridge {
                 ""
             });
             app.set_addon_browser_status(text::tr(status).into());
+            app.global::<crate::SettingsBridge>()
+                .set_addon_browser_counts(slint::ModelRc::new(VecModel::from_iter((0..4).map(
+                    |filter| {
+                        source
+                            .entries
+                            .iter()
+                            .filter(|entry| entry_matches(entry, &query, filter))
+                            .count() as i32
+                    },
+                ))));
             let mut requests = HashSet::new();
             let rows = source
                 .entries

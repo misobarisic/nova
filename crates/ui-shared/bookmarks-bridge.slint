@@ -25,6 +25,9 @@ export global BookmarksBridge {
     in-out property <bool> open;
     in-out property <string> query;
     in-out property <int> sort;
+    // 0 all, 1 movies, 2 series, 3 titles with a note; `counts` in that order.
+    in-out property <int> filter;
+    in-out property <[int]> counts;
     in-out property <string> title_id;
     in-out property <string> title_caption;
     in-out property <[BookmarkTitleRow]> titles;
@@ -33,6 +36,7 @@ export global BookmarksBridge {
     callback opened();
     callback query_changed(string);
     callback sort_changed(int);
+    callback filter_changed(int);
     callback select_title(string);
     callback play(string);
     callback edit(string, string) -> bool;

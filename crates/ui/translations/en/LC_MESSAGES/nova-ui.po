@@ -2670,8 +2670,8 @@ msgstr "Light"
 msgid "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
 msgstr "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
 
-msgid "Library categories"
-msgstr "Library categories"
+msgid "Category rows"
+msgstr "Category rows"
 
 msgid "Underline"
 msgstr "Underline"
@@ -2738,3 +2738,12 @@ msgstr "over 4 h"
 
 msgid "under 1 h"
 msgstr "under 1 h"
+
+msgid "Lists"
+msgstr "Lists"
+
+msgid "With a note"
+msgstr "With a note"
+
+msgid "None of your bookmarks are in this group."
+msgstr "None of your bookmarks are in this group."

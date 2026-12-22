@@ -134,6 +134,22 @@ struct Group {
     scenes: Vec<(String, nova_playback_api::MediaIdentity, Bookmark)>,
 }
 
+impl Group {
+    /// Whether the title belongs to the page's filter: 0 all, 1 movies,
+    /// 2 series, 3 titles with a note on at least one scene.
+    fn shown_under(&self, filter: i32) -> bool {
+        match filter {
+            1 => self.kind == "movie",
+            2 => self.kind != "movie",
+            3 => self
+                .scenes
+                .iter()
+                .any(|(_, _, bookmark)| !bookmark.note.is_empty()),
+            _ => true,
+        }
+    }
+}
+
 fn groups(
     values: &Bookmarks,
     entries: &[LibraryEntry],
@@ -328,6 +344,14 @@ impl Bridge {
             b.refresh_bookmarks();
         });
         let b = self.clone();
+        global.on_filter_changed(move |filter| {
+            if let Some(app) = b.app() {
+                app.global::<BookmarksBridge>()
+                    .set_filter(filter.clamp(0, 3));
+            }
+            b.refresh_bookmarks();
+        });
+        let b = self.clone();
         global.on_select_title(move |id| {
             if let Some(app) = b.app() {
                 app.global::<BookmarksBridge>().set_title_id(id);
@@ -417,7 +441,7 @@ impl Bridge {
         }
         global.set_scenes(Rc::new(VecModel::from(scenes)).into());
         let query = global.get_query().to_lowercase();
-        let visible: Vec<_> = groups
+        let mut visible: Vec<_> = groups
             .into_iter()
             .filter(|group| {
                 query.is_empty()
@@ -428,6 +452,17 @@ impl Bridge {
                     })
             })
             .collect();
+        let filter = global.get_filter();
+        global.set_counts(
+            Rc::new(VecModel::from_iter((0..4).map(|filter| {
+                visible
+                    .iter()
+                    .filter(|group| group.shown_under(filter))
+                    .count() as i32
+            })))
+            .into(),
+        );
+        visible.retain(|group| group.shown_under(filter));
         let rows = visible
             .iter()
             .map(|group| {
@@ -753,6 +788,26 @@ mod tests {
         bookmark.note = clean_note("   ");
         assert!(bookmark.note.is_empty());
         assert_eq!(before, (bookmark.id, bookmark.added_at, bookmark.position));
+    }
+    #[test]
+    fn the_filter_tells_movies_series_and_titles_with_a_note_apart() {
+        let mut values = Bookmarks::new();
+        for (kind, title, note) in [
+            ("movie", "dune", ""),
+            ("movie", "heat", "the diner"),
+            ("series", "andor", "the speech"),
+        ] {
+            let identity = identity(kind, title, title);
+            values
+                .entry(identity_key(&identity))
+                .or_default()
+                .push(new_bookmark(1.0, note, &identity, ""));
+        }
+        let groups = groups(&values, &[], &HashMap::new());
+        let counts: Vec<_> = (0..4)
+            .map(|filter| groups.iter().filter(|g| g.shown_under(filter)).count())
+            .collect();
+        assert_eq!(counts, [3, 2, 1, 2]);
     }
     #[test]
     fn groups_use_typed_title_identity_and_sort_by_latest_addition() {

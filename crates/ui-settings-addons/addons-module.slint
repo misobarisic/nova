@@ -1,6 +1,6 @@
 import { SettingsBridge, SettingsContent, Theme, SettingsStyle, InterfaceStyle } from "@NovaUiShared";
 
-import { LibraryFilterChip } from "../ui/filter-chip.slint";
+import { FilterRow } from "../ui/filter-row.slint";
 
 import { SearchField } from "../ui/searchfield.slint";
 
@@ -282,22 +282,13 @@ export component SettingsAddonsModule inherits Window {
                         KbMark { on: root.browse_keyboard && SettingsBridge.addon_browser_control == 3; active: SettingsBridge.kb_active; }
                     }
                     Timer { interval: 80ms; running: SettingsContent.kb_edit == 7; triggered => { browser_search_input.focus(); } }
-                    Flickable {
-                        height: 40px; vertical-stretch: 0;
-                        content-width: browser_filters.preferred-width; content-height: self.height;
-                        mouse-drag-pan-enabled: true;
-                        browser_filters := HorizontalLayout {
-                            width: self.preferred-width; height: 40px; spacing: 8px; alignment: start;
-                            for caption[i] in [@tr("All"), @tr("Catalogs"), @tr("Streams"), @tr("Subtitles")]: LibraryFilterChip {
-                                label: caption;
-                                selected: SettingsBridge.addon_browser_filter == i;
-                                focused: root.browse_keyboard && SettingsBridge.addon_browser_control == 4 && SettingsBridge.addon_browser_filter == i;
-                                keyboard-focusable: true; arrow-navigation: true;
-                                touch_feedback: SettingsBridge.is_android;
-                                picked => { SettingsBridge.addon_browser_filter = i; SettingsBridge.addon_browser_filter_changed(); }
-                                navigate(direction) => { SettingsBridge.addon_browser_filter = Math.mod(i + direction + 4, 4); SettingsBridge.addon_browser_filter_changed(); }
-                            }
-                        }
+                    FilterRow {
+                        labels: [@tr("All"), @tr("Catalogs"), @tr("Streams"), @tr("Subtitles")];
+                        counts: SettingsBridge.addon_browser_counts;
+                        selected: SettingsBridge.addon_browser_filter;
+                        focused: root.browse_keyboard && SettingsBridge.addon_browser_control == 4;
+                        keyboard-focusable: true;
+                        picked(i) => { SettingsBridge.addon_browser_filter = i; SettingsBridge.addon_browser_filter_changed(); }
                     }
                 }
                 SettingsGroupBox {
@@ -403,56 +394,13 @@ export component SettingsAddonsModule inherits Window {
                     focus_changed(focused) => { SettingsContent.input_focused = focused; }
                     edited(t) => { SettingsBridge.addon_search_text = t; SettingsBridge.addon_filter_changed(); }
                 }
-                capability_rail := Flickable {
-                    height: 40px;
-                    vertical-stretch: 0;
-                    content-width: capability_chips.preferred-width;
-                    content-height: self.height;
-                    interactive: true;
-                    mouse-drag-pan-enabled: true;
-                    property <int> focused_index: -1;
-                    property <length> selected_left: 0px;
-                    property <length> selected_width: 0px;
-                    function reveal(left: length, w: length) {
-                        self.selected_left = left; self.selected_width = w;
-                        let min_x = Math.min(0px, self.width - self.content-width);
-                        self.content-x = Math.max(min_x, Math.min(0px, self.content-x));
-                        if left < -self.content-x { self.content-x = -left; }
-                        else if left + w > -self.content-x + self.width { self.content-x = Math.max(min_x, self.width - left - w); }
-                    }
-                    function pick(index: int) {
-                        SettingsBridge.addon_capability_filter = index;
-                        SettingsBridge.addon_filter_changed();
-                    }
-                    changed width => { self.reveal(self.selected_left, self.selected_width); }
-                    changed content-width => { self.reveal(self.selected_left, self.selected_width); }
-                    capability_chips := HorizontalLayout {
-                        x: 0px; y: 0px;
-                        width: self.preferred-width;
-                        height: 40px;
-                        spacing: 8px;
-                        alignment: start;
-                        for caption[i] in [@tr("All"), @tr("Searchable catalogs"), @tr("Metadata"), @tr("Streams"), @tr("Subtitles")]: LibraryFilterChip {
-                            label: caption;
-                            selected: SettingsBridge.addon_capability_filter == i;
-                            touch_feedback: SettingsBridge.is_android;
-                            keyboard-focusable: true;
-                            arrow-navigation: true;
-                            focus-when-selected: capability_rail.focused_index >= 0 && SettingsStyle.keyboard-mode;
-                            picked => { capability_rail.pick(i); }
-                            navigate(direction) => {
-                                SettingsStyle.keyboard-mode = true;
-                                capability_rail.pick(Math.mod(i + direction + 5, 5));
-                            }
-                            focus_changed(focused) => {
-                                if focused {
-                                    capability_rail.focused_index = i;
-                                    if SettingsStyle.keyboard-mode && !installed_controls.pinned { SettingsContent.reveal_detail_control(capability_rail.absolute-position.y, capability_rail.height); }
-                                } else if capability_rail.focused_index == i { capability_rail.focused_index = -1; }
-                            }
-                            reveal(left, w) => { capability_rail.reveal(left, w); }
-                        }
-                    }
+                capability_row := FilterRow {
+                    labels: [@tr("All"), @tr("Catalogs"), @tr("Metadata"), @tr("Streams"), @tr("Subtitles")];
+                    counts: SettingsBridge.addon_capability_counts;
+                    selected: SettingsBridge.addon_capability_filter;
+                    keyboard-focusable: true;
+                    reveals: !installed_controls.pinned;
+                    picked(i) => { SettingsBridge.addon_capability_filter = i; SettingsBridge.addon_filter_changed(); }
                 }
 
         }

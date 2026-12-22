@@ -1673,9 +1673,6 @@ msgstr "Nastavite"
 msgid "Search installed addons…"
 msgstr "Pretraži instalirane dodatke…"
 
-msgid "Searchable catalogs"
-msgstr "Pretraživi katalozi"
-
 msgid "Metadata"
 msgstr "Metapodaci"
 
@@ -7612,8 +7609,8 @@ msgstr "Više u Postavke → Napredno → Zapisnici."
 msgid "Save to file"
 msgstr "Spremi u datoteku"
 
-msgid "Library categories"
-msgstr "Kategorije biblioteke"
+msgid "Category rows"
+msgstr "Redovi kategorija"
 
 msgid "Underline"
 msgstr "Podcrtano"
@@ -7686,3 +7683,12 @@ msgstr "više od 4 h"
 
 msgid "under 1 h"
 msgstr "manje od 1 h"
+
+msgid "Lists"
+msgstr "Popisi"
+
+msgid "With a note"
+msgstr "S bilješkom"
+
+msgid "None of your bookmarks are in this group."
+msgstr "Nijedna vaša oznaka nije u ovoj skupini."

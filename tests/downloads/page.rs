@@ -135,7 +135,12 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
                 assert!(p.x + element.size().width <= width as f32 + 1.0);
             }
         }
-        for (index, label) in ["All 1", "Unwatched 0", "In progress 1", "Watched 0"]
+        for (index, label) in [
+            "All, 1 titles",
+            "Unwatched, 0 titles",
+            "In progress, 1 titles",
+            "Watched, 0 titles",
+        ]
             .into_iter()
             .enumerate()
         {
@@ -151,7 +156,7 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
                 .next()
                 .unwrap();
             let p = chip.absolute_position();
-            assert_eq!(chip.size().height, 40.0, "shared Library pill height");
+            assert_eq!(chip.size().height, 44.0, "a full touch target");
             let rail = ElementHandle::find_by_element_id(&app, "DownloadsPage::filter_rail")
                 .next()
                 .unwrap();
@@ -168,11 +173,11 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
             usize::from(width < 700),
             "sidebar destinations omit the header Back arrow"
         );
-        key(&app, slint::platform::Key::Return.into());
-        assert_eq!(
-            filters.borrow().last(),
-            Some(&3),
-            "focused pill activates with Return"
+        key(&app, slint::platform::Key::LeftArrow.into());
+        key(&app, slint::platform::Key::RightArrow.into());
+        assert!(
+            filters.borrow().ends_with(&[2, 3]),
+            "the focused row steps with the arrows"
         );
         if width < 700 {
             let before_back = *backs.borrow();

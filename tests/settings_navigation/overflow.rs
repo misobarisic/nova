@@ -27,7 +27,7 @@ fn max_right_edge(app: &nova::AppWindow) -> f32 {
     use i_slint_backend_testing::{ElementHandle, ElementQuery};
     use std::collections::HashSet;
     let width = app.window().size().width as f32;
-    let rail = ElementHandle::find_by_element_id(app, "SettingsAddonsModule::capability_rail")
+    let rail = ElementHandle::find_by_element_id(app, "SettingsAddonsModule::capability_row")
         .next()
         .expect("bounded capability rail");
     let rail_position = rail.absolute_position();

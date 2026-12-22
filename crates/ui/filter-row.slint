@@ -13,8 +13,11 @@ export component FilterRow inherits Rectangle {
     // remote that moves before it picks, the chip with `cursor`. Otherwise
     // `keyboard-focusable` makes the row one focus stop: left and right pick.
     in property <bool> focused;
+    in property <bool> enabled: true;
     in property <int> cursor: root.selected;
     in property <bool> keyboard-focusable;
+    // Off while the row is pinned: it is in view and must not move the page.
+    in property <bool> reveals: true;
     out property <bool> has-focus: key.has-focus;
     callback picked(int);
 
@@ -25,7 +28,7 @@ export component FilterRow inherits Rectangle {
     private property <bool> marked: root.focused || (key.has-focus && SettingsStyle.keyboard-mode);
     property <bool> revealed: key.has-focus && SettingsStyle.keyboard-mode;
     changed revealed => {
-        if self.revealed { SettingsStyle.reveal_control(root.absolute-position.y, root.height, false); }
+        if self.revealed && root.reveals { SettingsStyle.reveal_control(root.absolute-position.y, root.height, false); }
     }
 
     min-width: 0px;
@@ -34,7 +37,7 @@ export component FilterRow inherits Rectangle {
     forward-focus: key;
 
     key := FocusScope {
-        enabled: root.keyboard-focusable;
+        enabled: root.keyboard-focusable && root.enabled;
         key-pressed(e) => {
             if e.text == Key.LeftArrow || e.text == Key.RightArrow {
                 SettingsStyle.keyboard-mode = true;
@@ -53,7 +56,7 @@ export component FilterRow inherits Rectangle {
         focused: root.marked;
         picked(i) => {
             if root.keyboard-focusable { SettingsStyle.keyboard-mode = false; key.focus(); }
-            root.picked(i);
+            if root.enabled { root.picked(i); }
         }
     }
     if InterfaceStyle.tv: chip_rail := Flickable {
@@ -79,7 +82,7 @@ export component FilterRow inherits Rectangle {
                 changed focused => { if self.focused { chip_rail.reveal(self.x, self.width); } }
                 tonal: true;
                 touch_feedback: ControlInput.touch-feedback;
-                picked => { root.picked(i); }
+                picked => { if root.enabled { root.picked(i); } }
                 reveal(left, w) => { chip_rail.reveal(left, w); }
             }
         }

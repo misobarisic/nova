@@ -520,7 +520,7 @@ Fresh aliases refresh cached pickers and restart an open stream search; search
 generations reject stale replies, while active playback is left alone.
 
 Settings → Addons searches installed names, descriptions and URLs and filters
-All / Searchable catalogs / Metadata / Streams. Disabled addons remain visible
+All / Catalogs / Metadata / Streams / Subtitles. Disabled addons remain visible
 there. Contextual providers show “Streams for other sources.” Additional sources
 are installed by URL; this version does not integrate an external directory.
 
