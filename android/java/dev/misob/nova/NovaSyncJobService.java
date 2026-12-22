@@ -89,23 +89,41 @@ public class NovaSyncJobService extends JobService {
     public boolean onStartJob(JobParameters params) {
         if (!running.compareAndSet(false, true)) { return false; }
         stopped.set(false);
-        nativePrepareSync();
+        try { nativePrepareSync(); }
+        catch (Throwable error) {
+            running.set(false);
+            Log.e(TAG, "cannot prepare background sync", error);
+            return false;
+        }
         // Never block the main thread: run the pass on a worker and finish the
         // job when it returns.
-        Thread worker = new Thread(() -> {
-            try {
-                String summary = nativeRunSync();
-                Log.i(TAG, "background sync " + summary);
-            } catch (Throwable error) {
-                // A failed pass must not crash the process; the job is
-                // rescheduled by the system.
-                Log.e(TAG, "background sync failed", error);
-            } finally {
-                if (!stopped.getAndSet(true)) { jobFinished(params, false); }
-                running.set(false);
-            }
-        }, "nova-sync-job");
-        worker.start();
+        try {
+            Thread worker = new Thread(() -> {
+                try {
+                    String summary = nativeRunSync();
+                    Log.i(TAG, "background sync " + summary);
+                } catch (Throwable error) {
+                    // A failed pass must not crash the process; the job is
+                    // rescheduled by the system.
+                    Log.e(TAG, "background sync failed", error);
+                } finally {
+                    try {
+                        if (!stopped.getAndSet(true)) { jobFinished(params, false); }
+                    } catch (Throwable error) {
+                        Log.e(TAG, "cannot finish background sync", error);
+                    } finally {
+                        running.set(false);
+                    }
+                }
+            }, "nova-sync-job");
+            worker.start();
+        } catch (Throwable error) {
+            stopped.set(true);
+            nativeCancelSync();
+            running.set(false);
+            Log.e(TAG, "cannot start background sync", error);
+            return false;
+        }
         return true;
     }
 

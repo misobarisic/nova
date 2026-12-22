@@ -17,16 +17,38 @@
 use jni::objects::{GlobalRef, JByteArray, JObject, JValue};
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const SCAN_CLASS: &str = "dev.misob.nova.QrScanActivity";
 /// Cached global ref to the scanner activity class (loaded through the app
 /// class loader; see `android_bg::app_class`).
 static SCAN_CLASS_REF: OnceLock<GlobalRef> = OnceLock::new();
+/// A scan was asked for and has not ended. False in a process Android
+/// restarted straight into the scanner, which then closes itself.
+static SCANNING: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_misob_nova_QrScanActivity_nativeHasRequest(
+    _env: jni::JNIEnv,
+    _this: JObject,
+) -> jboolean {
+    SCANNING.load(Ordering::Acquire).into()
+}
+
+/// Cancel, Back, no camera or no permission.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_misob_nova_QrScanActivity_nativeCancelled(
+    _env: jni::JNIEnv,
+    _this: JObject,
+) {
+    SCANNING.store(false, Ordering::Release);
+}
 
 /// Launch the scanner activity. Called on the UI thread from Settings → Sync;
 /// the activity decodes a ticket and calls `sync_join_invite` itself.
 pub(crate) fn start_scan() {
-    super::android_bg::with_app_context(|env, raw| {
+    SCANNING.store(true, Ordering::Release);
+    let started = super::android_bg::with_app_context(|env, raw| {
         let context = unsafe { JObject::from_raw(raw) };
         let class = super::android_bg::app_class(env, &context, SCAN_CLASS, &SCAN_CLASS_REF)?;
         env.call_static_method(
@@ -37,6 +59,9 @@ pub(crate) fn start_scan() {
         )?;
         Ok(())
     });
+    if started.is_none() {
+        SCANNING.store(false, Ordering::Release);
+    }
 }
 
 /// JNI entry: one camera frame's luma plane. Returns `true` when it decoded a
@@ -50,14 +75,24 @@ pub extern "system" fn Java_dev_misob_nova_QrScanActivity_nativeOnFrame(
     height: jint,
     row_stride: jint,
 ) -> jboolean {
+    // Far above any camera preview; a wrong value must not become a huge size.
+    let size = |value: jint| {
+        usize::try_from(value)
+            .ok()
+            .filter(|n| (1..=16_384).contains(n))
+    };
+    let (Some(width), Some(height), Some(stride)) = (size(width), size(height), size(row_stride))
+    else {
+        return JNI_FALSE;
+    };
     let bytes = match env.convert_byte_array(&frame) {
         Ok(bytes) => bytes,
         Err(_) => return JNI_FALSE,
     };
-    let (width, height, stride) = (width as usize, height as usize, row_stride as usize);
     let Some(ticket) = decode_frame(&bytes, width, height, stride) else {
         return JNI_FALSE;
     };
+    SCANNING.store(false, Ordering::Release);
     // Decoding happens on the camera's ImageReader thread; the engine and
     // Slint must be touched on the UI thread.
     let _ = crate::app::profiles::invoke_from_event_loop(move || {
