@@ -2,9 +2,7 @@ import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, P
 import { SettingsSearch } from "settings-search.slint";
 
 import { ProfilesPage } from "profiles.slint";
-import { ViewingJournalPage } from "viewing-journal.slint";
-import { WatchQueuePage } from "watch-queue.slint";
-import { BookmarksPage } from "bookmarks.slint";
+import { BookmarksHost, JournalHost, QueueHost } from "activity-host.slint";
 import { MoreBackupHost, MoreLogsHost } from "tools-host.slint";
 
 import { ScrollView } from "scrollview.slint";
@@ -24,7 +22,7 @@ import { IndexRow, IndexGroupLabel, IndexGroup, IndexTile, IndexValue } from "mo
 // Sync, Devices and Watch party are routed through AppWindow.
 export component MorePage inherits Rectangle {
     // Called after publication only while AppWindow retains baseline focus.
-    public function focus_shell() { if root.active { if root.data_live { root.data_focus += 1; } else if root.logs_live { root.logs_focus += 1; } else if BookmarksBridge.open { bookmarks_page.focus_shell(); } else if JournalBridge.open { journal_page.focus_shell(); } else if QueueBridge.open { queue_page.focus_shell(); } else if root.profiles_open { profiles_page.focus_shell(); } else if root.landing-active { nav_scope.focus(); } } }
+    public function focus_shell() { if root.active { if root.data_live { root.data_focus += 1; } else if root.logs_live { root.logs_focus += 1; } else if BookmarksBridge.open { BookmarksBridge.focus_shell(); } else if JournalBridge.open { JournalBridge.focus_shell(); } else if QueueBridge.open { QueueBridge.focus_shell(); } else if root.profiles_open { profiles_page.focus_shell(); } else if root.landing-active { nav_scope.focus(); } } }
 
     private property <bool> bookmarks_open: BookmarksBridge.open;
     changed bookmarks_open => {
@@ -106,11 +104,14 @@ export component MorePage inherits Rectangle {
     animate profile-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
     // Local More destinations use the same retained push/pop motion as
     // Profiles; their logical open flags only govern input, never exit lifetime.
+    private property <bool> journal_seen: false;
+    private property <bool> bookmarks_seen: false;
     private property <float> journal-slide: 0.0;
     animate journal-slide { duration: root.profile-motion ? Anim.transition_slide : 0ms; easing: ease-out; }
     private property <float> journal-alpha: 0.0;
     animate journal-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
     function update_journal_transition() {
+        if root.journal_open { root.journal_seen = true; }
         root.journal-slide = root.journal_open ? 1.0 : 0.0;
         root.journal-alpha = root.journal_open ? 1.0 : 0.0;
     }
@@ -127,6 +128,7 @@ export component MorePage inherits Rectangle {
     private property <float> bookmarks-alpha: 0.0;
     animate bookmarks-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
     function update_bookmarks_transition() {
+        if root.bookmarks_open { root.bookmarks_seen = true; }
         root.bookmarks-slide = root.bookmarks_open ? 1.0 : 0.0;
         root.bookmarks-alpha = root.bookmarks_open ? 1.0 : 0.0;
     }
@@ -482,7 +484,7 @@ export component MorePage inherits Rectangle {
     changed system_back_request => {
         if (root.active && root.last_back != root.system_back_request) {
             root.last_back = root.system_back_request;
-            if BookmarksBridge.open { bookmarks_page.go_back(); }
+            if BookmarksBridge.open { BookmarksBridge.go_back(); }
             else if JournalBridge.open { JournalBridge.open = false; root.selected = ""; }
             else if QueueBridge.open { QueueBridge.open = false; root.selected = ""; }
             else if root.profiles_open { profiles_page.go_back(); }
@@ -919,44 +921,46 @@ export component MorePage inherits Rectangle {
         safe-right: root.safe-right;
         back => { if !root.profiles_require_selection { root.profiles_open = false; root.selected = ""; entry_focus.start(); } }
     }
-    journal_page := ViewingJournalPage {
+    // The pages below are built when first opened, then kept (hidden and
+    // inert) so their scroll position and selection survive reopening. The
+    // queue is built with More: it follows the backend's focused row before
+    // its first visit.
+    if root.journal_seen: journal_page := JournalHost {
         visible: !root.profiles_require_selection && (JournalBridge.open || (root.profile-motion && (root.journal-slide > 0.0 || root.journal-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.journal-slide) : 0px);
         opacity: root.profile-motion ? root.journal-alpha : 1.0;
-        active: root.active && JournalBridge.open && !root.profiles_require_selection;
-        width: root.pane_width; height: 100%; narrow: root.narrow;
-        safe-top: root.safe-top;
-        safe-bottom: root.safe-bottom;
-        safe-left: root.pane_safe_left;
-        safe-right: root.safe-right;
-        back => { JournalBridge.open = false; root.selected = ""; entry_focus.start(); }
+        width: root.pane_width; height: 100%;
+        slot: {
+            active: root.active && JournalBridge.open && !root.profiles_require_selection,
+            width: self.width, height: self.height,
+            safe_top: root.safe-top, safe_bottom: root.safe-bottom,
+            safe_left: root.pane_safe_left, safe_right: root.safe-right,
+        };
     }
-    queue_page := WatchQueuePage {
+    queue_page := QueueHost {
         visible: !root.profiles_require_selection && (QueueBridge.open || (root.profile-motion && (root.queue-slide > 0.0 || root.queue-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.queue-slide) : 0px);
         opacity: root.profile-motion ? root.queue-alpha : 1.0;
-        active: root.active && QueueBridge.open && !root.profiles_require_selection;
-        width: root.pane_width; height: 100%; narrow: root.narrow;
-        safe-top: root.safe-top;
-        safe-bottom: root.safe-bottom;
-        safe-left: root.pane_safe_left;
-        safe-right: root.safe-right;
-        back => { QueueBridge.open = false; root.selected = ""; entry_focus.start(); }
+        width: root.pane_width; height: 100%;
+        slot: {
+            active: root.active && QueueBridge.open && !root.profiles_require_selection,
+            width: self.width, height: self.height,
+            safe_top: root.safe-top, safe_bottom: root.safe-bottom,
+            safe_left: root.pane_safe_left, safe_right: root.safe-right,
+        };
     }
-    bookmarks_page := BookmarksPage {
+    if root.bookmarks_seen: bookmarks_page := BookmarksHost {
         visible: !root.profiles_require_selection && (BookmarksBridge.open || (root.profile-motion && (root.bookmarks-slide > 0.0 || root.bookmarks-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.bookmarks-slide) : 0px);
         opacity: root.profile-motion ? root.bookmarks-alpha : 1.0;
-        active: root.active && BookmarksBridge.open && !root.profiles_require_selection;
-        width: root.pane_width; height: 100%; narrow: root.narrow;
-        safe-top: root.safe-top;
-        safe-bottom: root.safe-bottom;
-        safe-left: root.pane_safe_left;
-        safe-right: root.safe-right;
-        back => { BookmarksBridge.open = false; root.selected = ""; entry_focus.start(); }
+        width: root.pane_width; height: 100%;
+        slot: {
+            active: root.active && BookmarksBridge.open && !root.profiles_require_selection,
+            width: self.width, height: self.height,
+            safe_top: root.safe-top, safe_bottom: root.safe-bottom,
+            safe_left: root.pane_safe_left, safe_right: root.safe-right,
+        };
     }
-    // Built when first opened, then kept (hidden and inert) like the pages
-    // above, so its scroll position and selection survive reopening.
     if root.data_seen: data_page := MoreBackupHost {
         visible: !root.profiles_require_selection && (root.data_live || (root.profile-motion && (root.data-slide > 0.0 || root.data-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.data-slide) : 0px);

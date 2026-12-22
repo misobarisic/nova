@@ -1,3 +1,5 @@
+import { PageSlot } from "page-slot.slint";
+
 // Profile-local viewing facts. No stream URLs or inherited progress are recorded.
 export struct JournalSessionRow {
     id: string,
@@ -23,6 +25,10 @@ export struct JournalMonthRow {
     watched: string,
 }
 export global JournalBridge {
+    // The page is built by crates/ui-activity and hosted by More.
+    in-out property <component-factory> factory;
+    in-out property <PageSlot> slot;
+    callback focus_shell();
     in-out property <bool> open;
     // Zero selects all time. Positive years select the yearly recap.
     in-out property <int> year;

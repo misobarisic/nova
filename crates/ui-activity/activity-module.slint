@@ -1,0 +1,59 @@
+import { ViewingJournalPage } from "../ui/viewing-journal.slint";
+import { WatchQueuePage } from "../ui/watch-queue.slint";
+import { BookmarksPage } from "../ui/bookmarks.slint";
+import { BookmarksBridge, JournalBridge, MoreBridge, QueueBridge } from "@NovaUiShared";
+
+// More's own pages. More hosts them, keeps them mounted (hidden and inert)
+// after a visit and drives their motion; leaving one closes its bridge.
+// `mounted` turns on right after the factory has published the page, so a page
+// built by its first visit sees `active` rise, as on every later visit.
+
+export component JournalModule inherits Window {
+    public function focus_shell() { page.focus_shell(); }
+    private property <bool> mounted: false;
+    default-font-family: "Roboto";
+    background: transparent;
+    width: JournalBridge.slot.width; height: JournalBridge.slot.height;
+    page := ViewingJournalPage {
+        width: 100%; height: 100%;
+        active: JournalBridge.slot.active && root.mounted;
+        narrow: MoreBridge.narrow;
+        safe-top: JournalBridge.slot.safe_top; safe-bottom: JournalBridge.slot.safe_bottom;
+        safe-left: JournalBridge.slot.safe_left; safe-right: JournalBridge.slot.safe_right;
+        back => { JournalBridge.open = false; MoreBridge.selected = ""; }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { root.mounted = true; } }
+}
+
+export component QueueModule inherits Window {
+    public function focus_shell() { page.focus_shell(); }
+    default-font-family: "Roboto";
+    background: transparent;
+    width: QueueBridge.slot.width; height: QueueBridge.slot.height;
+    page := WatchQueuePage {
+        width: 100%; height: 100%;
+        active: QueueBridge.slot.active;
+        narrow: MoreBridge.narrow;
+        safe-top: QueueBridge.slot.safe_top; safe-bottom: QueueBridge.slot.safe_bottom;
+        safe-left: QueueBridge.slot.safe_left; safe-right: QueueBridge.slot.safe_right;
+        back => { QueueBridge.open = false; MoreBridge.selected = ""; }
+    }
+}
+
+export component BookmarksModule inherits Window {
+    public function focus_shell() { page.focus_shell(); }
+    public function go_back() { page.go_back(); }
+    private property <bool> mounted: false;
+    default-font-family: "Roboto";
+    background: transparent;
+    width: BookmarksBridge.slot.width; height: BookmarksBridge.slot.height;
+    page := BookmarksPage {
+        width: 100%; height: 100%;
+        active: BookmarksBridge.slot.active && root.mounted;
+        narrow: MoreBridge.narrow;
+        safe-top: BookmarksBridge.slot.safe_top; safe-bottom: BookmarksBridge.slot.safe_bottom;
+        safe-left: BookmarksBridge.slot.safe_left; safe-right: BookmarksBridge.slot.safe_right;
+        back => { BookmarksBridge.open = false; MoreBridge.selected = ""; }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { root.mounted = true; } }
+}

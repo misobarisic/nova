@@ -1,0 +1,17 @@
+import { BookmarksBridge, JournalBridge, PageSlot, QueueBridge } from "@NovaUiShared";
+
+// More's Stats, Watch queue and Bookmarks pages (crates/ui-activity).
+export component JournalHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> JournalBridge.slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: JournalBridge.factory; }
+}
+
+export component QueueHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> QueueBridge.slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: QueueBridge.factory; }
+}
+
+export component BookmarksHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> BookmarksBridge.slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: BookmarksBridge.factory; }
+}

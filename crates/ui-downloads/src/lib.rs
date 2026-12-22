@@ -1,0 +1,2 @@
+// The Downloads page, compiled independently of AppWindow.
+slint::include_modules!();

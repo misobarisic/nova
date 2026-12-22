@@ -29,6 +29,8 @@ members = [
     "crates/ui-detail-episodes",
     "crates/ui-library",
     "crates/ui-more",
+    "crates/ui-activity",
+    "crates/ui-downloads",
     "crates/ui-remote",
     "crates/ui-party",
     "crates/ui-tools",

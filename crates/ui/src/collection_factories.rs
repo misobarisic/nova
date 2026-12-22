@@ -108,7 +108,7 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         let weak = app.as_weak();
         bridge.set_factory(slint::ComponentFactory::new(move |context| {
             let app = weak.upgrade()?;
-            match nova_ui_more::AboutModule::new_embedded_with_shared_globals(
+            match nova_ui_tools::AboutModule::new_embedded_with_shared_globals(
                 context,
                 app.shared_globals_novauishared(),
             ) {
@@ -151,7 +151,7 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         let weak = app.as_weak();
         bridge.set_factory(slint::ComponentFactory::new(move |context| {
             let app = weak.upgrade()?;
-            match nova_ui_more::DownloadsModule::new_embedded_with_shared_globals(
+            match nova_ui_downloads::DownloadsModule::new_embedded_with_shared_globals(
                 context,
                 app.shared_globals_novauishared(),
             ) {

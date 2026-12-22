@@ -57,11 +57,19 @@ pub(crate) use forward_app_callbacks;
 // A factory for a page that takes focus itself when it mounts. The page is
 // built only when its host's ComponentContainer appears, never at startup.
 macro_rules! page_factory {
-    ($app:expr, $module:path) => {{
+    ($app:expr, $module:path) => {
+        crate::page_factory!($app, $module, |_app, _page| {})
+    };
+    // `$mounted` connects the bridge to the freshly built page.
+    ($app:expr, $module:path, |$owner:ident, $page:ident| $mounted:block) => {{
         let weak = $app.as_weak();
         slint::ComponentFactory::new(move |context| {
             let app = weak.upgrade()?;
             <$module>::new_embedded_with_shared_globals(context, app.shared_globals_novauishared())
+                .inspect(|page| {
+                    let ($owner, $page) = (&app, page);
+                    $mounted
+                })
                 .inspect_err(|error| {
                     eprintln!("nova-ui: could not attach {}: {error}", stringify!($module));
                 })
@@ -71,6 +79,7 @@ macro_rules! page_factory {
 }
 pub(crate) use page_factory;
 
+mod activity_factories;
 mod catalog_grouping_bridge;
 mod collection_factories;
 mod completion_bridge;

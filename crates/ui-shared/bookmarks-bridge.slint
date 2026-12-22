@@ -1,3 +1,5 @@
+import { PageSlot } from "page-slot.slint";
+
 export struct BookmarkTitleRow {
     id: string,
     title: string,
@@ -15,6 +17,11 @@ export struct BookmarkSceneRow {
     added: string,
 }
 export global BookmarksBridge {
+    // The page is built by crates/ui-activity and hosted by More.
+    in-out property <component-factory> factory;
+    in-out property <PageSlot> slot;
+    callback focus_shell();
+    callback go_back();
     in-out property <bool> open;
     in-out property <string> query;
     in-out property <int> sort;

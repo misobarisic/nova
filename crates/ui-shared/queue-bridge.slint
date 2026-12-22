@@ -1,3 +1,5 @@
+import { PageSlot } from "page-slot.slint";
+
 export struct WatchQueueRow {
     id: string,
     title: string,
@@ -10,6 +12,10 @@ export struct WatchQueueRow {
 // Queue identities contain the media type, title and exact episode. Reordering
 // a row must never redirect an already pressed action to its new neighbour.
 export global QueueBridge {
+    // The page is built by crates/ui-activity and hosted by More.
+    in-out property <component-factory> factory;
+    in-out property <PageSlot> slot;
+    callback focus_shell();
     in-out property <bool> open;
     in-out property <[WatchQueueRow]> rows;
     in-out property <string> summary;

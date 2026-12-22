@@ -6144,10 +6144,12 @@ version = "0.1.0"
 dependencies = [
  "i-slint-core",
  "nova-config",
+ "nova-ui-activity",
  "nova-ui-base",
  "nova-ui-calendar",
  "nova-ui-detail",
  "nova-ui-discover",
+ "nova-ui-downloads",
  "nova-ui-home",
  "nova-ui-library",
  "nova-ui-more",
@@ -6160,6 +6162,17 @@ dependencies = [
  "nova-ui-shared",
  "nova-ui-tools",
  "serde_json",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-activity"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
  "slint",
  "slint-build",
 ]
@@ -6244,6 +6257,17 @@ dependencies = [
 
 [[package]]
 name = "nova-ui-discover"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-downloads"
 version = "0.1.0"
 dependencies = [
  "i-slint-core",
