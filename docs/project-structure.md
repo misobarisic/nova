@@ -202,6 +202,8 @@ TLS verification. FFmpeg 9's JavaVM registration is linked from `libavcodec`.
 `libmpv2-sys/use-bindgen` remains enabled on 32-bit Android for target-correct
 layouts. ARMv7 Skia still builds from source because upstream's Android binary
 cache covers ARM64/x86_64 only; the shell supplies its Python/GN/Ninja/Git tools.
+Its `SKIA_GN_COMMAND` wrapper also fixes the one zlib line NDK 26 cannot compile
+for ARMv7.
 
 The Windows shell exports `MPV_SOURCE` with import libraries/DLLs in `64/`,
 configurations in `metadata/` and native licenses in `licenses/`. Both target

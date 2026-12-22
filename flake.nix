@@ -277,7 +277,16 @@
             # rust-skia's source build reads ANDROID_NDK directly.
             export ANDROID_NDK="$ANDROID_NDK_ROOT"
             # Use Nix-native build tools rather than downloaded host binaries.
-            export SKIA_GN_COMMAND="${pkgs.gn}/bin/gn"
+            # Skia's zlib marks its CRC32 code `target("crc")` alone, which NDK 26's
+            # clang cannot compile for ARMv7. Name the architecture too, as zlib did
+            # before. rust-skia runs GN in Skia's source folder just before compiling.
+            export SKIA_GN_COMMAND="${pkgs.writeShellScript "skia-gn" ''
+              crc=third_party/externals/zlib/crc32_simd.c
+              if [ -w "$crc" ]; then
+                ${pkgs.gnused}/bin/sed -i 's/target("crc")/target("armv8-a,crc")/' "$crc"
+              fi
+              exec ${pkgs.gn}/bin/gn "$@"
+            ''}"
             export SKIA_NINJA_COMMAND="${pkgs.ninja}/bin/ninja"
             export JAVA_HOME="${pkgsAndroid.jdk17}"
             export LIBCLANG_PATH="${pkgs.llvmPackages.libclang.lib}/lib"
