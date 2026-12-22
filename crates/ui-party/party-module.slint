@@ -1,0 +1,31 @@
+import { PartyPage, PartyPlayerSheet } from "../ui/party.slint";
+import { OverlayFrame, PartyBridge } from "@NovaUiShared";
+
+// The conditional child claims focus once the factory has published the page
+// (see crates/ui-remote/remote-module.slint).
+export component PartyModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: PartyBridge.page_slot.width; height: PartyBridge.page_slot.height;
+    page := PartyPage {
+        width: 100%; height: 100%;
+        active: PartyBridge.page_slot.active;
+        safe-top: PartyBridge.page_slot.safe_top; safe-bottom: PartyBridge.page_slot.safe_bottom;
+        safe-left: PartyBridge.page_slot.safe_left; safe-right: PartyBridge.page_slot.safe_right;
+        back => { PartyBridge.page_back(); }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { page.focus_shell(); } }
+}
+
+export component PartySheetModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    sheet := PartyPlayerSheet {
+        width: 100%; height: 100%;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-right: OverlayFrame.slot.safe_right;
+        closed => { PartyBridge.sheet_open = false; }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { sheet.focus_shell(); } }
+}

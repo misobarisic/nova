@@ -21,4 +21,9 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         on_set_wait_for_guests => invoke_party_bridge_set_wait_for_guests(arg0),
         on_continue_without_waiting => invoke_party_bridge_continue_without_waiting(),
     );
+    crate::forward_app_callbacks!(app, &bridge;
+        on_page_back => invoke_party_bridge_page_back(),
+    );
+    bridge.set_page_factory(crate::page_factory!(app, nova_ui_party::PartyModule));
+    bridge.set_sheet_factory(crate::page_factory!(app, nova_ui_party::PartySheetModule));
 }

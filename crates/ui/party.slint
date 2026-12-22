@@ -163,9 +163,9 @@ component PartyMoreButton inherits Rectangle {
 
 // The room remains independent of sync setup and of the selected local source.
 export component PartyPage inherits Rectangle {
+    public function focus_shell() { party_scope.focus(); }
     in property <bool> active: true;
     callback back();
-    back => { PartyBridge.page_open = false; }
     in property <length> safe-top;
     in property <length> safe-bottom;
     in property <length> safe-left;
@@ -327,7 +327,7 @@ export component PartyPage inherits Rectangle {
     }
 
     party_scope := FocusScope { enabled: root.active;
-        width: 100%; height: 100%; init => { self.focus(); }
+        width: 100%; height: 100%;
         key-pressed(e) => {
             if !InterfaceStyle.tv && !self.has-focus { reject }
             else if e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Back {
@@ -783,7 +783,8 @@ export component PartyPlayerSheet inherits Rectangle {
     in property <length> safe-top; in property <length> safe-bottom; in property <length> safe-right;
     callback closed();
     private property <bool> shown: false;
-    init => { self.shown = true; sheet_focus.focus(); }
+    public function focus_shell() { sheet_focus.focus(); }
+    init => { self.shown = true; }
     private property <length> panel-width: Math.min(InterfaceStyle.tv ? 440px : 360px, root.width - 24px);
     private property <int> choice: InterfaceStyle.tv ? 0 : -1;
     private property <int> count: PartyBridge.is_host ? 3 : 1;

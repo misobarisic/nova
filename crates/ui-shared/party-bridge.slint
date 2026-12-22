@@ -1,8 +1,15 @@
 import { PartyMemberRow } from "../ui/types.slint";
+import { PageSlot } from "page-slot.slint";
 
 // Display-only room state. Source URLs and source credentials never enter this bridge.
 // Room invites contain a join capability and are displayed only in the explicit room view.
 export global PartyBridge {
+    // Factories of the separately compiled pages (crates/ui-party).
+    in-out property <component-factory> page_factory;
+    in-out property <component-factory> sheet_factory;
+    // Where the room is mounted: a More subpage or a full overlay.
+    in-out property <PageSlot> page_slot;
+    callback page_back();
     in-out property <bool> page_open;
     // The player's party sheet (members, Wait for everyone, Invite).
     in-out property <bool> sheet_open;

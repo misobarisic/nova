@@ -1,0 +1,13 @@
+import { PageSlot, PartyBridge } from "@NovaUiShared";
+
+// Separately compiled pages (crates/ui-party). The room is mounted either
+// inside More or over the catalog, so its slot is per mount.
+export component PartyHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> PartyBridge.page_slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: PartyBridge.page_factory; }
+}
+
+// The player's sheet fills the window and reads `OverlayFrame.slot`.
+export component PartySheetHost inherits Rectangle {
+    ComponentContainer { width: 100%; height: 100%; component-factory: PartyBridge.sheet_factory; }
+}

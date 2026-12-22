@@ -15,7 +15,8 @@ export { LogsBridge }
 import { CompletionRatingPrompt } from "completion-rating.slint";
 import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
-import { PartyPage, PartyPlayerBadge, PartyPlayerSheet } from "party.slint";
+import { PartyPlayerBadge } from "party.slint";
+import { PartyHost, PartySheetHost } from "party-host.slint";
 import { RemoteControlsHost, RemoteDevicesHost, RemoteReplacementHost } from "remote-host.slint";
 import { OverlayBindings } from "overlay-bindings.slint";
 import { PageSlot, OverlayFrame } from "@NovaUiShared";
@@ -352,9 +353,12 @@ export component AppWindow inherits Window {
         safe_top: root.ui-inset-top, safe_bottom: root.ui-inset-bottom,
         safe_left: root.narrow_ui ? root.ui-inset-left : 0px, safe_right: root.ui-inset-right,
     };
-    // Back inside the page: leave the More subpage, or close the overlay.
+    // Back inside these pages: leave the More subpage, or close the overlay.
     public function remote_bridge_devices_back() {
         if root.more_service_route == 8 { root.more_subpage_back(); } else { root.remote_devices_open = false; }
+    }
+    public function party_bridge_page_back() {
+        if root.more_service_route == 9 { root.more_subpage_back(); } else { root.party_page_open = false; }
     }
     public function remote_bridge_device_refresh() { root.remote_device_refresh(); }
     public function remote_bridge_device_open(a0: string) { root.remote_device_open(a0); }
@@ -3386,14 +3390,11 @@ export component AppWindow inherits Window {
         system_back_request: root.page_back_request;
     }
 
-    if root.more_service_route == 9 && root.party_page_open: PartyPage {
+    if root.more_service_route == 9 && root.party_page_open: PartyHost {
         width: more_content_host.width - (root.more_index_beside ? root.more_index_width : 0px); height: more_content_host.height;
         x: (root.more_index_beside ? root.more_index_width : 0px) + 48px * root.more_subpage_offset;
         opacity: root.more_subpage_alpha;
-        active: !root.more_return_pending;
-        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-        safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
-        back => { root.more_subpage_back(); }
+        slot: root.more_page_slot;
     }
     if root.more_service_route == 8 && root.remote_devices_open: RemoteDevicesHost {
         width: more_content_host.width - (root.more_index_beside ? root.more_index_width : 0px); height: more_content_host.height;
@@ -3528,14 +3529,9 @@ export component AppWindow inherits Window {
         y: Math.max(root.ui-inset-top + 16px, PlayerOsdBridge.header_bottom + 12px);
         width: Math.min(300px, root.width - root.ui-inset-left - root.ui-inset-right - 36px);
     }
-    if PartyBridge.sheet_open && root.player_open && !root.party_page_open: PartyPlayerSheet {
-        width: 100%; height: 100%;
-        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-right: root.ui-inset-right;
-        closed => { PartyBridge.sheet_open = false; }
-    }
-    if root.party_page_open && root.more_service_route != 9: PartyPage {
-        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+    if PartyBridge.sheet_open && root.player_open && !root.party_page_open: PartySheetHost { width: 100%; height: 100%; }
+    if root.party_page_open && root.more_service_route != 9: PartyHost {
+        width: 100%; height: 100%; slot: OverlayFrame.slot;
     }
     // Controls and discovery cover the catalog, independently of local playback.
     if root.remote_devices_open && root.more_service_route != 8: RemoteDevicesHost {
