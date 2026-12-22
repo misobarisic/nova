@@ -2291,6 +2291,10 @@ impl Player {
                                         &mut notifier_state.packet_cache_defaults.lock().unwrap())?;
                                     set_http_header_fields(mpv, &headers)?;
                                     set_string_list(mpv, c"sub-files", subtitles)?;
+                                    // mpv would load the files next to the user's own video a
+                                    // second time, without their languages.
+                                    let own = notifier_state.source_subtitles.lock().unwrap().has_own_files();
+                                    mpv.set_property("sub-auto", if own { "no" } else { "exact" })?;
                                     apply_load_playback_options(mpv, paused, *notifier_state.party_playback_rate.lock().unwrap())?;
                                     // Runtime reloads use a per-file start;
                                     // mpv only honors global start on first load.

@@ -91,6 +91,15 @@ impl From<&str> for SourceSubtitle {
     }
 }
 
+/// Subtitles next to the user's own video file: `nova-file:` and a number. The
+/// app resolves it; no path passes through here.
+const OWN_FILE: &str = "nova-file:";
+
+fn own_file(url: &str) -> bool {
+    url.strip_prefix(OWN_FILE)
+        .is_some_and(|number| number.parse::<u8>().is_ok())
+}
+
 pub(super) fn bounded(subtitles: &[SourceSubtitle]) -> Vec<SourceSubtitle> {
     let mut total = 0usize;
     subtitles
@@ -101,7 +110,7 @@ pub(super) fn bounded(subtitles: &[SourceSubtitle]) -> Vec<SourceSubtitle> {
             total = total.saturating_add(url.len());
             if total > 32 * 1024
                 || url.len() > 4096
-                || !(url.starts_with("https://") || url.starts_with("http://"))
+                || !(url.starts_with("https://") || url.starts_with("http://") || own_file(url))
                 || url.bytes().any(|byte| byte < b' ' || byte == 127)
             {
                 return None;
@@ -168,6 +177,14 @@ impl SourceSubtitles {
             loaded: false,
         });
         true
+    }
+
+    /// The app already hands over the files next to the video, with their
+    /// languages.
+    pub(super) fn has_own_files(&self) -> bool {
+        self.subtitles
+            .iter()
+            .any(|subtitle| own_file(&subtitle.url))
     }
 
     #[cfg(target_os = "android")]
@@ -393,8 +410,16 @@ mod tests {
             source("file:///tmp/sub.vtt", Some("en")),
             source("https://x/sub\n", Some("en")),
             source("https://x/sub", Some("ENG")),
+            source("nova-file:/etc/passwd", None),
+            source("nova-file:1", Some("hr")),
         ]);
-        assert_eq!(entries, vec![source("https://x/sub", Some("en"))]);
+        assert_eq!(
+            entries,
+            vec![
+                source("https://x/sub", Some("en")),
+                source("nova-file:1", Some("hr"))
+            ]
+        );
         assert!(!format!("{:?}", entries[0]).contains("https"));
     }
 
