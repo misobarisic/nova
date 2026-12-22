@@ -1934,6 +1934,20 @@ impl Bridge {
             });
         }
         let mut offers = Vec::new();
+        for stream in self
+            .local_offers(&media.media_type, &media.title_id, &media.episode_id)
+            .into_iter()
+            .take(REMOTE_OFFER_LIMIT)
+        {
+            offers.push(self.retain_remote_offer(
+                &peer.peer_id,
+                &media,
+                stream,
+                0,
+                settings_generation,
+                OfferHint::None,
+            ));
+        }
         // Receiver-owned completed artifacts stay ahead of addon streams.
         for job in self
             .downloads
@@ -1946,7 +1960,7 @@ impl Bridge {
                     && job.phase == crate::download::DownloadPhase::Completed
                     && smart_offline::allows_download(&policy_owner, job)
             })
-            .take(REMOTE_OFFER_LIMIT)
+            .take(REMOTE_OFFER_LIMIT.saturating_sub(offers.len()))
         {
             if let Some(path) = job.artifact_path.clone().filter(|path| path.is_file()) {
                 let stream = StreamUi {
@@ -2188,9 +2202,8 @@ impl Bridge {
                 file_idx,
             } => self.play_torrent(display, info_hash, file_idx),
             StreamSource::Downloaded { job_id, .. } => self.play_download(&job_id),
-            StreamSource::Unsupported
-            | StreamSource::ExternalUrl(_)
-            | StreamSource::Local { .. } => {}
+            StreamSource::Local { file_id } => self.play_remote_local(file_id),
+            StreamSource::Unsupported | StreamSource::ExternalUrl(_) => {}
         }
         let mut state = self.shared.lock().unwrap();
         state.remote_playback.start_context = None;

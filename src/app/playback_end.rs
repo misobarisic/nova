@@ -140,6 +140,13 @@ pub(super) fn automatic_choice_with_rules(
     torrents: bool,
     rules: &nova_config::stream_filters::StreamFilterRules,
 ) -> Option<StreamUi> {
+    // A file on this device needs no connection and was chosen for this title.
+    if let Some(own) = rows
+        .iter()
+        .find(|row| matches!(row.source, StreamSource::Local { .. }))
+    {
+        return Some(own.clone());
+    }
     let mut rows: Vec<_> = rows
         .iter()
         .filter(|row| {
@@ -524,7 +531,18 @@ impl Bridge {
             return false;
         }
         if automatic_value.candidate.is_none() && automatic_value.pending == 0 {
-            let mut rows: Vec<_> = self
+            let mut rows = {
+                let entry = automatic_value.queue_target.as_ref();
+                let (type_, title) = entry.map_or(
+                    (
+                        context.session.type_.as_str(),
+                        context.session.title.as_str(),
+                    ),
+                    |entry| (entry.type_.as_str(), entry.series_id.as_str()),
+                );
+                self.local_rows_for_next(type_, title, &automatic_value.next)
+            };
+            let downloads = self
                 .downloads
                 .jobs_for_media(
                     automatic_value
@@ -554,8 +572,8 @@ impl Bridge {
                         addon: job.addon.clone(),
                         download: Some(job),
                     })
-                })
-                .collect();
+                });
+            rows.extend(downloads);
             rows.extend(automatic_value.rows.iter().flatten().cloned());
             let preference = automatic_value
                 .queue_target
@@ -999,7 +1017,7 @@ impl Bridge {
     /// picker (as Up Next's Choose streams does for the next episode); a
     /// movie opens its picker; anything else lands on the title page.
     pub(super) fn player_choose_streams(&self) {
-        if self.party_active() {
+        if self.party_active() || self.choose_title_for_file() {
             return;
         }
         let Some(context) = self.playback_end_context() else {

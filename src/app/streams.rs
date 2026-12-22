@@ -58,6 +58,12 @@ impl StreamPreference {
         Self::from_card("", &downloaded_stream_card(job))
     }
 
+    /// The user's own file. Its name says the same about release and quality
+    /// as that of a download.
+    pub(super) fn from_local(card: &StreamCardText) -> Self {
+        Self::from_card("", card)
+    }
+
     fn from_card(owner: &str, card: &StreamCardText) -> Self {
         let title = card.title.to_ascii_lowercase();
         let normalized = format!("{} {}", card.metadata, title)

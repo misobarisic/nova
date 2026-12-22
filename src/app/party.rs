@@ -2532,7 +2532,7 @@ impl Bridge {
                     b.party_browse(None);
                 }
                 if let Some(id) = download {
-                    b.play_download(&id);
+                    b.play_party_file(&id);
                 }
                 if let Some(index) = stream
                     && b.party_current_guard().is_ok()

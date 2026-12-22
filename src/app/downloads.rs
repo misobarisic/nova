@@ -3151,6 +3151,21 @@ impl Bridge {
                     items,
                 )
             }
+            None if matches!(stream.source, StreamSource::Local { .. }) => {
+                let mut items = vec![SheetItem {
+                    label: text::tr("Play stream").into(),
+                    enabled: true,
+                }];
+                icons.push(STREAM_ICON_PLAY);
+                for label in self.local_row_actions() {
+                    items.push(SheetItem {
+                        label: text::tr(label).into(),
+                        enabled: true,
+                    });
+                    icons.push(local_streams::action_icon(label));
+                }
+                (first_line(&stream.display).into(), items)
+            }
             None => {
                 let downloadable = stream_source_downloadable(&stream.source);
                 let external = matches!(stream.source, StreamSource::ExternalUrl(_));
@@ -3248,6 +3263,8 @@ impl Bridge {
             {
                 self.stream_picked(index);
             }
+        } else if let StreamSource::Local { file_id } = &stream.source {
+            self.local_row_action(file_id, action);
         } else if action == 1 {
             self.download_stream(&stream);
         } else if action == 2 {

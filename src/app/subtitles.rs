@@ -325,14 +325,18 @@ impl Bridge {
                     if bridge.player.screenshot_session() != session {
                         break;
                     }
-                    let result = net::fetch_source_subtitle_bytes(
-                        &request.url,
-                        &request.video_url,
-                        &request.video_headers,
-                        Duration::from_secs(20),
-                        8 * 1024 * 1024,
-                    )
-                    .and_then(|bytes| crate::player::SourceSubtitleFile::from_bytes(&bytes));
+                    let result = bridge
+                        .local_subtitle(&request.url)
+                        .unwrap_or_else(|| {
+                            net::fetch_source_subtitle_bytes(
+                                &request.url,
+                                &request.video_url,
+                                &request.video_headers,
+                                Duration::from_secs(20),
+                                8 * 1024 * 1024,
+                            )
+                        })
+                        .and_then(|bytes| crate::player::SourceSubtitleFile::from_bytes(&bytes));
                     let bridge = bridge.clone();
                     let _ = crate::app::profiles::invoke_from_event_loop(move || {
                         if bridge.player.screenshot_session() != session

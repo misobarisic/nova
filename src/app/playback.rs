@@ -32,6 +32,28 @@ pub(super) struct PlaybackContext {
     pub(super) own_file: bool,
 }
 
+/// A movie or episode in a file on this device.
+pub(super) struct DeviceFile {
+    pub title: String,
+    pub media_type: String,
+    pub media_id: String,
+    pub request_id: String,
+    pub path: PathBuf,
+    pub is_episode: bool,
+    /// What this file says about the user's taste in sources.
+    pub preference: Option<StreamPreference>,
+    /// What a watch party plays once it accepted the title.
+    pub party_id: String,
+    pub videos: Vec<Video>,
+    /// `None` = the user's own file.
+    pub download: Option<DownloadJob>,
+    pub subtitles: Vec<crate::player::SourceSubtitle>,
+    /// Where to go on when the title itself has no position yet.
+    pub resume: Option<f64>,
+    /// The files behind `subtitles`, by number.
+    pub subtitle_files: Vec<PathBuf>,
+}
+
 #[cfg(all(test, feature = "desktop"))]
 impl PlaybackContext {
     pub(super) fn file_resume(&self) -> Option<f64> {
@@ -658,6 +680,7 @@ impl Bridge {
         }
         let (retry, bookmark, selected_stream) = {
             let mut state = self.shared.lock().unwrap();
+            state.local_play.set_subtitles(Vec::new());
             if file.is_some() {
                 state.pending_subtitle_hints.clear();
                 (None, None, None)
@@ -1246,6 +1269,7 @@ impl Bridge {
             state.playback_tools.pending_retry = None;
             state.playback_tools.bookmark_resume = None;
             state.playback_tools.pending_stream_selection = None;
+            state.local_play.set_subtitles(Vec::new());
             if let Some(intent) = state.playback_intent.take() {
                 intent.token.cancel();
             }
@@ -1832,81 +1856,109 @@ impl Bridge {
         else {
             return;
         };
-        if !previously_watched::download_allowed(
-            &self.shared.lock().unwrap(),
-            &job.media_type,
-            &job.media_id,
-            &job.request_id,
-        ) {
-            self.set_stream_hint(Some(StreamHint::Fixed(
-                "This download does not match the episode selected for replay.",
-            )));
-            return;
-        }
-        let Some(path) = job.artifact_path.as_ref().filter(|path| path.is_file()) else {
+        let Some(path) = job.artifact_path.clone().filter(|path| path.is_file()) else {
             return;
         };
-        let videos = read_episodes_cache_for(&job.media_type, &job.media_id).unwrap_or_default();
-        let video = videos.iter().find(|video| video.id == job.request_id);
+        self.play_device_file(DeviceFile {
+            title: job.title.clone(),
+            media_type: job.media_type.clone(),
+            media_id: job.media_id.clone(),
+            request_id: job.request_id.clone(),
+            path,
+            is_episode: downloads::episodic_download(&job),
+            preference: Some(StreamPreference::from_download(&job)),
+            party_id: id.to_owned(),
+            videos: read_episodes_cache_for(&job.media_type, &job.media_id).unwrap_or_default(),
+            download: Some(job),
+            subtitles: Vec::new(),
+            resume: None,
+            subtitle_files: Vec::new(),
+        });
+    }
+
+    /// Play a file on this device as a movie or episode: a finished download
+    /// or one of the user's own. Only its position and history are written.
+    pub(super) fn play_device_file(&self, file: DeviceFile) -> bool {
+        if !previously_watched::download_allowed(
+            &self.shared.lock().unwrap(),
+            &file.media_type,
+            &file.media_id,
+            &file.request_id,
+        ) {
+            self.set_stream_hint(Some(StreamHint::Fixed(if file.download.is_some() {
+                "This download does not match the episode selected for replay."
+            } else {
+                "This file does not match the episode selected for replay."
+            })));
+            return false;
+        }
+        let videos = &file.videos;
+        let video = videos.iter().find(|video| video.id == file.request_id);
         let media = nova_party::PartyMedia {
             identity: party_source::canonical_media(
                 nova_playback_api::MediaIdentity {
-                    media_type: job.media_type.clone(),
-                    title_id: job.media_id.clone(),
-                    episode_id: job.request_id.clone(),
-                    title: job.title.clone(),
+                    media_type: file.media_type.clone(),
+                    title_id: file.media_id.clone(),
+                    episode_id: file.request_id.clone(),
+                    title: file.title.clone(),
                     episode: video.map(|v| v.name.clone()).unwrap_or_default(),
                 },
-                &videos,
+                videos,
             ),
             season: video.and_then(|v| v.season),
             episode: video.and_then(|v| v.episode.or(v.number)),
             duration: 0.0,
         };
-        let Ok(guard) = self.party_download_guard(media, id, &job.media_type, &job.media_id) else {
-            return;
+        let Ok(guard) =
+            self.party_download_guard(media, &file.party_id, &file.media_type, &file.media_id)
+        else {
+            return false;
         };
         let request = self.begin_playback_request_with_party_guard(guard);
         if !request.is_current() {
-            return;
+            return false;
         }
-        let episode = read_episodes_cache_for(&job.media_type, &job.media_id)
-            .and_then(|videos| videos.into_iter().find(|v| v.id == job.request_id));
-        if let Some(scope) = stream_series_scope(&job.media_type, &job.media_id) {
-            self.last_stream.remember_series(
-                &scope,
-                StreamPreference::from_download(&job),
-                nova_config::now_secs(),
-            );
+        self.shared
+            .lock()
+            .unwrap()
+            .local_play
+            .set_subtitles(file.subtitle_files);
+        let episode = video.cloned();
+        if let Some(preference) = file.preference
+            && let Some(scope) = stream_series_scope(&file.media_type, &file.media_id)
+        {
+            self.last_stream
+                .remember_series(&scope, preference, nova_config::now_secs());
         }
-        let saved_coordinates = job
-            .intro_request
+        let saved_coordinates = file
+            .download
             .as_ref()
+            .and_then(|job| job.intro_request.as_ref())
             .map(|request| request.coordinates());
         let mut state = self.shared.lock().unwrap();
         let rewatch = state
             .progress
-            .get(&progress_map_key(&job.media_id, &job.request_id))
+            .get(&progress_map_key(&file.media_id, &file.request_id))
             .is_some_and(|p| p.watched);
         let force_start_over = state.playback.as_ref().is_some_and(|target| {
             target.force_start_over
-                && target.series_id == job.media_id
-                && target.episode_id == job.request_id
+                && target.series_id == file.media_id
+                && target.episode_id == file.request_id
         });
         let explicit_context = state
             .playback_intent
             .as_ref()
             .map(|intent| intent.context.clone())
             .filter(|context| {
-                context.media_type == job.media_type
-                    && context.media_id == job.media_id
-                    && context.request_id == job.request_id
+                context.media_type == file.media_type
+                    && context.media_id == file.media_id
+                    && context.request_id == file.request_id
             })
             .unwrap_or_default();
         let prior_history = explicit_context.history.clone().or_else(|| {
             let record = state
                 .progress
-                .get(&progress_map_key(&job.media_id, &job.request_id))?;
+                .get(&progress_map_key(&file.media_id, &file.request_id))?;
             let history = record.history.as_ref()?;
             Some(PlaybackHistory {
                 played_at_secs: history.played_at_secs,
@@ -1924,14 +1976,16 @@ impl Bridge {
             intent.context = PlaybackContext {
                 policy_revision: profile_policy::revision(&profiles::ProfileStore::capture()),
                 ending_replay: explicit_context.ending_replay,
-                intro_download: Some(job.clone()),
+                own_file: file.download.is_none(),
+                intro_download: file.download,
                 history_resume: explicit_context
                     .history_resume
-                    .or_else(|| force_start_over.then_some(0.0)),
+                    .or_else(|| force_start_over.then_some(0.0))
+                    .or(file.resume),
                 bookmark_resume: explicit_context.bookmark_resume,
                 retry_preferences: explicit_context.retry_preferences,
                 selected_stream: explicit_context.selected_stream,
-                title: job.title.clone(),
+                title: file.title.clone(),
                 episode_label: episode
                     .as_ref()
                     .map(stream_episode_context_label)
@@ -1946,15 +2000,15 @@ impl Bridge {
                     })
                     .unwrap_or_default(),
                 use_modal_poster: false,
-                media_type: job.media_type.clone(),
-                media_id: job.media_id.clone(),
-                request_id: job.request_id.clone(),
-                is_episode: downloads::episodic_download(&job) || saved_coordinates.is_some(),
-                is_movie: job.media_type == "movie",
+                media_type: file.media_type.clone(),
+                media_id: file.media_id.clone(),
+                request_id: file.request_id.clone(),
+                is_episode: file.is_episode || saved_coordinates.is_some(),
+                is_movie: file.media_type == "movie",
                 history: Some(PlaybackHistory {
-                    type_: job.media_type.clone(),
-                    title: job.title.clone(),
-                    poster_url: detail::read_meta_header_for(&job.media_type, &job.media_id)
+                    type_: file.media_type.clone(),
+                    title: file.title.clone(),
+                    poster_url: detail::read_meta_header_for(&file.media_type, &file.media_id)
                         .map(|header| header.poster_url)
                         .unwrap_or_default(),
                     episode_label: episode
@@ -1987,10 +2041,10 @@ impl Bridge {
         drop(state);
         self.open_requested_stream(
             request,
-            path.to_string_lossy().into_owned(),
+            file.path.to_string_lossy().into_owned(),
             Vec::new(),
-            Vec::new(),
-        );
+            file.subtitles,
+        )
     }
 
     pub(super) fn open_requested_stream(
@@ -2206,6 +2260,7 @@ impl Bridge {
             let osd = app.global::<crate::PlayerOsdBridge>();
             let titled = !context.media_id.is_empty() && !context.media_type.is_empty();
             osd.set_title_actions_available(titled);
+            osd.set_file_without_title(context.own_file && !titled);
             osd.set_title_episodes_available(titled && context.media_type != "movie");
             osd.set_title_kind(match context.media_type.as_str() {
                 "movie" => 1,
