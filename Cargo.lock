@@ -5803,6 +5803,7 @@ dependencies = [
  "nova-config",
  "nova-download",
  "nova-list-services",
+ "nova-local-media",
  "nova-media",
  "nova-party",
  "nova-playback-api",
@@ -5958,6 +5959,16 @@ dependencies = [
  "serde_json",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "nova-local-media"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "unicode-normalization",
 ]
 
 [[package]]
