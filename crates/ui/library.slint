@@ -1515,6 +1515,8 @@ export component LibraryPage {
                     // mostly sideways reaches this handler, and `interactive`
                     // above then keeps it from the scroller.
                     lib_swipe := SwipeGestureHandler {
+                        // From the top also when taller than a short page.
+                        x: 0px; y: 0px;
                         width: 100%;
                         // Never shorter than the screen: an empty category, or
                         // the space under a few titles, swipes as well.

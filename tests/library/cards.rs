@@ -47,6 +47,53 @@ fn label(app: &nova::AppWindow, text: &str) -> ElementHandle {
         .expect(text)
 }
 
+/// One title or many, the first row starts at the same place.
+#[test]
+fn a_short_page_starts_where_a_long_one_does() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_short_page_starts_where_a_long_one_does"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let app = nova::AppWindow::new().unwrap();
+    app.set_animations(false);
+    app.set_anim_transitions(false);
+    app.set_show_home(false);
+    app.set_show_library(true);
+    app.window().show().unwrap();
+    for (width, height) in [(390, 844), (1440, 900)] {
+        app.window()
+            .set_size(slint::PhysicalSize::new(width, height));
+        let tops = [30, 3, 1].map(|count| {
+            app.set_library(
+                Rc::new(VecModel::from(
+                    (0..count)
+                        .map(|i| nova::MediaCard {
+                            id: format!("s{i}").into(),
+                            title: format!("Title {i}").into(),
+                            ..Default::default()
+                        })
+                        .collect::<Vec<_>>(),
+                ))
+                .into(),
+            );
+            settle();
+            elements(&app, "library_card")
+                .iter()
+                .map(|card| card.absolute_position().y)
+                .fold(f32::INFINITY, f32::min)
+        });
+        assert!(tops[0].is_finite() && tops[0] > 0.0, "{tops:?}");
+        assert!(
+            tops.iter().all(|top| (top - tops[0]).abs() < 0.5),
+            "{width}x{height}: {tops:?}"
+        );
+    }
+}
+
 #[test]
 fn library_cards_fit_and_dispatch_progress_search_views_and_menus() {
     if !crate::isolation::run(concat!(
