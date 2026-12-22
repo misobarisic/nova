@@ -5783,7 +5783,7 @@ dependencies = [
 
 [[package]]
 name = "nova"
-version = "0.0.97-beta.3"
+version = "0.0.97-beta.4"
 dependencies = [
  "addons",
  "chrono",
