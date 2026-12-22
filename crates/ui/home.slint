@@ -5,7 +5,7 @@ import { CastButton } from "casting.slint";
 import { CastBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
 import { NvButton, NvIconButton, NvChip, NvStatusPill, NvSectionHeader, NvOverline, NvFocusRing } from "nv-controls.slint";
 import { RemotePlayingSection } from "remote-controls.slint";
-import { InterfaceStyle, TvHero, HomeBridge, SettingsBridge, RemoteBridge, Theme, ContinueRow, UpcomingRow, HomeCatalogSection, HomeCatalogCard, CalCell, SheetItem, NavMetrics, NavState, Anim } from "@NovaUiShared";
+import { InterfaceStyle, TvHero, HomeBridge, SettingsBridge, RemoteBridge, Theme, FeaturedSlideData, ContinueRow, UpcomingRow, HomeCatalogSection, HomeCatalogCard, CalCell, SheetItem, NavMetrics, NavState, Anim } from "@NovaUiShared";
 
 import { TitleArtwork } from "title-artwork.slint";
 import { ScrollView } from "scrollview.slint";
@@ -1345,6 +1345,11 @@ component FeaturedActions inherits Rectangle {
 component FeaturedDots inherits Rectangle {
     in property <int> count;
     in property <int> index;
+    // How far a swipe has taken the banner to the title on `side`, 0 to 1.
+    in property <float> turned: 0;
+    in property <int> side: 1;
+    private property <int> other: root.turned > 0 ? Math.mod(root.index + root.side + root.count, root.count) : -1;
+    private property <bool> live: root.turned > 0;
     callback jump(int);
     private property <length> dot: 6px;
     private property <length> gap: 6px;
@@ -1353,14 +1358,16 @@ component FeaturedDots inherits Rectangle {
     height: 32px;
     accessible-role: none;
     for i in root.count: Rectangle {
-        x: i * (root.dot + root.gap) + (i > root.index ? root.wide - root.dot : 0px);
+        property <float> lit: i == root.index ? 1 - root.turned : i == root.other ? root.turned : 0;
+        x: i * (root.dot + root.gap) + (root.wide - root.dot)
+            * ((i > root.index ? 1 - root.turned : 0) + (root.live && i > root.other ? root.turned : 0));
         y: (parent.height - self.height) / 2;
-        width: i == root.index ? root.wide : root.dot;
+        width: root.dot + (root.wide - root.dot) * self.lit;
         height: root.dot;
         border-radius: root.dot / 2;
-        background: i == root.index ? Theme.current.text_bright : Theme.current.text_bright.with-alpha(0.38);
-        animate x, width { duration: Anim.transition_slide; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
-        animate background { duration: Anim.transition_fade; }
+        background: Theme.current.text_bright.with-alpha(0.38 + 0.62 * self.lit);
+        animate x, width { duration: root.live ? 0ms : Anim.transition_slide; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+        animate background { duration: root.live ? 0ms : Anim.transition_fade; }
         TouchArea {
             x: -root.gap / 2; width: parent.width + root.gap;
             y: -(root.height - parent.height) / 2; height: root.height;
@@ -1451,19 +1458,6 @@ component FeaturedPagerButton inherits Rectangle {
     }
 }
 
-// A complete visual snapshot, captured at the backend publication boundary.
-struct FeaturedSlideData {
-    title: string,
-    media_type: string,
-    rating: string,
-    runtime: string,
-    release_info: string,
-    tagline: string,
-    description: string,
-    backdrop: image,
-    logo: image,
-}
-
 // Kept separate from the controls so only title-specific content crossfades.
 component FeaturedCaption inherits VerticalLayout {
     in property <FeaturedSlideData> slide;
@@ -1509,6 +1503,18 @@ component FeaturedCaption inherits VerticalLayout {
     }
 }
 
+// A showcase picture `shift` from its place. It only drifts a little of that
+// way, and grows just enough to keep covering the banner; in its place it is
+// exactly the banner's size.
+component FeaturedPicture inherits Image {
+    in property <length> shift;
+    in property <length> span;
+    private property <float> drift: 0.055;
+    width: root.span * (1 + 2 * root.drift * Math.min(1, Math.abs(root.shift / Math.max(1px, root.span))));
+    x: (root.span - self.width) / 2 + root.shift * root.drift;
+    image-fit: cover;
+}
+
 // Catalog artwork with a left-aligned caption and a steady bottom control row.
 component FeaturedShowcase inherits Rectangle {
     in property <int> tv_focus: -1; // play, details, previous, next
@@ -1545,11 +1551,12 @@ component FeaturedShowcase inherits Rectangle {
     private property <bool> advancing: false;
     private property <bool> fade_text: false;
 
-    // A sideways drag moves the artwork with the finger, with the title on
-    // that side beside it (`next_backdrop`/`prev_backdrop`, once known). Let
-    // go, it goes on to that title at the finger's speed, or back.
-    in property <image> next_backdrop;
-    in property <image> prev_backdrop;
+    // A sideways drag fades this title into the one on that side (`next`,
+    // `prev`, once known) as far as the finger went, as Nuvio's banner does:
+    // pictures and captions only drift, and dim slightly half-way. Let go, it
+    // goes on to that title at the finger's speed, or back.
+    in property <FeaturedSlideData> next;
+    in property <FeaturedSlideData> prev;
     callback peek();
     glide := PagerGlide { motion: root.motion_enabled; stride: root.width; }
     private property <length> follow: 0px;
@@ -1562,9 +1569,19 @@ component FeaturedShowcase inherits Rectangle {
     private property <int> shown_index: 0;
     private property <bool> gliding: glide.running;
     changed gliding => { if !root.gliding { root.swipe_asked = 0; root.swipe_shown = 0; } }
-    pure function caption_alpha(shift: length) -> float {
-        return Math.clamp(1 - 1.6 * Math.abs(shift / Math.max(1px, root.width)), 0, 1);
-    }
+    // The side the other title is on: 1 next, -1 previous. Set only when it
+    // changes, so that its caption is not laid out again on every frame.
+    private property <int> side: 1;
+    private property <FeaturedSlideData> side_slide: root.side == -root.swipe_shown ? root.previous_slide
+        : root.side > 0 ? root.next : root.prev;
+    private property <bool> sliding: root.slide_x != 0px && root.count > 1;
+    // How much of the other title is there, and how strongly each picture is
+    // drawn for it (this one lies over the other).
+    private property <float> turned: root.sliding ? Math.min(1, Math.abs(root.slide_x / Math.max(1px, root.width))) : 0;
+    private property <float> shown_alpha: (1 - root.turned) * (1 - root.turned / 2);
+    private property <float> side_alpha: Math.min(1, root.turned * (1 + root.turned) / 2 / Math.max(0.001, 1 - root.shown_alpha));
+    private property <length> side_shift: root.slide_x + root.side * root.width;
+    private property <float> caption_drift: 0.18;
     function swipe_release(step: int, speed: float) {
         let at = root.slide_x;
         root.follow = 0px;
@@ -1605,12 +1622,15 @@ component FeaturedShowcase inherits Rectangle {
         };
         let turned = root.index != root.shown_index;
         root.shown_index = root.index;
+        // Another title arrived under the finger: it has other neighbours.
+        if turned && swipe_area.swiping { root.peek(); }
         if root.initialized && root.gliding && (!turned || root.swipe_asked != 0) {
             if turned {
                 // The swiped title: it slides in from where its artwork is.
                 root.finish_transition();
                 root.swipe_shown = root.swipe_asked;
                 root.swipe_asked = 0;
+                root.side = -root.swipe_shown;
                 glide.release(0, glide.offset + root.swipe_shown * root.width,
                     root.swipe_released == animation-tick() ? root.swipe_speed : 0);
             }
@@ -1691,41 +1711,36 @@ component FeaturedShowcase inherits Rectangle {
             // the fold at 1440×900; TV keeps its height.
             : Math.min(640px, Math.max(420px, root.width * (InterfaceStyle.tv ? 0.42 : 0.32))));
     height: Math.max(root.artwork_height + root.safe-top,
-        Math.max(current_caption.height, root.fading || root.swipe_shown != 0 ? previous_caption.height : 0px)
+        Math.max(current_caption.height, root.fading ? previous_caption.height : 0px)
             + root.controls_height + 110px + root.safe-top);
     border-radius: 0px;
     clip: true;
     background: Theme.current.artwork_canvas;
 
-    if root.slide_x != 0px: Image {
-        property <int> side: root.slide_x < 0px ? 1 : -1;
-        x: root.slide_x + self.side * root.width;
-        source: root.swipe_shown == -self.side ? root.previous_slide.backdrop
-            : self.side > 0 ? root.next_backdrop : root.prev_backdrop;
-        image-fit: cover;
-        width: 100%;
-        height: 100%;
+    if root.sliding: side_picture := FeaturedPicture {
+        span: root.width; height: 100%;
+        shift: root.side_shift;
+        source: root.side_slide.backdrop;
+        opacity: root.side_alpha;
     }
-    Image {
-        x: root.slide_x;
+    shown_picture := FeaturedPicture {
+        span: root.width; height: 100%;
+        shift: root.slide_x;
         source: root.displayed_slide.backdrop;
-        image-fit: cover;
-        width: 100%;
-        height: 100%;
+        opacity: root.shown_alpha;
     }
     // An empty outgoing image still fades from the banner's opaque fallback.
     if root.fading && root.previous_slide.backdrop.width == 0: Rectangle {
         width: 100%;
         height: 100%;
         background: Theme.current.artwork_canvas;
-        opacity: 1.0 - root.mix;
+        opacity: (1.0 - root.mix) * root.shown_alpha;
     }
-    Image {
+    FeaturedPicture {
+        span: root.width; height: 100%;
+        shift: root.slide_x;
         source: root.previous_slide.backdrop;
-        image-fit: cover;
-        width: 100%;
-        height: 100%;
-        opacity: root.fading ? 1.0 - root.mix : 0.0;
+        opacity: root.fading ? (1.0 - root.mix) * root.shown_alpha : 0.0;
     }
     // Baked palette variants avoid an offscreen GPU colorization pass when
     // this page remounts after Detail. Both ramps reach the canvas colour
@@ -1791,14 +1806,17 @@ component FeaturedShowcase inherits Rectangle {
                     root.pan_hint();
                     swipe_area.track();
                     if (Math.abs(dx) > 10px && Math.abs(dx) > Math.abs(dy) && !swipe_area.swiping) {
+                        // A change still fading in goes on under the finger;
+                        // a page still gliding keeps the title it left.
                         swipe_area.swiping = true;
-                        root.finish_transition();
                         root.peek();
                     }
                     if swipe_area.swiping {
                         // From where the swipe began, so it does not jump.
                         let on = Math.abs(dx) < 10px ? 0px : dx - (dx < 0px ? -10px : 10px);
                         root.follow = root.count > 1 ? on : on * 0.15;
+                        let side = root.slide_x < 0px ? 1 : -1;
+                        if side != root.side { root.side = side; }
                     }
                 }
             } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
@@ -1839,6 +1857,8 @@ component FeaturedShowcase inherits Rectangle {
         y: root.height - self.height - 14px;
         count: root.count;
         index: root.index;
+        turned: root.turned;
+        side: root.side;
         jump(d) => { root.step(d); }
     }
     if root.count > 1 && !root.dots: featured_pager := HorizontalLayout {
@@ -1856,20 +1876,27 @@ component FeaturedShowcase inherits Rectangle {
     }
 
     // Text follows the same left edge and stays above the steady controls.
+    property <length> caption_width: root.narrow ? root.width - root.left_inset - root.right_inset : Math.min(Math.max(0px, root.width - root.left_inset - root.right_inset), Math.min(640px, root.width * 0.55));
+    if root.sliding: side_caption := FeaturedCaption {
+        slide: root.side_slide; narrow: root.narrow; banner_width: root.width;
+        x: root.left_inset + root.side_shift * root.caption_drift;
+        y: root.height - self.height - root.controls_height - 40px;
+        width: root.caption_width;
+        opacity: root.turned;
+    }
     previous_caption := FeaturedCaption {
         slide: root.previous_slide; narrow: root.narrow; banner_width: root.width;
-        x: root.left_inset + root.slide_x - (root.swipe_shown != 0 ? root.swipe_shown * root.width : 0px);
+        x: root.left_inset + root.slide_x * root.caption_drift;
         y: root.height - self.height - root.controls_height - 40px;
-        width: root.narrow ? root.width - root.left_inset - root.right_inset : Math.min(Math.max(0px, root.width - root.left_inset - root.right_inset), Math.min(640px, root.width * 0.55));
-        opacity: root.swipe_shown != 0 ? root.caption_alpha(root.slide_x - root.swipe_shown * root.width)
-            : root.fading && root.fade_text ? 1.0 - root.mix : 0.0;
+        width: root.caption_width;
+        opacity: root.fading && root.fade_text ? (1.0 - root.mix) * (1 - root.turned) : 0.0;
     }
     current_caption := FeaturedCaption {
         slide: root.displayed_slide; narrow: root.narrow; banner_width: root.width;
-        x: root.left_inset + root.slide_x;
+        x: root.left_inset + root.slide_x * root.caption_drift;
         y: root.height - self.height - root.controls_height - 40px;
-        width: root.narrow ? root.width - root.left_inset - root.right_inset : Math.min(Math.max(0px, root.width - root.left_inset - root.right_inset), Math.min(640px, root.width * 0.55));
-        opacity: root.caption_alpha(root.slide_x) * (root.fading && root.fade_text ? root.mix : 1.0);
+        width: root.caption_width;
+        opacity: (1 - root.turned) * (root.fading && root.fade_text ? root.mix : 1.0);
     }
     if InterfaceStyle.tv: featured_details := PillButton {
         x: featured_actions.x + featured_actions.width + 16px;
@@ -3481,12 +3508,13 @@ export component HomePage {
                                 }
                                 pan_hint => {
                                     root.kb_active = false;
+                                    root.restart_showcase_rotation();
                                     root.rail_panned();
                                 }
                                 pan_release => { root.rail_pan_released(); }
                                 step(d) => { root.step_featured(d); }
-                                next_backdrop: HomeBridge.featured_next_backdrop;
-                                prev_backdrop: HomeBridge.featured_prev_backdrop;
+                                next: HomeBridge.featured_next;
+                                prev: HomeBridge.featured_prev;
                                 peek => { HomeBridge.featured_peek(); }
                                 in_library: root.featured_in_library;
                                 add_to_library => {
