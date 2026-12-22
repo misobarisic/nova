@@ -1,0 +1,22 @@
+import { Anim, Effects, Theme } from "@NovaUiShared";
+import { Cinema } from "@NovaUiBase/cinema.slint";
+
+// The editor under a value row: it slides open, and draws the hairline that
+// splits it from the row above.
+export component Expander inherits Rectangle {
+    in property <bool> open;
+    private property <bool> motion: Anim.enabled && !Effects.reduced;
+    height: root.open ? inner.preferred-height : 0px;
+    animate height { duration: root.motion ? 240ms : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    clip: true;
+    visible: self.height > 0px;
+    background: Theme.current.card;
+    inner := VerticalLayout {
+        y: 0px; width: 100%;
+        spacing: 0px;
+        opacity: root.open ? 1 : 0;
+        animate opacity { duration: root.motion ? 200ms : 0ms; }
+        @children
+    }
+    Rectangle { x: 16px; y: 0px; width: parent.width - 16px; height: 1px; background: Cinema.line; }
+}

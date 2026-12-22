@@ -28,6 +28,8 @@ export global SettingsContent {
     in-out property <component-factory> display_factory;
     in-out property <component-factory> p2p_factory;
     in-out property <component-factory> player_factory;
+    // Mounted by the Player module, not by the shell.
+    in-out property <component-factory> stream_filters_factory;
     in-out property <component-factory> theme_factory;
     in-out property <component-factory> look_feel_factory;
     in-out property <component-factory> sync_factory;

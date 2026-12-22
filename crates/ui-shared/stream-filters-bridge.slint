@@ -1,5 +1,11 @@
 // Effective account defaults plus this device's ordinary Settings override.
 export global StreamFiltersBridge {
+    // Open editors on Settings → Stream filters; the Player module closes
+    // them when it mounts.
+    in-out property <bool> excluded_resolutions_open;
+    in-out property <bool> excluded_codecs_open;
+    in-out property <bool> preferred_resolutions_open;
+    in-out property <bool> preferred_codecs_open;
     in-out property <string> summary;
     in-out property <bool> enabled;
     in-out property <int> max_resolution_index;

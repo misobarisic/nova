@@ -18,6 +18,7 @@ pub fn prepare_submenus(shared: &std::rc::Rc<NovaUiSharedSharedGlobals>) {
     content.set_display_factory(slint::ComponentFactory::default());
     content.set_p2p_factory(slint::ComponentFactory::default());
     content.set_player_factory(slint::ComponentFactory::default());
+    content.set_stream_filters_factory(slint::ComponentFactory::default());
     content.set_theme_factory(slint::ComponentFactory::default());
     content.set_look_feel_factory(slint::ComponentFactory::default());
     content.set_sync_factory(slint::ComponentFactory::default());
@@ -241,6 +242,19 @@ pub fn install_submenus(app: &SettingsModule) {
                 None
             }
         }
+    }));
+    let weak = app.as_weak();
+    // Mounted inside the Player module, which already prepared the slot.
+    content.set_stream_filters_factory(slint::ComponentFactory::new(move |context| {
+        let app = weak.upgrade()?;
+        nova_ui_settings_stream_filters::SettingsStreamFiltersModule::new_embedded_with_shared_globals(
+            context,
+            app.shared_globals_novauishared(),
+        )
+        .inspect_err(|error| {
+            eprintln!("nova-ui: could not attach Settings/stream filters: {error}");
+        })
+        .ok()
     }));
     let weak = app.as_weak();
     content.set_theme_factory(slint::ComponentFactory::new(move |context| {

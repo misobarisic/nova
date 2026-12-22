@@ -24,6 +24,7 @@ nova-ui-settings-image-cache = { path = "../ui-settings-image-cache" }
 nova-ui-settings-display = { path = "../ui-settings-display" }
 nova-ui-settings-p2p = { path = "../ui-settings-p2p" }
 nova-ui-settings-player = { path = "../ui-settings-player" }
+nova-ui-settings-stream-filters = { path = "../ui-settings-stream-filters" }
 nova-ui-settings-theme = { path = "../ui-settings-theme" }
 nova-ui-settings-look-feel = { path = "../ui-settings-look-feel" }
 nova-ui-settings-sync = { path = "../ui-settings-sync" }

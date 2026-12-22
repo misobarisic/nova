@@ -12,6 +12,7 @@ members = [
     "crates/ui-settings-display",
     "crates/ui-settings-p2p",
     "crates/ui-settings-player",
+    "crates/ui-settings-stream-filters",
     "crates/ui-settings-theme",
     "crates/ui-settings-look-feel",
     "crates/ui-settings-sync",

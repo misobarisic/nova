@@ -6381,6 +6381,7 @@ dependencies = [
  "nova-ui-settings-look-feel",
  "nova-ui-settings-p2p",
  "nova-ui-settings-player",
+ "nova-ui-settings-stream-filters",
  "nova-ui-settings-sync",
  "nova-ui-settings-theme",
  "nova-ui-settings-tracking",
@@ -6490,6 +6491,17 @@ dependencies = [
 
 [[package]]
 name = "nova-ui-settings-player"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-settings-stream-filters"
 version = "0.1.0"
 dependencies = [
  "i-slint-core",
