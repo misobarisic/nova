@@ -1410,9 +1410,6 @@ msgstr "Over allowance"
 msgid "Profiles enabled on this device"
 msgstr "Profiles enabled on this device"
 
-msgid "Enabled on this device"
-msgstr "Enabled on this device"
-
 msgid "Disabled on this device"
 msgstr "Disabled on this device"
 
@@ -2190,9 +2187,6 @@ msgstr "Episode artwork in Calendar"
 msgid "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
 msgstr "Show images of released episodes in Calendar. Upcoming and spoiler-protected episodes keep the show poster."
 
-msgid "Ready to watch"
-msgstr "Ready to watch"
-
 msgid "Storage limits, formats and compression"
 msgstr "Storage limits, formats and compression"
 
@@ -2245,17 +2239,6 @@ msgid "Party"
 msgstr "Party"
 msgid "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
 msgstr "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
-
-msgid "No rules yet"
-msgstr "No rules yet"
-
-msgid "{n} rule"
-msgid_plural "{n} rules"
-msgstr[0] "{n} rule"
-msgstr[1] "{n} rules"
-
-msgid "Manage rules"
-msgstr "Manage rules"
 
 msgid "Player loading screen"
 msgstr "Player loading screen"
@@ -2527,9 +2510,6 @@ msgstr "Download for this profile"
 msgid "Pause to stop automatic downloads here without changing any show's rule."
 msgstr "Pause to stop automatic downloads here without changing any show's rule."
 
-msgid "Automatic allowance"
-msgstr "Automatic allowance"
-
 msgid "{} GiB"
 msgstr "{} GiB"
 
@@ -2747,3 +2727,51 @@ msgstr "With a note"
 
 msgid "None of your bookmarks are in this group."
 msgstr "None of your bookmarks are in this group."
+
+msgid "Manage"
+msgstr "Manage"
+
+msgid "Delete watched"
+msgstr "Delete watched"
+
+msgid "Coming next"
+msgstr "Coming next"
+
+msgid "Off on this device"
+msgstr "Off on this device"
+
+msgid "Your shows keep their rules, but nothing is downloaded here."
+msgstr "Your shows keep their rules, but nothing is downloaded here."
+
+msgid "Turn on"
+msgstr "Turn on"
+
+msgid "Everything is ready. New episodes show up here."
+msgstr "Everything is ready. New episodes show up here."
+
+msgid "Space for smart downloads"
+msgstr "Space for smart downloads"
+
+msgid "Storage on this device"
+msgstr "Storage on this device"
+
+msgid "Kept by you"
+msgstr "Kept by you"
+
+msgid "Not finished yet"
+msgstr "Not finished yet"
+
+msgid "Free"
+msgstr "Free"
+
+msgid "Downloading now"
+msgstr "Downloading now"
+
+msgid "Next in line"
+msgstr "Next in line"
+
+msgid "When you finish one"
+msgstr "When you finish one"
+
+msgid "Not out yet"
+msgstr "Not out yet"

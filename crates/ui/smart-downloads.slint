@@ -1,7 +1,11 @@
-import { Theme, InterfaceStyle, OfflineBridge, Anim } from "@NovaUiShared";
+import { Theme, InterfaceStyle, OfflineBridge, SmartOfflineRow, Anim } from "@NovaUiShared";
 import { ScrollView } from "scrollview.slint";
-import { PillButton, ToggleSwitch, SettingsRow, SettingsCard, SectionHeader } from "settings-controls.slint";
+import { PillButton, ToggleSwitch, SettingsRow, SettingsCard, SectionHeader, SettingsNote } from "settings-controls.slint";
 import { PageHeader } from "page-header.slint";
+import { FilterRow } from "filter-row.slint";
+import { AllowanceOverview, NextList } from "storage-parts.slint";
+import { RowIconButton } from "@NovaUiBase/media-list.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
 
 // One round − or + button of an OfflineStepper.
 component StepButton inherits Rectangle {
@@ -59,6 +63,56 @@ component OfflineActionRow inherits SettingsRow {
         clicked => { root.picked(); }
     }
 }
+// A show's rule in short: what is kept, what is there and what it waits for.
+// Phones and desktop open its options from here.
+component RuleHead inherits Rectangle {
+    in property <SmartOfflineRow> item;
+    in property <bool> expanded;
+    in property <bool> focused;
+    in property <bool> enabled;
+    in property <bool> divider;
+    callback toggled();
+    callback opened();
+    callback reveal(length, length);
+    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+    min-width: 0px;
+    min-height: Math.max(head.preferred-height, InterfaceStyle.tv ? 116px : 86px);
+    if root.divider: Rectangle { x: 14px; y: 0px; width: parent.width - 14px; height: 1px; background: Cinema.line; }
+    touch := TouchArea {
+        enabled: root.enabled && !InterfaceStyle.tv;
+        mouse-cursor: pointer;
+        clicked => { root.opened(); }
+    }
+    head := HorizontalLayout {
+        padding-left: 14px; padding-right: InterfaceStyle.tv ? 20px : 6px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 12px;
+        Rectangle {
+            width: InterfaceStyle.tv ? 60px : 44px; height: self.width * 1.5;
+            y: (parent.height - self.height) / 2;
+            border-radius: Cinema.r-xs; clip: true;
+            background: Theme.current.home_artwork_placeholder;
+            if root.item.has_poster: Image { width: 100%; height: 100%; source: root.item.poster; image-fit: cover; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 3px;
+            Text { min-width: 0px; text: root.item.title; wrap: word-wrap; max-lines: 2; overflow: elide; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 16px; font-weight: 500; }
+            rule_status := Text { min-width: 0px; text: root.item.status; wrap: word-wrap; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 20px : 14px; }
+            if root.item.next != "": Text { min-width: 0px; text: root.item.next; wrap: word-wrap; color: root.item.needs_source ? Theme.current.accent_soft : Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            ToggleSwitch { name: @tr("Auto-download {}", root.item.title); enabled: root.enabled; checked: root.item.enabled; focused: root.focused; toggled => { root.toggled(); } }
+        }
+        if !InterfaceStyle.tv: VerticalLayout {
+            alignment: center;
+            RowIconButton {
+                icon: root.expanded ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6";
+                label: @tr("Options for {}", root.item.title); enabled: root.enabled;
+                clicked => { root.opened(); }
+            }
+        }
+    }
+}
 export component SmartDownloads inherits Rectangle {
     in property <bool> active: true;
     callback dismissed();
@@ -87,6 +141,8 @@ export component SmartDownloads inherits Rectangle {
         root.alpha = root.opened ? 1.0 : 0.0;
         if root.opened {
             root.retained = true;
+            root.view = 0; root.place = 1; root.at = 0; root.open_rule = "";
+            root.show-wanted();
             OfflineBridge.refresh(); keys.focus();
         } else if root.motion && root.active && root.retained {
             return_timer.start();
@@ -110,27 +166,90 @@ export component SmartDownloads inherits Rectangle {
     }
     // Cover inert page margins as well as controls and scrolling content.
     TouchArea {width:100%;height:100%;clicked=>{} scroll-event(event)=>{accept}}
+    // 0 coming next, 1 shows, 2 this device.
+    private property <int> view: 0;
+    // The remote stands on 0 the header's Back, 1 the views, 2 the view's
+    // list, there at `at` (the rules keep their place in the bridge).
+    private property <int> place: 1;
+    private property <int> at: 0;
+    // The show whose options are open (phones and desktop; a TV opens all).
+    private property <string> open_rule;
+    private property <bool> wide: !InterfaceStyle.tv && root.width - root.safe_left - root.safe_right >= 860px;
+    private property <length> side-width: 300px;
+    private property <bool> remote: InterfaceStyle.tv && root.opened;
     private property <int> selected_row <=> OfflineBridge.focused_index;
+    private property <int> rule-at: root.remote && root.place == 2 && root.view == 1 ? root.selected_row : -1;
+    private property <int> device-at: root.remote && root.place == 2 && root.view == 2 ? root.at : -1;
+    private property <string> wanted-rule: OfflineBridge.reveal_policy;
+    changed wanted-rule => { root.show-wanted(); }
+    // A rule opened from elsewhere is among the shows.
+    function show-wanted() {
+        if root.opened && root.wanted-rule != "" { root.view = 1; root.place = 2; root.open_rule = root.wanted-rule; }
+    }
     changed selected_row=>{if root.confirm_row!=root.selected_row {root.confirm_row=-1;} if root.selected_row>=0 && root.selected_row<OfflineBridge.rows.length {OfflineBridge.focused_policy=OfflineBridge.rows[root.selected_row].id;}}
     private property <int> selected_action:0;
     // The rule whose removal is asking "keep or delete files?" (-1 = none).
     private property <int> confirm_row: -1;
     private property <int> row_count:OfflineBridge.rows.length;
     changed row_count=>{root.selected_row=Math.max(-1,Math.min(root.selected_row,root.row_count - 1));}
+    private property <int> next-count: OfflineBridge.next_rows.length;
+    private property <bool> off: !OfflineBridge.device_enabled && root.row_count > 0;
+    pure function places() -> int {
+        return root.view == 1 ? root.row_count : root.view == 2 ? 3 + OfflineBridge.profiles.length
+            : root.off ? 1 : root.next-count;
+    }
+    // Live lists can shrink under the remote.
+    changed next-count => { if root.view == 0 { root.settle-place(); } }
+    changed off => { if root.view == 0 { root.settle-place(); } }
+    function settle-place() {
+        root.at = Math.max(0, Math.min(root.at, root.places() - 1));
+        if root.place == 2 && root.places() == 0 { root.place = 1; }
+    }
+    function pick-view(to: int) {
+        if to < 0 || to > 2 || to == root.view { return; }
+        root.view = to; root.at = 0; root.confirm_row = -1;
+        scroll.content-y = Math.max(scroll.content-y, -views.y);
+    }
     function reveal(y:length,h:length) {
         let top=y - scroll.absolute-position.y;
         if top<0px {scroll.content-y=scroll.content-y - top;}
         else if top+h>scroll.visible-height {scroll.content-y=scroll.content-y - (top+h - scroll.visible-height);}
     }
+    function step(d: int) {
+        root.selected_action = 0;
+        if root.place < 2 {
+            root.place = Math.max(0, root.place + d);
+            if root.place == 2 && root.places() == 0 { root.place = 1; }
+            root.at = 0;
+            if root.place == 2 && root.view == 1 { root.selected_row = 0; }
+            if root.place < 2 { scroll.content-y = 0px; }
+            return;
+        }
+        let now = root.view == 1 ? root.selected_row : root.at;
+        if d < 0 && now <= 0 { root.place = 1; scroll.content-y = 0px; return; }
+        let next = Math.max(0, Math.min(root.places() - 1, now + d));
+        if root.view == 1 { root.selected_row = next; } else { root.at = next; }
+    }
+    function turn(d: int) {
+        if root.place == 1 { root.pick-view(root.view + d); }
+        else if root.place == 2 && root.view == 1 { root.selected_action = Math.max(0, Math.min(8, root.selected_action + d)); }
+        else if root.place == 2 && root.view == 2 && root.at == 1 { root.selected_action = Math.max(0, Math.min(1, root.selected_action + d)); }
+    }
     function activate() {
-        if root.selected_row<0 {
-            if root.selected_action==0 {OfflineBridge.closed();}
-            else if root.selected_action==1 {OfflineBridge.device_toggle();}
-            else if root.selected_action==2 {OfflineBridge.budget(-1);}
-            else if root.selected_action==3 {OfflineBridge.budget(1);}
-            else if root.selected_action==4 {OfflineBridge.charging_toggle();}
-            else if root.selected_action - 5<OfflineBridge.profiles.length {OfflineBridge.profile_toggle(OfflineBridge.profiles[root.selected_action - 5].id);}
-        } else if root.selected_row<OfflineBridge.rows.length {
+        if root.place == 0 { OfflineBridge.closed(); return; }
+        if root.place == 1 { root.step(1); return; }
+        if root.view == 0 {
+            if root.off { OfflineBridge.device_toggle(); }
+            else if root.at < root.next-count {
+                let row = OfflineBridge.next_rows[root.at];
+                if row.action != 0 { OfflineBridge.next_action(row.policy, row.job, row.action); }
+            }
+        } else if root.view == 2 {
+            if root.at==0 {OfflineBridge.device_toggle();}
+            else if root.at==1 {OfflineBridge.budget(root.selected_action == 0 ? -1 : 1);}
+            else if root.at==2 {OfflineBridge.charging_toggle();}
+            else if root.at - 3<OfflineBridge.profiles.length {OfflineBridge.profile_toggle(OfflineBridge.profiles[root.at - 3].id);}
+        } else if root.selected_row>=0 && root.selected_row<OfflineBridge.rows.length {
             let row=OfflineBridge.rows[root.selected_row];
             if root.selected_action==0 {OfflineBridge.action(row.id,0);}
             else if root.selected_action==1 {OfflineBridge.action(row.id,2);}
@@ -152,41 +271,184 @@ export component SmartDownloads inherits Rectangle {
     keys := FocusScope { width:100%;height:100%;enabled:root.opened;
         capture-key-pressed(e)=>{
             if e.text==Key.Escape || e.text==Key.Back {if !e.repeat {OfflineBridge.closed();}accept}
-            else if InterfaceStyle.tv && (e.text==Key.DownArrow || e.text==Key.UpArrow) {
-                root.selected_row=Math.max(-1,Math.min(OfflineBridge.rows.length - 1,root.selected_row+(e.text==Key.DownArrow ? 1 : -1)));root.selected_action=0;accept
-            } else if InterfaceStyle.tv && (e.text==Key.LeftArrow || e.text==Key.RightArrow) {
-                root.selected_action=Math.max(0,Math.min(root.selected_row<0 ? 4 + OfflineBridge.profiles.length : 8,root.selected_action+(e.text==Key.RightArrow ? 1 : -1)));accept
-            } else if InterfaceStyle.tv && (e.text==Key.Return || e.text==" ") {if !e.repeat {root.activate();}accept}else{reject}
+            else if InterfaceStyle.tv && (e.text==Key.DownArrow || e.text==Key.UpArrow) {root.step(e.text==Key.DownArrow ? 1 : -1);accept}
+            else if InterfaceStyle.tv && (e.text==Key.LeftArrow || e.text==Key.RightArrow) {root.turn(e.text==Key.RightArrow ? 1 : -1);accept}
+            else if InterfaceStyle.tv && (e.text==Key.Return || e.text==" ") {if !e.repeat {root.activate();}accept}else{reject}
         }
         scroll := ScrollView {x:root.safe_left;y:root.safe_top;width:parent.width - root.safe_left - root.safe_right;height:parent.height - root.safe_top - root.safe_bottom;content-width:self.visible-width;
             // Natural content height leaves spare space below the last row, rather
             // than distributing it among the wrapped supporting text rows.
             VerticalLayout {x:0px;y:0px;width:100%;height:self.preferred-height;alignment:start;padding:18px;spacing:12px;
+                padding-right: 18px + (root.wide && root.row_count > 0 ? root.side-width + 32px : 0px);
                 header := PageHeader {
                     title:@tr("Smart downloads"); show-back:true;
                     narrow:!InterfaceStyle.tv && root.width<700px;
-                    back-focused:InterfaceStyle.tv && root.selected_row<0 && root.selected_action==0;
-                    changed back-focused => { if self.back-focused { root.reveal(self.absolute-position.y,self.height); } }
+                    back-focused:root.remote && root.place==0;
                     back=>{OfflineBridge.closed();}
                 }
-                introduction := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet.");wrap:word-wrap;color:Theme.current.text_muted;}
-                SectionHeader { label: @tr("This device"); }
-                SettingsCard { VerticalLayout { spacing: 0px;
+                if OfflineBridge.notice!="": Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:OfflineBridge.notice;wrap:word-wrap;color:Theme.current.text_primary;}
+                if !root.wide && root.row_count > 0: AllowanceOverview { vertical-stretch: 0; }
+                views := FilterRow {
+                    labels: [@tr("Coming next"), @tr("Shows"), @tr("This device")];
+                    counts: [root.next-count, root.row_count];
+                    selected: root.view; enabled: root.opened;
+                    focused: root.remote && root.place == 1;
+                    keyboard-focusable: !InterfaceStyle.tv;
+                    picked(i) => { root.place = 1; root.pick-view(i); }
+                }
+                if root.view != 2 && root.row_count == 0: empty_notice := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Open a show and turn on Auto-download in its episode list.");wrap:word-wrap;color:Theme.current.text_muted;}
+                if root.view == 0 && root.off: SettingsCard {
+                    SettingsRow {
+                        row-title: @tr("Off on this device");
+                        row-desc: @tr("Your shows keep their rules, but nothing is downloaded here.");
+                        PillButton {
+                            label: @tr("Turn on"); primary: true; enabled: root.opened;
+                            focused: root.remote && root.place == 2;
+                            clicked => { OfflineBridge.device_toggle(); }
+                        }
+                    }
+                }
+                if root.view == 0 && !root.off && root.row_count > 0 && root.next-count == 0: Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Everything is ready. New episodes show up here.");wrap:word-wrap;color:Theme.current.text_muted;}
+                if root.view == 0 && !root.off && root.next-count > 0: NextList {
+                    focused: root.remote && root.place == 2 ? root.at : -1;
+                    enabled: root.opened;
+                    reveal(y,h) => { root.reveal(y,h); }
+                }
+                if root.view == 1 && root.row_count > 0: Rectangle {
+                    vertical-stretch: 0;
+                    height: rules.preferred-height;
+                    background: InterfaceStyle.tv ? transparent : Theme.current.card;
+                    border-radius: Theme.card_corner_radius;
+                    border-width: !InterfaceStyle.tv && Theme.true_black ? 1px : 0px; border-color: Theme.current.border_soft;
+                    clip: true;
+                    rules := VerticalLayout {
+                        y: 0px; height: self.preferred-height; alignment: start;
+                        spacing: InterfaceStyle.tv ? 12px : 0px;
+                        for row[index] in OfflineBridge.rows: rule_card := Rectangle {
+                            // Destructive removal asks once, offering to keep or delete files.
+                            private property <bool> confirm_remove: root.confirm_row == index;
+                            private property <bool> expanded: InterfaceStyle.tv || root.open_rule == row.id;
+                            // Opened from a Downloads card: scroll here once laid out,
+                            // then outline the card briefly.
+                            private property <bool> spotlight: root.opened && OfflineBridge.reveal_policy != "" && row.id == OfflineBridge.reveal_policy;
+                            private property <bool> glow: false;
+                            changed spotlight => { if self.spotlight { spot_timer.stop(); spot_timer.start(); } }
+                            init => { if self.spotlight { spot_timer.start(); } }
+                            spot_timer := Timer { interval: Math.max(160ms, Anim.transition_slide); running: false; triggered => {
+                                self.stop();
+                                if InterfaceStyle.tv { root.selected_row = index; root.selected_action = 0; }
+                                root.reveal(rule_card.absolute-position.y, Math.min(rule_card.height, scroll.visible-height));
+                                OfflineBridge.reveal_policy = "";
+                                rule_card.glow = true; glow_timer.stop(); glow_timer.start();
+                            } }
+                            glow_timer := Timer { interval: 1400ms; running: false; triggered => { self.stop(); rule_card.glow = false; } }
+                            background: Theme.current.card;
+                            border-radius: InterfaceStyle.tv ? Theme.card_corner_radius : 0px;
+                            clip: true;
+                            vertical-stretch: 0;
+                            rule_body := VerticalLayout { spacing: 0px;
+                                RuleHead {
+                                    item: row; expanded: rule_card.expanded; enabled: root.opened;
+                                    divider: !InterfaceStyle.tv && index > 0;
+                                    focused: root.rule-at==index && root.selected_action==0;
+                                    reveal(y,h) => { root.reveal(y,h); }
+                                    toggled => { OfflineBridge.action(row.id,0); }
+                                    opened => { root.confirm_row = -1; root.open_rule = root.open_rule == row.id ? "" : row.id; }
+                                }
+                                if rule_card.expanded: rule_options := VerticalLayout { spacing: 0px;
+                                    private property <bool> shown: InterfaceStyle.tv;
+                                    init => { self.shown = true; }
+                                    opacity: self.shown ? 1 : 0;
+                                    animate opacity { duration: Anim.enabled ? Anim.transition_fade : 0ms; easing: ease-out; }
+                            SettingsRow {
+                                row-title: @tr("Keep next");
+                                row-desc: @tr("Unwatched episodes kept ready offline.");
+                                divider: true;
+                                OfflineStepper {
+                                    enabled: root.opened;
+                                    value: row.keep_count;
+                                    minus-focused: root.rule-at==index && root.selected_action==1;
+                                    plus-focused: root.rule-at==index && root.selected_action==2;
+                                    reveal(y,h) => { root.reveal(y,h); }
+                                    minus => { OfflineBridge.action(row.id,2); }
+                                    plus => { OfflineBridge.action(row.id,1); }
+                                }
+                            }
+                            SettingsRow {
+                                row-title: @tr("Include specials");
+                                focused: root.rule-at==index && root.selected_action==5;
+                                changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                                ToggleSwitch { name: @tr("Include specials"); enabled: root.opened; checked: row.include_specials; focused: root.rule-at==index && root.selected_action==5; toggled => { OfflineBridge.action(row.id,6); } }
+                            }
+                            SettingsRow {
+                                row-title: @tr("Delete watched automatic files");
+                                focused: root.rule-at==index && root.selected_action==6;
+                                changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                                ToggleSwitch { name: @tr("Delete watched automatic files"); enabled: root.opened; checked: row.cleanup; focused: root.rule-at==index && root.selected_action==6; toggled => { OfflineBridge.action(row.id,7); } }
+                            }
+                            OfflineActionRow {
+                                row-title: @tr("Source");
+                                row-desc: row.source_ready ? @tr("Ready") : @tr("Not chosen yet");
+                                action: row.source_ready ? @tr("Change") : @tr("Choose");
+                                enabled: root.opened;
+                                highlighted: root.rule-at==index && root.selected_action==3;
+                                reveal(y,h) => { root.reveal(y,h); }
+                                picked => { OfflineBridge.action(row.id,3); }
+                            }
+                            OfflineActionRow {
+                                row-title: @tr("Retry downloads");
+                                row-desc: @tr("Try failed episodes again and restore missing files.");
+                                action: @tr("Retry");
+                                enabled: root.opened;
+                                highlighted: root.rule-at==index && root.selected_action==4;
+                                reveal(y,h) => { root.reveal(y,h); }
+                                picked => { OfflineBridge.action(row.id,4); }
+                            }
+                            if !rule_card.confirm_remove: OfflineActionRow {
+                                row-title: @tr("Remove rule");
+                                action: @tr("Remove");
+                                destructive: true;
+                                enabled: root.opened;
+                                highlighted: root.rule-at==index && (root.selected_action==7 || root.selected_action==8);
+                                reveal(y,h) => { root.reveal(y,h); }
+                                picked => { root.confirm_row = index; }
+                            }
+                            // Inline confirm: keep the downloaded files, or delete the ones nothing else needs.
+                            if rule_card.confirm_remove: SettingsRow {
+                                row-title: @tr("Remove this rule?");
+                                row-desc: @tr("Downloaded episodes can stay on this device.");
+                                HorizontalLayout { spacing: 8px;
+                                    PillButton { label: @tr("Keep files"); focused: root.rule-at==index && root.selected_action==7; clicked => { root.confirm_row = -1; OfflineBridge.action(row.id,5); } }
+                                    PillButton { label: @tr("Delete files"); destructive: true; focused: root.rule-at==index && root.selected_action==8; clicked => { root.confirm_row = -1; OfflineBridge.action(row.id,8); } }
+                                    PillButton { label: @tr("Cancel"); clicked => { root.confirm_row = -1; } }
+                                }
+                            }
+                                }
+                            }
+                            Rectangle {
+                                width: 100%; height: 100%;
+                                border-radius: Theme.card_corner_radius; border-width: 2px;
+                                border-color: rule_card.glow ? Theme.current.accent : transparent;
+                                animate border-color { duration: Anim.enabled ? Anim.transition_fade * 2 : 0ms; easing: ease-out; }
+                            }
+                        }
+                    }
+                }
+                if root.view == 2: SettingsCard {
                     SettingsRow {
                         row-title: @tr("Download for this profile");
                         row-desc: @tr("Pause to stop automatic downloads here without changing any show's rule.");
-                        focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==1;
+                        focused: root.device-at==0;
                         changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                        ToggleSwitch { name: @tr("Download for this profile"); enabled: root.opened; checked: OfflineBridge.device_enabled; focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==1; toggled => { OfflineBridge.device_toggle(); } }
+                        ToggleSwitch { name: @tr("Download for this profile"); enabled: root.opened; checked: OfflineBridge.device_enabled; focused: root.device-at==0; toggled => { OfflineBridge.device_toggle(); } }
                     }
                     SettingsRow {
-                        row-title: @tr("Automatic allowance");
-                        row-desc: OfflineBridge.storage_summary;
+                        row-title: @tr("Space for smart downloads");
                         OfflineStepper {
                             enabled: root.opened;
                             value: @tr("{} GiB", OfflineBridge.budget_gib);
-                            minus-focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==2;
-                            plus-focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==3;
+                            minus-focused: root.device-at==1 && root.selected_action==0;
+                            plus-focused: root.device-at==1 && root.selected_action==1;
                             reveal(y,h) => { root.reveal(y,h); }
                             minus => { OfflineBridge.budget(-1); }
                             plus => { OfflineBridge.budget(1); }
@@ -194,118 +456,28 @@ export component SmartDownloads inherits Rectangle {
                     }
                     SettingsRow {
                         row-title: @tr("Only while charging");
-                        focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==4;
+                        focused: root.device-at==2;
                         changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                        ToggleSwitch { name: @tr("Only while charging"); enabled: root.opened; checked: OfflineBridge.charging_only; focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==4; toggled => { OfflineBridge.charging_toggle(); } }
-                    }
-                } }
-                if OfflineBridge.profiles.length > 0: SectionHeader { label: @tr("Profiles on this device"); }
-                if OfflineBridge.profiles.length > 0: SettingsCard { VerticalLayout { spacing: 0px;
-                    for profile[index] in OfflineBridge.profiles: SettingsRow {
-                        row-title: profile.name;
-                        focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==5 + index;
-                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                        ToggleSwitch { name: profile.name; enabled: root.opened; checked: profile.enabled; focused: InterfaceStyle.tv && root.selected_row<0 && root.selected_action==5 + index; toggled => { OfflineBridge.profile_toggle(profile.id); } }
-                    }
-                } }
-                if OfflineBridge.notice!="": Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:OfflineBridge.notice;wrap:word-wrap;color:Theme.current.text_primary;}
-                SectionHeader { label: @tr("Shows"); }
-                if OfflineBridge.rows.length==0: empty_notice := Text {vertical-stretch:0;min-width:0px;font-size:root.supporting_font_size;text:@tr("Open a show and turn on Auto-download in its episode list.");wrap:word-wrap;color:Theme.current.text_muted;}
-                for row[index] in OfflineBridge.rows: rule_card := SettingsCard {
-                    // Destructive removal asks once, offering to keep or delete files.
-                    private property <bool> confirm_remove: root.confirm_row == index;
-                    private property <bool> active_row:InterfaceStyle.tv && root.selected_row==index;
-                    changed active_row=>{if self.active_row {root.selected_action=0;}}
-                    // Opened from a Downloads card: scroll here once laid out,
-                    // then outline the card briefly.
-                    private property <bool> spotlight: root.opened && OfflineBridge.reveal_policy != "" && row.id == OfflineBridge.reveal_policy;
-                    private property <bool> glow: false;
-                    changed spotlight => { if self.spotlight { spot_timer.stop(); spot_timer.start(); } }
-                    init => { if self.spotlight { spot_timer.start(); } }
-                    spot_timer := Timer { interval: Math.max(160ms, Anim.transition_slide); running: false; triggered => {
-                        self.stop();
-                        root.reveal(rule_card.absolute-position.y, rule_card.height);
-                        OfflineBridge.reveal_policy = "";
-                        rule_card.glow = true; glow_timer.stop(); glow_timer.start();
-                    } }
-                    glow_timer := Timer { interval: 1400ms; running: false; triggered => { self.stop(); rule_card.glow = false; } }
-                    border-width: self.glow ? 2px : 1px;
-                    border-color: self.glow ? Theme.current.accent : Theme.current.border_soft;
-                    animate border-color { duration: Anim.enabled ? Anim.transition_fade * 2 : 0ms; easing: ease-out; }
-                    VerticalLayout { spacing: 0px;
-                        SettingsRow {
-                            row-title: row.title;
-                            row-desc: row.status;
-                            focused: root.selected_row==index && root.selected_action==0;
-                            changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                            ToggleSwitch { name: @tr("Auto-download {}", row.title); enabled: root.opened; checked: row.enabled; focused: root.selected_row==index && root.selected_action==0; toggled => { OfflineBridge.action(row.id,0); } }
-                        }
-                        SettingsRow {
-                            row-title: @tr("Keep next");
-                            row-desc: @tr("Unwatched episodes kept ready offline.");
-                            OfflineStepper {
-                                enabled: root.opened;
-                                value: row.keep_count;
-                                minus-focused: root.selected_row==index && root.selected_action==1;
-                                plus-focused: root.selected_row==index && root.selected_action==2;
-                                reveal(y,h) => { root.reveal(y,h); }
-                                minus => { OfflineBridge.action(row.id,2); }
-                                plus => { OfflineBridge.action(row.id,1); }
-                            }
-                        }
-                        SettingsRow {
-                            row-title: @tr("Include specials");
-                            focused: root.selected_row==index && root.selected_action==5;
-                            changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                            ToggleSwitch { name: @tr("Include specials"); enabled: root.opened; checked: row.include_specials; focused: root.selected_row==index && root.selected_action==5; toggled => { OfflineBridge.action(row.id,6); } }
-                        }
-                        SettingsRow {
-                            row-title: @tr("Delete watched automatic files");
-                            focused: root.selected_row==index && root.selected_action==6;
-                            changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
-                            ToggleSwitch { name: @tr("Delete watched automatic files"); enabled: root.opened; checked: row.cleanup; focused: root.selected_row==index && root.selected_action==6; toggled => { OfflineBridge.action(row.id,7); } }
-                        }
-                        OfflineActionRow {
-                            row-title: @tr("Source");
-                            row-desc: row.source_ready ? @tr("Ready") : @tr("Not chosen yet");
-                            action: row.source_ready ? @tr("Change") : @tr("Choose");
-                            enabled: root.opened;
-                            highlighted: root.selected_row==index && root.selected_action==3;
-                            reveal(y,h) => { root.reveal(y,h); }
-                            picked => { OfflineBridge.action(row.id,3); }
-                        }
-                        OfflineActionRow {
-                            row-title: @tr("Retry downloads");
-                            row-desc: @tr("Try failed episodes again and restore missing files.");
-                            action: @tr("Retry");
-                            enabled: root.opened;
-                            highlighted: root.selected_row==index && root.selected_action==4;
-                            reveal(y,h) => { root.reveal(y,h); }
-                            picked => { OfflineBridge.action(row.id,4); }
-                        }
-                        if !rule_card.confirm_remove: OfflineActionRow {
-                            row-title: @tr("Remove rule");
-                            action: @tr("Remove");
-                            destructive: true;
-                            enabled: root.opened;
-                            highlighted: root.selected_row==index && (root.selected_action==7 || root.selected_action==8);
-                            reveal(y,h) => { root.reveal(y,h); }
-                            picked => { root.confirm_row = index; }
-                        }
-                        // Inline confirm: keep the downloaded files, or delete the ones nothing else needs.
-                        if rule_card.confirm_remove: SettingsRow {
-                            row-title: @tr("Remove this rule?");
-                            row-desc: @tr("Downloaded episodes can stay on this device.");
-                            HorizontalLayout { spacing: 8px;
-                                PillButton { label: @tr("Keep files"); focused: root.selected_row==index && root.selected_action==7; clicked => { root.confirm_row = -1; OfflineBridge.action(row.id,5); } }
-                                PillButton { label: @tr("Delete files"); destructive: true; focused: root.selected_row==index && root.selected_action==8; clicked => { root.confirm_row = -1; OfflineBridge.action(row.id,8); } }
-                                PillButton { label: @tr("Cancel"); clicked => { root.confirm_row = -1; } }
-                            }
-                        }
+                        ToggleSwitch { name: @tr("Only while charging"); enabled: root.opened; checked: OfflineBridge.charging_only; focused: root.device-at==2; toggled => { OfflineBridge.charging_toggle(); } }
                     }
                 }
+                if root.view == 2 && OfflineBridge.profiles.length > 0: SectionHeader { label: @tr("Profiles on this device"); }
+                if root.view == 2 && OfflineBridge.profiles.length > 0: SettingsCard {
+                    for profile[index] in OfflineBridge.profiles: SettingsRow {
+                        row-title: profile.name;
+                        focused: root.device-at==3 + index;
+                        changed focused => { if self.focused { root.reveal(self.absolute-position.y,self.height); } }
+                        ToggleSwitch { name: profile.name; enabled: root.opened; checked: profile.enabled; focused: root.device-at==3 + index; toggled => { OfflineBridge.profile_toggle(profile.id); } }
+                    }
+                }
+                if root.view == 2: SettingsNote { text: @tr("Rules sync between profiles. Downloads run only for profiles enabled on this device, on unmetered Wi-Fi or Ethernet."); }
                 Rectangle {height:24px;}
             }
+        }
+        if root.wide && root.row_count > 0: AllowanceOverview {
+            x: scroll.x + scroll.width - root.side-width - 18px;
+            y: scroll.y + 18px + header.height + 12px;
+            width: root.side-width;
         }
     }
     }

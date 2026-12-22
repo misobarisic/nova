@@ -121,6 +121,7 @@ forward_globals!(
     MoreBridge,
     AboutBridge,
     DownloadsBridge,
+    DownloadsStorageBridge,
     PlayerOsdBridge,
     OnboardingBridge
 );

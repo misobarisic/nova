@@ -211,6 +211,15 @@ export global SubtitleStyle {
 export struct SmartOfflineRow {
     id:string,title:string,status:string,enabled:bool,keep_count:int,
     include_specials:bool,cleanup:bool,source_ready:bool,
+    // What the show waits for; `needs_source` marks it.
+    next:string,needs_source:bool,poster:image,has_poster:bool,
+}
+// One episode of "Coming next". `group` 0 downloading, 1 in line, 2 after an
+// episode is watched, 3 not out yet. `action` 0 none, 1 pause, 2 resume,
+// 3 choose a source, 4 try again.
+export struct SmartNextRow {
+    group:int,policy:string,job:string,title:string,episode:string,detail:string,
+    progress:float,action:int,poster:image,has_poster:bool,
 }
 export struct OfflineDeviceProfile {id:string,name:string,enabled:bool}
 export global OfflineBridge {
@@ -230,7 +239,18 @@ export global OfflineBridge {
     in-out property <bool> device_enabled;
     in-out property <bool> charging_only;
     in-out property <int> budget_gib:5;
-    in-out property <string> storage_summary;
+    // The allowance: a number with the rest of its line, its shares, and a
+    // sentence about what is reserved and which shows are on.
+    in-out property <string> used;
+    in-out property <string> used_of;
+    in-out property <float> used_share;
+    in-out property <float> reserved_share;
+    in-out property <string> overview;
+    // The Downloads page's one line about it.
+    in-out property <string> next_line;
+    in-out property <[SmartNextRow]> next_rows;
+    // The row's rule, job and action.
+    callback next_action(string,string,int);
     in-out property <string> notice;
     in-out property <[SmartOfflineRow]> rows;
     in-out property <[OfflineDeviceProfile]> profiles;

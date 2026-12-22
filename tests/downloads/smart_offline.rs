@@ -258,146 +258,224 @@ fn smart_downloads_blocks_covered_actions_and_back_closes_only_one_layer() {
         app.global::<nova::OfflineBridge>().get_rows().row_count(),
         0
     );
+}
 
+fn click(app: &nova::AppWindow, label: &str) {
+    let element = ElementHandle::find_by_accessible_label(app, label)
+        .next()
+        .unwrap_or_else(|| panic!("missing {label:?}"));
+    assert!(element.size().height >= 44., "{label} is a finger target");
+    element.mock_single_click(slint::platform::PointerEventButton::Left);
+    settle(app);
+}
+fn shows(app: &nova::AppWindow, label: &str) -> bool {
+    ElementHandle::find_by_accessible_label(app, label)
+        .next()
+        .is_some()
+}
+fn key(app: &nova::AppWindow, code: slint::platform::Key) {
+    let text: slint::SharedString = code.into();
+    for event in [
+        slint::platform::WindowEvent::KeyPressed { text: text.clone() },
+        slint::platform::WindowEvent::KeyReleased { text },
+    ] {
+        app.window().dispatch_event(event);
+    }
+    settle(app);
+}
+
+/// Two shows: one downloads and has more in line, the other lacks a source.
+fn open_with_shows(tv: bool, width: f32, height: f32) -> nova::AppWindow {
+    let app = nova::AppWindow::new().unwrap();
+    app.global::<nova::Anim>().set_enabled(false);
+    app.global::<nova::InterfaceStyle>().set_tv(tv);
+    app.set_show_home(false);
+    app.set_show_downloads(true);
+    let offline = app.global::<nova::OfflineBridge>();
+    offline.set_device_enabled(true);
     offline.set_rows(
-        Rc::new(VecModel::from(vec![nova_ui_shared::SmartOfflineRow {
-            id: "observatory".into(),
-            title: "The Observatory — a longer series title".into(),
-            status: "2 ready · 1 waiting for unmetered Wi-Fi".into(),
-            enabled: true,
-            source_ready: true,
-            keep_count: 3,
-            cleanup: true,
-            ..Default::default()
-        }]))
+        Rc::new(VecModel::from(
+            [("one", "The Observatory", false), ("two", "Halt", true)]
+                .map(
+                    |(id, title, needs_source)| nova_ui_shared::SmartOfflineRow {
+                        id: id.into(),
+                        title: title.into(),
+                        status: "Keep next 3 · 1 ready, 1 downloading".into(),
+                        next: "S1 E3: starts when S1 E2 is done".into(),
+                        enabled: true,
+                        source_ready: !needs_source,
+                        needs_source,
+                        keep_count: 3,
+                        ..Default::default()
+                    },
+                )
+                .to_vec(),
+        ))
+        .into(),
+    );
+    offline.set_next_rows(
+        Rc::new(VecModel::from(
+            [
+                (0, "one", "S1 E2", "12 MiB of 90 MiB", 1),
+                (1, "one", "S1 E3", "Starts when S1 E2 is done", 0),
+                (1, "two", "S1 E8", "Needs a source", 3),
+            ]
+            .map(
+                |(group, policy, episode, detail, action)| nova_ui_shared::SmartNextRow {
+                    group,
+                    policy: policy.into(),
+                    job: if group == 0 { "job".into() } else { "".into() },
+                    title: if policy == "one" {
+                        "The Observatory".into()
+                    } else {
+                        "Halt".into()
+                    },
+                    episode: episode.into(),
+                    detail: detail.into(),
+                    progress: 0.2,
+                    action,
+                    ..Default::default()
+                },
+            )
+            .to_vec(),
+        ))
         .into(),
     );
     offline.set_opened(true);
-    for (width, tv) in [(360., false), (1280., false), (1920., true)] {
-        app.global::<nova::InterfaceStyle>().set_tv(tv);
-        app.window().set_size(slint::LogicalSize::new(width, 1080.));
-        settle(&app);
-        let card = ElementHandle::find_by_element_id(&app, "SmartDownloads::rule_card")
-            .next()
-            .expect("populated offline rule card");
-        let origin = card.absolute_position();
-        let card_size = card.size();
-        let labels = card.query_descendants().match_type_name("Text").find_all();
-        assert!(
-            labels.len() >= 10,
-            "measure all rule actions and supporting text"
-        );
-        for text in labels {
-            let position = text.absolute_position();
-            let size = text.size();
-            assert!(
-                position.x >= origin.x + 11.5
-                    && position.x + size.width <= origin.x + card_size.width - 11.5,
-                "offline rule text stays within horizontal card padding at {width}px"
-            );
-            assert!(
-                position.y >= origin.y + 11.5
-                    && position.y + size.height <= origin.y + card_size.height - 11.5,
-                "offline rule action stays above card bottom padding at {width}px: {position:?} {size:?}, card {origin:?} {card_size:?}"
-            );
-        }
-        let status = ElementHandle::find_by_element_id(&app, "SmartDownloads::rule_status")
-            .next()
-            .expect("offline rule status");
-        assert!(
-            status.size().height >= if tv { 20. } else { 14. },
-            "supporting status uses readable phone/TV typography"
-        );
-    }
+    app.window()
+        .set_size(slint::LogicalSize::new(width, height));
+    app.show().unwrap();
+    settle(&app);
+    app
 }
 
 #[test]
-fn smart_downloads_keeps_short_content_compact_at_phone_and_tv_sizes() {
+fn coming_next_offers_what_helps_and_shows_open_one_at_a_time() {
     if !crate::isolation::run(concat!(
         module_path!(),
-        "::smart_downloads_keeps_short_content_compact_at_phone_and_tv_sizes"
+        "::coming_next_offers_what_helps_and_shows_open_one_at_a_time"
     )) {
         return;
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
-    let app = nova::AppWindow::new().unwrap();
-    app.global::<nova::Anim>().set_enabled(false);
-    app.set_show_home(false);
-    app.set_show_downloads(true);
-    let offline = app.global::<nova::OfflineBridge>();
-    offline.set_storage_summary(
-        "Automatic storage: 0.00 / 5 GiB · Reserved: 0.00 GiB · Manually kept: 0.00 GiB".into(),
-    );
-    offline.set_profiles(
-        Rc::new(VecModel::from(vec![nova_ui_shared::OfflineDeviceProfile {
-            id: "default".into(),
-            name: "Default".into(),
-            enabled: false,
-        }]))
-        .into(),
-    );
-    offline.set_opened(true);
-    app.window().set_size(slint::LogicalSize::new(390., 1080.));
-    app.show().unwrap();
-    settle(&app);
-    let item = |id: &str| {
-        ElementHandle::find_by_element_id(&app, &format!("SmartDownloads::{id}"))
-            .next()
-            .unwrap_or_else(|| panic!("missing {id}"))
-    };
-    // Keep the handles across resizes so short landscape viewports can still
-    // measure rows below the clip without requiring them to be visible.
-    let intro = item("introduction");
-    let storage = item("storage");
-    let device =
-        ElementHandle::find_by_accessible_label(&app, "Enable this profile on this device")
-            .next()
-            .unwrap();
-    let profile_heading = item("profile_heading");
-    let profile =
-        ElementHandle::find_by_accessible_label(&app, "Default · Disabled on this device")
-            .next()
-            .unwrap();
-    let empty = item("empty_notice");
-    let mut phone_content_bottom: Option<f32> = None;
-    for (width, height, tv) in [
-        (360., 800., false),
-        (390., 800., false),
-        (390., 1080., false),
-        (800., 390., false),
-        (1280., 1080., false),
-        (1920., 1080., true),
-    ] {
-        app.global::<nova::InterfaceStyle>().set_tv(tv);
-        app.window()
-            .set_size(slint::LogicalSize::new(width, height));
-        settle(&app);
-        for (above, below) in [
-            (&intro, &storage),
-            (&storage, &device),
-            (&profile_heading, &profile),
-            (&profile, &empty),
-        ] {
-            let gap =
-                below.absolute_position().y - above.absolute_position().y - above.size().height;
-            assert!(
-                (gap - 12.).abs() < 0.5,
-                "rows retain their 12px gap at {width}x{height}, tv={tv}: {gap}"
+    for width in [390., 1440.] {
+        let app = open_with_shows(false, width, 1000.);
+        let offline = app.global::<nova::OfflineBridge>();
+        let picked = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = picked.clone();
+        offline.on_next_action(move |rule, job, action| {
+            seen.borrow_mut()
+                .push((rule.to_string(), job.to_string(), action))
+        });
+        for heading in ["Downloading now", "Next in line"] {
+            assert_eq!(
+                ElementHandle::find_by_accessible_label(&app, heading).count(),
+                1,
+                "{heading} once at {width}"
             );
         }
-        assert!(
-            intro.size().height < if tv { 90. } else { 80. },
-            "wrapped supporting text keeps its natural height at {width}x{height}"
+        assert!(!shows(&app, "Not out yet"));
+        click(&app, "Pause");
+        click(&app, "Choose");
+        assert_eq!(
+            &*picked.borrow(),
+            &[
+                ("one".into(), "job".into(), 1),
+                ("two".into(), "".into(), 3)
+            ]
         );
-        if width == 390. {
-            let bottom = empty.absolute_position().y + empty.size().height;
-            if let Some(previous) = phone_content_bottom {
-                assert!(
-                    (bottom - previous).abs() < 0.5,
-                    "a taller phone must not stretch the short content: {previous} -> {bottom}"
-                );
-            }
-            phone_content_bottom = Some(bottom);
-        }
+        click(&app, "Shows, 2 titles");
+        assert!(!shows(&app, "Downloading now"));
+        assert!(!shows(&app, "Keep next"), "options start closed");
+        click(&app, "Options for Halt");
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&app, "Include specials")
+                .filter(|item| item.size().width < 100.)
+                .count(),
+            1,
+            "only the opened show has its options at {width}"
+        );
+        click(&app, "Options for The Observatory");
+        assert_eq!(
+            ElementHandle::find_by_accessible_label(&app, "Include specials")
+                .filter(|item| item.size().width < 100.)
+                .count(),
+            1
+        );
+        click(&app, "This device");
+        assert!(shows(&app, "Only while charging"));
+        // Switched off, the first view says so and offers the switch.
+        offline.set_device_enabled(false);
+        click(&app, "Coming next, 3 titles");
+        let turned = Rc::new(Cell::new(0));
+        let seen = turned.clone();
+        offline.on_device_toggle(move || seen.set(seen.get() + 1));
+        click(&app, "Turn on");
+        assert_eq!(turned.get(), 1);
     }
+}
+
+#[test]
+fn a_remote_reaches_every_view_and_a_rule_opened_from_downloads() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::a_remote_reaches_every_view_and_a_rule_opened_from_downloads"
+    )) {
+        return;
+    }
+    use slint::platform::Key;
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let app = open_with_shows(true, 1280., 720.);
+    let offline = app.global::<nova::OfflineBridge>();
+    let picked = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = picked.clone();
+    offline
+        .on_next_action(move |rule, _, action| seen.borrow_mut().push((rule.to_string(), action)));
+    let actions = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let seen = actions.clone();
+    offline.on_action(move |rule, action| seen.borrow_mut().push((rule.to_string(), action)));
+    let budgets = Rc::new(Cell::new(0));
+    let seen = budgets.clone();
+    offline.on_budget(move |by| seen.set(seen.get() + by));
+    // The views, then the list below them; a row without an action is quiet.
+    key(&app, Key::DownArrow);
+    key(&app, Key::Return);
+    key(&app, Key::DownArrow);
+    key(&app, Key::Return);
+    key(&app, Key::DownArrow);
+    key(&app, Key::Return);
+    assert_eq!(&*picked.borrow(), &[("one".into(), 1), ("two".into(), 3)]);
+    for _ in 0..3 {
+        key(&app, Key::UpArrow);
+    }
+    key(&app, Key::RightArrow);
+    key(&app, Key::DownArrow);
+    key(&app, Key::DownArrow);
+    key(&app, Key::RightArrow);
+    key(&app, Key::Return);
+    assert_eq!(&*actions.borrow(), &[("two".into(), 2)]);
+    key(&app, Key::UpArrow);
+    key(&app, Key::UpArrow);
+    key(&app, Key::RightArrow);
+    key(&app, Key::DownArrow);
+    key(&app, Key::DownArrow);
+    key(&app, Key::RightArrow);
+    key(&app, Key::Return);
+    assert_eq!(budgets.get(), 1);
+    // A Downloads card's pill opens its rule.
+    let weak = app.as_weak();
+    offline.on_closed(move || {
+        let app = weak.upgrade().unwrap();
+        app.global::<nova::OfflineBridge>().set_opened(false);
+    });
+    key(&app, Key::Back);
+    assert!(!offline.get_opened());
+    offline.set_reveal_policy("two".into());
+    offline.set_opened(true);
+    settle(&app);
+    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
+    settle(&app);
+    assert_eq!(offline.get_reveal_policy(), "");
+    key(&app, Key::Return);
+    assert_eq!(actions.borrow().last(), Some(&("two".into(), 0)));
 }

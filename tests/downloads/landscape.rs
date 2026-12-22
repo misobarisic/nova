@@ -12,7 +12,6 @@ fn element(app: &nova::AppWindow, id: &str) -> ElementHandle {
     ElementHandle::find_by_element_id(app, id).next().expect(id)
 }
 fn fill(app: &nova::AppWindow) {
-    app.set_downloads_page_summary("20 downloads · 20 series".into());
     app.set_downloads_page_counts(Rc::new(VecModel::from(vec![20, 20, 0, 0])).into());
     app.set_downloads_page_groups(
         Rc::new(VecModel::from(
@@ -117,16 +116,13 @@ fn landscape_scroll_pins_search_and_filters_and_shields_safe_top() {
         nova_ui::apply_theme(&app, true_black);
         scroll(&app, 20000.0);
         let title = element(&app, "PageHeader::title_text");
-        let summary = element(&app, "PageHeader::description");
         let card = ElementHandle::find_by_element_type_name(&app, "DownloadSeriesCard")
             .next()
             .unwrap();
         let title_y = title.absolute_position().y;
-        let summary_y = summary.absolute_position().y;
         let card_y = card.absolute_position().y;
         drag(&app);
         assert!(title.absolute_position().y < title_y - 100.0);
-        assert!(summary.absolute_position().y < summary_y - 100.0);
         assert!(card.absolute_position().y < card_y - 100.0);
         let panel = element(&app, "DownloadsPage::sticky_controls");
         let page = ElementHandle::find_by_element_type_name(&app, "DownloadsPage")

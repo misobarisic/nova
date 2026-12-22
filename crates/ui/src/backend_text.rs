@@ -569,6 +569,16 @@ pub fn tr(english: &str) -> &str {
         "Waiting for charging" => "Čeka se punjenje",
         "Automatic storage allowance reached" => "Dosegnuto je ograničenje automatske pohrane",
         "Preserving free storage reserve" => "Čuva se rezerva slobodnog prostora",
+        "Starts soon" => "Uskoro počinje",
+        "Needs a source" => "Treba izvor",
+        "You removed it" => "Uklonili ste je",
+        "Off on this device" => "Isključeno na ovom uređaju",
+        "Queues new episodes of shows you follow" => "Preuzima nove epizode serija koje pratite",
+        "Everything is ready" => "Sve je spremno",
+        "No new episode has a date yet" => "Nijedna nova epizoda još nema datum",
+        "The space is used up. New episodes wait until you make room." => {
+            "Prostor je popunjen. Nove epizode čekaju dok ne oslobodite mjesto."
+        }
         "Execution disabled on this device" => "Izvršavanje je isključeno na ovom uređaju",
         "Size unknown — choose Download manually" => {
             "Veličina nije poznata — odaberite ručno preuzimanje"
@@ -602,18 +612,12 @@ pub fn tr(english: &str) -> &str {
             "Izvanmrežne postavke nisu spremljene — pokušajte ponovno"
         }
         "Use this source for smart downloads" => "Koristi ovaj izvor za pametna preuzimanja",
-        "Automatic storage" => "Automatska pohrana",
-        "Reserved" => "Rezervirano",
-        "Manually kept" => "Ručno zadržano",
         "ready" => "spremno",
-        "downloading" => "preuzima se",
         "Source lookup failed — retry later" => {
             "Pretraživanje izvora nije uspjelo — pokušajte kasnije"
         }
         "Offline settings unavailable" => "Izvanmrežne postavke nisu dostupne",
-        "Over allowance" => "Prekoračenje ograničenja",
         "Profiles enabled on this device" => "Profili uključeni na ovom uređaju",
-        "Enabled on this device" => "Uključeno na ovom uređaju",
         "Disabled on this device" => "Isključeno na ovom uređaju",
 
         "Queue item is unavailable on this device. Sync, then retry or choose a source on the TV." => {
@@ -3321,20 +3325,54 @@ pub fn downloads_item_count(count: usize, episodes: bool) -> String {
     format!("{count} {noun}")
 }
 
-pub fn downloads_summary(files: usize, series: usize, bytes: &str) -> String {
-    let downloads = if croatian() {
-        plural(files as u64, "preuzimanje", "preuzimanja", "preuzimanja")
-    } else if files == 1 {
+fn downloads_noun(count: usize) -> &'static str {
+    if croatian() {
+        plural(count as u64, "preuzimanje", "preuzimanja", "preuzimanja")
+    } else if count == 1 {
         "download"
     } else {
         "downloads"
-    };
-    let shows = if croatian() {
-        plural(series as u64, "serija", "serije", "serija")
+    }
+}
+
+/// The line under the size of everything stored.
+pub fn downloads_on_device(count: usize) -> String {
+    let noun = downloads_noun(count);
+    if croatian() {
+        format!("{count} {noun} na ovom uređaju")
     } else {
-        "series"
-    };
-    format!("{files} {downloads} · {series} {shows} · {bytes}")
+        format!("in {count} {noun} on this device")
+    }
+}
+
+pub fn downloads_watched_note(size: &str) -> String {
+    if croatian() {
+        format!("Brisanjem se oslobađa {size}")
+    } else {
+        format!("Deleting these frees {size}")
+    }
+}
+
+pub fn downloads_delete_watched_question(count: usize) -> String {
+    let noun = downloads_noun(count);
+    if croatian() {
+        let watched = plural(count as u64, "pogledano", "pogledana", "pogledanih");
+        format!("Izbrisati {count} {watched} {noun}?")
+    } else {
+        format!("Delete {count} watched {noun}?")
+    }
+}
+
+pub fn downloads_delete_watched_detail(size: &str) -> String {
+    if croatian() {
+        format!(
+            "Na ovom uređaju oslobađa se {size}. Povijest gledanja ostaje, a epizode možete ponovno preuzeti."
+        )
+    } else {
+        format!(
+            "This frees {size} on this device. Your watch history stays, and you can download them again."
+        )
+    }
 }
 
 /// Compact release-planner range, avoiding repeated months and years.
@@ -4608,34 +4646,172 @@ pub fn sleep_timer_status(mode: u8, seconds: u32, episodes: u8) -> String {
 }
 
 /// Device accounting uses GiB consistently; reservations remain visibly separate.
-pub fn smart_offline_storage(used: u64, reserved: u64, manual: u64, budget: u64) -> String {
-    let gib = 1024.0 * 1024.0 * 1024.0;
-    let mut label = format!(
-        "{}: {:.2} / {:.0} GiB · {}: {:.2} GiB · {}: {:.2} GiB",
-        tr("Automatic storage"),
-        used as f64 / gib,
-        budget as f64 / gib,
-        tr("Reserved"),
-        reserved as f64 / gib,
-        tr("Manually kept"),
-        manual as f64 / gib
-    );
-    if used > budget {
-        label.push_str(&format!(
-            " · {}: {:.2} GiB",
-            tr("Over allowance"),
-            (used - budget) as f64 / gib
+fn gib(bytes: u64) -> String {
+    let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    if bytes == 0 {
+        "0".into()
+    } else if gib >= 10.0 {
+        format!("{gib:.0}")
+    } else {
+        format!("{:.1}", gib.max(0.1))
+    }
+}
+
+/// The smart downloads' space as a figure, with the rest of its line apart.
+pub fn smart_used(bytes: u64) -> String {
+    gib(bytes)
+}
+pub fn smart_used_of(allowance: u64) -> String {
+    let gib = (allowance as f64 / (1024.0 * 1024.0 * 1024.0)).round();
+    format!("{} {gib:.0} GiB", if croatian() { "od" } else { "of" })
+}
+
+/// What is reserved, which shows are on and how many wait for a source.
+pub fn smart_overview(reserved: u64, on: usize, sourceless: usize, full: bool) -> String {
+    let mut parts = Vec::new();
+    if reserved > 0 {
+        parts.push(if croatian() {
+            format!(
+                "Još {} GiB čuva se za preuzimanja koja nisu gotova.",
+                gib(reserved)
+            )
+        } else {
+            format!(
+                "{} GiB more is reserved for downloads that are not finished.",
+                gib(reserved)
+            )
+        });
+    }
+    if full {
+        parts.push(tr("The space is used up. New episodes wait until you make room.").into());
+    }
+    let shows = if croatian() {
+        format!(
+            "{on} {}",
+            plural(
+                on as u64,
+                "serija je uključena",
+                "serije su uključene",
+                "serija je uključeno"
+            )
+        )
+    } else if on == 1 {
+        "1 show is on".into()
+    } else {
+        format!("{on} shows are on")
+    };
+    parts.push(if sourceless == 0 {
+        format!("{shows}.")
+    } else {
+        format!("{shows}, {}.", smart_sourceless(sourceless, false))
+    });
+    parts.join(" ")
+}
+
+fn smart_sourceless(count: usize, shows: bool) -> String {
+    if croatian() {
+        let noun = if shows {
+            format!(" {}", plural(count as u64, "seriji", "serije", "serija"))
+        } else {
+            String::new()
+        };
+        format!(
+            "{count}{noun} {}",
+            plural(count as u64, "treba izvor", "trebaju izvor", "treba izvor")
+        )
+    } else {
+        format!(
+            "{count}{} {} a source",
+            match (shows, count) {
+                (false, _) => "",
+                (true, 1) => " show",
+                (true, _) => " shows",
+            },
+            if count == 1 { "needs" } else { "need" }
+        )
+    }
+}
+
+/// The Downloads page's line about smart downloads.
+pub fn smart_next_line(next: Option<&str>, sourceless: usize) -> String {
+    let mut parts = Vec::new();
+    if let Some(next) = next {
+        parts.push(format!(
+            "{}: {next}",
+            if croatian() { "Sljedeće" } else { "Next" }
         ));
     }
-    label
+    if sourceless > 0 {
+        parts.push(smart_sourceless(sourceless, true));
+    }
+    if parts.is_empty() {
+        tr("Everything is ready").into()
+    } else {
+        parts.join(" · ")
+    }
 }
-pub fn smart_offline_status(ready: usize, active: usize, message: &str) -> String {
-    format!(
-        "{ready} {} · {active} {} · {}",
-        tr("ready"),
-        tr("downloading"),
-        tr(message)
-    )
+
+/// When an episode of "Coming next" starts.
+pub fn smart_next_after(episode: &str) -> String {
+    if croatian() {
+        format!("Počinje kad {episode} bude gotova")
+    } else {
+        format!("Starts when {episode} is done")
+    }
+}
+pub fn smart_next_when_watched(episode: &str) -> String {
+    if croatian() {
+        format!("Nakon što pogledate {episode}")
+    } else {
+        format!("After you watch {episode}")
+    }
+}
+pub fn smart_next_out(day: &str) -> String {
+    if croatian() {
+        format!("Izlazi: {day}")
+    } else {
+        format!("Out {day}")
+    }
+}
+
+/// A show's own line about its next episode. `group` as in "Coming next".
+pub fn smart_rule_next(group: i32, episode: &str, detail: &str) -> String {
+    match (group, croatian()) {
+        (2, true) => format!("{episode} dolazi kad pogledate jednu"),
+        (2, false) => format!("{episode} comes when you finish one"),
+        _ => format!("{episode}: {}", lower_first(detail)),
+    }
+}
+
+/// What a show keeps and what is there.
+pub fn smart_rule_status(keep: u8, ready: usize, active: usize) -> String {
+    let mut parts = Vec::new();
+    if croatian() {
+        if ready > 0 {
+            parts.push(format!(
+                "{ready} {}",
+                plural(ready as u64, "spremna", "spremne", "spremno")
+            ));
+        }
+        if active > 0 {
+            parts.push(format!("{active} u preuzimanju"));
+        }
+        if parts.is_empty() {
+            parts.push("još ništa spremno".into());
+        }
+        format!("Čuvaj sljedećih {keep} · {}", parts.join(", "))
+    } else {
+        if ready > 0 {
+            parts.push(format!("{ready} ready"));
+        }
+        if active > 0 {
+            parts.push(format!("{active} downloading"));
+        }
+        if parts.is_empty() {
+            parts.push("nothing ready yet".into());
+        }
+        format!("Keep next {keep} · {}", parts.join(", "))
+    }
 }
 
 pub fn release_export_preview(
@@ -5288,11 +5464,19 @@ pub fn review_intro(year: i64, running: bool, summary: String, since: Option<Str
 }
 
 fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    chars
-        .next()
-        .map(|first| first.to_lowercase().chain(chars).collect())
-        .unwrap_or_default()
+    let mut rest = text.chars();
+    match rest.next() {
+        // Abbreviations such as P2P keep their capitals.
+        Some(first)
+            if !text
+                .chars()
+                .nth(1)
+                .is_some_and(|c| c.is_ascii_digit() || c.is_uppercase()) =>
+        {
+            first.to_lowercase().chain(rest).collect()
+        }
+        _ => text.into(),
+    }
 }
 
 pub fn review_grid_label(year: i64) -> String {
@@ -5383,6 +5567,49 @@ mod stats_tests {
             assert_eq!(
                 stats_genres_note(3, 5),
                 "Vrijeme naslova s tim žanrom. Naslov se može brojati u više njih. Žanrovi su poznati za 3 od 5 naslova."
+            );
+        });
+    }
+
+    #[test]
+    fn storage_and_coming_next_sentences_agree_in_both_languages() {
+        const G: u64 = 1024 * 1024 * 1024;
+        with_thread_language(Language::English, || {
+            assert_eq!(smart_used(0), "0");
+            assert_eq!(smart_used(4 * G + G / 10), "4.1");
+            assert_eq!(smart_used_of(5 * G), "of 5 GiB");
+            assert_eq!(smart_overview(0, 1, 0, false), "1 show is on.");
+            assert_eq!(
+                smart_overview(G, 4, 1, false),
+                "1.0 GiB more is reserved for downloads that are not finished. 4 shows are on, 1 needs a source."
+            );
+            assert_eq!(
+                smart_next_line(Some("Slow Horses S4 E6"), 2),
+                "Next: Slow Horses S4 E6 · 2 shows need a source"
+            );
+            assert_eq!(
+                smart_rule_next(1, "S1 E3", "Starts when S1 E2 is done"),
+                "S1 E3: starts when S1 E2 is done"
+            );
+            assert_eq!(downloads_on_device(1), "in 1 download on this device");
+            assert_eq!(
+                downloads_delete_watched_question(4),
+                "Delete 4 watched downloads?"
+            );
+        });
+        with_thread_language(Language::Croatian, || {
+            assert_eq!(
+                smart_overview(0, 3, 2, false),
+                "3 serije su uključene, 2 trebaju izvor."
+            );
+            assert_eq!(smart_next_line(None, 5), "5 serija treba izvor");
+            assert_eq!(
+                downloads_delete_watched_question(3),
+                "Izbrisati 3 pogledana preuzimanja?"
+            );
+            assert_eq!(
+                smart_rule_status(2, 1, 1),
+                "Čuvaj sljedećih 2 · 1 spremna, 1 u preuzimanju"
             );
         });
     }

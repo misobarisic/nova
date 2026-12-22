@@ -5,6 +5,8 @@ use crate::download::{DownloadPhase, format_bytes};
 use crate::{DownloadEpisode, DownloadGroup};
 use std::collections::BTreeMap;
 
+pub(super) mod usage;
+
 /// Remember the inputs that produced the retained page models. Artwork has
 /// its own direct deliveries and retry scheduler, independent of this cache.
 #[derive(Default)]
@@ -21,6 +23,10 @@ pub(super) struct RefreshState {
         Arc<Result<profile_policy::TitlePolicySnapshot, String>>,
     )>,
     streams: Option<StreamSignature>,
+    storage: usage::Storage,
+    /// Watched downloads in view, and those the open question names.
+    watched: Vec<String>,
+    confirmed: Vec<String>,
     #[cfg(test)]
     projections: usize,
     #[cfg(test)]
@@ -597,7 +603,15 @@ impl Bridge {
                         && last.collapsed == state.downloads_page_collapsed
                 })
             {
+                if state
+                    .downloads_page_refresh
+                    .storage
+                    .advance(&snapshot.transfers)
+                {
+                    state.downloads_page_refresh.storage.show(&app);
+                }
                 drop(state);
+                super::smart_offline::advance_coming_next(&app, &snapshot.transfers);
                 if !self.update_visible_transfer_progress(
                     &app,
                     &snapshot.transfers,
@@ -662,6 +676,7 @@ impl Bridge {
             ));
             policy
         });
+        self.show_coming_next(&app, &jobs);
         let jobs = jobs
             .iter()
             .filter(|job| {
@@ -770,8 +785,11 @@ impl Bridge {
             (artwork, artwork_identity)
         };
         let mut counts = vec![0i32; 4];
-        let mut bytes = 0u64;
-        let mut series = HashSet::new();
+        let mut watched = Vec::new();
+        let mut storage = usage::Storage::new(jobs.iter().copied());
+        let running: Vec<_> = latest.values().cloned().collect();
+        storage.advance(&running);
+        storage.set_free(self.downloads.available_bytes());
         let mut groups: BTreeMap<String, Vec<&DownloadJob>> = BTreeMap::new();
         let mut transfers = Vec::new();
         let mut transfer_rows = HashMap::new();
@@ -846,9 +864,8 @@ impl Bridge {
                 1 => 2,
                 _ => 3,
             }] += 1;
-            bytes = bytes.saturating_add(job.total_bytes.unwrap_or(job.bytes_downloaded));
-            if episodic_media_type(&job.media_type) {
-                series.insert((job.media_type.clone(), job.media_id.clone()));
+            if matches && view == 2 {
+                watched.push(job.clone());
             }
             if !matches
                 || (filter != 0
@@ -1059,9 +1076,10 @@ impl Bridge {
             .unwrap()
             .downloads_page_refresh
             .transfer_rows = transfer_rows;
-        app.set_downloads_page_summary(
-            text::downloads_summary(counts[0] as usize, series.len(), &format_bytes(bytes)).into(),
-        );
+        super::smart_offline::advance_coming_next(&app, &running);
+        storage.show(&app);
+        self.shared.lock().unwrap().downloads_page_refresh.storage = storage;
+        self.show_watched_size(&app, watched);
         app.set_downloads_page_counts(Rc::new(VecModel::from(counts)).into());
         app.set_downloads_page_groups(update_group_model(
             &app.get_downloads_page_groups(),
@@ -1869,14 +1887,14 @@ mod tests {
                 "Season",
                 "2 episodes",
                 "1 file",
-                "7 downloads · 2 series ·",
+                "in 7 downloads on this device",
             ),
             (
                 Language::Croatian,
                 "Sezona",
                 "2 epizode",
                 "1 datoteka",
-                "7 preuzimanja · 2 serije ·",
+                "7 preuzimanja na ovom uređaju",
             ),
         ] {
             bridge.shared.lock().unwrap().cache_settings.language = language;
@@ -1920,7 +1938,11 @@ mod tests {
                     unknown.episodes.row_data(0).unwrap().title,
                     "anime-unknown-fallback.mkv"
                 );
-                assert!(app.get_downloads_page_summary().starts_with(summary));
+                assert_eq!(
+                    app.global::<nova_ui_shared::DownloadsStorageBridge>()
+                        .get_detail(),
+                    summary
+                );
                 let expected: HashSet<_> = [
                     "anime-s1",
                     "anime-s1-b",
@@ -2022,7 +2044,7 @@ mod tests {
         .unwrap();
         let downloads = DownloadCoordinator::new(root.join("downloads"));
         let app = AppWindow::new().unwrap();
-        app.window().set_size(slint::PhysicalSize::new(390, 1000));
+        app.window().set_size(slint::PhysicalSize::new(390, 1400));
         app.show().unwrap();
         let player = crate::player::Player::setup(&app);
         #[cfg(feature = "desktop")]

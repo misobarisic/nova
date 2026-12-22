@@ -5,6 +5,9 @@ use crate::download::offline::{DevicePolicy, Environment, GIB, Ledger, Owner, Pa
 use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 
+mod coming_next;
+pub(super) use coming_next::advance_coming_next;
+
 pub(super) const KEY: &str = "offline_policies:v1";
 pub(super) const DOMAIN: &str = "offline_policies";
 pub(super) const DEVICE_KEY: &str = "smart_downloads:device:v1";
@@ -801,6 +804,7 @@ impl Bridge {
         let b = self.clone();
         global.on_open_requested(move || {
             if b.request_offline_management() {
+                coming_next::forget_posters();
                 b.open_smart_offline_page();
             }
         });
@@ -841,6 +845,8 @@ impl Bridge {
         });
         let b = self.clone();
         global.on_action(move |key, action| b.offline_action(&key, action));
+        let b = self.clone();
+        global.on_next_action(move |rule, job, action| b.smart_next_action(&rule, &job, action));
         self.refresh_smart_offline();
         #[cfg(not(target_os = "android"))]
         configure_environment_monitor(&read_device().unwrap_or_default());
@@ -1089,6 +1095,7 @@ impl Bridge {
             .playback
             .as_ref()
             .and_then(|p| p.intro_download.as_ref().map(|job| job.id.clone()));
+        let owner = profiles::ProfileStore::capture();
         std::thread::spawn(move || {
             struct Done;
             impl Drop for Done {
@@ -1101,6 +1108,7 @@ impl Bridge {
             {
                 tracing::warn!(%error,"offline reconciliation deferred");
             }
+            coming_next::read_plans(&owner);
             let _ = profiles::invoke_account(move || b.refresh_smart_offline_after_reconcile());
         });
     }
@@ -1187,7 +1195,6 @@ impl Bridge {
         #[cfg(not(target_os = "android"))]
         configure_environment_monitor(&device);
         let jobs = self.downloads.jobs();
-        let ledger = Ledger::from_jobs(&jobs);
         global.set_profiles(
             Rc::new(VecModel::from(
                 profiles::list()
@@ -1205,70 +1212,13 @@ impl Bridge {
         global.set_device_enabled(device.enabled_profiles.contains(owner.id()));
         global.set_charging_only(device.charging_only);
         global.set_budget_gib((device.allowance_bytes / GIB).min(i32::MAX as u64) as i32);
-        global.set_storage_summary(
-            text::smart_offline_storage(
-                ledger.automatic_bytes,
-                ledger.outstanding,
-                ledger.manual_bytes,
-                device.allowance_bytes,
-            )
-            .into(),
-        );
         self.apply_detail_policy(&global, &policies);
-        let rows = policies
-            .into_iter()
-            .map(|(key, p)| {
-                let own = Owner {
-                    profile: owner.id().into(),
-                    policy: key.clone(),
-                };
-                let matching: Vec<_> = jobs
-                    .iter()
-                    .filter(|j| j.media_type == p.media_type && j.media_id == p.title_id)
-                    .collect();
-                let ready = matching
-                    .iter()
-                    .filter(|j| {
-                        j.phase == crate::download::DownloadPhase::Completed
-                            && j.artifact_path.as_ref().is_some_and(|p| p.is_file())
-                    })
-                    .count();
-                let active = matching
-                    .iter()
-                    .filter(|j| {
-                        matches!(
-                            j.phase,
-                            crate::download::DownloadPhase::Downloading
-                                | crate::download::DownloadPhase::Resolving
-                        )
-                    })
-                    .count();
-                let message = NOTICES
-                    .lock()
-                    .unwrap()
-                    .get(&serde_json::to_string(&own).unwrap())
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        if !device.enabled_profiles.contains(owner.id()) {
-                            "Execution disabled on this device".into()
-                        } else if p.preference.is_none() {
-                            "Choose a source for smart downloads".into()
-                        } else {
-                            "Pending background opportunity".into()
-                        }
-                    });
-                nova_ui_shared::SmartOfflineRow {
-                    id: key.into(),
-                    title: p.title.into(),
-                    enabled: p.enabled,
-                    keep_count: i32::from(p.keep_count),
-                    include_specials: p.include_specials,
-                    cleanup: p.cleanup_watched,
-                    source_ready: p.preference.is_some(),
-                    status: text::smart_offline_status(ready, active, &message).into(),
-                }
-            })
-            .collect::<Vec<_>>();
+        // Read before the rows change: the model below moves the focused index.
+        let old_key = global.get_focused_policy();
+        let rules = self.set_smart_rules(&owner, &policies, &device);
+        self.show_coming_next(&app, &jobs);
+        self.load_smart_posters(&rules);
+        let rows: Vec<_> = global.get_rows().iter().collect();
         let summary: Vec<_> = rows
             .iter()
             .map(|row| (row.id.to_string(), row.enabled, row.keep_count))
@@ -1284,32 +1234,11 @@ impl Bridge {
             let b = self.clone();
             let _ = profiles::invoke_account(move || b.refresh_downloads_page());
         }
-        let old_key = global.get_focused_policy();
         let next = rows
             .iter()
             .position(|row| row.id == old_key)
             .map(|i| i as i32)
             .unwrap_or_else(|| global.get_focused_index().min(rows.len() as i32 - 1));
-        let model = global.get_rows();
-        if model.row_count() == rows.len()
-            && model.iter().zip(&rows).all(|(old, row)| old.id == row.id)
-        {
-            for (index, row) in rows.into_iter().enumerate() {
-                let old = model.row_data(index).unwrap();
-                if old.title != row.title
-                    || old.status != row.status
-                    || old.enabled != row.enabled
-                    || old.keep_count != row.keep_count
-                    || old.cleanup != row.cleanup
-                    || old.include_specials != row.include_specials
-                    || old.source_ready != row.source_ready
-                {
-                    model.set_row_data(index, row);
-                }
-            }
-        } else {
-            global.set_rows(Rc::new(VecModel::from(rows)).into());
-        }
         global.set_focused_index(next);
         if next >= 0
             && let Some(row) = global.get_rows().row_data(next as usize)
