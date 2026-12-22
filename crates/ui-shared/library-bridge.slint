@@ -69,4 +69,26 @@ export global LibraryBridge {
     callback library_status_action(int, int);
     callback library_status_code(int) -> int;
     callback library_visible_range(int, int);
+    // Select mode (Rust, library_select.rs): marks for the grid and the two
+    // swipe pages, in the order of their cards.
+    in-out property <bool> selecting;
+    in-out property <int> selected_count;
+    in-out property <int> selected_hidden;
+    in-out property <bool> can_select_all;
+    in-out property <[bool]> selected_flags;
+    in-out property <[bool]> selected_prev;
+    in-out property <[bool]> selected_next;
+    callback select_toggle(int);
+    callback select_range(int);
+    callback select_all();
+    callback select_stop();
+    callback selection_status(int);
+    callback selection_watched();
+    callback selection_remove();
+    // The category sheet for the selection: on every title, or only on some.
+    in-out property <[bool]> selection_category_flags;
+    in-out property <[bool]> selection_category_mixed;
+    callback selection_categories_open();
+    callback selection_category_toggled(string);
+    callback selection_categories_apply();
 }

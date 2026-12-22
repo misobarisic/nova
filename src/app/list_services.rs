@@ -1917,9 +1917,10 @@ fn same_control(a: &Command, b: &Command) -> bool {
 /// Titles removed from the Nova library, waiting to be taken off each
 /// service's plan-to-watch list. They also stop whole-library mode from
 /// importing the title straight back. Dropped once the title is back in the
-/// library (or the oldest beyond 500).
+/// library (or the oldest beyond the limit, which leaves room for removing a
+/// large selection at once).
 const REMOVED_KEY: &str = "list_services:removed:v1";
-const MAX_REMOVED: usize = 500;
+const MAX_REMOVED: usize = 5000;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct RemovedTitle {
     type_: String,

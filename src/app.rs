@@ -790,6 +790,7 @@ mod intro_skip;
 pub(crate) mod last_exit;
 mod last_stream;
 mod library;
+mod library_select;
 #[cfg(any(target_os = "android", test))]
 pub(crate) mod lifecycle;
 #[cfg(all(feature = "desktop", any(target_os = "linux", target_os = "windows")))]

@@ -3,7 +3,8 @@ import { LibraryBridge } from "@NovaUiShared";
 
 export component LibraryModule inherits Window {
     private property <bool> card_menu_open: page.card_menu_open;
-    init => { LibraryBridge.card_menu_open = false; }
+    // A selection does not outlive its page.
+    init => { LibraryBridge.card_menu_open = false; LibraryBridge.select_stop(); }
     changed card_menu_open => { LibraryBridge.card_menu_open = root.card_menu_open; }
     public function focus_shell() { page.focus_shell(); }
     default-font-family: "Roboto";
@@ -70,5 +71,24 @@ export component LibraryModule inherits Window {
         library_status_action(arg0, arg1) => { if !LibraryBridge.view_loading { LibraryBridge.library_status_action(arg0, arg1); } }
         library_status_code(arg0) => { return LibraryBridge.library_status_code(arg0); }
         library_visible_range(arg0, arg1) => { LibraryBridge.library_visible_range(arg0, arg1); }
+        selecting: LibraryBridge.selecting;
+        selected_count: LibraryBridge.selected_count;
+        selected_hidden: LibraryBridge.selected_hidden;
+        can_select_all: LibraryBridge.can_select_all;
+        selected_flags: LibraryBridge.selected_flags;
+        selected_prev: LibraryBridge.selected_prev;
+        selected_next: LibraryBridge.selected_next;
+        select_toggle(arg0) => { if !LibraryBridge.view_loading { LibraryBridge.select_toggle(arg0); } }
+        select_range(arg0) => { if !LibraryBridge.view_loading { LibraryBridge.select_range(arg0); } }
+        select_all() => { if !LibraryBridge.view_loading { LibraryBridge.select_all(); } }
+        select_stop() => { LibraryBridge.select_stop(); }
+        selection_status(arg0) => { LibraryBridge.selection_status(arg0); }
+        selection_watched() => { LibraryBridge.selection_watched(); }
+        selection_remove() => { LibraryBridge.selection_remove(); }
+        selection_category_flags: LibraryBridge.selection_category_flags;
+        selection_category_mixed: LibraryBridge.selection_category_mixed;
+        selection_categories_open() => { LibraryBridge.selection_categories_open(); }
+        selection_category_toggled(arg0) => { LibraryBridge.selection_category_toggled(arg0); }
+        selection_categories_apply() => { LibraryBridge.selection_categories_apply(); }
     }
 }

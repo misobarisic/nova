@@ -3580,7 +3580,9 @@ export component AppWindow inherits Window {
         // Above the phone bottom navigation on root pages, and above the
         // offline pill when both show.
         // On TV it clears the remote legend plate (46px, 24px from the edge).
-        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px : InterfaceStyle.tv ? 84px : 20px)
+        y: root.height - self.height - root.ui-inset-bottom - (root.narrow_ui ? 80px
+                : root.library_page_mounted && LibraryBridge.selecting ? (InterfaceStyle.tv ? 124px : 90px)
+                : InterfaceStyle.tv ? 84px : 20px)
             - (offline_pill.shown ? offline_pill.height + 10px : 0px);
         animate y { duration: Anim.transition_fade; easing: ease-out; }
         message: root.undo_message;

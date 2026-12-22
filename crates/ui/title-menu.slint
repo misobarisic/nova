@@ -64,6 +64,8 @@ export component TitleMenu inherits Rectangle {
     // Categories tile, and the series-only reminder and progress rows.
     in property <bool> on-detail: false;
     in property <bool> categories-enabled: true;
+    // The Library grid: a first row that starts selecting several titles.
+    in property <bool> selectable: false;
     in property <bool> series: true;
     // Coordinates of the panel's top-right corner, local to this overlay.
     in property <length> anchor-right;
@@ -169,6 +171,11 @@ export component TitleMenu inherits Rectangle {
                         padding-left: 10px; padding-right: 10px; padding-top: 6px; padding-bottom: 6px; spacing: 2px;
                         Text { text: root.title; color: Theme.current.text_bright; font-size: 14px; font-weight: 600; overflow: elide; }
                         if root.summary != "": Text { text: root.summary; color: Theme.current.text_muted; font-size: 12px; overflow: elide; }
+                    }
+                    if root.page == 0 && root.selectable: MenuItem {
+                        live: root.shown; label: @tr("Select");
+                        icon: "M4 4h16v16H4zM8 12l3 3 5-6";
+                        activated => { root.dismiss("select"); }
                     }
                     if root.page == 0: HorizontalLayout {
                         spacing: 4px; padding-bottom: 4px;

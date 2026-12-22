@@ -45,6 +45,13 @@ evidence; stale or ambiguous alias links are ignored.
   timestamp, categories and status pin; progress-derived badges
   come back on their own. An open detail modal of that entry flips its
   bookmark off.
+- **Several titles**: Select in the card menu (or Space, Ctrl+click,
+  Shift+click for a range) marks titles; the selection stays while category,
+  filters or search change, and the header counts the titles not shown. Status,
+  Watched, Categories and Remove change all of them with one save and one undo.
+  Watched skips series without a cached episode list, or without a released
+  episode, and says how many. Undo leaves a title alone whose status or
+  categories changed again meanwhile.
 - **Order**: Recently added (newest first) by default, with Last watched,
   Title and Release year alternatives, chosen from the sort pill's menu (as in
   Nova Reader). Each sort has a natural direction (Title A→Z, the others newest

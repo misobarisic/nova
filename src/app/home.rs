@@ -2615,10 +2615,9 @@ impl Bridge {
                 let title = self.home_title_name(type_, id);
                 self.offer_undo(
                     text::undo_title_watched(&title, true),
-                    super::undo::UndoAction::TitleWatched {
-                        series_id: id.to_owned(),
+                    super::undo::UndoAction::TitlesWatched {
                         watched: true,
-                        marked,
+                        titles: vec![(id.to_owned(), marked)],
                     },
                 );
                 return;

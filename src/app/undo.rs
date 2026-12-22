@@ -1,5 +1,6 @@
 //! One pending undo for quick destructive actions: Library remove, Library
-//! mark (un)watched, Continue Watching remove, watch queue remove and scene
+//! mark (un)watched, status and categories of a Library selection, Continue
+//! Watching remove, watch queue remove and scene
 //! bookmark delete. The action applies at
 //! once and the undo bar (`appwindow.slint`, `undo_*`) offers a reversal for
 //! a few seconds. Work that cannot be reversed (download cleanup after a
@@ -14,12 +15,13 @@ use super::*;
 pub(super) enum UndoAction {
     /// Entries removed from the library, with their former positions.
     LibraryRemove { removed: Vec<(usize, LibraryEntry)> },
-    /// Every episode a whole-title mark touched; download cleanup covers
-    /// all of them, undo reverses only the changed ones.
-    TitleWatched {
-        series_id: String,
+    /// Status or category marks of one or more entries, before and after.
+    LibraryMarks { changes: Vec<LibraryMarksChange> },
+    /// Every episode a whole-title mark touched, by title id; download
+    /// cleanup covers all of them, undo reverses only the changed ones.
+    TitlesWatched {
         watched: bool,
-        marked: Vec<super::library::MarkedEpisode>,
+        titles: Vec<(String, Vec<super::library::MarkedEpisode>)>,
     },
     /// Continue Watching hide keys and their values before the dismissal.
     ContinueRemove { prior: Vec<(String, Option<u64>)> },
@@ -34,6 +36,37 @@ pub(super) enum UndoAction {
         index: usize,
         bookmark: super::bookmarks::Bookmark,
     },
+}
+
+/// What a status or category edit changes on a library entry.
+#[derive(Clone, PartialEq)]
+pub(super) struct LibraryMarks {
+    categories: Vec<String>,
+    watch_status: WatchStatus,
+    imported_tracking_status: Option<nova_tracking::ListStatus>,
+}
+
+impl LibraryMarks {
+    pub(super) fn of(entry: &LibraryEntry) -> Self {
+        Self {
+            categories: entry.categories.clone(),
+            watch_status: entry.watch_status,
+            imported_tracking_status: entry.imported_tracking_status,
+        }
+    }
+
+    fn put_back(self, entry: &mut LibraryEntry) {
+        entry.categories = self.categories;
+        entry.watch_status = self.watch_status;
+        entry.imported_tracking_status = self.imported_tracking_status;
+    }
+}
+
+pub(super) struct LibraryMarksChange {
+    pub(super) type_: String,
+    pub(super) id: String,
+    pub(super) before: LibraryMarks,
+    pub(super) after: LibraryMarks,
 }
 
 pub(super) struct PendingUndo {
@@ -77,16 +110,17 @@ impl Bridge {
         let pending = self.shared.lock().unwrap().pending_undo.take();
         if let Some(PendingUndo {
             action:
-                UndoAction::TitleWatched {
-                    series_id,
+                UndoAction::TitlesWatched {
                     watched: true,
-                    marked,
+                    titles,
                 },
             ..
         }) = pending
         {
-            let ids = marked.into_iter().map(|e| e.id).collect::<Vec<_>>();
-            self.auto_delete_watched_downloads(&series_id, &ids);
+            for (series_id, marked) in titles {
+                let ids = marked.into_iter().map(|e| e.id).collect::<Vec<_>>();
+                self.auto_delete_watched_downloads(&series_id, &ids);
+            }
         }
     }
 
@@ -109,11 +143,10 @@ impl Bridge {
         let Some(pending) = pending else { return };
         match pending.action {
             UndoAction::LibraryRemove { removed } => self.undo_library_remove(removed),
-            UndoAction::TitleWatched {
-                series_id,
-                watched,
-                marked,
-            } => self.undo_title_watched(&series_id, watched, marked),
+            UndoAction::LibraryMarks { changes } => self.undo_library_marks(changes),
+            UndoAction::TitlesWatched { watched, titles } => {
+                self.undo_titles_watched(watched, titles)
+            }
             UndoAction::ContinueRemove { prior } => self.undo_continue_remove(prior),
             UndoAction::QueueRemove { index, entry } => self.undo_queue_remove(index, entry),
             UndoAction::BookmarkRemove {
@@ -165,34 +198,63 @@ impl Bridge {
         self.apply_library_to_ui();
     }
 
-    fn undo_title_watched(
+    /// Put back the status and categories of every title the edit changed. A
+    /// title that was removed or edited again meanwhile (another device)
+    /// keeps its newer state.
+    fn undo_library_marks(&self, changes: Vec<LibraryMarksChange>) {
+        let Some(_reservation) = persistence::reserve(1) else {
+            return;
+        };
+        {
+            let mut state = self.shared.lock().unwrap();
+            let mut changes = changes
+                .into_iter()
+                .map(|change| ((change.type_, change.id), (change.before, change.after)))
+                .collect::<HashMap<_, _>>();
+            for entry in &mut state.entries {
+                if let Some((before, after)) =
+                    changes.remove(&(entry.type_.clone(), entry.id.clone()))
+                    && LibraryMarks::of(entry) == after
+                {
+                    before.put_back(entry);
+                }
+            }
+        }
+        self.persist_library();
+        self.apply_library_to_ui();
+        self.sync_modal_category_flags();
+        self.request_progress_projection();
+    }
+
+    fn undo_titles_watched(
         &self,
-        series_id: &str,
         watched: bool,
-        marked: Vec<super::library::MarkedEpisode>,
+        titles: Vec<(String, Vec<super::library::MarkedEpisode>)>,
     ) {
         let Some(_reservation) = persistence::reserve(1) else {
             return;
         };
         {
             let mut state = self.shared.lock().unwrap();
-            for episode in marked.iter().filter(|e| e.changed) {
-                let (episode_id, position) = (&episode.id, &episode.position);
-                Self::set_episode_watched_locked(
-                    &mut state.progress,
-                    series_id,
-                    episode_id,
-                    !watched,
-                );
-                // Unwatch resets the position; an episode that was mid-way
-                // before the mark gets its resume point back.
-                if watched
-                    && *position > 0.0
-                    && let Some(progress) = state
-                        .progress
-                        .get_mut(&progress_map_key(series_id, episode_id))
-                {
-                    progress.position_secs = *position;
+            for (series_id, marked) in &titles {
+                for episode in marked.iter().filter(|e| e.changed) {
+                    let (episode_id, position) = (&episode.id, &episode.position);
+                    Self::set_episode_watched_locked(
+                        &mut state.progress,
+                        series_id,
+                        episode_id,
+                        !watched,
+                    );
+                    // Unwatch resets the position; an episode that was mid-way
+                    // before the mark gets its resume point back.
+                    if watched
+                        && *position > 0.0
+                        && let Some(progress) = state
+                            .progress
+                            .get_mut(&progress_map_key(series_id, episode_id))
+                    {
+                        progress.position_secs = *position;
+                    }
                 }
             }
         }

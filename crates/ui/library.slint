@@ -26,6 +26,28 @@ import { LibraryFilterChip } from "filter-chip.slint";
 export { LibraryFilterChip }
 import { CategoryRow as CategoryTabs } from "@NovaUiBase/category-row.slint";
 import { LibraryTvCategories } from "library-categories.slint";
+import { SelectionBar, SelectionHeader } from "@NovaUiBase/selection-bar.slint";
+import { CategoryPickerPopup } from "categories.slint";
+
+// Whether a title is selected, on its poster's corner while selecting.
+component LibrarySelectMark inherits Rectangle {
+    in property <bool> selected;
+    width: InterfaceStyle.tv ? 40px : 28px;
+    height: self.width;
+    border-radius: self.width / 2;
+    border-width: 2px;
+    border-color: Theme.current.primary_button.mix(white, feedback.value);
+    feedback := FeedbackProgress { active: root.selected; motion: Anim.enabled && Anim.transitions; duration: Anim.transition_fade; }
+    background: Theme.current.primary_button.mix(#0c0b0999, feedback.value);
+    Path {
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        width: parent.width * 0.6; height: self.width;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M6 12.5l4 4 8-9";
+        stroke: Theme.current.on_accent; stroke-width: 3px; fill: transparent;
+        opacity: feedback.value;
+    }
+}
 
 // One Library card's face: poster, status, progress and caption. The grid
 // wraps it with touch, menus and focus; the neighbouring categories beside a
@@ -40,6 +62,9 @@ component LibraryCardFace inherits Rectangle {
     in property <string> filter-category;
     in property <bool> lifted;
     in property <bool> tv-focused;
+    // Select mode: a mark on the corner, and a ring once selected.
+    in property <bool> selecting;
+    in property <bool> selected;
     width: 100%;
     height: 100%;
     // Grid posters carry no card chrome (Cinema); list rows keep the card.
@@ -99,8 +124,19 @@ component LibraryCardFace inherits Rectangle {
             : root.card.status_key == "Completed" ? @tr("Done") : "";
         x: root.list_view ? 104px : 8px;
         y: root.list_view ? 10px : 8px;
-        // Nothing shares the poster's top edge: the pill may span it.
-        max-width-cap: root.list_view ? parent.width - 152px : parent.width - 16px;
+        // The pill may span the poster's top edge, up to the select mark.
+        max-width-cap: root.list_view ? parent.width - 152px
+            : parent.width - 16px - (root.selecting ? (InterfaceStyle.tv ? 48px : 36px) : 0px);
+    }
+    if root.selected: Rectangle {
+        x: library_poster.x; y: library_poster.y;
+        width: root.list_view ? parent.width - 2px : library_poster.width; height: library_poster.height;
+        border-radius: library_poster.border-radius;
+        border-width: 3px; border-color: Theme.current.accent;
+    }
+    if root.selecting: LibrarySelectMark {
+        x: parent.width - self.width - 8px; y: 8px;
+        selected: root.selected;
     }
 
     if root.card.watched_count > 0 && root.card.episode_count > 0: library_progress := HorizontalLayout {
@@ -234,6 +270,8 @@ component LibraryPagerPage inherits Rectangle {
     in property <length> top;
     in property <bool> list_view;
     in property <bool> card_facts;
+    in property <bool> selecting;
+    in property <[bool]> selected_flags;
     for card[i] in root.cards: Rectangle {
         x: Math.mod(i, root.cols) * (root.item-width + root.item-gap);
         y: root.top + Math.floor(i / root.cols) * (root.card-height + root.item-gap);
@@ -245,6 +283,8 @@ component LibraryPagerPage inherits Rectangle {
             item-width: root.item-width;
             card_facts: root.card_facts;
             filter-category: root.filter-category;
+            selecting: root.selecting;
+            selected: root.selecting && root.selected_flags[i];
         }
     }
 }
@@ -551,7 +591,11 @@ export component LibraryPage {
     // chrome have already taken their space out of it.
     property <length> grid-width: Math.max(1px, lib_scroll.visible-width);
     property <length> grid-top: library_header.height + 8px;
-    property <length> header_shift: Math.max(-library_hero.height - 14px, Math.min(0px, root.scroll_y));
+    // How far the title scrolls away; while selecting it stays, with the
+    // count and Select all in its place.
+    property <length> header_travel: root.selecting ? 0px : library_hero.height + 14px;
+    property <length> header_shift: Math.max(-(library_hero.height + 14px) * (1 - select_feedback.value), Math.min(0px, root.scroll_y));
+    select_feedback := FeedbackProgress { active: root.selecting; motion: Anim.enabled && Anim.transitions; duration: Anim.transition_fade; }
     property <length> header_cover: library_header.height + root.header_shift;
     property <int> cols: root.list_view ? 1 : Math.max(InterfaceStyle.tv ? 1 : root.min_cols, Math.floor((root.grid-width + root.item-gap) / (root.min-card + root.item-gap)));
     property <length> item-width: Math.max(1px, Math.min(root.list_view ? root.grid-width : root.max-card, (root.grid-width - (root.cols - 1) * root.item-gap) / root.cols));
@@ -578,9 +622,67 @@ export component LibraryPage {
     callback library_status_code(int) -> int;
     callback remove_library_item(int);
 
+    // Select mode (state and actions in Rust, library_select.rs). A tap
+    // marks a title; the header counts them and the bar acts on them all.
+    in property <bool> selecting: false;
+    in property <int> selected_count: 0;
+    // Selected titles outside the category and filters shown.
+    in property <int> selected_hidden: 0;
+    in property <bool> can_select_all: false;
+    in property <[bool]> selected_flags: [];
+    in property <[bool]> selected_prev: [];
+    in property <[bool]> selected_next: [];
+    in property <[bool]> selection_category_flags: [];
+    in property <[bool]> selection_category_mixed: [];
+    callback select_toggle(int);
+    // Everything between the last picked title and this one.
+    callback select_range(int);
+    callback select_all();
+    callback select_stop();
+    callback selection_status(int);
+    callback selection_watched();
+    callback selection_remove();
+    callback selection_categories_open();
+    callback selection_category_toggled(string);
+    callback selection_categories_apply();
+    // The status sheet is open for the selection rather than one card.
+    property <bool> status_for_selection: false;
+    property <bool> select_categories_open: false;
+    // Focus within the select header (0 close, 1 all) and the bar.
+    property <int> select_kb: 0;
+    // Grid space the floating bar covers, above the page's own padding.
+    property <length> select_space: root.selecting && !root.narrow ? root.height - select_bar.bar-top - 6px : 0px;
+    changed selecting => {
+        if !root.selecting {
+            root.select_categories_open = false;
+            if root.status_for_selection { root.close_menu(); }
+            if root.kb_zone == 7 || root.kb_zone == 8 { root.kb_zone = 2; root.kb_clamp_idx(); }
+            nav_scope.focus();
+        }
+    }
+    function selection_action(index: int) {
+        if root.selected_count == 0 { return; }
+        if index == 0 {
+            root.menu_anchored = false;
+            root.status_for_selection = true;
+            root.status_menu_open = true;
+        } else if index == 1 {
+            root.selection_watched();
+        } else if index == 2 {
+            root.selection_categories_open();
+            root.select_categories_open = true;
+        } else if index == 3 {
+            root.selection_remove();
+        }
+    }
+    function close_select_categories() {
+        root.select_categories_open = false;
+        nav_scope.focus();
+    }
+
     // Card bottom-sheet menu state (single instance).
     // Pure UI state: actions reuse the callbacks above.
-    out property <bool> card_menu_open: root.menu_open || root.status_menu_open || root.filters_open;
+    out property <bool> card_menu_open: root.menu_open || root.status_menu_open || root.filters_open || root.select_categories_open;
     property <bool> menu_open: false;
     property <bool> status_menu_open: false;
     // A desktop right-click anchors the card menu at the pointer (window
@@ -605,7 +707,7 @@ export component LibraryPage {
     property <bool> menu_valid: root.menu_idx >= 0 && root.menu_idx < root.library.length
         && root.library[root.menu_idx].id == root.menu_id && root.library[root.menu_idx].media_type == root.menu_type;
     changed menu_valid => {
-        if ((root.menu_open || root.status_menu_open) && !root.menu_valid) { root.close_menu(); }
+        if ((root.menu_open || (root.status_menu_open && !root.status_for_selection)) && !root.menu_valid) { root.close_menu(); }
     }
 
     function open_lib_menu(idx: int, watched: bool) {
@@ -623,7 +725,10 @@ export component LibraryPage {
     // TitleMenu actions (see title-menu.slint).
     function lib_menu_action(action: string) {
         if !root.menu_valid { return; }
-        if action == "open" {
+        if action == "select" {
+            root.kb_idx = root.menu_idx;
+            root.select_toggle(root.menu_idx);
+        } else if action == "open" {
             root.kb_active = false;
             root.kb_zone = 2;
             root.kb_idx = root.menu_idx;
@@ -646,6 +751,7 @@ export component LibraryPage {
     function close_menu() {
         root.menu_open = false;
         root.status_menu_open = false;
+        root.status_for_selection = false;
         if (InterfaceStyle.tv) { nav_scope.focus(); }
     }
     function system_back() {
@@ -654,6 +760,10 @@ export component LibraryPage {
             nav_scope.focus();
         } else if (root.menu_open || root.status_menu_open) {
             root.close_menu();
+        } else if root.select_categories_open {
+            root.close_select_categories();
+        } else if root.selecting {
+            root.select_stop();
         } else if (root.search_open) {
             root.search_open = false;
             root.query = "";
@@ -692,7 +802,8 @@ export component LibraryPage {
     // ---- 6-button keyboard nav (arrows + Enter + Backspace) ----
     // Zones: 0 page-nav (Home, Discover, Library, More, Calendar, Downloads),
     // 1 category filter, 2 grid, 3 sort/view/search toolbar, 4 smart collections,
-    // 5 All/Series/Movies switch (above the smart collections).
+    // 5 All/Series/Movies switch (above the smart collections), and while
+    // selecting 7 the header (close, Select all) and 8 the action bar.
     // Backspace returns to Home. The filter
     // cycles All + categories (kb_f = -1 is All);
     // kb_f follows category_index so pointer and keyboard picks stay in sync.
@@ -705,6 +816,12 @@ export component LibraryPage {
     // Keyboard modality (bound to AppWindow, see DiscoverPage).
     in-out property <bool> kb_active;
     function tv_context() -> bool {
+        // Hold OK while selecting jumps to the actions.
+        if root.selecting {
+            root.kb_zone = 8;
+            root.select_kb = 0;
+            return true;
+        }
         if (root.kb_zone == 2 && root.kb_idx >= 0 && root.kb_idx < root.library.length) {
             root.open_lib_menu(root.kb_idx, root.library[root.kb_idx].watched);
             return true;
@@ -763,6 +880,7 @@ export component LibraryPage {
     // 400 dp/s), it goes on off that side and the neighbouring category
     // comes in from the other; anything else springs back. Without a
     // neighbour that way the grid only gives a little.
+    private property <bool> swipe_enabled: !InterfaceStyle.tv && root.kb_filter_on() && !root.view_loading;
     private property <bool> swipe_live: false;
     private property <float> swipe_v: 0;
     private property <length> swipe_vx;
@@ -840,16 +958,18 @@ export component LibraryPage {
     // The first row's place once a category is switched to: the grid goes
     // back to its first row but a collapsed header stays collapsed (see
     // `changed library_filter_category`).
-    private property <length> pager_top: root.grid-top + Math.max(root.scroll_y, -library_hero.height - 14px);
+    private property <length> pager_top: root.grid-top + Math.max(root.scroll_y, -root.header_travel);
     private property <bool> pager_held: false;
     private property <int> pager_held_way: 0;
     private property <[MediaCard]> pager_held_cards: [];
+    private property <[bool]> pager_held_flags: [];
     private property <string> pager_held_filter;
     pure function category_at(v: int) -> string { return v < 0 ? "" : root.category_names[v]; }
     function pager_land(d: int) {
         let v = Math.clamp(root.kb_f + d, -1, root.category_names.length - 1);
         if v == root.kb_f { return; }
         root.pager_held_cards = d > 0 ? root.library_next : root.library_prev;
+        root.pager_held_flags = d > 0 ? root.selected_next : root.selected_prev;
         root.pager_held_filter = root.category_at(v);
         root.pager_held_way = d;
         root.pager_held = true;
@@ -917,13 +1037,26 @@ export component LibraryPage {
     // Tab reaches the same controls as the arrow-key toolbar zone. Closed
     // search never participates in native focus traversal or opens an editor.
     function kb_tab(backward: bool) {
+        if root.selecting && root.kb_zone != 3 {
+            // Grid, action bar, header, toolbar and round again.
+            let step = root.select_kb + (backward ? -1 : 1);
+            if root.kb_zone == 8 && step >= 0 && step <= 3 { root.select_kb = step; return; }
+            if root.kb_zone == 7 && step >= 0 && step <= 1 { root.select_kb = step; return; }
+            if root.kb_zone == 7 && !backward { root.kb_zone = 3; root.toolbar_control = 0; return; }
+            if root.kb_zone == 8 && backward && root.library.length > 0 { root.kb_zone = 2; return; }
+            if root.kb_zone == 2 && backward { root.kb_zone = 3; root.toolbar_control = 3; return; }
+            let bar = root.kb_zone != 8;
+            root.kb_zone = bar ? 8 : 7;
+            root.select_kb = backward ? (bar ? 3 : 1) : 0;
+            return;
+        }
         if root.kb_zone != 3 {
             root.kb_zone = 3;
             root.toolbar_control = backward ? 3 : 0;
         } else if backward && root.toolbar_control == 0 {
-            root.kb_zone = root.kb_filter_on() ? 1 : 0;
+            if root.kb_filter_on() { root.kb_zone = 1; } else { root.kb_leave_up(); }
         } else if !backward && root.toolbar_control == 3 {
-            root.kb_zone = root.library.length > 0 ? 2 : 0;
+            root.kb_zone = root.library.length > 0 ? 2 : root.selecting ? 8 : 0;
         } else {
             root.toolbar_control = root.toolbar_step(backward ? -1 : 1);
         }
@@ -954,13 +1087,23 @@ export component LibraryPage {
 
     // TV: the rail is vertical. In zone 0 Up/Down step it and Right enters
     // the page; Left at the first grid column or the first tool opens it.
+    // Past the first page control: the page navigation, or the select header.
+    function kb_leave_up() {
+        root.kb_zone = root.selecting ? 7 : 0;
+        root.select_kb = 0;
+    }
     function kb_up() {
+        if root.kb_zone == 7 { return; }
+        if root.kb_zone == 8 { if root.library.length > 0 { root.kb_zone = 2; root.kb_clamp_idx(); } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, -1, root.narrow); return; }
         if root.kb_zone == 6 { root.kb_zone = 3; root.tv_sort_focus(); return; }
         if root.kb_zone == 1 && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
         if root.kb_zone == 1 && root.kb_kind_on() { root.kb_zone = 5; return; }
-        if root.kb_zone == 5 { root.kb_zone = 0; return; }
-        if (root.kb_zone == 3) { root.kb_zone = root.kb_filter_on() ? 1 : root.kb_kind_on() ? 5 : 0; return; }
+        if root.kb_zone == 5 { root.kb_leave_up(); return; }
+        if (root.kb_zone == 3) {
+            if root.kb_filter_on() || root.kb_kind_on() { root.kb_zone = root.kb_filter_on() ? 1 : 5; } else { root.kb_leave_up(); }
+            return;
+        }
         if (root.kb_zone == 2) {
             if (root.kb_idx >= root.cols) {
                 root.kb_idx -= root.cols;
@@ -969,15 +1112,17 @@ export component LibraryPage {
                 root.tv_sort_focus();
             }
         } else if (root.kb_zone == 1) {
-            root.kb_zone = 0;
+            root.kb_leave_up();
         }
     }
 
     function kb_down() {
+        if root.kb_zone == 8 { return; }
         if InterfaceStyle.tv && root.kb_zone == 0 { root.kb_nav = NavState.step(root.kb_nav, 1, root.narrow); return; }
-        if root.kb_zone == 0 && root.kb_kind_on() { root.kb_zone = 5; return; }
-        if (root.kb_zone == 0 || root.kb_zone == 5) && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
-        if (root.kb_zone == 0 || root.kb_zone == 5) {
+        let top = root.kb_zone == 0 || root.kb_zone == 7;
+        if top && root.kb_kind_on() { root.kb_zone = 5; return; }
+        if (top || root.kb_zone == 5) && SmartCollectionsBridge.rows.length > 0 { root.kb_zone = 4; smart_rail.focus_shell(); return; }
+        if (top || root.kb_zone == 5) {
             root.kb_zone = root.kb_filter_on() ? 1 : 3;
             if root.kb_zone == 3 { root.tv_sort_focus(); }
         } else if (root.kb_zone == 1) {
@@ -988,15 +1133,21 @@ export component LibraryPage {
             else if root.grid_empty { root.kb_zone = 6; }
         } else if (root.kb_zone == 2 && root.kb_idx + root.cols < root.library.length) {
             root.kb_idx += root.cols;
+        } else if root.selecting && (root.kb_zone == 2 || root.kb_zone == 6) {
+            root.kb_zone = 8;
+            root.select_kb = 0;
         }
     }
 
     function kb_left() {
-        if InterfaceStyle.tv && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0) || root.kb_zone == 6) { root.kb_zone = 0; return; }
+        if root.kb_zone == 7 || root.kb_zone == 8 { root.select_kb = Math.max(0, root.select_kb - 1); return; }
+        // The rail stays closed while titles are being picked.
+        if InterfaceStyle.tv && root.selecting && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0)) { return; }
+        if InterfaceStyle.tv && !root.selecting && ((root.kb_zone == 2 && Math.mod(root.kb_idx, root.cols) == 0) || (root.kb_zone == 3 && root.toolbar_control == 0) || root.kb_zone == 6) { root.kb_zone = 0; return; }
         if root.kb_zone == 6 { return; }
         if (root.kb_zone == 3) { root.toolbar_control = root.toolbar_step(-1); return; }
         if root.kb_zone == 5 {
-            if InterfaceStyle.tv && root.library_kind == 0 { root.kb_zone = 0; } else { root.pick_kind(root.library_kind - 1); }
+            if InterfaceStyle.tv && !root.selecting && root.library_kind == 0 { root.kb_zone = 0; } else { root.pick_kind(root.library_kind - 1); }
             return;
         }
         // TV rail model: Left does not step the vertical rail.
@@ -1013,6 +1164,7 @@ export component LibraryPage {
     }
 
     function kb_right() {
+        if root.kb_zone == 7 || root.kb_zone == 8 { root.select_kb = Math.min(root.kb_zone == 7 ? 1 : 3, root.select_kb + 1); return; }
         if InterfaceStyle.tv && root.kb_zone == 0 { if (root.library.length > 0) { root.kb_zone = 2; root.kb_clamp_idx(); } else if root.grid_empty { root.kb_zone = 6; } else { root.kb_zone = 3; root.tv_sort_focus(); } return; }
         if root.kb_zone == 6 { return; }
         if (root.kb_zone == 3) { root.toolbar_control = root.toolbar_step(1); return; }
@@ -1029,6 +1181,11 @@ export component LibraryPage {
     }
 
     function kb_enter() {
+        if root.kb_zone == 7 {
+            if root.select_kb == 0 { root.select_stop(); } else if root.can_select_all { root.select_all(); }
+            return;
+        }
+        if root.kb_zone == 8 { root.selection_action(root.select_kb); return; }
         if root.kb_zone == 6 { if root.grid_empty { root.empty_action(); } return; }
         if (root.kb_zone == 3) {
             if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
@@ -1055,7 +1212,7 @@ export component LibraryPage {
             root.kb_cycle_filter(1);
         } else {
             if (!root.view_loading && root.kb_idx >= 0 && root.kb_idx < root.library.length) {
-                root.library_item_picked(root.kb_idx);
+                if root.selecting { root.select_toggle(root.kb_idx); } else { root.library_item_picked(root.kb_idx); }
             }
         }
     }
@@ -1115,7 +1272,7 @@ export component LibraryPage {
         // Mid-glide, measure from where the glide lands, so a held D-pad
         // never leaves the focused row below the fold.
         let vy = glide_timer.running ? root.glide_target : lib_scroll.content-y;
-        let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space);
+        let vh = lib_scroll.visible-height - (root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : Math.max(root.legend_space, root.select_space));
         let min_y = Math.min(0px, lib_scroll.visible-height - lib_scroll.content-height);
         if (top < root.header_cover - vy) {
             root.glide_scroll_y(root.header_cover - top);
@@ -1218,7 +1375,7 @@ export component LibraryPage {
         // Another category starts at its first row, but a collapsed header
         // stays collapsed instead of sliding the whole hero back in.
         if !root.restoring_viewport {
-            lib_scroll.content-y = Math.max(lib_scroll.content-y, -library_hero.height - 14px);
+            lib_scroll.content-y = Math.max(lib_scroll.content-y, -root.header_travel);
         }
         if (root.library_filter_category == "") {
             root.kb_f = -1;
@@ -1258,6 +1415,14 @@ export component LibraryPage {
                 } else if (root.menu_open || root.status_menu_open) {
                     // An open sheet eats Backspace (dismiss only).
                     root.close_menu();
+                    accept
+                } else if root.selecting && e.modifiers.control && (e.text == "a" || e.text == "A") {
+                    if !e.repeat && root.can_select_all { root.select_all(); }
+                    accept
+                } else if !InterfaceStyle.tv && e.text == " " && root.kb_zone == 2 && root.library.length > 0 {
+                    // Space marks the focused title, and starts select mode.
+                    root.kb_active = true;
+                    if !e.repeat { root.select_toggle(root.kb_idx); }
                     accept
                 } else if (e.modifiers.control && (e.text == "f" || e.text == "F")) {
                     if (!e.repeat) { root.focus_search(); }
@@ -1369,7 +1534,9 @@ export component LibraryPage {
                     lib_swipe := SwipeGestureHandler {
                         width: 100%;
                         height: library_content.preferred-height;
-                        enabled: !InterfaceStyle.tv && root.kb_filter_on() && !root.view_loading;
+                        // While selecting, a drag over the posters never changes
+                        // category; the edge strips below still do.
+                        enabled: root.swipe_enabled && !root.selecting;
                         handle-swipe-left: true;
                         handle-swipe-right: true;
                         // The scroller already kept every drag that went
@@ -1391,7 +1558,7 @@ export component LibraryPage {
                             // Keep the first row's pointer hover lift inside the
                             // ScrollView's clip, just like Home's landing rails.
                             padding-top: root.grid-top;
-                            padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : root.legend_space;
+                            padding-bottom: root.narrow && Theme.transparent_navbar ? 68px + root.safe-bottom : Math.max(root.legend_space, root.select_space);
                             alignment: start;
 
                         library_grid := GridLayout {
@@ -1421,6 +1588,9 @@ export component LibraryPage {
 
                                 touch_lib := TouchArea {
                                     property <bool> lp_suppress: false;
+                                    // Ctrl+click picks a title, Shift+click a range.
+                                    property <bool> pick-one: false;
+                                    property <bool> pick-range: false;
                                     mouse-cursor: pointer;
                                     clicked => {
                                         if (touch_lib.lp_suppress) {
@@ -1429,11 +1599,22 @@ export component LibraryPage {
                                             root.kb_active = false;
                                             root.kb_zone = 2;
                                             root.kb_idx = i;
-                                            root.library_item_picked(i);
+                                            if touch_lib.pick-range { root.select_range(i); }
+                                            else if root.selecting || touch_lib.pick-one { root.select_toggle(i); }
+                                            else { root.library_item_picked(i); }
                                         }
                                     }
                                     pointer-event(ev) => {
-                                        if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
+                                        if ev.kind == PointerEventKind.down {
+                                            touch_lib.pick-one = ev.modifiers.control;
+                                            touch_lib.pick-range = ev.modifiers.shift;
+                                        }
+                                        // Taps pick while selecting: no menu then.
+                                        if root.selecting && ev.kind == PointerEventKind.down {
+                                            touch_lib.lp_suppress = false;
+                                        } else if root.selecting {
+                                            lib_lp_timer.stop();
+                                        } else if (ev.button == PointerEventButton.right && ev.kind == PointerEventKind.up) {
                                             lib_lp_timer.stop();
                                             // The menu grows from the pointer.
                                             root.open_lib_menu(i, card.watched);
@@ -1497,6 +1678,8 @@ export component LibraryPage {
                                     filter-category: root.library_filter_category;
                                     lifted: touch_lib.has-hover && !touch_lib.pressed && !root.touch_menus;
                                     tv-focused: InterfaceStyle.tv && root.kb_active && root.kb_zone == 2 && root.kb_idx == i;
+                                    selecting: root.selecting;
+                                    selected: root.selecting && root.selected_flags[i];
                                 }
 
                             }
@@ -1518,6 +1701,7 @@ export component LibraryPage {
                         x: root.pager_held ? root.page_x : root.page_x - parent.width - root.pager_gap;
                         width: parent.width; height: parent.height;
                         cards: root.pager_held ? root.pager_held_cards : root.library_prev;
+                        selecting: root.selecting; selected_flags: root.pager_held ? root.pager_held_flags : root.selected_prev;
                         filter-category: root.pager_held ? root.pager_held_filter : root.category_at(root.kb_f - 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
@@ -1526,6 +1710,7 @@ export component LibraryPage {
                         x: root.pager_held ? root.page_x : root.page_x + parent.width + root.pager_gap;
                         width: parent.width; height: parent.height;
                         cards: root.pager_held ? root.pager_held_cards : root.library_next;
+                        selecting: root.selecting; selected_flags: root.pager_held ? root.pager_held_flags : root.selected_next;
                         filter-category: root.pager_held ? root.pager_held_filter : root.category_at(root.kb_f + 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
@@ -1546,7 +1731,21 @@ export component LibraryPage {
                         library_hero := VerticalLayout {
                             vertical-stretch: 0;
                             spacing: 14px;
+                            heading_slot := Rectangle {
+                            vertical-stretch: 0;
+                            if root.selecting: SelectionHeader {
+                                y: (parent.height - self.height) / 2;
+                                width: 100%;
+                                opacity: select_feedback.value;
+                                count: root.selected_count;
+                                hidden-count: root.selected_hidden;
+                                can-select-all: root.can_select_all;
+                                focused: root.kb_active && root.kb_zone == 7 ? root.select_kb : -1;
+                                closed => { root.select_stop(); }
+                                select-all => { root.select_all(); }
+                            }
                             library_heading := HorizontalLayout {
+                                visible: !root.selecting;
                                 vertical-stretch: 0;
                                 min-height: InterfaceStyle.tv ? 56px : 44px;
                                 spacing: 8px;
@@ -1575,6 +1774,7 @@ export component LibraryPage {
                                     touch_feedback: root.touch_menus;
                                     clicked => { root.toggle_search(); }
                                 }
+                            }
                             }
                         // Full width on phones; a compact track on wider windows.
                         // Part of the hero, so it scrolls away with the title and
@@ -1656,7 +1856,8 @@ export component LibraryPage {
                                         nav_scope.focus();
                                     }
                                     exit(direction) => {
-                                        root.kb_zone = direction < 0 ? (root.kb_kind_on() ? 5 : 0) : (root.kb_filter_on() ? 1 : 3);
+                                        if direction < 0 && !root.kb_kind_on() { root.kb_leave_up(); }
+                                        else { root.kb_zone = direction < 0 ? 5 : (root.kb_filter_on() ? 1 : 3); }
                                         nav_scope.focus();
                                     }
                                 }
@@ -1897,7 +2098,7 @@ export component LibraryPage {
             y: library_body.absolute-position.y - root.absolute-position.y;
             width: 18px + root.safe-left;
             height: library_body.height;
-            enabled: lib_swipe.enabled;
+            enabled: root.swipe_enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
             moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
@@ -1909,7 +2110,7 @@ export component LibraryPage {
             y: library_body.absolute-position.y - root.absolute-position.y;
             width: 18px + root.safe-right;
             height: library_body.height;
-            enabled: lib_swipe.enabled;
+            enabled: root.swipe_enabled;
             handle-swipe-left: true;
             handle-swipe-right: true;
             moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
@@ -1945,6 +2146,7 @@ export component LibraryPage {
             width: 100%; height: 100%;
             title: root.menu_valid ? root.library[root.menu_idx].title : "";
             summary: root.menu_summary;
+            selectable: true;
             watched: root.menu_watched;
             activity-action: root.menu_activity_action;
             status: root.menu_status;
@@ -1972,6 +2174,7 @@ export component LibraryPage {
             sheet_title: root.menu_valid ? root.library[root.menu_idx].title : @tr("Library options");
             sheet_subtitle: root.menu_summary;
             items: [
+                { label: @tr("Select"), enabled: true },
                 { label: @tr("Open"), enabled: true },
                 { label: root.menu_watched ? @tr("Mark unwatched") : @tr("Mark watched"), enabled: true },
                 { label: @tr("Change status"), enabled: true },
@@ -1979,44 +2182,79 @@ export component LibraryPage {
                 { label: @tr("Remove from library"), enabled: true },
             ];
             item_icons: [
+                "M4 4h16v16H4zM8 12l3 3 5-6",
                 "M8 5v14l11-7z",
                 root.menu_watched ? "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" : "M21 12a9 9 0 1 1-3-6.7M7 12l3 3 9-10",
                 "M4 6h16M4 12h10M4 18h7",
                 root.menu_activity_action == 4 ? "M3 12a9 9 0 1 0 3-6.7M3 4v5h5" : "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v4l3 2",
                 "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7",
             ];
-            item_tones: [0, 0, 0, 0, 1];
+            item_tones: [0, 0, 0, 0, 0, 1];
             picked(a) => {
                 if (!root.menu_valid) {
                     root.close_menu();
                     return;
                 }
                 if (a == 0) {
+                    root.select_toggle(root.menu_idx);
+                } else if (a == 1) {
                     root.kb_active = false;
                     root.kb_zone = 2;
                     root.kb_idx = root.menu_idx;
                     root.library_item_picked(root.menu_idx);
-                } else if (a == 1) {
-                    root.library_watch_action(root.menu_idx, root.menu_watched ? 2 : 1);
                 } else if (a == 2) {
-                    root.menu_open = false; root.status_menu_open = true; return;
+                    root.library_watch_action(root.menu_idx, root.menu_watched ? 2 : 1);
                 } else if (a == 3) {
-                    root.library_status_action(root.menu_idx, root.menu_activity_action);
+                    root.menu_open = false; root.status_menu_open = true; return;
                 } else if (a == 4) {
+                    root.library_status_action(root.menu_idx, root.menu_activity_action);
+                } else if (a == 5) {
                     root.remove_library_item(root.menu_idx);
                 }
                 root.close_menu();
             }
             closed => { root.close_menu(); }
         }
+        // The actions for the selected titles: in the tab bar's place on
+        // phones, floating over the grid elsewhere.
+        select_bar := SelectionBar {
+            width: 100%; height: 100%;
+            shown: root.selecting;
+            floating: !root.narrow;
+            bar-width: InterfaceStyle.tv ? 760px : 520px;
+            safe-bottom: root.safe-bottom;
+            safe-left: root.safe-left + root.rail_w;
+            safe-right: root.safe-right;
+            focused: root.kb_active && root.kb_zone == 8 ? root.select_kb : -1;
+            actions: [
+                { icon: @image-url("../../assets/icons/menus/flag.svg"), label: @tr("Status"), enabled: root.selected_count > 0 },
+                { icon: @image-url("../../assets/icons/menus/eye.svg"), label: @tr("Watched"), enabled: root.selected_count > 0 },
+                { icon: @image-url("../../assets/icons/menus/tag.svg"), label: @tr("Categories"), enabled: root.selected_count > 0 },
+                { icon: @image-url("../../assets/icons/player/trash.svg"), label: @tr("Remove"), enabled: root.selected_count > 0, danger: true },
+            ];
+            activated(index) => { root.selection_action(index); }
+        }
+        if root.select_categories_open: CategoryPickerPopup {
+            width: 100%; height: 100%;
+            selected_title: @tr("{n} title" | "{n} titles" % root.selected_count);
+            category_rows: root.category_rows;
+            modal_category_flags: root.selection_category_flags;
+            mixed_flags: root.selection_category_mixed;
+            done_label: @tr("Apply");
+            kb_active <=> root.kb_active;
+            toggle_entry_category(name) => { root.selection_category_toggled(name); }
+            done => { root.close_select_categories(); root.selection_categories_apply(); }
+            closed => { root.close_select_categories(); }
+        }
         StatusMenu {
+            sheet_title: root.status_for_selection ? @tr("Status for {n} title" | "Status for {n} titles" % root.selected_count) : @tr("Change status");
             open: root.status_menu_open; width: 100%; height: 100%;
             anchored: root.menu_anchored; anchor_x: root.menu_anchor_x; anchor_y: root.menu_anchor_y;
             safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
             max_h: root.height * 0.85;
-            current_status: root.menu_summary;
+            current_status: root.status_for_selection ? "" : root.menu_summary;
             custom_items: root.status_items; custom_icons: root.status_icons; custom_codes: root.status_codes;
-            status-picked(code) => { if root.menu_valid { root.library_status_action(root.menu_idx,code); } root.close_menu(); }
+            status-picked(code) => { if root.status_for_selection { root.selection_status(code); } else if root.menu_valid { root.library_status_action(root.menu_idx,code); } root.close_menu(); }
             closed => { root.close_menu(); }
         }
         if root.sort_menu_open: LibrarySortMenu {
@@ -2056,7 +2294,11 @@ export component LibraryPage {
     if InterfaceStyle.tv && root.kb_active && !root.card_menu_open && !root.sort_menu_open && !root.search_open: TvLegend {
         x: root.width - self.width - root.safe-right - 48px;
         y: root.height - self.height - root.safe-bottom - 24px;
-        keys: root.kb_zone == 2 ? [
+        keys: root.selecting ? (root.kb_zone == 2 ? [
+            { key: @tr("OK"), label: @tr("Select") },
+            { key: @tr("Hold OK"), label: @tr("Actions") },
+            { key: @tr("Back"), label: @tr("Close") },
+        ] : [{ key: @tr("OK"), label: @tr("Select") }, { key: @tr("Back"), label: @tr("Close") }]) : root.kb_zone == 2 ? [
             { key: @tr("OK"), label: @tr("Open") },
             { key: @tr("Hold OK"), label: @tr("Watched, status, remove") },
             { key: @tr("Back"), label: @tr("Back") },

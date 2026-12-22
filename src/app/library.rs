@@ -49,7 +49,7 @@ impl LibraryDisplayGroups {
         self.representatives.get(&key).cloned().unwrap_or(key)
     }
 
-    fn members(&self, type_: &str, id: &str) -> Vec<TitleKey> {
+    pub(super) fn members(&self, type_: &str, id: &str) -> Vec<TitleKey> {
         let representative = self.representative(type_, id);
         self.members
             .get(&representative)
@@ -303,7 +303,7 @@ impl Bridge {
             .any(|e| e.id == id && e.type_ == type_)
     }
 
-    fn current_library_entry(&self, index: usize) -> Option<LibraryEntry> {
+    pub(super) fn current_library_entry(&self, index: usize) -> Option<LibraryEntry> {
         let displayed = self.app()?.get_library().row_data(index)?;
         let entry = {
             let state = self.shared.lock().unwrap();
@@ -609,10 +609,9 @@ impl Bridge {
                 // to close (undo.rs), so Undo never leaves files deleted.
                 self.offer_undo(
                     text::undo_title_watched(&entry.name, target),
-                    super::undo::UndoAction::TitleWatched {
-                        series_id: entry.id.clone(),
+                    super::undo::UndoAction::TitlesWatched {
                         watched: target,
-                        marked,
+                        titles: vec![(entry.id.clone(), marked)],
                     },
                 );
             }
@@ -633,49 +632,51 @@ impl Bridge {
         id: &str,
         target: bool,
     ) -> Option<Option<Vec<MarkedEpisode>>> {
-        let today = today_days();
-        let (series_id, episode_ids) = {
-            let episodes = read_episodes_cache_for(type_, id).unwrap_or_default();
-            let ids = if type_ == "movie" {
-                vec![id.to_owned()]
-            } else if target {
-                let policy = nova_config::progress::active_progress_policy(id);
-                episodes
-                    .iter()
-                    .filter(|v| episode_is_out(v, today) && policy.includes(&v.id, v.season))
-                    .map(|v| v.id.clone())
-                    .collect::<Vec<_>>()
-            } else {
-                episodes.iter().map(|v| v.id.clone()).collect::<Vec<_>>()
-            };
-            (id.to_owned(), ids)
-        };
+        let episode_ids = title_episode_ids(
+            type_,
+            id,
+            target,
+            &read_episodes_cache_for(type_, id).unwrap_or_default(),
+        );
         if episode_ids.is_empty() {
             return Some(None);
         }
         let _reservation = persistence::reserve(1)?;
-        let marked = {
-            let mut state = self.shared.lock().unwrap();
-            episode_ids
-                .into_iter()
-                .map(|id| {
-                    let before = state.progress.get(&progress_map_key(&series_id, &id));
-                    let changed = before.is_none_or(|p| p.watched != target);
-                    let position = before.map(|p| p.position_secs).unwrap_or_default();
-                    Self::set_episode_watched_locked(&mut state.progress, &series_id, &id, target);
-                    MarkedEpisode {
-                        id,
-                        position,
-                        changed,
-                    }
-                })
-                .collect::<Vec<_>>()
-        };
+        let marked = Self::mark_episodes_locked(
+            &mut self.shared.lock().unwrap().progress,
+            id,
+            episode_ids,
+            target,
+        );
         self.persist_and_refresh_progress();
         Some(Some(marked))
     }
 
-    fn set_library_notice(&self, notice: &str) {
+    /// Mark one title's episodes in the progress map, noting what undo and
+    /// the download cleanup need. The caller persists.
+    pub(super) fn mark_episodes_locked(
+        progress: &mut HashMap<String, EpisodeProgress>,
+        series_id: &str,
+        episode_ids: Vec<String>,
+        target: bool,
+    ) -> Vec<MarkedEpisode> {
+        episode_ids
+            .into_iter()
+            .map(|id| {
+                let before = progress.get(&progress_map_key(series_id, &id));
+                let changed = before.is_none_or(|p| p.watched != target);
+                let position = before.map(|p| p.position_secs).unwrap_or_default();
+                Self::set_episode_watched_locked(progress, series_id, &id, target);
+                MarkedEpisode {
+                    id,
+                    position,
+                    changed,
+                }
+            })
+            .collect()
+    }
+
+    pub(super) fn set_library_notice(&self, notice: &str) {
         if let Some(app) = self.app() {
             app.set_library_notice(text::tr(notice).into());
         }
@@ -749,51 +750,20 @@ impl Bridge {
             self.request_progress_projection();
             return;
         }
-        let statuses = nova_config::active_status_set();
-        // Codes from CUSTOM_STATUS_CODE name a user status by its position.
-        let custom = status
-            .checked_sub(CUSTOM_STATUS_CODE)
-            .and_then(|index| statuses.names().get(usize::try_from(index).ok()?))
-            .cloned();
-        let watch_status = match &custom {
-            Some(_) => WatchStatus::Auto,
-            None => match WatchStatus::from_action(status) {
-                Some(watch_status) => watch_status,
-                None => return,
-            },
+        let Some(choice) = StatusChoice::from_code(status) else {
+            return;
         };
         let Some(_reservation) = persistence::reserve(1) else {
             return;
         };
-        let changed = {
-            let mut state = self.shared.lock().unwrap();
-            match state
-                .entries
-                .iter_mut()
-                .find(|e| e.id == entry_id && e.type_ == type_)
-            {
-                Some(e) => {
-                    // Statuses are exclusive: a built-in pin or another user
-                    // status replaces the current one.
-                    let before = e.categories.clone();
-                    e.categories.retain(|category| {
-                        !statuses.contains(category) || Some(category) == custom.as_ref()
-                    });
-                    if let Some(name) = &custom
-                        && !e.categories.contains(name)
-                    {
-                        e.categories.push(name.clone());
-                    }
-                    let changed = before != e.categories
-                        || e.watch_status != watch_status
-                        || e.imported_tracking_status.is_some();
-                    e.watch_status = watch_status;
-                    e.imported_tracking_status = None;
-                    changed
-                }
-                None => false,
-            }
-        };
+        let changed = self
+            .shared
+            .lock()
+            .unwrap()
+            .entries
+            .iter_mut()
+            .find(|e| e.id == entry_id && e.type_ == type_)
+            .is_some_and(|entry| choice.apply(entry));
         if changed {
             self.persist_library();
             self.apply_library_to_ui();
@@ -1238,27 +1208,46 @@ impl Bridge {
         let Some(selected) = self.current_library_entry(index) else {
             return;
         };
+        let message = text::undo_library_removed(&selected.name);
+        self.remove_library_titles(&[(selected.type_, selected.id)], |_| message);
+    }
+
+    /// Take shown titles, each with its duplicates in the same display group,
+    /// out of the library: one save and one undo offer however many there are.
+    /// `message` gets the number of titles that were still there. Returns
+    /// whether anything was removed.
+    pub(super) fn remove_library_titles(
+        &self,
+        titles: &[TitleKey],
+        message: impl FnOnce(usize) -> String,
+    ) -> bool {
         let Some(_reservation) = persistence::reserve(1) else {
-            return;
+            return false;
         };
         let groups = self.library_display_groups();
-        let (removed, undo) = {
+        let (removed, undo, count) = {
             let mut state = self.shared.lock().unwrap();
             let before = state.entries.clone();
-            let removed =
-                remove_display_group(&mut state.entries, &groups, &selected.type_, &selected.id);
+            let mut removed = Vec::new();
+            let mut count = 0;
+            for (type_, id) in titles {
+                let gone = remove_display_group(&mut state.entries, &groups, type_, id);
+                count += usize::from(!gone.is_empty());
+                removed.extend(gone);
+            }
+            let keys = removed.iter().collect::<HashSet<_>>();
             let undo = before
                 .into_iter()
                 .enumerate()
-                .filter(|(_, e)| removed.contains(&(e.type_.clone(), e.id.clone())))
+                .filter(|(_, e)| keys.contains(&(e.type_.clone(), e.id.clone())))
                 .collect::<Vec<_>>();
-            (removed, undo)
+            (removed, undo, count)
         };
         if removed.is_empty() {
-            return;
+            return false;
         }
         self.offer_undo(
-            text::undo_library_removed(&selected.name),
+            message(count),
             super::undo::UndoAction::LibraryRemove { removed: undo },
         );
         super::list_services::note_library_removals(&removed);
@@ -1276,6 +1265,7 @@ impl Bridge {
         }
         self.persist_library();
         self.apply_library_to_ui();
+        true
     }
 
     /// Open a saved library item: reuse the detail page and the normal
@@ -1852,6 +1842,82 @@ pub(super) struct MarkedEpisode {
     pub(super) changed: bool,
 }
 
+/// The episodes a whole-title mark covers: the movie itself, or a series'
+/// cached episodes. Marking watched takes only released ones in the title's
+/// progress scope. Empty without a cached episode list.
+pub(super) fn title_episode_ids(
+    type_: &str,
+    id: &str,
+    target: bool,
+    episodes: &[Video],
+) -> Vec<String> {
+    if type_ == "movie" {
+        return vec![id.to_owned()];
+    }
+    let today = today_days();
+    let policy = nova_config::progress::active_progress_policy(id);
+    episodes
+        .iter()
+        .filter(|v| !target || (episode_is_out(v, today) && policy.includes(&v.id, v.season)))
+        .map(|v| v.id.clone())
+        .collect()
+}
+
+/// A status menu choice resolved against the active user statuses.
+pub(super) struct StatusChoice {
+    watch_status: WatchStatus,
+    /// The user status, when the choice is one.
+    pub(super) custom: Option<String>,
+    statuses: Arc<nova_config::StatusSet>,
+}
+
+impl StatusChoice {
+    pub(super) fn from_code(status: i32) -> Option<Self> {
+        let statuses = nova_config::active_status_set();
+        // Codes from CUSTOM_STATUS_CODE name a user status by its position.
+        let custom = status
+            .checked_sub(CUSTOM_STATUS_CODE)
+            .and_then(|index| statuses.names().get(usize::try_from(index).ok()?))
+            .cloned();
+        let watch_status = match &custom {
+            Some(_) => WatchStatus::Auto,
+            None => WatchStatus::from_action(status)?,
+        };
+        Some(Self {
+            watch_status,
+            custom,
+            statuses,
+        })
+    }
+
+    /// The stored name of the chosen status; `None` for back to automatic.
+    pub(super) fn label(&self) -> Option<&str> {
+        self.custom
+            .as_deref()
+            .or_else(|| self.watch_status.badge_label())
+    }
+
+    /// Statuses are exclusive: a built-in pin or another user status
+    /// replaces the current one. Returns whether the entry changed.
+    pub(super) fn apply(&self, entry: &mut LibraryEntry) -> bool {
+        let before = entry.categories.clone();
+        entry.categories.retain(|category| {
+            !self.statuses.contains(category) || Some(category) == self.custom.as_ref()
+        });
+        if let Some(name) = &self.custom
+            && !entry.categories.contains(name)
+        {
+            entry.categories.push(name.clone());
+        }
+        let changed = before != entry.categories
+            || entry.watch_status != self.watch_status
+            || entry.imported_tracking_status.is_some();
+        entry.watch_status = self.watch_status;
+        entry.imported_tracking_status = None;
+        changed
+    }
+}
+
 fn remove_display_group(
     entries: &mut Vec<LibraryEntry>,
     groups: &LibraryDisplayGroups,
@@ -1894,23 +1960,28 @@ fn toggle_display_group_category(
         .iter_mut()
         .filter(|entry| members.contains(&(entry.type_.clone(), entry.id.clone())))
     {
-        let id = entry.id.clone();
-        let mut categories = entry.categories.clone();
-        if selected {
-            categories.retain(|value| value != category);
-        } else {
-            // Adding a user status replaces any other status and pin: a
-            // title sits in exactly one status list.
-            let statuses = nova_config::active_status_set();
-            if statuses.contains(category) {
-                categories.retain(|value| !statuses.contains(value));
-                entry.watch_status = WatchStatus::Auto;
-                entry.imported_tracking_status = None;
-            }
-            categories.push(category.into());
-        }
-        set_entry_categories(std::slice::from_mut(entry), &id, categories);
+        set_entry_category(entry, category, !selected);
     }
+}
+
+/// Put a title in a category or take it out. Adding a user status replaces
+/// any other status and pin: a title sits in exactly one status list.
+pub(super) fn set_entry_category(entry: &mut LibraryEntry, category: &str, on: bool) {
+    let had = entry.categories.iter().any(|value| value == category);
+    if !on {
+        entry.categories.retain(|value| value != category);
+        return;
+    }
+    if had {
+        return;
+    }
+    let statuses = nova_config::active_status_set();
+    if statuses.contains(category) {
+        entry.categories.retain(|value| !statuses.contains(value));
+        entry.watch_status = WatchStatus::Auto;
+        entry.imported_tracking_status = None;
+    }
+    entry.categories.push(category.into());
 }
 
 /// Remove an entry by `id`. Returns true when something was removed.
@@ -2049,6 +2120,12 @@ pub(super) struct LibraryCardSnapshot {
     watched_count: i32,
     episode_count: i32,
     watched: bool,
+}
+
+impl LibraryCardSnapshot {
+    fn key(&self) -> TitleKey {
+        (self.type_.clone(), self.id.clone())
+    }
 }
 
 #[derive(Clone, Default)]
@@ -2887,6 +2964,7 @@ impl Bridge {
             .iter()
             .map(|card| (card.type_.clone(), card.id.clone()))
             .collect();
+        self.publish_library_selection();
     }
 
     /// Publish prepared values in place whenever the visible identities remain
@@ -2900,6 +2978,10 @@ impl Bridge {
         next: Vec<LibraryCardSnapshot>,
     ) {
         let Some(app) = self.app() else { return };
+        self.remember_library_pages(
+            prev.iter().map(LibraryCardSnapshot::key).collect(),
+            next.iter().map(LibraryCardSnapshot::key).collect(),
+        );
         let ui = app.global::<crate::LibraryBridge>();
         let shown: HashMap<_, _> = app
             .get_library()

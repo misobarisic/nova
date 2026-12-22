@@ -148,6 +148,31 @@ msgstr "Dodatak je onemogućen"
 msgid "Unavailable addon"
 msgstr "Dodatak nije dostupan"
 
+# My Library select mode.
+msgid "Status for {n} title"
+msgid_plural "Status for {n} titles"
+msgstr[0] "Status za {n} naslov"
+msgstr[1] "Status za {n} naslova"
+msgstr[2] "Status za {n} naslova"
+
+msgid "On some of the titles"
+msgstr "Na nekim naslovima"
+
+msgid "Selection actions"
+msgstr "Radnje za odabrano"
+
+msgid "Close selection"
+msgstr "Zatvorite odabir"
+
+msgid "{} selected"
+msgstr "Odabrano: {}"
+
+msgid "{} not shown here"
+msgstr "Ovdje nije prikazano: {}"
+
+msgid "Select all"
+msgstr "Odaberite sve"
+
 msgid "Assign categories"
 msgstr "Dodijelite kategorije"
 

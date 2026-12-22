@@ -14,8 +14,16 @@ export component CategoryPickerPopup {
     in-out property <[CategoryRow]> category_rows: [];
     in-out property <[bool]> modal_category_flags: [];
 
+    // Several titles at once: rows only some of them have (a dash instead
+    // of a mark), and a footer action that applies the picks.
+    in property <[bool]> mixed_flags: [];
+    in property <string> done_label: @tr("Done");
+
     callback toggle_entry_category(string);
     callback closed();
+    // The header's button; picks already saved one by one just close.
+    callback done();
+    done => { root.closed(); }
 
     // Keyboard modality (bound to AppWindow).
     in-out property <bool> kb_active;
@@ -87,7 +95,7 @@ export component CategoryPickerPopup {
                     accept
                 } else if (e.text == Key.Return) {
                     if (root.kb_zone == 1) {
-                        root.closed();
+                        root.done();
                     } else if (root.kb_idx >= 0
                         && root.kb_idx < root.category_rows.length) {
                         root.toggle_entry_category(
@@ -154,10 +162,10 @@ export component CategoryPickerPopup {
                         border-width: root.kb_active && root.kb_zone == 1 ? 2px : 0px;
                         border-color: Theme.current.focus_ring;
                         accessible-role: button;
-                        accessible-label: @tr("Done");
-                        accessible-action-default => { root.kb_active = false; root.closed(); }
+                        accessible-label: root.done_label;
+                        accessible-action-default => { root.kb_active = false; root.done(); }
                         done_label := Text {
-                            text: @tr("Done");
+                            text: root.done_label;
                             font-size: 14px; font-weight: 600;
                             color: Theme.current.accent_soft;
                             horizontal-alignment: center; vertical-alignment: center;
@@ -165,7 +173,7 @@ export component CategoryPickerPopup {
                         }
                         done_touch := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.kb_active = false; root.closed(); }
+                            clicked => { root.kb_active = false; root.done(); }
                         }
                     }
                 }
@@ -228,6 +236,7 @@ export component CategoryPickerPopup {
                             border-color: Theme.current.focus_ring;
                             accessible-role: checkbox; accessible-label: cat.name;
                             accessible-checkable: true; accessible-checked: root.modal_category_flags[i];
+                            accessible-description: root.mixed_flags[i] ? @tr("On some of the titles") : "";
                             accessible-action-default => { root.toggle_entry_category(cat.name); }
 
                             Rectangle {
@@ -235,6 +244,10 @@ export component CategoryPickerPopup {
                                 border-width: 2px;
                                 border-color: root.modal_category_flags[i] ? Theme.current.accent : Theme.current.border_strong;
                                 background: root.modal_category_flags[i] ? Theme.current.accent : transparent;
+                                if root.mixed_flags[i]: Rectangle {
+                                    width: 10px; height: 2px; border-radius: 1px;
+                                    background: Theme.current.accent_soft;
+                                }
                                 category_check := IcCheck {
                                     private property <float> target-opacity: root.modal_category_flags[i] ? 1 : 0;
                                     private property <float> state-opacity: self.target-opacity;

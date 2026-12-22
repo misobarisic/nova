@@ -30,6 +30,12 @@ msgstr "Remove from New episodes"
 msgid "Wait for new episodes"
 msgstr "Wait for new episodes"
 
+# My Library select mode.
+msgid "Status for {n} title"
+msgid_plural "Status for {n} titles"
+msgstr[0] "Status for {n} title"
+msgstr[1] "Status for {n} titles"
+
 msgid "Resume watching"
 msgstr "Resume watching"
 

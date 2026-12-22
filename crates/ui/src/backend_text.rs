@@ -2252,6 +2252,115 @@ pub fn undo_title_watched(title: &str, watched: bool) -> String {
     }
 }
 
+/// `"3 titles"`, for messages about a Library selection.
+fn titles_en(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "title" } else { "titles" })
+}
+
+/// `"1 naslov"`, `"3 naslova"`: the noun after a number.
+fn titles_hr(n: usize) -> String {
+    format!("{n} {}", plural(n as u64, "naslov", "naslova", "naslova"))
+}
+
+/// Undo bar for a Library selection: `"3 titles set to Completed"`. `None`
+/// is back to the automatic status; `status` is the stored name.
+pub fn titles_status_set(n: usize, status: Option<&str>) -> String {
+    match (croatian(), status) {
+        (true, Some(status)) => format!("Status „{}” postavljen za {}", tr(status), titles_hr(n)),
+        (true, None) => format!("Automatski status postavljen za {}", titles_hr(n)),
+        (false, Some(status)) => format!("{} set to {status}", titles_en(n)),
+        (false, None) => format!("{} set to automatic status", titles_en(n)),
+    }
+}
+
+/// Undo bar for a Library selection: `"3 titles marked watched"`.
+pub fn titles_marked_watched(n: usize) -> String {
+    if croatian() {
+        format!(
+            "{} {} kao {}",
+            titles_hr(n),
+            plural(n as u64, "označen", "označena", "označeno"),
+            plural(n as u64, "pogledan", "pogledana", "pogledano"),
+        )
+    } else {
+        format!("{} marked watched", titles_en(n))
+    }
+}
+
+/// Undo bar for a Library selection: `"3 titles removed"`.
+pub fn titles_removed(n: usize) -> String {
+    if croatian() {
+        format!(
+            "{} {}",
+            titles_hr(n),
+            plural(n as u64, "uklonjen", "uklonjena", "uklonjeno")
+        )
+    } else {
+        format!("{} removed", titles_en(n))
+    }
+}
+
+/// Undo bar for a Library selection's categories, each with whether it was
+/// added: `"3 titles added to “Weekend”"`.
+pub fn titles_categories_set(n: usize, changed: &[(String, bool)]) -> String {
+    match (croatian(), changed) {
+        (true, [(name, true)]) => format!(
+            "{} {} u „{name}”",
+            titles_hr(n),
+            plural(n as u64, "dodan", "dodana", "dodano")
+        ),
+        (true, [(name, false)]) => format!(
+            "{} {} iz „{name}”",
+            titles_hr(n),
+            plural(n as u64, "uklonjen", "uklonjena", "uklonjeno")
+        ),
+        (true, _) => format!("Kategorije promijenjene za {}", titles_hr(n)),
+        (false, [(name, true)]) => format!("{} added to “{name}”", titles_en(n)),
+        (false, [(name, false)]) => format!("{} removed from “{name}”", titles_en(n)),
+        (false, _) => format!("Categories changed for {}", titles_en(n)),
+    }
+}
+
+/// Library notice after marking a selection watched: the series that stayed
+/// as they were, by reason. Empty when every title was marked.
+pub fn titles_not_marked(no_episode_list: usize, unreleased: usize) -> String {
+    let mut parts = Vec::new();
+    let n = no_episode_list;
+    if n > 0 {
+        parts.push(if croatian() {
+            format!(
+                "{n} {} jer Nova još nema {} epizoda. Otvorite {} jednom, pa pokušajte ponovno.",
+                plural(n as u64, "serija nije označena", "serije nisu označene", "serija nije označeno"),
+                if n == 1 { "njezin popis" } else { "njihov popis" },
+                if n == 1 { "je" } else { "ih" },
+            )
+        } else if n == 1 {
+            "1 series could not be marked, because Nova has no episode list for it yet. Open it once, then try again.".to_owned()
+        } else {
+            format!("{n} series could not be marked, because Nova has no episode list for them yet. Open them once, then try again.")
+        });
+    }
+    let n = unreleased;
+    if n > 0 {
+        parts.push(if croatian() {
+            format!(
+                "{n} {} nijednu objavljenu epizodu.",
+                plural(
+                    n as u64,
+                    "serija još nema",
+                    "serije još nemaju",
+                    "serija još nema"
+                )
+            )
+        } else if n == 1 {
+            "1 series has no released episodes yet.".to_owned()
+        } else {
+            format!("{n} series have no released episodes yet.")
+        });
+    }
+    parts.join(" ")
+}
+
 /// Undo bar: `"Removed “Severance” from Continue Watching"`.
 pub fn undo_continue_removed(title: &str) -> String {
     if croatian() {
