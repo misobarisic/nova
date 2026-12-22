@@ -494,6 +494,116 @@ lto = "fat"
 codegen-units = 1
 incremental = false
 
+# The generated screens are most of the program and hardly any slower built for
+# size; a new screen crate belongs here too.
+[profile.cd-release.package.nova-ui]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-activity]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-calendar]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-detail]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-detail-episodes]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-detail-streams]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-detail-tracking]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-detail-tracking-entry]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-discover]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-downloads]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-home]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-library]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-more]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-onboarding]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-overlays]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-party]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-player-osd]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-remote]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-addons]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-categories]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-display]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-downloaded-episodes]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-downloads]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-folders]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-home]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-image-cache]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-look-feel]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-p2p]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-player]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-stream-filters]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-sync]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-theme]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-settings-tracking]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-shared]
+opt-level = "s"
+
+[profile.cd-release.package.nova-ui-tools]
+opt-level = "s"
+
 # Profiling preserves parent optimization settings while retaining source symbols.
 [profile.perf]
 inherits = "cd-release"

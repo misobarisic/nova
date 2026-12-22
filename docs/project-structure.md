@@ -228,6 +228,8 @@ The `cd-release` profile inherits `release` (optimization level 3 and stripped
 symbols), enables fat LTO, uses one codegen unit and disables incremental
 compilation. Tagged Android/Linux/Windows builds use it; ordinary local release
 builds retain their current compilation settings.
+It builds the screen crates (`nova-ui`, `nova-ui-*`) for size (`opt-level = "s"`);
+a new screen crate needs its own entry in `Cargo.toml`.
 
 The 27 generated UI leaf libraries and the type-only `nova-playback-api` library declare `[lib] test = false` to skip empty
 unit-test harnesses during default workspace test selection. Their normal
