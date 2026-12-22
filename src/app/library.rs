@@ -3261,6 +3261,10 @@ fn project_library_card(
         progress,
         candidate.type_ == "movie",
         status == "New episodes",
+        !matches!(
+            candidate.watch_status,
+            WatchStatus::Auto | WatchStatus::PlanToWatch
+        ),
     );
     Some(LibraryCardSnapshot {
         id: candidate.id.clone(),
@@ -4163,7 +4167,8 @@ mod tests {
                 &episodes[&("series", "same")],
                 &progress,
                 false,
-                cards[0].status == "New episodes"
+                cards[0].status == "New episodes",
+                false
             )
             .0
         );
@@ -4175,6 +4180,7 @@ mod tests {
                 &episodes[&("movie", "same")],
                 &progress,
                 true,
+                false,
                 false
             )
             .0
@@ -4182,7 +4188,7 @@ mod tests {
         assert_eq!((cards[1].watched_count, cards[1].episode_count), (0, 0));
         assert_eq!(
             cards[2].badge,
-            library_card_fact("unknown", &[], &progress, false, false).0
+            library_card_fact("unknown", &[], &progress, false, false, false).0
         );
 
         let mut loaded_card = MediaCard {
