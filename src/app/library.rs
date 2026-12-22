@@ -2034,12 +2034,6 @@ pub(crate) fn rename_category(
         }
     }
 }
-/// Set the categories for a single library entry (by id).
-pub(crate) fn set_entry_categories(entries: &mut [LibraryEntry], id: &str, cats: Vec<String>) {
-    if let Some(e) = entries.iter_mut().find(|e| e.id == id) {
-        e.categories = cats;
-    }
-}
 /// Fold fresh header text into a library entry. Returns true when anything
 /// changed. With `overwrite`, fresh non-empty values replace stored text
 /// (unfinished-show refresh saves updated data); otherwise only empty slots
