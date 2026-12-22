@@ -7611,3 +7611,12 @@ msgstr "Više u Postavke → Napredno → Zapisnici."
 
 msgid "Save to file"
 msgstr "Spremi u datoteku"
+
+msgid "Library categories"
+msgstr "Kategorije biblioteke"
+
+msgid "Underline"
+msgstr "Podcrtano"
+
+msgid "Sliding track"
+msgstr "Klizna traka"

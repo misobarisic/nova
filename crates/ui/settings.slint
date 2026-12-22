@@ -227,6 +227,7 @@ export component SettingsPage {
     in-out property <int> button_style_index: 0;
     in-out property <bool> compact_cards: false;
     in-out property <int> episode_list_style_index: 0;
+    in-out property <int> library_category_style_index: 0;
     in-out property <float> card_corner_radius: 12;
     in-out property <float> button_corner_radius: 100;
     in-out property <float> card_spacing: 8;
@@ -460,6 +461,7 @@ export component SettingsPage {
         root.button_style_index = 0;
         root.compact_cards = false;
         root.episode_list_style_index = 0;
+        root.library_category_style_index = 0;
         root.card_corner_radius = 12;
         root.button_corner_radius = 100;
         root.card_spacing = 8;
@@ -476,6 +478,7 @@ export component SettingsPage {
         root.schedule_setting("button_style");
         root.schedule_setting("compact_cards");
         root.schedule_setting("episode_list_style");
+        root.schedule_setting("library_category_style");
         root.schedule_setting("status_bar_gradient");
         root.schedule_setting("transparent_navbar");
         root.schedule_setting("home_backdrop_size");
@@ -499,6 +502,9 @@ export component SettingsPage {
         } else if (root.kb_theme == 5) {
             root.episode_title_placement_index = direction > 0 ? 1 : 0;
             root.schedule_setting("episode_title_placement");
+        } else if (root.kb_theme == 14) {
+            root.library_category_style_index = direction > 0 ? 1 : 0;
+            root.schedule_setting("library_category_style");
         } else if (root.kb_theme == 6) {
             root.detail_background = direction > 0 ? 1 : 0;
             root.schedule_setting("detail_background");
@@ -1959,8 +1965,10 @@ export component SettingsPage {
     }
 
     // Appearance rows in visual order (crates/ui-settings-theme/theme-module.slint):
-    // 0–7, 10, 8, 9, 11, 12 (phone only), 13.
+    // 0–5, 14 (not on TV), 6, 7, 10, 8, 9, 11, 12 (phone only), 13.
     function kb_theme_next(r: int) -> int {
+        if r == 5 && !InterfaceStyle.tv { return 14; }
+        if r == 14 { return 6; }
         if r < 7 { return r + 1; }
         if r == 7 { return 10; }
         if r == 10 { return 8; }
@@ -1970,6 +1978,8 @@ export component SettingsPage {
         return 13;
     }
     function kb_theme_prev(r: int) -> int {
+        if r == 6 && !InterfaceStyle.tv { return 14; }
+        if r == 14 { return 5; }
         if r <= 7 { return Math.max(0, r - 1); }
         if r == 10 { return 7; }
         if r == 8 { return 10; }
@@ -2656,6 +2666,10 @@ export component SettingsPage {
             else if (root.kb_theme == 6) {
                 root.detail_background = 1 - root.detail_background;
                 root.schedule_setting("detail_background");
+            }
+            else if (root.kb_theme == 14) {
+                root.library_category_style_index = 1 - root.library_category_style_index;
+                root.schedule_setting("library_category_style");
             }
             else if (root.kb_theme == 5) {
                 root.episode_title_placement_index = 1 - root.episode_title_placement_index;

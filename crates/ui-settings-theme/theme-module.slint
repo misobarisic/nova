@@ -69,10 +69,11 @@ component AccentChoices inherits Rectangle {
 //
 // Keyboard rows (zone 17, `kb_theme`), by group: Colour 0 accent, 1
 // background; Shape 2 cards, 3 buttons, 4 compact; Episodes 5 titles (the
-// episode list style has no keyboard row); Detail page 6 blurred background,
+// episode list style has no keyboard row); My Library 14 categories (not on
+// TV); Detail page 6 blurred background,
 // 7 parallax, 10 backdrop size; Home 8 status bar shade, 9 backdrop size,
 // 11 title alignment, 12 see-through bar; 13 Restore defaults. Visual order
-// is therefore 0–7, 10, 8, 9, 11, 12, 13.
+// is therefore 0–5, 14, 6, 7, 10, 8, 9, 11, 12, 13.
 export component SettingsThemeModule inherits Window {
     default-font-family: "Roboto";
     background: transparent;
@@ -192,6 +193,22 @@ export component SettingsThemeModule inherits Window {
                         root.select(5);
                         SettingsBridge.episode_title_placement_index = i;
                         SettingsContent.schedule_setting("episode_title_placement");
+                    }
+                }
+            }
+            // The look of My Library's category row; TV always uses chips.
+            if !InterfaceStyle.tv: SettingsGroup {
+                label: @tr("My Library");
+                SettingsSegmentRow {
+                    setting-key: "library_category_style";
+                    title: @tr("Library categories");
+                    labels: [@tr("Underline"), @tr("Sliding track")];
+                    current-index: SettingsBridge.library_category_style_index;
+                    focused: root.kb(14);
+                    picked(i) => {
+                        root.select(14);
+                        SettingsBridge.library_category_style_index = i;
+                        SettingsContent.schedule_setting("library_category_style");
                     }
                 }
             }

@@ -582,6 +582,7 @@ impl Bridge {
             apply_detail_background(&app, &settings);
             app.set_episode_title_placement_index(settings.episode_title_placement.index());
             app.set_episode_list_style_index(settings.episode_list_style.index());
+            app.set_library_category_style_index(settings.library_category_style.index());
             app.set_animations(settings.animations);
             app.set_anim_transitions(settings.anim_transitions);
             app.set_anim_hover(settings.anim_hover);
@@ -949,6 +950,9 @@ impl Bridge {
                 episode_list_style: nova_config::EpisodeListStyle::from_index(
                     app.get_episode_list_style_index(),
                 ),
+                library_category_style: nova_config::LibraryCategoryStyle::from_index(
+                    app.get_library_category_style_index(),
+                ),
                 // Legacy radii: kept as read, never written (skip_serializing).
                 button_corner_radius: state.cache_settings.button_corner_radius,
                 card_corner_radius: state.cache_settings.card_corner_radius,
@@ -988,6 +992,7 @@ impl Bridge {
         apply_detail_background(&app, &settings);
         app.set_episode_title_placement_index(settings.episode_title_placement.index());
         app.set_episode_list_style_index(settings.episode_list_style.index());
+        app.set_library_category_style_index(settings.library_category_style.index());
         let progress_scope_changed = {
             let mut state = self.shared.lock().unwrap();
             let progress_scope_changed = state.cache_settings.include_specials_in_progress

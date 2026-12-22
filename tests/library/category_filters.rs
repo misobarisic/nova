@@ -44,7 +44,7 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
     assert!(rail.size().height <= 44.0);
     for name in ["Watching", "All"] {
         let pill = ElementHandle::find_by_accessible_label(&app, name)
-            .find(|e| e.type_name().as_deref() == Some("LibraryFilterChip"))
+            .find(|e| e.type_name().as_deref() == Some("LibraryCategoryTab"))
             .expect(name);
         let p = pill.absolute_position();
         let s = pill.size();
@@ -75,7 +75,7 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
             .next()
             .unwrap();
         let pill = ElementHandle::find_by_accessible_label(&app, "Plan to Watch")
-            .find(|e| e.type_name().as_deref() == Some("LibraryFilterChip"))
+            .find(|e| e.type_name().as_deref() == Some("LibraryCategoryTab"))
             .unwrap();
         assert!(pill.absolute_position().x >= rail.absolute_position().x - 0.5);
         assert!(

@@ -278,10 +278,11 @@ fn theme_search_toggle_resize_and_android_back() {
     assert_eq!(app.global::<nova::Theme>().get_hero_title_alignment(), 1);
     assert!(!app.get_animations());
     assert_eq!(
-        &edits.borrow()[edits.borrow().len() - 10..],
+        &edits.borrow()[edits.borrow().len() - 11..],
         [
             "compact_cards",
             "episode_list_style",
+            "library_category_style",
             "status_bar_gradient",
             "transparent_navbar",
             "home_backdrop_size",

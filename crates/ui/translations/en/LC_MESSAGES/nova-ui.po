@@ -2669,3 +2669,12 @@ msgstr "Light"
 
 msgid "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
 msgstr "Light plays smoother on slower devices, with a slightly softer picture. Automatic picks it on low-memory Android devices."
+
+msgid "Library categories"
+msgstr "Library categories"
+
+msgid "Underline"
+msgstr "Underline"
+
+msgid "Sliding track"
+msgstr "Sliding track"

@@ -20,10 +20,6 @@ export component LibraryFilterChip inherits Rectangle {
     // Visible height. Below 44px the touch and focus areas still span 44px.
     in property <length> chip-height: InterfaceStyle.tv ? 56px : 40px;
     in property <bool> selected;
-    // 0-1 replaces the selection's own fade while it is set: My Library's
-    // category bar hands the highlight from pill to pill as a swipe moves
-    // the page. Negative (the default) leaves it to `selected`.
-    in property <float> lit: -1;
     in property <bool> focused: false;
     in property <bool> touch_feedback: false;
     in property <bool> keyboard-focusable: false;
@@ -68,7 +64,7 @@ export component LibraryFilterChip inherits Rectangle {
     // Android keeps the touch pointer over the last tapped item after Up.
     // Pressed clears on release/cancel; desktop still has real hover.
     selection := FeedbackProgress { active: root.selected; }
-    private property <float> shown: root.lit >= 0 ? root.lit : selection.value;
+    private property <float> shown: selection.value;
     hover := FeedbackProgress { active: root.touch_feedback ? chip_touch.pressed : chip_touch.has-hover; motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast; }
     background: InterfaceStyle.tv ? transparent
         : root.tonal ? Theme.current.control_hover.mix(Theme.current.hover_subtle, hover.value)
