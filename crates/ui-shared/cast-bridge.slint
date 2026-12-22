@@ -2,6 +2,11 @@ export struct CastDeviceRow { id: string, name: string, protocol: string, availa
 // Session-only receiver state. URLs, credentials and native playback state never cross this bridge.
 export struct CastTextTrackRow { id: int, name: string }
 export global CastBridge {
+    // Built by crates/ui-overlays; see crates/ui/overlays-host.slint.
+    in-out property <component-factory> factory;
+    in-out property <bool> touch;
+    // The panel finished its closing motion and can be unmounted.
+    callback visual_closed();
     // Disabled in shipped builds. Kept mutable for isolated implementation tests.
     in-out property <bool> available: false;
     in-out property <bool> open;

@@ -1,6 +1,6 @@
 import { ResumePrompt } from "resume-prompt.slint";
 import { LastTimeSheet } from "last-time.slint";
-import { CastButton, CastingPanel } from "casting.slint";
+import { CastButton } from "casting.slint";
 import { CastBridge } from "@NovaUiShared";
 export { CastBridge }
 import { PillButton } from "settings-controls.slint";
@@ -11,7 +11,7 @@ export { OfflineBridge, BackupBridge }
 // Settings → Advanced → Logs: a page over Settings, like Data (no motion).
 import { LogsBridge } from "@NovaUiShared";
 export { LogsBridge }
-import { CompletionRatingPrompt } from "completion-rating.slint";
+import { CompletionHost, CastingHost, ProfilePinHost, ProfilePolicyHost } from "overlays-host.slint";
 import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
 import { PartyPlayerBadge } from "party.slint";
@@ -32,7 +32,6 @@ import { DiscoverBindings, HomeBindings, DetailBindings, SettingsBindings, Calen
 import { DiscoverHost } from "discover-host.slint";
 import { HomeHost } from "home-host.slint";
 import { DetailHost } from "detail-host.slint";
-import { ProfilePinGate, ProfilePolicyEditor } from "profile-pin.slint";
 import { CategoryPickerPopup } from "categories.slint";
 import { LibraryDuplicates } from "library-duplicates.slint";
 import { LibraryHost } from "library-host.slint";
@@ -355,6 +354,9 @@ export component AppWindow inherits Window {
     // Back inside these pages: leave the More subpage, or close the overlay.
     public function remote_bridge_devices_back() {
         if root.more_service_route == 8 { root.more_subpage_back(); } else { root.remote_devices_open = false; }
+    }
+    public function cast_bridge_visual_closed() {
+        if !CastBridge.open { root.casting_visual_retained = false; root.preserve_back_focus(); root.restart_osd_hide(); CastBridge.restore_focus += 1; }
     }
     public function party_bridge_page_back() {
         if root.more_service_route == 9 { root.more_subpage_back(); } else { root.party_page_open = false; }
@@ -966,8 +968,6 @@ export component AppWindow inherits Window {
     callback onboarding_addon_added(string);
     callback onboarding_finished();
 
-    property <int> profile_pin_focus_request;
-    property <int> profile_policy_focus_request;
     property <int> backup_focus_request;
     // Data is a Settings submenu even though its management flow lives above
     // the compiled shell. Keep the outgoing surface until push/pop completes.
@@ -1028,8 +1028,8 @@ export component AppWindow inherits Window {
     property <int> back_focus_request: 0;
     property <int> logs_focus_request;
     changed back_focus_request => {
-        if MoreBridge.pin_open { root.profile_pin_focus_request += 1; }
-        else if MoreBridge.policy_open { root.profile_policy_focus_request += 1; }
+        if MoreBridge.pin_open { MoreBridge.pin_focus_request += 1; }
+        else if MoreBridge.policy_open { MoreBridge.policy_focus_request += 1; }
         else if BackupBridge.open { root.backup_focus_request += 1; }
         else if LogsBridge.open { root.logs_focus_request += 1; }
         else if !root.completion_prompt_visible && !root.playback_end_menu_shown { system_back_scope.focus(); }
@@ -1040,8 +1040,8 @@ export component AppWindow inherits Window {
     public function focus_mounted_page() {
         if LastTimeBridge.open || LastTimeBridge.visual-retained { return; }
         if root.resume_prompt_visible || resume_prompt.visual-retained { resume_prompt.focus_shell(); return; }
-        if MoreBridge.pin_open { root.profile_pin_focus_request += 1; return; }
-        if MoreBridge.policy_open { if system_back_scope.has-focus { root.profile_policy_focus_request += 1; } return; }
+        if MoreBridge.pin_open { MoreBridge.pin_focus_request += 1; return; }
+        if MoreBridge.policy_open { if system_back_scope.has-focus { MoreBridge.policy_focus_request += 1; } return; }
         if BackupBridge.open { if system_back_scope.has-focus { root.backup_focus_request += 1; } return; }
         if root.backup_visual_retained { return; }
         if LogsBridge.open { if system_back_scope.has-focus { root.logs_focus_request += 1; } return; }
@@ -1073,8 +1073,8 @@ export component AppWindow inherits Window {
     public function preserve_back_focus() {
         if LastTimeBridge.open || LastTimeBridge.visual-retained { return; }
         if root.resume_prompt_visible || resume_prompt.visual-retained { resume_prompt.focus_shell(); return; }
-        if MoreBridge.pin_open { root.profile_pin_focus_request += 1; return; }
-        if MoreBridge.policy_open { root.profile_policy_focus_request += 1; return; }
+        if MoreBridge.pin_open { MoreBridge.pin_focus_request += 1; return; }
+        if MoreBridge.policy_open { MoreBridge.policy_focus_request += 1; return; }
         if BackupBridge.open { root.backup_focus_request += 1; return; }
         if LogsBridge.open { root.logs_focus_request += 1; return; }
         // A late underlying-page mount must not take the active dialog's keys.
@@ -3617,13 +3617,9 @@ export component AppWindow inherits Window {
         sleep_notice_label := Text { x: 12px; y: 12px; width: Math.max(0px, parent.width - 24px); text: root.sleep_timer_notice; wrap: word-wrap; color: Theme.current.text_primary; }
     }
 
-    if root.completion_prompt_visible: CompletionRatingPrompt {
+    if root.completion_prompt_visible: CompletionHost {
         width: parent.width; height: parent.height;
         phone: !InterfaceStyle.tv && (root.is_android || root.narrow_ui);
-        safe-bottom: root.ui-inset-bottom;
-        safe-top: root.ui-inset-top;
-        safe-left: root.ui-inset-left;
-        safe-right: root.ui-inset-right;
     }
     if (root.backup_open || root.backup_visual_retained) && !root.backup_in_more: backup_host := Rectangle {
         x: 0px; y: 0px; width: root.width; height: root.height; clip: true;
@@ -3681,12 +3677,12 @@ export component AppWindow inherits Window {
             PillButton { label:@tr("Done choosing titles"); wrap_label:true; clicked => { MoreBridge.policy_finish_title_search(); } }
         }
     }
-    if MoreBridge.policy_open: profile_policy_editor := ProfilePolicyEditor { focus-request: root.profile_policy_focus_request; width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
-    if MoreBridge.pin_open: profile_pin_gate := ProfilePinGate { focus-request: root.profile_pin_focus_request; width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
+    if MoreBridge.policy_open: profile_policy_editor := ProfilePolicyHost { width: 100%; height: 100%; }
+    if MoreBridge.pin_open: profile_pin_gate := ProfilePinHost { width: 100%; height: 100%; }
 
     }
 
-    if CastBridge.available && (CastBridge.open || root.casting_visual_retained): casting_panel := CastingPanel { width: 100%; height: 100%; safe_bottom: root.ui-inset-bottom; safe_top: root.ui-inset-top; safe_left: root.ui-inset-left; safe_right: root.ui-inset-right; touch: root.is_android; visual_closed => { if !CastBridge.open { root.casting_visual_retained = false; root.preserve_back_focus(); root.restart_osd_hide(); CastBridge.restore_focus += 1; } } }
+    if CastBridge.available && (CastBridge.open || root.casting_visual_retained): casting_panel := CastingHost { width: 100%; height: 100%; touch: root.is_android; }
 
     LastTimeSheet { owner-valid: !root.profiles_open && !root.profiles_require_selection && !MoreBridge.pin_open && !MoreBridge.policy_open && !OfflineBridge.opened && !BackupBridge.open && !CastBridge.open && (!LastTimeBridge.open || (LastTimeBridge.confirmation ? root.player_open : root.home_page_mounted)); width: 100%; height: 100%; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
 

@@ -50,6 +50,7 @@ component ReceiverRow inherits Rectangle {
 }
 
 export component CastingPanel inherits Rectangle {
+    public function focus_shell() { focus.focus(); }
     in property <length> safe_bottom;
     in property <bool> touch;
     in property <length> safe_left;
@@ -182,7 +183,7 @@ export component CastingPanel inherits Rectangle {
     focus := FocusScope {
         // Keyboard only: a focus-taking press would swallow the tap below.
         focus-on-click: false;
-        width: 100%; height: 100%; init => { self.focus(); }
+        width: 100%; height: 100%;
         enabled: root.active;
         capture-key-pressed(e) => {
             root.keyboard_mode = true;

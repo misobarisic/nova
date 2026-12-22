@@ -1,0 +1,57 @@
+import { ProfilePinGate, ProfilePolicyEditor } from "../ui/profile-pin.slint";
+import { CastingPanel } from "../ui/casting.slint";
+import { CompletionRatingPrompt } from "../ui/completion-rating.slint";
+import { CastBridge, CompletionBridge, MoreBridge, OverlayFrame } from "@NovaUiShared";
+
+export component ProfilePolicyModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    ProfilePolicyEditor {
+        width: 100%; height: 100%;
+        focus-request: MoreBridge.policy_focus_request;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-left: OverlayFrame.slot.safe_left; safe-right: OverlayFrame.slot.safe_right;
+    }
+}
+
+export component ProfilePinModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    ProfilePinGate {
+        width: 100%; height: 100%;
+        focus-request: MoreBridge.pin_focus_request;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-left: OverlayFrame.slot.safe_left; safe-right: OverlayFrame.slot.safe_right;
+    }
+}
+
+// The conditional children claim focus once the factory has published the
+// page (see crates/ui-remote/remote-module.slint).
+export component CastingModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    panel := CastingPanel {
+        width: 100%; height: 100%;
+        touch: CastBridge.touch;
+        safe_top: OverlayFrame.slot.safe_top; safe_bottom: OverlayFrame.slot.safe_bottom;
+        safe_left: OverlayFrame.slot.safe_left; safe_right: OverlayFrame.slot.safe_right;
+        visual_closed => { CastBridge.visual_closed(); }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { panel.focus_shell(); } }
+}
+
+export component CompletionModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    prompt := CompletionRatingPrompt {
+        width: 100%; height: 100%;
+        phone: CompletionBridge.phone;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-left: OverlayFrame.slot.safe_left; safe-right: OverlayFrame.slot.safe_right;
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { prompt.focus_shell(); } }
+}

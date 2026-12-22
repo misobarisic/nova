@@ -74,6 +74,7 @@ pub(crate) use page_factory;
 mod catalog_grouping_bridge;
 mod collection_factories;
 mod completion_bridge;
+mod overlay_factories;
 mod page_factories;
 mod party_bridge;
 mod playback_factories;

@@ -3,6 +3,11 @@ import { ProfileRow } from "../ui/types.slint";
 // Persistent bindings connect backend state once; embedded roots share this object.
 export global MoreBridge {
     callback focus_shell();
+    // Built by crates/ui-overlays; see crates/ui/overlays-host.slint.
+    in-out property <component-factory> pin_factory;
+    in-out property <component-factory> policy_factory;
+    in-out property <int> pin_focus_request;
+    in-out property <int> policy_focus_request;
     in-out property <bool> pin_open;
     in-out property <string> pin_error;
     in-out property <string> pin_input;

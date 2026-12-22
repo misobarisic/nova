@@ -1,0 +1,20 @@
+import { CastBridge, CompletionBridge, MoreBridge } from "@NovaUiShared";
+
+// Full-window overlays (crates/ui-overlays); all read `OverlayFrame.slot`.
+export component ProfilePolicyHost inherits Rectangle {
+    ComponentContainer { width: 100%; height: 100%; component-factory: MoreBridge.policy_factory; }
+}
+
+export component ProfilePinHost inherits Rectangle {
+    ComponentContainer { width: 100%; height: 100%; component-factory: MoreBridge.pin_factory; }
+}
+
+export component CastingHost inherits Rectangle {
+    in-out property <bool> touch <=> CastBridge.touch;
+    ComponentContainer { width: 100%; height: 100%; component-factory: CastBridge.factory; }
+}
+
+export component CompletionHost inherits Rectangle {
+    in-out property <bool> phone <=> CompletionBridge.phone;
+    ComponentContainer { width: 100%; height: 100%; component-factory: CompletionBridge.factory; }
+}

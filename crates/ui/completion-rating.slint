@@ -103,6 +103,8 @@ component DestinationRating inherits Rectangle {
 // A phone bottom sheet and a centered desktop dialog share one transient draft.
 // The scroll body may shrink in landscape; the actions always remain reachable.
 export component CompletionRatingPrompt inherits Rectangle {
+    // Called as soon as the prompt mounts.
+    public function focus_shell() { completion_close.focus(); }
     in property <bool> phone;
     in property <length> safe-bottom;
     in property <length> safe-top;
@@ -145,7 +147,6 @@ export component CompletionRatingPrompt inherits Rectangle {
         width: 100%; height: 100%;
         // A button focus never opens the keyboard. Sentinels contain native
         // Tab traversal in this dialog, including its editable numeric field.
-        init => { completion_close.focus(); }
         capture-key-pressed(e) => {
             if !InterfaceStyle.tv { reject }
             else if e.text == Key.Back || e.text == Key.Escape {

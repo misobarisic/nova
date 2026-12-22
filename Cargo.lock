@@ -6152,6 +6152,7 @@ dependencies = [
  "nova-ui-library",
  "nova-ui-more",
  "nova-ui-onboarding",
+ "nova-ui-overlays",
  "nova-ui-party",
  "nova-ui-player-osd",
  "nova-ui-remote",
@@ -6287,6 +6288,17 @@ dependencies = [
 
 [[package]]
 name = "nova-ui-onboarding"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-overlays"
 version = "0.1.0"
 dependencies = [
  "i-slint-core",
