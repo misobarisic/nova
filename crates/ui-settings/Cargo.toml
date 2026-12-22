@@ -31,6 +31,7 @@ nova-ui-settings-sync = { path = "../ui-settings-sync" }
 nova-ui-settings-home = { path = "../ui-settings-home" }
 nova-ui-settings-downloads = { path = "../ui-settings-downloads" }
 nova-ui-settings-downloaded-episodes = { path = "../ui-settings-downloaded-episodes" }
+nova-ui-settings-folders = { path = "../ui-settings-folders" }
 
 [build-dependencies]
 slint-build = { workspace = true, features = ["experimental-module-builds"] }

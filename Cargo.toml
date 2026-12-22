@@ -19,6 +19,7 @@ members = [
     "crates/ui-settings-home",
     "crates/ui-settings-downloads",
     "crates/ui-settings-downloaded-episodes",
+    "crates/ui-settings-folders",
     "crates/ui-shared",
     "crates/ui-home",
     "crates/ui-discover",

@@ -12,6 +12,8 @@ export global PlayerOsdBridge {
     // group). Availability is published with the playing title; the actions
     // leave playback for the title's page or stream chooser.
     in-out property <bool> title_actions_available;
+    // The user's own file with no known title: the first action chooses one.
+    in-out property <bool> file_without_title;
     // Series only: opens the title page on its Episodes tab.
     in-out property <bool> title_episodes_available;
     // 0 unknown, 1 movie, 2 series: per-title notes name which one they keep.

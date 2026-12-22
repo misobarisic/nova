@@ -1857,6 +1857,29 @@ pub fn tr(english: &str) -> &str {
         "Choose a title first to watch this together." => {
             "Najprije odaberite naslov da biste ovo gledali zajedno."
         }
+        "On this device" => "Na ovom uređaju",
+        "Your files" => "Vaše datoteke",
+        "This file does not match the episode selected for replay." => {
+            "Ova datoteka ne odgovara epizodi odabranoj za ponovno gledanje."
+        }
+        "Add folder" => "Dodaj mapu",
+        "Wrong episode?" => "Pogrešna epizoda?",
+        "Wrong title?" => "Pogrešan naslov?",
+        "Show in folder" => "Prikaži u mapi",
+        "This file is no longer there." => "Ove datoteke više nema.",
+        "Not connected" => "Nije povezano",
+        "Nova is not allowed to read this folder." => "Nova ne smije čitati ovu mapu.",
+        "No title found." => "Naslov nije pronađen.",
+        "Nova could not search now. Check your connection and addons." => {
+            "Nova trenutačno ne može pretraživati. Provjerite vezu i dodatke."
+        }
+        "Episode list not available" => "Popis epizoda nije dostupan",
+        "This folder could not be opened." => "Ovu mapu nije moguće otvoriti.",
+        "Nova already shows its own downloads." => "Nova već prikazuje svoja preuzimanja.",
+        "A folder you added already includes this one." => "Mapa koju ste već dodali sadrži i ovu.",
+        "This folder includes one you already added. Remove that one first." => {
+            "Ova mapa sadrži mapu koju ste već dodali. Najprije uklonite nju."
+        }
         // ---- Air-date labels -------------------------------------------
         other => other,
     }
@@ -2445,6 +2468,185 @@ pub fn files_label(files: usize) -> String {
         "1 file".to_string()
     } else {
         format!("{} files", grouped_count(files))
+    }
+}
+
+/// `"1 video"`, `"22 videos"`.
+fn videos(n: usize) -> String {
+    let noun = if croatian() {
+        plural(n as u64, "videozapis", "videozapisa", "videozapisa")
+    } else if n == 1 {
+        "video"
+    } else {
+        "videos"
+    };
+    format!("{} {noun}", grouped_count(n))
+}
+
+/// Where one of the user's own files is, for its stream row.
+pub fn on_this_device(folder: &str) -> String {
+    format!("{} · {folder}", tr("On this device"))
+}
+
+/// Languages of the subtitle files next to a video: `"Subs EN, HR"`.
+pub fn file_subtitles(languages: &[String]) -> String {
+    if languages.is_empty() {
+        return String::new();
+    }
+    let word = if croatian() { "Titlovi" } else { "Subs" };
+    format!("{word} {}", languages.join(", "))
+}
+
+/// A folder on "Your folders". `ago` = seconds since its last scan.
+pub fn video_folder_status(files: usize, matched: usize, ago: Option<u64>) -> String {
+    let counts = if croatian() {
+        format!("{}, prepoznato {}.", videos(files), grouped_count(matched))
+    } else {
+        format!("{}, {} matched.", videos(files), grouped_count(matched))
+    };
+    let Some(ago) = ago else { return counts };
+    let (hr, minutes, hours) = (croatian(), ago / 60, ago / 3600);
+    let when = match (minutes, hours) {
+        (0, _) if hr => "upravo sada".to_owned(),
+        (0, _) => "just now".to_owned(),
+        (1..60, _) if hr => format!("prije {minutes} min"),
+        (1..60, _) => format!("{minutes} min ago"),
+        (_, 1..24) if hr => format!("prije {hours} h"),
+        (_, 1..24) => format!("{hours} h ago"),
+        _ => relative_days((ago / 86_400) as i64),
+    };
+    if hr {
+        format!("{counts} Pregledano {when}.")
+    } else {
+        format!("{counts} Scanned {when}.")
+    }
+}
+
+pub fn video_folder_scanning(found: usize) -> String {
+    if croatian() {
+        format!("Pregledavanje. Dosad pronađeno: {}.", videos(found))
+    } else {
+        format!("Scanning. {} found so far.", videos(found))
+    }
+}
+
+pub fn video_folder_missing(files: usize) -> String {
+    if croatian() {
+        format!("Kad je povežete, vraća se {}.", videos(files))
+    } else if files == 1 {
+        "1 video comes back when you connect it.".to_owned()
+    } else {
+        format!("{} come back when you connect it.", videos(files))
+    }
+}
+
+/// The scan stopped at a limit; `files` = what it read.
+pub fn video_folder_large(files: usize) -> String {
+    if croatian() {
+        format!(
+            "Ova je mapa vrlo velika. Nova je pročitala prvih {}.",
+            videos(files)
+        )
+    } else {
+        format!(
+            "This folder is very large. Nova read the first {}.",
+            videos(files)
+        )
+    }
+}
+
+/// Files Nova is not sure about. `titles` = how many could be meant, `same` =
+/// how many of them have exactly the name of the files; `movie` is `None` when
+/// both kinds do.
+pub fn video_choice_note(files: usize, titles: usize, same: usize, movie: Option<bool>) -> String {
+    let files = videos(files);
+    let n = same as u64;
+    let note = match (croatian(), titles, same) {
+        (true, 0, _) => "Naslov nije pronađen.".to_owned(),
+        (false, 0, _) => "No title found.".to_owned(),
+        (true, 1, _) => "Jedan mogući naslov.".to_owned(),
+        (false, 1, _) => "One possible title.".to_owned(),
+        (true, _, 0 | 1) => format!(
+            "{titles} {}.",
+            plural(
+                titles as u64,
+                "mogući naslov",
+                "moguća naslova",
+                "mogućih naslova"
+            )
+        ),
+        (false, _, 0 | 1) => format!("{titles} possible titles."),
+        (true, ..) => format!(
+            "{same} {} ovaj naziv.",
+            match movie {
+                Some(true) => plural(n, "film ima", "filma imaju", "filmova ima"),
+                Some(false) => plural(n, "serija ima", "serije imaju", "serija ima"),
+                None => plural(n, "naslov ima", "naslova imaju", "naslova ima"),
+            }
+        ),
+        (false, ..) => format!(
+            "{same} {} have this name.",
+            match movie {
+                Some(true) => "movies",
+                Some(false) => "series",
+                None => "titles",
+            }
+        ),
+    };
+    format!("{files}. {note}")
+}
+
+/// Heading of the page to choose a title: `"22 videos in The Office"`.
+pub fn videos_in(files: usize, place: &str) -> String {
+    if place.is_empty() {
+        videos(files)
+    } else if croatian() {
+        format!("{} u mapi {place}", videos(files))
+    } else {
+        format!("{} in {place}", videos(files))
+    }
+}
+
+pub fn and_more(n: usize) -> String {
+    match (n, croatian()) {
+        (0, _) => String::new(),
+        (_, true) => format!("i još {}", grouped_count(n)),
+        _ => format!("and {} more", grouped_count(n)),
+    }
+}
+
+/// How many of the user's files are in a title.
+pub fn videos_fit(fit: usize, all: usize) -> String {
+    match (croatian(), fit, all) {
+        (true, 0, 1) => "Ovaj videozapis ne odgovara".to_owned(),
+        (false, 0, 1) => "This video does not fit".to_owned(),
+        (true, _, 1) => "Ovaj videozapis odgovara".to_owned(),
+        (false, _, 1) => "This video fits".to_owned(),
+        (true, 0, _) => "Nijedan videozapis ne odgovara".to_owned(),
+        (false, 0, _) => "No videos fit".to_owned(),
+        (true, _, _) if fit == all => format!("Odgovaraju svi videozapisi ({all})"),
+        (false, _, _) if fit == all => format!("All {all} videos fit"),
+        (true, ..) => format!("Odgovara {fit} od {all} videozapisa"),
+        (false, ..) => format!("{fit} of {all} videos fit"),
+    }
+}
+
+/// Empty when there are none.
+pub fn ignored_videos(n: usize) -> String {
+    match (n, croatian()) {
+        (0, _) => String::new(),
+        (_, true) => format!(
+            "{} {}",
+            grouped_count(n),
+            plural(
+                n as u64,
+                "zanemareni videozapis",
+                "zanemarena videozapisa",
+                "zanemarenih videozapisa"
+            )
+        ),
+        (1, _) => "1 ignored video".to_owned(),
+        _ => format!("{} ignored videos", grouped_count(n)),
     }
 }
 

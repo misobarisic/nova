@@ -6387,6 +6387,7 @@ dependencies = [
  "nova-ui-settings-display",
  "nova-ui-settings-downloaded-episodes",
  "nova-ui-settings-downloads",
+ "nova-ui-settings-folders",
  "nova-ui-settings-home",
  "nova-ui-settings-image-cache",
  "nova-ui-settings-look-feel",
@@ -6447,6 +6448,17 @@ dependencies = [
 
 [[package]]
 name = "nova-ui-settings-downloads"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-settings-folders"
 version = "0.1.0"
 dependencies = [
  "i-slint-core",

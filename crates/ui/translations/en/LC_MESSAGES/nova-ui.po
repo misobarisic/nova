@@ -2678,3 +2678,8 @@ msgstr "Underline"
 
 msgid "Sliding track"
 msgstr "Sliding track"
+
+msgid "Add {n} matched title to My Library"
+msgid_plural "Add {n} matched titles to My Library"
+msgstr[0] "Add {n} matched title to My Library"
+msgstr[1] "Add {n} matched titles to My Library"

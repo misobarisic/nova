@@ -1,4 +1,4 @@
-import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, LogsBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle, NovaTheme } from "@NovaUiShared";
+import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, LocalFoldersBridge, LogsBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle, NovaTheme } from "@NovaUiShared";
 import { SettingsSearch } from "settings-search.slint";
 
 import { ProfilesPage } from "profiles.slint";
@@ -248,6 +248,7 @@ export component MorePage inherits Rectangle {
     pure function dest_platform(id: int) -> bool {
         if (id == 2) { return SettingsBridge.show_image_cache; }
         if (id == 4) { return SettingsBridge.show_torrents; }
+        if (id == 21) { return LocalFoldersBridge.offered; }
         return true;
     }
     pure function dest_title(id: int) -> string { return SettingsDestinations.entries[IndexValue.index_of(id)].title; }
@@ -286,10 +287,10 @@ export component MorePage inherits Rectangle {
     //  Watching: 9 Open a video file, 10 Appearance, 11 Look and feel,
     //   12 Home, 13 Language and layout, 14 Player, 15 Subtitles,
     //   16 Calendar, 17 Watch queue, 18 Bookmarks (rows), 19 Stats;
-    //  Sources: 20 Addons, 21 Categories;
-    //  Storage and Nova: 22 Downloads, 23 Downloaded episodes, 24 Data, 25 About;
-    //  26 the Advanced head, 27 Player internals, 28 Caches, 29 Network,
-    //   30 Sync details, 31 Logs.
+    //  Sources: 20 Your folders, 21 Addons, 22 Categories;
+    //  Storage and Nova: 23 Downloads, 24 Downloaded episodes, 25 Data, 26 About;
+    //  27 the Advanced head, 28 Player internals, 29 Caches, 30 Network,
+    //   31 Sync details, 32 Logs.
     pure function slot_choice(s: int) -> int {
         if (s == 0) { return 0; }
         if (s == 1) { return 9; }
@@ -311,18 +312,19 @@ export component MorePage inherits Rectangle {
         if (s == 17) { return 9; }
         if (s == 18) { return 10; }
         if (s == 19) { return 8; }
-        if (s == 20) { return 100; }
-        if (s == 21) { return 101; }
-        if (s == 22) { return 108; }
-        if (s == 23) { return 109; }
-        if (s == 24) { return 115; }
-        if (s == 25) { return 7; }
-        if (s == 26) { return 30; }
-        if (s == 27) { return 117; }
-        if (s == 28) { return 102; }
-        if (s == 29) { return 104; }
-        if (s == 30) { return 118; }
-        if (s == 31) { return 119; }
+        if (s == 20) { return 121; }
+        if (s == 21) { return 100; }
+        if (s == 22) { return 101; }
+        if (s == 23) { return 108; }
+        if (s == 24) { return 109; }
+        if (s == 25) { return 115; }
+        if (s == 26) { return 7; }
+        if (s == 27) { return 30; }
+        if (s == 28) { return 117; }
+        if (s == 29) { return 102; }
+        if (s == 30) { return 104; }
+        if (s == 31) { return 118; }
+        if (s == 32) { return 119; }
         return 2;
     }
     pure function choice_slot(c: int) -> int {
@@ -342,18 +344,19 @@ export component MorePage inherits Rectangle {
         if (c == 105) { return 14; }
         if (c == 116) { return 15; }
         if (c == 8) { return 19; }
-        if (c == 100) { return 20; }
-        if (c == 101) { return 21; }
-        if (c == 108) { return 22; }
-        if (c == 109) { return 23; }
-        if (c == 115) { return 24; }
-        if (c == 7) { return 25; }
-        if (c == 30) { return 26; }
-        if (c == 117) { return 27; }
-        if (c == 102) { return 28; }
-        if (c == 104) { return 29; }
-        if (c == 118) { return 30; }
-        if (c == 119) { return 31; }
+        if (c == 121) { return 20; }
+        if (c == 100) { return 21; }
+        if (c == 101) { return 22; }
+        if (c == 108) { return 23; }
+        if (c == 109) { return 24; }
+        if (c == 115) { return 25; }
+        if (c == 7) { return 26; }
+        if (c == 30) { return 27; }
+        if (c == 117) { return 28; }
+        if (c == 102) { return 29; }
+        if (c == 104) { return 30; }
+        if (c == 118) { return 31; }
+        if (c == 119) { return 32; }
         // Retired choices (the Downloads row, the Settings link and group
         // rows) land on the first Settings row.
         return 10;
@@ -361,58 +364,59 @@ export component MorePage inherits Rectangle {
     pure function slot_avail(s: int) -> bool {
         if (s <= 3) { return root.tiles && root.tool_avail(root.slot_choice(s)); }
         if (s == 7 || (s >= 16 && s <= 18)) { return !root.tiles && root.tool_avail(root.slot_choice(s)); }
-        if (s == 26) { return root.advanced_head; }
+        if (s == 27) { return root.advanced_head; }
         let c = root.slot_choice(s);
         if (c >= 100) { return root.dest_avail(c - 100); }
         return root.tool_avail(c);
     }
     // Next available slot in `dir`, or `s` itself when none remains.
     pure function step_slot(s: int, dir: int) -> int {
-        let s1 = s + dir; if (s1 < 0 || s1 > 31) { return s; } if (root.slot_avail(s1)) { return s1; }
-        let s2 = s1 + dir; if (s2 < 0 || s2 > 31) { return s; } if (root.slot_avail(s2)) { return s2; }
-        let s3 = s2 + dir; if (s3 < 0 || s3 > 31) { return s; } if (root.slot_avail(s3)) { return s3; }
-        let s4 = s3 + dir; if (s4 < 0 || s4 > 31) { return s; } if (root.slot_avail(s4)) { return s4; }
-        let s5 = s4 + dir; if (s5 < 0 || s5 > 31) { return s; } if (root.slot_avail(s5)) { return s5; }
-        let s6 = s5 + dir; if (s6 < 0 || s6 > 31) { return s; } if (root.slot_avail(s6)) { return s6; }
-        let s7 = s6 + dir; if (s7 < 0 || s7 > 31) { return s; } if (root.slot_avail(s7)) { return s7; }
-        let s8 = s7 + dir; if (s8 < 0 || s8 > 31) { return s; } if (root.slot_avail(s8)) { return s8; }
-        let s9 = s8 + dir; if (s9 < 0 || s9 > 31) { return s; } if (root.slot_avail(s9)) { return s9; }
-        let s10 = s9 + dir; if (s10 < 0 || s10 > 31) { return s; } if (root.slot_avail(s10)) { return s10; }
-        let s11 = s10 + dir; if (s11 < 0 || s11 > 31) { return s; } if (root.slot_avail(s11)) { return s11; }
-        let s12 = s11 + dir; if (s12 < 0 || s12 > 31) { return s; } if (root.slot_avail(s12)) { return s12; }
-        let s13 = s12 + dir; if (s13 < 0 || s13 > 31) { return s; } if (root.slot_avail(s13)) { return s13; }
-        let s14 = s13 + dir; if (s14 < 0 || s14 > 31) { return s; } if (root.slot_avail(s14)) { return s14; }
-        let s15 = s14 + dir; if (s15 < 0 || s15 > 31) { return s; } if (root.slot_avail(s15)) { return s15; }
-        let s16 = s15 + dir; if (s16 < 0 || s16 > 31) { return s; } if (root.slot_avail(s16)) { return s16; }
-        let s17 = s16 + dir; if (s17 < 0 || s17 > 31) { return s; } if (root.slot_avail(s17)) { return s17; }
-        let s18 = s17 + dir; if (s18 < 0 || s18 > 31) { return s; } if (root.slot_avail(s18)) { return s18; }
-        let s19 = s18 + dir; if (s19 < 0 || s19 > 31) { return s; } if (root.slot_avail(s19)) { return s19; }
-        let s20 = s19 + dir; if (s20 < 0 || s20 > 31) { return s; } if (root.slot_avail(s20)) { return s20; }
-        let s21 = s20 + dir; if (s21 < 0 || s21 > 31) { return s; } if (root.slot_avail(s21)) { return s21; }
-        let s22 = s21 + dir; if (s22 < 0 || s22 > 31) { return s; } if (root.slot_avail(s22)) { return s22; }
-        let s23 = s22 + dir; if (s23 < 0 || s23 > 31) { return s; } if (root.slot_avail(s23)) { return s23; }
-        let s24 = s23 + dir; if (s24 < 0 || s24 > 31) { return s; } if (root.slot_avail(s24)) { return s24; }
-        let s25 = s24 + dir; if (s25 < 0 || s25 > 31) { return s; } if (root.slot_avail(s25)) { return s25; }
-        let s26 = s25 + dir; if (s26 < 0 || s26 > 31) { return s; } if (root.slot_avail(s26)) { return s26; }
-        let s27 = s26 + dir; if (s27 < 0 || s27 > 31) { return s; } if (root.slot_avail(s27)) { return s27; }
-        let s28 = s27 + dir; if (s28 < 0 || s28 > 31) { return s; } if (root.slot_avail(s28)) { return s28; }
-        let s29 = s28 + dir; if (s29 < 0 || s29 > 31) { return s; } if (root.slot_avail(s29)) { return s29; }
-        let s30 = s29 + dir; if (s30 < 0 || s30 > 31) { return s; } if (root.slot_avail(s30)) { return s30; }
-        let s31 = s30 + dir; if (s31 < 0 || s31 > 31) { return s; } if (root.slot_avail(s31)) { return s31; }
-        let s32 = s31 + dir; if (s32 < 0 || s32 > 31) { return s; } if (root.slot_avail(s32)) { return s32; }
-        let s33 = s32 + dir; if (s33 < 0 || s33 > 31) { return s; } if (root.slot_avail(s33)) { return s33; }
+        let s1 = s + dir; if (s1 < 0 || s1 > 32) { return s; } if (root.slot_avail(s1)) { return s1; }
+        let s2 = s1 + dir; if (s2 < 0 || s2 > 32) { return s; } if (root.slot_avail(s2)) { return s2; }
+        let s3 = s2 + dir; if (s3 < 0 || s3 > 32) { return s; } if (root.slot_avail(s3)) { return s3; }
+        let s4 = s3 + dir; if (s4 < 0 || s4 > 32) { return s; } if (root.slot_avail(s4)) { return s4; }
+        let s5 = s4 + dir; if (s5 < 0 || s5 > 32) { return s; } if (root.slot_avail(s5)) { return s5; }
+        let s6 = s5 + dir; if (s6 < 0 || s6 > 32) { return s; } if (root.slot_avail(s6)) { return s6; }
+        let s7 = s6 + dir; if (s7 < 0 || s7 > 32) { return s; } if (root.slot_avail(s7)) { return s7; }
+        let s8 = s7 + dir; if (s8 < 0 || s8 > 32) { return s; } if (root.slot_avail(s8)) { return s8; }
+        let s9 = s8 + dir; if (s9 < 0 || s9 > 32) { return s; } if (root.slot_avail(s9)) { return s9; }
+        let s10 = s9 + dir; if (s10 < 0 || s10 > 32) { return s; } if (root.slot_avail(s10)) { return s10; }
+        let s11 = s10 + dir; if (s11 < 0 || s11 > 32) { return s; } if (root.slot_avail(s11)) { return s11; }
+        let s12 = s11 + dir; if (s12 < 0 || s12 > 32) { return s; } if (root.slot_avail(s12)) { return s12; }
+        let s13 = s12 + dir; if (s13 < 0 || s13 > 32) { return s; } if (root.slot_avail(s13)) { return s13; }
+        let s14 = s13 + dir; if (s14 < 0 || s14 > 32) { return s; } if (root.slot_avail(s14)) { return s14; }
+        let s15 = s14 + dir; if (s15 < 0 || s15 > 32) { return s; } if (root.slot_avail(s15)) { return s15; }
+        let s16 = s15 + dir; if (s16 < 0 || s16 > 32) { return s; } if (root.slot_avail(s16)) { return s16; }
+        let s17 = s16 + dir; if (s17 < 0 || s17 > 32) { return s; } if (root.slot_avail(s17)) { return s17; }
+        let s18 = s17 + dir; if (s18 < 0 || s18 > 32) { return s; } if (root.slot_avail(s18)) { return s18; }
+        let s19 = s18 + dir; if (s19 < 0 || s19 > 32) { return s; } if (root.slot_avail(s19)) { return s19; }
+        let s20 = s19 + dir; if (s20 < 0 || s20 > 32) { return s; } if (root.slot_avail(s20)) { return s20; }
+        let s21 = s20 + dir; if (s21 < 0 || s21 > 32) { return s; } if (root.slot_avail(s21)) { return s21; }
+        let s22 = s21 + dir; if (s22 < 0 || s22 > 32) { return s; } if (root.slot_avail(s22)) { return s22; }
+        let s23 = s22 + dir; if (s23 < 0 || s23 > 32) { return s; } if (root.slot_avail(s23)) { return s23; }
+        let s24 = s23 + dir; if (s24 < 0 || s24 > 32) { return s; } if (root.slot_avail(s24)) { return s24; }
+        let s25 = s24 + dir; if (s25 < 0 || s25 > 32) { return s; } if (root.slot_avail(s25)) { return s25; }
+        let s26 = s25 + dir; if (s26 < 0 || s26 > 32) { return s; } if (root.slot_avail(s26)) { return s26; }
+        let s27 = s26 + dir; if (s27 < 0 || s27 > 32) { return s; } if (root.slot_avail(s27)) { return s27; }
+        let s28 = s27 + dir; if (s28 < 0 || s28 > 32) { return s; } if (root.slot_avail(s28)) { return s28; }
+        let s29 = s28 + dir; if (s29 < 0 || s29 > 32) { return s; } if (root.slot_avail(s29)) { return s29; }
+        let s30 = s29 + dir; if (s30 < 0 || s30 > 32) { return s; } if (root.slot_avail(s30)) { return s30; }
+        let s31 = s30 + dir; if (s31 < 0 || s31 > 32) { return s; } if (root.slot_avail(s31)) { return s31; }
+        let s32 = s31 + dir; if (s32 < 0 || s32 > 32) { return s; } if (root.slot_avail(s32)) { return s32; }
+        let s33 = s32 + dir; if (s33 < 0 || s33 > 32) { return s; } if (root.slot_avail(s33)) { return s33; }
+        let s34 = s33 + dir; if (s34 < 0 || s34 > 32) { return s; } if (root.slot_avail(s34)) { return s34; }
         return s;
     }
     pure function first_slot() -> int { let f = root.step_slot(-1, 1); return f < 0 ? 4 : f; }
-    pure function last_slot() -> int { let l = root.step_slot(32, -1); return l > 31 ? 25 : l; }
+    pure function last_slot() -> int { let l = root.step_slot(33, -1); return l > 32 ? 26 : l; }
     // Whether any slot in `a`..`b` (one group) is drawn.
     pure function range_avail(a: int, b: int) -> bool { let s = root.step_slot(a - 1, 1); return s >= a && s <= b; }
     private property <bool> you_avail: root.range_avail(4, 8);
     private property <bool> watching_avail: root.range_avail(9, 19);
-    private property <bool> sources_avail: root.range_avail(20, 21);
-    private property <bool> storage_avail: root.range_avail(22, 25);
-    private property <bool> advanced_avail: root.range_avail(26, 31);
-    private property <bool> any_avail: root.range_avail(0, 31);
+    private property <bool> sources_avail: root.range_avail(20, 22);
+    private property <bool> storage_avail: root.range_avail(23, 26);
+    private property <bool> advanced_avail: root.range_avail(27, 32);
+    private property <bool> any_avail: root.range_avail(0, 32);
     function move_choice(delta: int) {
         let current = root.choice_slot(root.choice);
         let next = root.slot_avail(current) ? root.step_slot(current, delta) : (delta > 0 ? root.first_slot() : root.last_slot());
@@ -796,6 +800,12 @@ export component MorePage inherits Rectangle {
 
                 if root.sources_avail: IndexGroupLabel { text: @tr("Sources"); }
                 if root.sources_avail: IndexGroup {
+                    if root.dest_avail(21): IndexRow {
+                        destination-id: root.dest_stable(21); icon-kind: 21; title: root.dest_row_title(21); trailing: root.dest_trailing(21); chevron: !root.split; dense: root.split;
+                        interactive: root.index_live; selected: root.selected == root.dest_stable(21); focused: root.kb_active && root.kb_zone == 1 && root.choice == 121; reveal-request: root.reveal_request;
+                        picked => { root.open_destination(21); }
+                        reveal(y, h) => { root.reveal_abs(y, h); }
+                    }
                     if root.dest_avail(0): IndexRow {
                         destination-id: root.dest_stable(0); icon-kind: 0; title: root.dest_row_title(0); trailing: root.dest_trailing(0); chevron: !root.split; dense: root.split;
                         interactive: root.index_live; selected: root.selected == root.dest_stable(0); focused: root.kb_active && root.kb_zone == 1 && root.choice == 100; reveal-request: root.reveal_request;

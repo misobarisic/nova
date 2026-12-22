@@ -90,6 +90,7 @@ forward_globals!(
     CatalogGroupingBridge,
     SmartCollectionsBridge,
     StreamFiltersBridge,
+    LocalFoldersBridge,
     BookmarksBridge,
     JournalBridge,
     LastTimeBridge,

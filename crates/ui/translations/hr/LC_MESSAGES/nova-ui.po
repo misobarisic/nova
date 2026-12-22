@@ -7626,3 +7626,90 @@ msgstr "Otvori videodatoteku"
 
 msgid "Play a video from this device"
 msgstr "Reproduciraj video s ovog uređaja"
+
+msgid "One file"
+msgstr "Jedna datoteka"
+
+msgid "Play it once, without adding its folder."
+msgstr "Pokrenite je jednom, bez dodavanja njezine mape."
+
+msgid "Open file"
+msgstr "Otvori datoteku"
+
+msgid "Folders"
+msgstr "Mape"
+
+msgid "Scan now"
+msgstr "Pregledaj sada"
+
+msgid "Press again to remove"
+msgstr "Pritisnite ponovno za uklanjanje"
+
+msgid "Remove from Nova"
+msgstr "Ukloni iz Nove"
+
+msgid "The files stay where they are."
+msgstr "Datoteke ostaju gdje jesu."
+
+msgid "Add folder"
+msgstr "Dodaj mapu"
+
+msgid "Needs your choice"
+msgstr "Trebaju vaš odabir"
+
+msgid "Stop ignoring"
+msgstr "Prestani zanemarivati"
+
+msgid "Nova only reads these files. It never moves, renames or deletes them. Folders and matches stay on this device."
+msgstr "Nova samo čita ove datoteke. Nikad ih ne premješta, ne preimenuje i ne briše. Mape i odabrani naslovi ostaju na ovom uređaju."
+
+msgid "Search for a title"
+msgstr "Potražite naslov"
+
+msgid "Searching"
+msgstr "Pretraživanje"
+
+msgid "Change it when the file names count differently."
+msgstr "Promijenite ako nazivi datoteka broje drukčije."
+
+msgid "As in name"
+msgstr "Kao u nazivu"
+
+msgid "Episode"
+msgstr "Epizoda"
+
+msgid "Use for the whole folder"
+msgstr "Koristi za cijelu mapu"
+
+msgid "New videos in this folder get the same title."
+msgstr "Novi videozapisi u ovoj mapi dobivaju isti naslov."
+
+msgid "Use this title"
+msgstr "Koristi ovaj naslov"
+
+msgid "Ignore these videos"
+msgstr "Zanemari ove videozapise"
+
+msgid "Undo match"
+msgstr "Poništi odabir"
+
+msgid "Your folders"
+msgstr "Vaše mape"
+
+msgid "Play the videos you already have"
+msgstr "Gledajte videozapise koje već imate"
+
+msgid "Choose the title"
+msgstr "Odaberite naslov"
+
+msgid "Add {n} matched title to My Library"
+msgid_plural "Add {n} matched titles to My Library"
+msgstr[0] "Dodaj {n} prepoznati naslov u Moju biblioteku"
+msgstr[1] "Dodaj {n} prepoznata naslova u Moju biblioteku"
+msgstr[2] "Dodaj {n} prepoznatih naslova u Moju biblioteku"
+
+msgid "Choose title"
+msgstr "Odaberi naslov"
+
+msgid "Then it counts in your history"
+msgstr "Tada se bilježi u vašoj povijesti"

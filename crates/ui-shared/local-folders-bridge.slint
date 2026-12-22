@@ -1,0 +1,117 @@
+// Settings → Your folders: the user's own video folders, files Nova is not
+// sure about, and the page to choose their title.
+
+export struct LocalFolderRow {
+    id: string,
+    name: string,
+    // Shown path; empty on platforms that have none.
+    place: string,
+    status: string,
+    // Under the status: what happens to the matches of a missing drive.
+    note: string,
+    // `status` tells about a problem.
+    warning: bool,
+    scanning: bool,
+    // Matched titles that are not in the library yet.
+    new_titles: int,
+}
+
+export struct LocalChoiceRow {
+    id: string,
+    name: string,
+    note: string,
+}
+
+export struct LocalResultRow {
+    title: string,
+    note: string,
+    // How many of the files are in this title; empty while Nova looks.
+    fit: string,
+    poster: image,
+}
+
+export global LocalFoldersBridge {
+    // Where folders can be added at all, and not for a restricted profile.
+    in-out property <bool> offered;
+    in-out property <[LocalFolderRow]> folders;
+    in-out property <[LocalChoiceRow]> choices;
+    // "3 ignored videos"; empty when there are none.
+    in-out property <string> ignored;
+    // The folder whose actions are open (its place in `folders`, -1 none) and
+    // how many there are; whether Remove was pressed once.
+    in-out property <string> actions_for;
+    in-out property <int> actions_index: -1;
+    in-out property <int> actions_count;
+    in-out property <bool> remove_armed;
+
+    in-out property <bool> match_open;
+    in-out property <string> match_label;
+    in-out property <[string]> match_files;
+    // "and 20 more"; empty when all are listed.
+    in-out property <string> match_more;
+    in-out property <string> match_query;
+    in-out property <[LocalResultRow]> results;
+    in-out property <int> selected: -1;
+    in-out property <bool> searching;
+    // What to say instead of results.
+    in-out property <string> search_note;
+    // Which season and episode, when the names do not say it in a way the
+    // chosen title knows. 0 = as in the names.
+    in-out property <bool> season_offered;
+    in-out property <int> season;
+    in-out property <bool> episode_offered;
+    in-out property <int> episode;
+    in-out property <bool> folder_offered;
+    in-out property <bool> whole_folder: true;
+    in-out property <bool> can_use;
+    // Not for a single file that was opened without its folder.
+    in-out property <bool> can_ignore: true;
+    // A title is set for these files now.
+    in-out property <bool> can_undo;
+
+    callback opened();
+    callback open_file();
+    callback add_folder();
+    callback stop_scan();
+    callback toggle_actions(string);
+    callback scan_folder(string);
+    callback add_to_library(string);
+    callback remove_folder(string);
+    callback show_ignored();
+    callback open_match(string);
+    callback close_match();
+    callback search(string);
+    callback pick(int);
+    callback step_season(int);
+    callback step_episode(int);
+    callback use_title();
+    callback ignore_files();
+    callback undo_match();
+
+    // Keyboard and remote: one flat list of rows, top to bottom. The Settings
+    // shell moves `kb`; a tick of `kb_act` (Enter) or `kb_side` (Left/Right)
+    // makes the page act on the row.
+    in-out property <int> kb;
+    in-out property <int> kb_act;
+    in-out property <int> kb_side;
+    in-out property <int> kb_dir: 1;
+
+    // Rows of the list: 0 open a file, folders (with the open one's actions
+    // below it), add a folder, choices, ignored videos.
+    pure public function folder_row(i: int) -> int {
+        return 1 + i + (LocalFoldersBridge.actions_index >= 0 && i > LocalFoldersBridge.actions_index ? LocalFoldersBridge.actions_count : 0);
+    }
+    pure public function add_row() -> int { return LocalFoldersBridge.folder_row(LocalFoldersBridge.folders.length); }
+    pure public function choice_row(i: int) -> int { return LocalFoldersBridge.add_row() + 1 + i; }
+    // Rows of the match page: 0 the search field, results, season, episode,
+    // the whole folder, then use, ignore and undo.
+    pure public function season_row() -> int { return 1 + LocalFoldersBridge.results.length; }
+    pure public function episode_row() -> int { return LocalFoldersBridge.season_row() + (LocalFoldersBridge.season_offered ? 1 : 0); }
+    pure public function whole_row() -> int { return LocalFoldersBridge.episode_row() + (LocalFoldersBridge.episode_offered ? 1 : 0); }
+    pure public function use_row() -> int { return LocalFoldersBridge.whole_row() + (LocalFoldersBridge.folder_offered ? 1 : 0); }
+    pure public function undo_row() -> int { return LocalFoldersBridge.use_row() + (LocalFoldersBridge.can_ignore ? 2 : 1); }
+    pure public function row_count() -> int {
+        if LocalFoldersBridge.match_open { return LocalFoldersBridge.undo_row() + (LocalFoldersBridge.can_undo ? 1 : 0); }
+        return LocalFoldersBridge.choice_row(LocalFoldersBridge.choices.length) + (LocalFoldersBridge.ignored != "" ? 1 : 0);
+    }
+}
