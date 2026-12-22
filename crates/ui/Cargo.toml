@@ -25,6 +25,7 @@ nova-ui-calendar = { path = "../ui-calendar" }
 nova-ui-detail = { path = "../ui-detail" }
 nova-ui-library = { path = "../ui-library" }
 nova-ui-more = { path = "../ui-more" }
+nova-ui-remote = { path = "../ui-remote" }
 nova-ui-player-osd = { path = "../ui-player-osd" }
 nova-ui-onboarding = { path = "../ui-onboarding" }
 

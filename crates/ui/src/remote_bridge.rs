@@ -13,4 +13,19 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
         on_stream_picked => invoke_remote_bridge_stream_picked(arg0),
         on_replacement_confirmed => invoke_remote_bridge_replacement_confirmed(arg0, arg1),
     );
+    crate::forward_app_callbacks!(app, &bridge;
+        on_devices_back => invoke_remote_bridge_devices_back(),
+    );
+    bridge.set_controls_factory(crate::page_factory!(
+        app,
+        nova_ui_remote::RemoteControlsModule
+    ));
+    bridge.set_devices_factory(crate::page_factory!(
+        app,
+        nova_ui_remote::RemoteDevicesModule
+    ));
+    bridge.set_replacement_factory(crate::page_factory!(
+        app,
+        nova_ui_remote::RemoteReplacementModule
+    ));
 }

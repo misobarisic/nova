@@ -394,6 +394,7 @@ component RemoteStreamOffer inherits Rectangle {
 // This surface receives metadata and controls only. It has no player overlay,
 // video image, decoder, URL or local playback state.
 export component RemoteControlsPage inherits Rectangle {
+    public function focus_shell() { focus.focus(); }
     private property <int> back_request: RemoteBridge.back_request;
     changed back_request => { root.go_back(); }
     in property <bool> active: true;
@@ -511,7 +512,7 @@ export component RemoteControlsPage inherits Rectangle {
     }
     property <int> tv-index: -1;
     focus := FocusScope {
-        enabled: root.active && RemoteBridge.menu_page == "" && RemoteBridge.replacement_token == "" && RemoteBridge.track_picker == 0; width: 100%; height: 100%; init => { self.focus(); }
+        enabled: root.active && RemoteBridge.menu_page == "" && RemoteBridge.replacement_token == "" && RemoteBridge.track_picker == 0; width: 100%; height: 100%;
         key-pressed(e) => {
             if !InterfaceStyle.tv && !self.has-focus { reject }
             else if e.text == Key.Escape || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Back { if !e.repeat { root.go_back(); } accept }
@@ -823,9 +824,9 @@ export component RemoteControlsPage inherits Rectangle {
 }
 
 export component RemoteDevicesPage inherits Rectangle {
+    public function focus_shell() { page_focus.focus(); }
     in property <bool> active: true;
     callback back();
-    back => { RemoteBridge.devices_open = false; }
     in property <length> safe-top; in property <length> safe-bottom;
     in property <length> safe-left; in property <length> safe-right;
     background: Theme.current.artwork_canvas;
@@ -839,7 +840,7 @@ export component RemoteDevicesPage inherits Rectangle {
         if top < 0px { devices_scroll.content-y -= top; }
         else if top + h > devices_scroll.visible-height { devices_scroll.content-y -= top + h - devices_scroll.visible-height; }
     }
-    FocusScope { enabled: root.active; width: 100%; height: 100%; init => { self.focus(); }
+    page_focus := FocusScope { enabled: root.active; width: 100%; height: 100%;
         key-pressed(e) => {
             if InterfaceStyle.tv && (e.text == Key.UpArrow || e.text == Key.DownArrow) {
                 root.tv-index = Math.clamp(root.tv-index + (e.text == Key.UpArrow ? -1 : 1), 0, RemoteBridge.devices.length);
@@ -1027,13 +1028,14 @@ export component RemoteTargetMenu inherits Rectangle {
 }
 
 export component RemoteReplacementDialog inherits Rectangle {
+    public function focus_shell() { dialog_focus.focus(); }
     in property <length> safe-top; in property <length> safe-bottom;
     in property <length> safe-left; in property <length> safe-right;
     private property <bool> cancel_selected: false;
     background: Theme.current.artwork_canvas;
     TouchArea { width: 100%; height: 100%; }
     dialog_focus := FocusScope {
-        width: 100%; height: 100%; init => { self.focus(); }
+        width: 100%; height: 100%;
         // Keep keyboard navigation inside this confirmation even when a pill
         // owns native focus; underlying stream selection must remain covered.
         capture-key-pressed(e) => {

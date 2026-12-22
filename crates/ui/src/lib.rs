@@ -54,6 +54,23 @@ macro_rules! forward_app_callbacks {
 }
 pub(crate) use forward_app_callbacks;
 
+// A factory for a page that takes focus itself when it mounts. The page is
+// built only when its host's ComponentContainer appears, never at startup.
+macro_rules! page_factory {
+    ($app:expr, $module:path) => {{
+        let weak = $app.as_weak();
+        slint::ComponentFactory::new(move |context| {
+            let app = weak.upgrade()?;
+            <$module>::new_embedded_with_shared_globals(context, app.shared_globals_novauishared())
+                .inspect_err(|error| {
+                    eprintln!("nova-ui: could not attach {}: {error}", stringify!($module));
+                })
+                .ok()
+        })
+    }};
+}
+pub(crate) use page_factory;
+
 mod catalog_grouping_bridge;
 mod collection_factories;
 mod completion_bridge;

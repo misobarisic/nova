@@ -23,6 +23,9 @@ export { DetailContent } from "detail-content.slint";
 // This root is not mounted; the library owns only shared contracts and globals.
 export component SharedRoot inherits Window { background: transparent; width: 1px; height: 1px; }
 
+// Placement of separately compiled pages; OverlayFrame is the whole window.
+export { PageSlot, OverlayFrame } from "page-slot.slint";
+
 export { RemoteBridge, RemoteChapterRow, RemoteBookmarkRow } from "remote-bridge.slint";
 
 export { PartyBridge } from "party-bridge.slint";

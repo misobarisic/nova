@@ -1,0 +1,6 @@
+import { OverlayFrame, PageSlot } from "@NovaUiShared";
+
+// Lives as long as AppWindow; see the remount note in page-bindings.slint.
+export component OverlayBindings {
+    in-out property <PageSlot> slot <=> OverlayFrame.slot;
+}

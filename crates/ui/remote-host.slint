@@ -1,0 +1,17 @@
+import { PageSlot, RemoteBridge } from "@NovaUiShared";
+
+// Separately compiled pages (crates/ui-remote). The hosts keep position,
+// opacity and visual retention; full-window pages read `OverlayFrame.slot`.
+export component RemoteControlsHost inherits Rectangle {
+    ComponentContainer { width: 100%; height: 100%; component-factory: RemoteBridge.controls_factory; }
+}
+
+// Mounted either inside More or over the catalog, so its slot is per mount.
+export component RemoteDevicesHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> RemoteBridge.devices_slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: RemoteBridge.devices_factory; }
+}
+
+export component RemoteReplacementHost inherits Rectangle {
+    ComponentContainer { width: 100%; height: 100%; component-factory: RemoteBridge.replacement_factory; }
+}

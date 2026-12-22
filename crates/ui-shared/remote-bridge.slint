@@ -1,10 +1,18 @@
 import { RemoteOfferRow, RemoteDeviceRow, TrackRow } from "../ui/types.slint";
+import { PageSlot } from "page-slot.slint";
 
 export struct RemoteChapterRow { id: string, title: string, time: string }
 export struct RemoteBookmarkRow { id: string, note: string, time: string }
 
 // Receiver snapshots only; this bridge never holds a video surface or source URL.
 export global RemoteBridge {
+    // Factories of the separately compiled pages (crates/ui-remote).
+    in-out property <component-factory> controls_factory;
+    in-out property <component-factory> devices_factory;
+    in-out property <component-factory> replacement_factory;
+    // Slot of the mounted Devices page: a More subpage or a full overlay.
+    in-out property <PageSlot> devices_slot;
+    callback devices_back();
     in-out property <bool> can_queue;
     in-out property <bool> queue_active;
     in-out property <int> queue_countdown;

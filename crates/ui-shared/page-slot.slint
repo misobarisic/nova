@@ -1,0 +1,14 @@
+// What a separately compiled page needs from the place it is mounted in.
+export struct PageSlot {
+    active: bool,
+    width: length, height: length,
+    safe_top: length, safe_bottom: length,
+    safe_left: length, safe_right: length,
+}
+
+// The window-sized slot of every full-window overlay page (Controls, dialogs,
+// sheets). AppWindow binds it once for its lifetime (overlay-bindings.slint),
+// so overlays shown together never re-link or replace each other's geometry.
+export global OverlayFrame {
+    in-out property <PageSlot> slot;
+}

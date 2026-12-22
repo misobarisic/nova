@@ -1,0 +1,44 @@
+import { RemoteControlsPage, RemoteDevicesPage, RemoteReplacementDialog } from "../ui/remote-controls.slint";
+import { OverlayFrame, RemoteBridge } from "@NovaUiShared";
+
+// A factory product cannot take focus while it is being built. The page's
+// conditional child mounts right after that, in the same pass, so it claims
+// focus exactly when an inline page's own `init` would have.
+export component RemoteControlsModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    page := RemoteControlsPage {
+        width: 100%; height: 100%;
+        active: RemoteBridge.controls_open;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-left: OverlayFrame.slot.safe_left; safe-right: OverlayFrame.slot.safe_right;
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { page.focus_shell(); } }
+}
+
+export component RemoteDevicesModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: RemoteBridge.devices_slot.width; height: RemoteBridge.devices_slot.height;
+    page := RemoteDevicesPage {
+        width: 100%; height: 100%;
+        active: RemoteBridge.devices_slot.active;
+        safe-top: RemoteBridge.devices_slot.safe_top; safe-bottom: RemoteBridge.devices_slot.safe_bottom;
+        safe-left: RemoteBridge.devices_slot.safe_left; safe-right: RemoteBridge.devices_slot.safe_right;
+        back => { RemoteBridge.devices_back(); }
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { page.focus_shell(); } }
+}
+
+export component RemoteReplacementModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: OverlayFrame.slot.width; height: OverlayFrame.slot.height;
+    page := RemoteReplacementDialog {
+        width: 100%; height: 100%;
+        safe-top: OverlayFrame.slot.safe_top; safe-bottom: OverlayFrame.slot.safe_bottom;
+        safe-left: OverlayFrame.slot.safe_left; safe-right: OverlayFrame.slot.safe_right;
+    }
+    if true: Rectangle { width: 0px; height: 0px; init => { page.focus_shell(); } }
+}

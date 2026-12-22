@@ -16,7 +16,9 @@ import { CompletionRatingPrompt } from "completion-rating.slint";
 import { PlatformIcon } from "platform-icon.slint";
 import { PlaybackEnded } from "playback-ended.slint";
 import { PartyPage, PartyPlayerBadge, PartyPlayerSheet } from "party.slint";
-import { RemoteControlsPage, RemoteDevicesPage, RemoteReplacementDialog } from "remote-controls.slint";
+import { RemoteControlsHost, RemoteDevicesHost, RemoteReplacementHost } from "remote-host.slint";
+import { OverlayBindings } from "overlay-bindings.slint";
+import { PageSlot, OverlayFrame } from "@NovaUiShared";
 import { LibraryBindings, MoreBindings, AboutBindings, DownloadsBindings } from "collection-bindings.slint";
 import { CatalogGroupingBridge, CatalogGroupingRow, CatalogGroupMemberRow, BookmarksBridge, SmartCollectionsBridge, StreamFiltersBridge, LastTimeBridge, JournalBridge, QueueBridge, DetailInfo, CompletionBridge, CompletionDestination, PartyMemberRow, PlayerStatsRow, ProfileRow, PartyBridge, RemoteOfferRow, RemoteDeviceRow, RemoteChapterRow, RemoteBookmarkRow, RemoteBridge, PluginSettingRow, MediaCard, StreamRow, DownloadRow, EpisodeRow, AddonRow, AddonBrowserRow, CategoryRow, LibraryFacetOption, HomeCatalogRow, HomeCatalogSection, HomeCatalogCard, LicenseSource, SyncPeer, SyncInvite, SeasonCard, ChapterRow, SceneBookmarkRow, TrackRow, SheetItem, ContinueRow, UpcomingRow, CalCell, TrackingAccountRow, TrackingLinkRow, TrackingCandidateRow, TrackingMappingRow, TrackingSetupRow, SettingSyncInfo, CalendarDay, CalendarRelease, DownloadGroup, DownloadEpisode, Theme, ThemePalette, SettingsSync, Anim, NavState, InterfaceStyle, Effects, TvHero, TvText, SettingsStyle, ControlInput, SliderGesture, SettingsBridge, HomeBridge, DiscoverBridge, CalendarBridge, DetailBridge, DetailContent, SettingsContent, NavMetrics, SettingsDestinations, PlaybackSpeed, LibraryBridge, MoreBridge, AboutBridge, DownloadsBridge, PlayerOsdBridge, OnboardingBridge } from "@NovaUiShared";
 // Types and globals have one shared compiled definition. Page visual trees
@@ -343,6 +345,17 @@ export component AppWindow inherits Window {
     public function remote_bridge_action(a0: string, a1: float, a2: string) { root.remote_action(a0, a1, a2); }
     public function remote_bridge_semantic_action(a0: string, a1: float, a2: string, a3: string, a4: string) { root.remote_semantic_action(a0, a1, a2, a3, a4); }
     public function remote_bridge_controls_visual_closed() { root.remote_controls_visual_closed(); }
+    // Slot of the Devices and Watch party pages while they are More subpages.
+    private property <PageSlot> more_page_slot: {
+        active: !root.more_return_pending,
+        width: more_content_host.width - (root.more_index_beside ? root.more_index_width : 0px), height: more_content_host.height,
+        safe_top: root.ui-inset-top, safe_bottom: root.ui-inset-bottom,
+        safe_left: root.narrow_ui ? root.ui-inset-left : 0px, safe_right: root.ui-inset-right,
+    };
+    // Back inside the page: leave the More subpage, or close the overlay.
+    public function remote_bridge_devices_back() {
+        if root.more_service_route == 8 { root.more_subpage_back(); } else { root.remote_devices_open = false; }
+    }
     public function remote_bridge_device_refresh() { root.remote_device_refresh(); }
     public function remote_bridge_device_open(a0: string) { root.remote_device_open(a0); }
     public function remote_bridge_device_selected(a0: string) { root.remote_device_selected(a0); }
@@ -405,6 +418,13 @@ export component AppWindow inherits Window {
     public function onboarding_bridge_language_edited(code: string, action: int, subtitle: bool) { root.playback_language_edited(code, action, subtitle); }
     public function onboarding_bridge_finished() { root.onboarding_finished(); }
     public function onboarding_bridge_background_requested() { root.exit_to_background(); }
+    OverlayBindings {
+        slot: {
+            active: true, width: root.width, height: root.height,
+            safe_top: root.ui-inset-top, safe_bottom: root.ui-inset-bottom,
+            safe_left: root.ui-inset-left, safe_right: root.ui-inset-right,
+        };
+    }
     PlayerOsdBindings {
         next_episode_button_available <=> root.next_episode_button_available;
         next_episode_button_token <=> root.next_episode_button_token;
@@ -3375,14 +3395,11 @@ export component AppWindow inherits Window {
         safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
         back => { root.more_subpage_back(); }
     }
-    if root.more_service_route == 8 && root.remote_devices_open: RemoteDevicesPage {
+    if root.more_service_route == 8 && root.remote_devices_open: RemoteDevicesHost {
         width: more_content_host.width - (root.more_index_beside ? root.more_index_width : 0px); height: more_content_host.height;
         x: (root.more_index_beside ? root.more_index_width : 0px) + 48px * root.more_subpage_offset;
         opacity: root.more_subpage_alpha;
-        active: !root.more_return_pending;
-        safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-        safe-left: root.narrow_ui ? root.ui-inset-left : 0px; safe-right: root.ui-inset-right;
-        back => { root.more_subpage_back(); }
+        slot: root.more_page_slot;
     }
         }
     }
@@ -3521,28 +3538,22 @@ export component AppWindow inherits Window {
         safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
     }
     // Controls and discovery cover the catalog, independently of local playback.
-    if root.remote_devices_open && root.more_service_route != 8: RemoteDevicesPage {
-        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+    if root.remote_devices_open && root.more_service_route != 8: RemoteDevicesHost {
+        width: 100%; height: 100%; slot: OverlayFrame.slot;
     }
     if root.remote_controls_open || root.remote_controls_visual_retained: remote_controls_host := Rectangle {
         width: 100%; height: 100%; background: transparent;
         // The fixed host blocks the exposed edge during both slide directions.
         TouchArea { width: 100%; height: 100%; scroll-event => { accept } }
-        remote_controls_page := RemoteControlsPage {
+        remote_controls_page := RemoteControlsHost {
             x: (1.0 - root.remote_controls_slide) * 48px;
             opacity: root.remote_controls_alpha;
-            active: root.remote_controls_open;
-            width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-            safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+            width: 100%; height: 100%;
         }
     }
     // Always mounted state holder retains its own immutable rendered snapshot.
     CatalogSourceChooser { width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right; }
-    if root.remote_replacement_token != "": RemoteReplacementDialog {
-        width: 100%; height: 100%; safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-        safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
-    }
+    if root.remote_replacement_token != "": RemoteReplacementHost { width: 100%; height: 100%; }
 
     if root.update_dialog_shown: UpdateDialog {
         width: 100%; height: 100%;
