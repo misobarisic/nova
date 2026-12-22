@@ -23,11 +23,11 @@ pub use nova_ui_shared::{
     DownloadEpisode, DownloadGroup, DownloadRow, EpisodeRow, HomeCatalogCard, HomeCatalogRow,
     HomeCatalogSection, JournalBar, JournalKinds, JournalRank, JournalSessionRow,
     LibraryFacetOption, LicenseSource, MediaCard, PartyMemberRow, PlayerStatsRow, PluginSettingRow,
-    ProfileRow, RemoteBookmarkRow, RemoteChapterRow, RemoteDeviceRow, RemoteOfferRow,
-    SceneBookmarkRow, SeasonCard, SettingSyncInfo, SheetItem, SmartCollectionRow, SmartOfflineRow,
-    StreamRow, SyncInspectorRow, SyncInvite, SyncPeer, ThemePalette, TrackRow, TrackingAccountRow,
-    TrackingCandidateRow, TrackingLinkRow, TrackingMappingRow, TrackingSetupRow, UpcomingRow,
-    WatchQueueRow,
+    ProfileRow, RemoteBookmarkRow, RemoteChapterRow, RemoteDeviceRow, RemoteOfferRow, ReviewFinish,
+    ReviewMoment, ReviewMonth, SceneBookmarkRow, SeasonCard, SettingSyncInfo, SheetItem,
+    SmartCollectionRow, SmartOfflineRow, StreamRow, SyncInspectorRow, SyncInvite, SyncPeer,
+    ThemePalette, TrackRow, TrackingAccountRow, TrackingCandidateRow, TrackingLinkRow,
+    TrackingMappingRow, TrackingSetupRow, UpcomingRow, WatchQueueRow,
 };
 // Native page callbacks route through AppWindow without keeping it alive.
 macro_rules! forward_app_callbacks {

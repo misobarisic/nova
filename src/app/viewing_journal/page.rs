@@ -1,9 +1,12 @@
 //! Fills Statistics (`JournalBridge`) from the loaded sessions. All figures
 //! come from `stats`, all sentences from `backend_text`.
+use super::review;
 use super::stats::{self, Period, Range, Record, Summary, TitleSummary};
 use super::*;
 use crate::app::home::{civil_from_days, weekday_monday0};
-use nova_ui_shared::{JournalBar, JournalBridge, JournalKinds, JournalRank, JournalSessionRow};
+use nova_ui_shared::{
+    JournalBar, JournalBridge, JournalKinds, JournalRank, JournalSessionRow, YearReviewBridge,
+};
 use std::collections::VecDeque;
 
 /// Titles, sessions and genres sent to the page.
@@ -21,7 +24,12 @@ type TitleKey = (String, String);
 pub(super) struct TitleFacts {
     pub genres: Vec<String>,
     pub poster_url: String,
+    /// A wide picture, for the title Year in review puts first.
+    pub background_url: String,
 }
+
+/// A picture and how large it is decoded.
+pub(super) type Picture = (String, ImageUse);
 
 #[derive(Default)]
 pub(super) struct PageState {
@@ -32,7 +40,7 @@ pub(super) struct PageState {
     /// Saved title details, read once per title on a worker.
     saved: HashMap<TitleKey, TitleFacts>,
     /// Pictures asked for since the page opened, also those that failed.
-    posters: HashSet<String>,
+    pictures: HashSet<String>,
 }
 
 /// Facts about titles: those a session recorded, then the library's, then the
@@ -92,12 +100,16 @@ impl<'a> Facts<'a> {
         };
         if let Some(entry) = self.library.get(&(media_type, title_id)) {
             fill(&entry.genres, &entry.poster_url);
+            facts.background_url.clone_from(&entry.background_url);
         }
         if let Some(saved) = self
             .saved
             .get(&(media_type.to_owned(), title_id.to_owned()))
         {
             fill(&saved.genres, &saved.poster_url);
+            if facts.background_url.is_empty() {
+                facts.background_url.clone_from(&saved.background_url);
+            }
         }
         facts
     }
@@ -118,10 +130,14 @@ pub(super) fn long_day(day: i64) -> String {
 }
 
 pub(super) fn cached_poster(url: &str) -> Image {
+    cached_picture(url, ImageUse::DetailPoster)
+}
+
+pub(super) fn cached_picture(url: &str, size: ImageUse) -> Image {
     if url.is_empty() {
         return Image::default();
     }
-    decoded_cache_get(&image_cache_key(url, ImageUse::DetailPoster))
+    decoded_cache_get(&image_cache_key(url, size))
         .map(Image::from_rgba8)
         .unwrap_or_default()
 }
@@ -407,7 +423,10 @@ impl Bridge {
         journal.on_opened(move || {
             {
                 let mut state = bridge.shared.lock().unwrap();
-                state.viewing_journal.page.posters.clear();
+                state.viewing_journal.page.pictures.clear();
+            }
+            if let Some(app) = bridge.app() {
+                app.global::<YearReviewBridge>().set_open(false);
             }
             bridge.refresh_viewing_journal();
         });
@@ -428,6 +447,7 @@ impl Bridge {
             }
             bridge.refresh_viewing_journal();
         });
+        self.setup_year_review();
     }
 
     /// Show what is loaded; `preload_viewing_journal` renders again once
@@ -444,7 +464,11 @@ impl Bridge {
         let mut guard = self.shared.lock().unwrap();
         let state = &mut *guard;
         let JournalTracker {
-            rows, error, page, ..
+            rows,
+            error,
+            page,
+            review: reviewed_state,
+            ..
         } = &mut state.viewing_journal;
         journal.set_error(if *error {
             text::tr(
@@ -461,6 +485,9 @@ impl Bridge {
         }));
         let Some(first_record) = stats::first_day(&records) else {
             journal.set_blank(true);
+            let review = app.global::<YearReviewBridge>();
+            review.set_open(false);
+            review.set_link_title(SharedString::default());
             return;
         };
         journal.set_blank(false);
@@ -556,11 +583,35 @@ impl Bridge {
         ));
         journal.set_note(text::stats_note(summary.utc_days).into());
 
-        let unknown = unknown_titles(&summary.titles, &facts, &page.saved);
-        let posters = page.new_posters(posters);
+        let mut unknown = unknown_titles(&summary.titles, &facts, &page.saved);
+        let mut pictures = posters;
+        let review = app.global::<YearReviewBridge>();
+        let reviewed = review.get_open();
+        review::offer(&review, &records, range.last, today, reviewed_state);
+        if reviewed {
+            let needs = review::render(
+                &review,
+                &records,
+                &facts,
+                reviewed_state,
+                &policy,
+                (&state.entries, &state.progress),
+            );
+            pictures.extend(needs.pictures);
+            for key in needs.titles {
+                if !unknown.contains(&key) && !page.saved.contains_key(&key) {
+                    unknown.push(key);
+                }
+            }
+        }
+        let pictures = page.new_pictures(pictures);
         drop(guard);
+        if reviewed {
+            self.show_review_day();
+            self.draw_review_days();
+        }
         self.load_journal_facts(unknown);
-        self.load_journal_posters(posters);
+        self.load_journal_pictures(pictures);
     }
 
     /// Reads saved details of titles nothing else describes, then fills the
@@ -578,6 +629,7 @@ impl Bridge {
                     let facts = TitleFacts {
                         genres: header.genres,
                         poster_url: header.poster_url,
+                        background_url: header.background_url,
                     };
                     ((media_type, id), facts)
                 })
@@ -602,7 +654,7 @@ impl Bridge {
 
     /// Decodes pictures on a few workers while the page is open and puts each
     /// into the rows that name it.
-    pub(super) fn load_journal_posters(&self, urls: Vec<String>) {
+    pub(super) fn load_journal_pictures(&self, urls: Vec<Picture>) {
         if urls.is_empty() {
             return;
         }
@@ -613,10 +665,10 @@ impl Bridge {
             let (bridge, queue, live) = (self.clone(), queue.clone(), live.clone());
             profiles::thread::spawn(move || {
                 while live.load(Ordering::Acquire) {
-                    let Some(url) = queue.lock().unwrap().pop_front() else {
+                    let Some((url, size)) = queue.lock().unwrap().pop_front() else {
                         return;
                     };
-                    let pixels = display_pixels(&url, ImageUse::DetailPoster);
+                    let pixels = display_pixels(&url, size);
                     let (bridge, live) = (bridge.clone(), live.clone());
                     let _ = profiles::invoke_from_event_loop(move || {
                         let Some(app) = bridge.app() else { return };
@@ -626,11 +678,21 @@ impl Bridge {
                             live.store(false, Ordering::Release);
                             return;
                         }
-                        let Some(pixels) = pixels else { return };
+                        let Some(pixels) = pixels else {
+                            if size == ImageUse::DetailBackdrop {
+                                bridge.review_banner_failed(&url);
+                            }
+                            return;
+                        };
                         let image = Image::from_rgba8(pixels);
+                        if size == ImageUse::DetailBackdrop {
+                            review::fill_banner(&app.global::<YearReviewBridge>(), &url, &image);
+                            return;
+                        }
                         fill_posters(&journal.get_titles(), &url, |row: &mut JournalRank| {
                             row.poster = image.clone();
                         });
+                        review::fill_posters(&app.global::<YearReviewBridge>(), &url, &image);
                     });
                 }
             });
@@ -664,11 +726,11 @@ pub(super) fn fill_posters<T: PosterRow>(
 pub(super) fn missing_posters<T>(
     rows: &[T],
     poster: impl Fn(&T) -> (&Image, &SharedString),
-) -> Vec<String> {
+) -> Vec<Picture> {
     rows.iter()
         .map(poster)
         .filter(|(image, key)| !key.is_empty() && image.size().width == 0)
-        .map(|(_, key)| key.to_string())
+        .map(|(_, key)| (key.to_string(), ImageUse::DetailPoster))
         .collect()
 }
 
@@ -690,11 +752,10 @@ pub(super) fn unknown_titles(
 }
 
 impl PageState {
-    /// Those of `urls` not asked for since the page opened.
-    pub(super) fn new_posters(&mut self, urls: Vec<String>) -> Vec<String> {
-        urls.into_iter()
-            .filter(|url| self.posters.insert(url.clone()))
-            .collect()
+    /// Those of `pictures` not asked for since the page opened.
+    fn new_pictures(&mut self, mut pictures: Vec<Picture>) -> Vec<Picture> {
+        pictures.retain(|(url, size)| self.pictures.insert(image_cache_key(url, *size)));
+        pictures
     }
 }
 
@@ -790,7 +851,7 @@ mod tests {
             ("series".to_owned(), "Film".to_owned()),
             TitleFacts {
                 genres: vec!["Crime".into()],
-                poster_url: String::new(),
+                ..Default::default()
             },
         )]);
         let facts = Facts::new(&records, &[], &saved);

@@ -1,8 +1,9 @@
 import { ViewingJournalPage } from "../ui/viewing-journal.slint";
+import { YearReviewPage } from "../ui/year-review.slint";
 import { ChartRows } from "../ui/stats-parts.slint";
 import { WatchQueuePage } from "../ui/watch-queue.slint";
 import { BookmarksPage } from "../ui/bookmarks.slint";
-import { BookmarksBridge, JournalBridge, MoreBridge, QueueBridge } from "@NovaUiShared";
+import { BookmarksBridge, JournalBridge, MoreBridge, QueueBridge, YearReviewBridge } from "@NovaUiShared";
 
 export { ChartRows }
 
@@ -12,18 +13,30 @@ export { ChartRows }
 // built by its first visit sees `active` rise, as on every later visit.
 
 export component JournalModule inherits Window {
-    public function focus_shell() { page.focus_shell(); }
+    // Raised for Year in review, which opens over Statistics.
+    private property <int> review_focus: 0;
+    public function focus_shell() { if YearReviewBridge.open { root.review_focus += 1; } else { page.focus_shell(); } }
     private property <bool> mounted: false;
     default-font-family: "Roboto";
     background: transparent;
     width: JournalBridge.slot.width; height: JournalBridge.slot.height;
     page := ViewingJournalPage {
         width: 100%; height: 100%;
-        active: JournalBridge.slot.active && root.mounted;
+        active: JournalBridge.slot.active && root.mounted && !YearReviewBridge.open;
         narrow: MoreBridge.narrow;
         safe-top: JournalBridge.slot.safe_top; safe-bottom: JournalBridge.slot.safe_bottom;
         safe-left: JournalBridge.slot.safe_left; safe-right: JournalBridge.slot.safe_right;
         back => { JournalBridge.open = false; MoreBridge.selected = ""; }
+    }
+    if YearReviewBridge.open: YearReviewPage {
+        width: 100%; height: 100%;
+        active: JournalBridge.slot.active;
+        narrow: MoreBridge.narrow;
+        safe-top: JournalBridge.slot.safe_top; safe-bottom: JournalBridge.slot.safe_bottom;
+        safe-left: JournalBridge.slot.safe_left; safe-right: JournalBridge.slot.safe_right;
+        property <int> focus_request: root.review_focus;
+        changed focus_request => { self.focus_shell(); }
+        back => { YearReviewBridge.open = false; }
     }
     if true: Rectangle { width: 0px; height: 0px; init => { root.mounted = true; } }
 }

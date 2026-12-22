@@ -1,6 +1,10 @@
-//! Statistics: choosing and stepping periods, the chart's keys, and Back.
+//! Statistics: choosing and stepping periods, the chart's keys, Year in review
+//! and Back.
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
-use nova_ui_shared::{JournalBar, JournalBridge, JournalKinds, JournalRank, JournalSessionRow};
+use nova_ui_shared::{
+    JournalBar, JournalBridge, JournalKinds, JournalRank, JournalSessionRow, ReviewFinish,
+    YearReviewBridge,
+};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, platform::Key};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -269,4 +273,86 @@ fn back_closes_journal_and_returns_to_more_without_navigating_home() {
     assert!(!app.global::<JournalBridge>().get_open());
     assert!(app.get_more_open());
     assert!(!app.get_show_home());
+}
+
+#[test]
+fn the_year_opens_from_stats_and_back_returns_there() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::the_year_opens_from_stats_and_back_returns_there"
+    )) {
+        return;
+    }
+    let app = open_stats();
+    let journal = app.global::<JournalBridge>();
+    let review = app.global::<YearReviewBridge>();
+    review.set_link_title("2026 in review".into());
+    review.set_years(model(["2026", "2025"].map(SharedString::from)));
+    review.set_days_open(model((0..12 * 31).map(|cell| cell < 60)));
+    review.set_day(33);
+    review.set_months_short(model((1..=12).map(|m| SharedString::from(m.to_string()))));
+    review.set_finished(model((0..12).map(|i| ReviewFinish {
+        title: format!("Finished {i}").into(),
+        ..Default::default()
+    })));
+    let weak = app.as_weak();
+    review.on_opened(move || {
+        weak.unwrap().global::<YearReviewBridge>().set_open(true);
+    });
+    let weak = app.as_weak();
+    review.on_select_year(move |index| {
+        weak.unwrap()
+            .global::<YearReviewBridge>()
+            .set_selected(index);
+    });
+    let weak = app.as_weak();
+    review.on_select_day(move |cell| weak.unwrap().global::<YearReviewBridge>().set_day(cell));
+    let shown = |text: &str| ElementHandle::find_by_accessible_label(&app, text).count() > 0;
+    for (width, height) in [(412, 915), (1440, 900)] {
+        app.window()
+            .set_size(slint::PhysicalSize::new(width, height));
+        settle(&app);
+        assert!(!shown("Year in review"));
+        click(&button(&app, "2026 in review"));
+        settle(&app);
+        assert!(review.get_open() && shown("Year in review"));
+        click(&labelled(&app, "2025"));
+        settle(&app);
+        assert_eq!(review.get_selected(), 1);
+        click(&labelled(&app, "2026"));
+        settle(&app);
+        press(&app, Key::Escape);
+        assert!(!review.get_open() && journal.get_open(), "back to Stats");
+        assert!(shown("Month"));
+    }
+    // The same with keys: period, stepping, chart, then the year.
+    app.window().set_size(slint::PhysicalSize::new(412, 915));
+    settle(&app);
+    // After a mouse the first press only shows where the focus is.
+    for _ in 0..4 {
+        press(&app, Key::DownArrow);
+    }
+    press(&app, Key::Return);
+    assert!(review.get_open());
+    press(&app, Key::RightArrow);
+    assert_eq!(review.get_selected(), 1);
+    press(&app, Key::DownArrow);
+    press(&app, Key::RightArrow);
+    assert_eq!(review.get_day(), 34);
+    press(&app, Key::UpArrow);
+    assert_eq!(review.get_day(), 3, "up goes to the month before");
+    for _ in 0..40 {
+        if shown("Show 4 more") {
+            press(&app, Key::Return);
+        }
+        if shown("Show fewer") {
+            break;
+        }
+        press(&app, Key::DownArrow);
+    }
+    assert!(shown("Finished 11"), "every finished title");
+    press(&app, Key::Back);
+    assert!(!review.get_open() && journal.get_open());
+    press(&app, Key::Back);
+    assert!(!journal.get_open() && app.get_more_open());
 }

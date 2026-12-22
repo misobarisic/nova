@@ -7653,3 +7653,36 @@ msgstr "Pretraživanje još traje"
 
 msgid "{0}, {1} titles"
 msgstr "{0}, naslova: {1}"
+
+msgid "1–2 h"
+msgstr "1–2 h"
+
+msgid "2–4 h"
+msgstr "2–4 h"
+
+msgid "Every day"
+msgstr "Svaki dan"
+
+msgid "Moments"
+msgstr "Trenuci"
+
+msgid "Month by month"
+msgstr "Mjesec po mjesec"
+
+msgid "Time, and what you watched most"
+msgstr "Vrijeme i ono što ste najviše gledali"
+
+msgid "What you watched most"
+msgstr "Što ste najviše gledali"
+
+msgid "Year in review"
+msgstr "Pregled godine"
+
+msgid "nothing"
+msgstr "ništa"
+
+msgid "over 4 h"
+msgstr "više od 4 h"
+
+msgid "under 1 h"
+msgstr "manje od 1 h"

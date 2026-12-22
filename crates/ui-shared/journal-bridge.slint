@@ -1,4 +1,5 @@
 import { PageSlot } from "page-slot.slint";
+import { Theme } from "../ui/theme.slint";
 
 // One bar of a chart: the kit's ChartBar, which this file cannot import (the
 // kit's chart builds on the shared globals). The page turns one into the other.
@@ -77,4 +78,81 @@ export global JournalBridge {
     callback select_period(int);
     // -1 for the period before, 1 for the next one.
     callback step_period(int);
+}
+
+// Year in review, opened from Statistics.
+export struct ReviewMonth {
+    label: string,
+    title: string,
+    value: string,
+    fraction: float,
+    poster: image,
+    poster_key: string,
+}
+export struct ReviewFinish {
+    title: string,
+    detail: string,
+    poster: image,
+    poster_key: string,
+}
+export struct ReviewMoment {
+    label: string,
+    value: string,
+    detail: string,
+}
+export global YearReviewBridge {
+    in-out property <bool> open;
+    // Every year with records, the latest first.
+    in-out property <[string]> years;
+    in-out property <int> selected;
+    // The row in Statistics that opens the page.
+    in-out property <string> link_title;
+    in-out property <string> link_detail;
+
+    in-out property <string> hero_hours;
+    in-out property <string> hero_minutes;
+    in-out property <string> intro;
+    // Every day of the year: the page says how large its cells are and the
+    // backend draws them. A cell counts along rows of 31 days.
+    in-out property <image> grid;
+    in-out property <string> grid_label;
+    in-out property <[string]> months_short;
+    in-out property <[bool]> days_open;
+    in-out property <int> day;
+    in-out property <string> day_title;
+    in-out property <string> day_detail;
+    in-out property <string> day_value;
+    // The colours of a day: outside the record, then by the time watched.
+    out property <color> no_day: Theme.current.card.with-alpha(0.55);
+    out property <[color]> heat: [
+        Theme.current.settings_control,
+        Theme.current.accent.mix(Theme.current.canvas, 0.5),
+        Theme.current.accent.mix(Theme.current.canvas, 0.8),
+        Theme.current.accent.mix(Theme.current.accent_soft, 0.67),
+        Theme.current.accent_soft.mix(#ffffff, 0.7),
+    ];
+
+    in-out property <JournalRank> favourite;
+    // A wide picture of it; empty when none is saved.
+    in-out property <image> banner;
+    in-out property <string> banner_key;
+    in-out property <[JournalRank]> titles;
+    in-out property <[ReviewMonth]> months;
+    in-out property <string> finished_note;
+    in-out property <[ReviewFinish]> finished;
+    in-out property <[ReviewMoment]> moments;
+    in-out property <JournalKinds> kinds;
+    in-out property <[JournalRank]> genres;
+    in-out property <string> genres_note;
+    in-out property <[JournalBar]> starts;
+    in-out property <int> start;
+    in-out property <string> starts_top;
+    in-out property <string> starts_half;
+    in-out property <string> note;
+
+    callback opened();
+    callback select_year(int);
+    callback select_day(int);
+    // The size of a cell and of the gap between two, before scaling.
+    callback resized(length, length);
 }

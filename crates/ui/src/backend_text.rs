@@ -1317,6 +1317,17 @@ pub fn tr(english: &str) -> &str {
         "Nothing" => "Ništa",
         "Not here yet" => "Tek dolazi",
         "Your most usual hour" => "Vaš najčešći sat",
+        "Your year on one page" => "Vaša godina na jednoj stranici",
+        "Your year on one page, so far" => "Vaša dosadašnja godina na jednoj stranici",
+        "Longest day" => "Najduži dan",
+        "Longest run of days" => "Najduži niz dana",
+        "Longest sitting" => "Najdulje gledanje odjednom",
+        "First of the year" => "Prvo u godini",
+        "Watched again" => "Ponovno pogledano",
+        "Scenes you saved" => "Spremljene scene",
+        "Everything here comes from this profile’s own sessions." => {
+            "Sve na ovoj stranici dolazi iz vlastitih zapisa ovog profila."
+        }
         "Play" => "Reproduciraj",
         "Streams for other sources" => "Streamovi za druge izvore",
         // ---- Anime tracking -------------------------------------------
@@ -5140,6 +5151,175 @@ pub fn stats_note(utc_days: bool) -> String {
         });
     }
     note
+}
+
+/// `"Dune, Andor and 2 more"`.
+pub fn stats_list(names: &[String], max: usize) -> String {
+    if names.len() <= max {
+        return names.join(", ");
+    }
+    let shown = names[..max].join(", ");
+    let more = names.len() - max;
+    if croatian() {
+        format!("{shown} i još {more}")
+    } else {
+        format!("{shown} and {more} more")
+    }
+}
+
+pub fn stats_days_in_a_row(days: usize) -> String {
+    if croatian() {
+        format!("{} zaredom", counted_days(days))
+    } else {
+        format!("{} in a row", counted_days(days))
+    }
+}
+
+pub fn stats_from_to(first: (u32, u32), last: (u32, u32)) -> String {
+    let (first, last) = (
+        stats_short_day(first.0, first.1),
+        stats_short_day(last.0, last.1),
+    );
+    if croatian() {
+        format!("Od {first} do {last}")
+    } else {
+        format!("{first} to {last}")
+    }
+}
+
+/// When one sitting was: `"On 4 Nov"`, `"4 in a row on 3 Nov"`.
+pub fn stats_sitting(sessions: usize, (day, month): (u32, u32)) -> String {
+    let day = stats_short_day(day, month);
+    match (sessions, croatian()) {
+        (0 | 1, false) => format!("On {day}"),
+        (0 | 1, true) => day,
+        (_, false) => format!("{sessions} in a row on {day}"),
+        (_, true) => format!("{sessions} zaredom, {day}"),
+    }
+}
+
+/// `"3 episodes, 1 movie"`.
+pub fn stats_counted_finishes(episodes: usize, movies: usize) -> String {
+    let movies_text = || counted(movies, ("movie", "movies"), ("film", "filma", "filmova"));
+    match (episodes, movies) {
+        (_, 0) => counted_episodes(episodes),
+        (0, _) => movies_text(),
+        _ => format!("{}, {}", counted_episodes(episodes), movies_text()),
+    }
+}
+
+pub fn stats_bookmarks(count: usize) -> String {
+    counted(
+        count,
+        ("bookmark", "bookmarks"),
+        ("oznaka", "oznake", "oznaka"),
+    )
+}
+
+/// `"In 2 titles, most in Dune"`.
+pub fn stats_bookmark_titles(titles: usize, most: Option<&String>) -> String {
+    let hr = croatian();
+    match most {
+        Some(title) if titles == 1 => {
+            if hr {
+                format!("Naslov: {title}")
+            } else {
+                format!("In {title}")
+            }
+        }
+        _ => {
+            let count = counted(
+                titles,
+                ("title", "titles"),
+                ("naslovu", "naslova", "naslova"),
+            );
+            let mut line = format!("{} {count}", if hr { "U" } else { "In" });
+            if let Some(title) = most {
+                line.push_str(if hr { ", najviše: " } else { ", most in " });
+                line.push_str(title);
+            }
+            line
+        }
+    }
+}
+
+pub fn stats_finish_date((day, month): (u32, u32), again: bool) -> String {
+    let day = stats_short_day(day, month);
+    match (again, croatian()) {
+        (false, _) => day,
+        (true, false) => format!("{day}, again"),
+        (true, true) => format!("{day}, ponovno"),
+    }
+}
+
+/// The row in Statistics that opens a year: `"2026 in review"`.
+pub fn review_link(year: i64) -> String {
+    if croatian() {
+        format!("Vaša {year}. godina")
+    } else {
+        format!("{year} in review")
+    }
+}
+
+/// The sentences under the year's time. `since` is the first recorded day of
+/// a year Nova did not record from the start.
+pub fn review_intro(year: i64, running: bool, summary: String, since: Option<String>) -> String {
+    let hr = croatian();
+    let mut intro = match (running, hr) {
+        (false, _) => summary,
+        (true, false) => format!("So far in {year}: {}", lower_first(&summary)),
+        (true, true) => format!("Dosad u {year}.: {}", lower_first(&summary)),
+    };
+    if let Some(day) = since {
+        intro.push_str(&if hr {
+            format!(" Prvi je zapis iz te godine {day}, pa je pokriven samo dio godine.")
+        } else {
+            format!(" The first record is from {day}, so this covers only part of the year.")
+        });
+    }
+    if running {
+        intro.push_str(if hr {
+            " Godina još traje, pa se ova stranica i dalje mijenja."
+        } else {
+            " The year is not over, so this page still changes."
+        });
+    }
+    intro
+}
+
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_lowercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+pub fn review_grid_label(year: i64) -> String {
+    if croatian() {
+        format!("Vrijeme gledanja za svaki dan {year}.")
+    } else {
+        format!("Time watched on each day of {year}")
+    }
+}
+
+pub fn review_finished(titles: usize) -> String {
+    if croatian() {
+        counted(
+            titles,
+            ("", ""),
+            (
+                "naslov koji ste pogledali do kraja",
+                "naslova koja ste pogledali do kraja",
+                "naslova koje ste pogledali do kraja",
+            ),
+        )
+    } else {
+        format!(
+            "{} you saw to the end",
+            counted(titles, ("title", "titles"), ("", "", ""))
+        )
+    }
 }
 
 #[cfg(test)]

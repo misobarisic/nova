@@ -213,6 +213,42 @@ fn groups(
     groups.into_values().collect()
 }
 
+/// Titles with bookmarks set on one of `days`, most of them first.
+pub(super) fn saved_scenes(
+    entries: &[LibraryEntry],
+    progress: &HashMap<String, EpisodeProgress>,
+    policy: &Result<profile_policy::TitlePolicySnapshot, String>,
+    days: std::ops::RangeInclusive<i64>,
+) -> Vec<(String, usize)> {
+    let Ok(values) = load_bookmarks() else {
+        return Vec::new();
+    };
+    let mut titles: Vec<_> = groups(&values, entries, progress)
+        .into_iter()
+        .filter(|group| {
+            group.scenes.first().is_some_and(|(_, identity, _)| {
+                policy
+                    .as_ref()
+                    .is_ok_and(|policy| policy.allows(&identity.media_type, &identity.title_id))
+            })
+        })
+        .map(|group| {
+            let count = group
+                .scenes
+                .iter()
+                .filter(|(_, _, bookmark)| {
+                    bookmark.added_at > 0
+                        && days.contains(&calendar::calendar_day_of_secs(bookmark.added_at / 1000))
+                })
+                .count();
+            (group.title, count)
+        })
+        .filter(|(_, count)| *count > 0)
+        .collect();
+    titles.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    titles
+}
+
 fn sort_groups(groups: &mut [Group], sort: i32) {
     groups.sort_by(|a, b| {
         let title = || {

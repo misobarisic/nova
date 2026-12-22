@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 mod page;
+mod review;
 mod stats;
 
 pub(super) const PREFIX: &str = "viewing_journal:v1:";
@@ -145,6 +146,7 @@ pub(super) struct JournalTracker {
     error: bool,
     sync_generation: u64,
     page: page::PageState,
+    review: review::ReviewState,
 }
 
 fn unique_id() -> String {

@@ -1,4 +1,4 @@
-import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, LogsBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle, NovaTheme } from "@NovaUiShared";
+import { AboutBridge, MoreBridge, BookmarksBridge, JournalBridge, YearReviewBridge, QueueBridge, PartyBridge, RemoteBridge, BackupBridge, LogsBridge, SettingsBridge, SettingsContent, SettingsDestinations, InterfaceStyle, Theme, Anim, NavMetrics, NavState, SettingsStyle, NovaTheme } from "@NovaUiShared";
 import { SettingsSearch } from "settings-search.slint";
 
 import { ProfilesPage } from "profiles.slint";
@@ -485,6 +485,7 @@ export component MorePage inherits Rectangle {
         if (root.active && root.last_back != root.system_back_request) {
             root.last_back = root.system_back_request;
             if BookmarksBridge.open { BookmarksBridge.go_back(); }
+            else if JournalBridge.open && YearReviewBridge.open { YearReviewBridge.open = false; }
             else if JournalBridge.open { JournalBridge.open = false; root.selected = ""; }
             else if QueueBridge.open { QueueBridge.open = false; root.selected = ""; }
             else if root.profiles_open { profiles_page.go_back(); }

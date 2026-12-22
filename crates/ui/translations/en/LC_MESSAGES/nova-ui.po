@@ -2705,3 +2705,36 @@ msgstr "Still searching"
 
 msgid "{0}, {1} titles"
 msgstr "{0}, {1} titles"
+
+msgid "1–2 h"
+msgstr "1–2 h"
+
+msgid "2–4 h"
+msgstr "2–4 h"
+
+msgid "Every day"
+msgstr "Every day"
+
+msgid "Moments"
+msgstr "Moments"
+
+msgid "Month by month"
+msgstr "Month by month"
+
+msgid "Time, and what you watched most"
+msgstr "Time, and what you watched most"
+
+msgid "What you watched most"
+msgstr "What you watched most"
+
+msgid "Year in review"
+msgstr "Year in review"
+
+msgid "nothing"
+msgstr "nothing"
+
+msgid "over 4 h"
+msgstr "over 4 h"
+
+msgid "under 1 h"
+msgstr "under 1 h"

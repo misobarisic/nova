@@ -92,6 +92,7 @@ forward_globals!(
     StreamFiltersBridge,
     BookmarksBridge,
     JournalBridge,
+    YearReviewBridge,
     LastTimeBridge,
     QueueBridge,
     InterfaceStyle,

@@ -1,9 +1,10 @@
-import { JournalBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
+import { JournalBridge, YearReviewBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
 import { ScrollView } from "scrollview.slint";
 import { FilterRow } from "filter-row.slint";
 import { ChartRows, HeroTime, KindsBar, StatsText, StatsNote, StatsHeading, StatsLine } from "stats-parts.slint";
 import { SettingsCard } from "settings-controls.slint";
+import { SettingsNavRow } from "@NovaUiBase/settings-list.slint";
 import { LineIcon, RowIconButton, TextAction } from "@NovaUiBase/media-list.slint";
 import { BarChart } from "@NovaUiBase/bar-chart.slint";
 import { RankRow } from "@NovaUiBase/rank-row.slint";
@@ -11,6 +12,21 @@ import { RankRow } from "@NovaUiBase/rank-row.slint";
 // How much was watched in a week, a month, a year or in all: one figure, one
 // chart and what filled the time. Only recorded playback of this profile.
 //
+// The way into Year in review.
+component ReviewLink inherits VerticalLayout {
+    in property <bool> focused;
+    callback reveal(length, length);
+    padding-top: 22px;
+    SettingsCard {
+        SettingsNavRow {
+            title: YearReviewBridge.link_title; subtitle: YearReviewBridge.link_detail;
+            focused: root.focused;
+            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+            clicked => { YearReviewBridge.opened(); }
+        }
+    }
+}
+
 // Keys: the page owns one focus. Up and down go from one control to the next
 // (`stop`), left and right act on it, Page Up/Down scroll.
 export component ViewingJournalPage inherits Rectangle {
@@ -39,7 +55,9 @@ export component ViewingJournalPage inherits Rectangle {
     private property <length> side-width: 272px;
     private property <length> main-width: root.wide ? root.content-width - root.side-width - 40px : root.content-width;
 
-    // 0 period, 1 earlier/later, 2 chart, 3 more titles, 4 starts, 5 more sessions.
+    // 0 period, 1 earlier/later, 2 chart, 3 the review, 4 more titles, 5 starts,
+    // 6 more sessions. (On two columns the review tops the second one, yet
+    // stays third: it is read right after the chart.)
     private property <int> stop: 0;
     private property <int> step-choice: 0;
     private property <bool> keys: SettingsStyle.keyboard-mode && root.active;
@@ -47,17 +65,19 @@ export component ViewingJournalPage inherits Rectangle {
         return !JournalBridge.blank && (id == 0
             || (id == 1 && (JournalBridge.can_go_back || JournalBridge.can_go_forward))
             || (root.filled && (id == 2
-                || (id == 3 && JournalBridge.titles.length > root.few-titles)
-                || (id == 4 && JournalBridge.starts.length > 0)
-                || (id == 5 && JournalBridge.sessions.length > root.few-sessions))));
+                || (id == 3 && YearReviewBridge.link_title != "")
+                || (id == 4 && JournalBridge.titles.length > root.few-titles)
+                || (id == 5 && JournalBridge.starts.length > 0)
+                || (id == 6 && JournalBridge.sessions.length > root.few-sessions))));
     }
     pure function next-stop(from: int, d: int) -> int {
-        let a = from + d; let b = a + d; let c = b + d; let e = c + d; let f = e + d;
-        return a < 0 || a > 5 ? -1 : root.has-stop(a) ? a
-            : b < 0 || b > 5 ? -1 : root.has-stop(b) ? b
-            : c < 0 || c > 5 ? -1 : root.has-stop(c) ? c
-            : e < 0 || e > 5 ? -1 : root.has-stop(e) ? e
-            : f < 0 || f > 5 ? -1 : root.has-stop(f) ? f : -1;
+        let a = from + d; let b = a + d; let c = b + d; let e = c + d; let f = e + d; let g = f + d;
+        return a < 0 || a > 6 ? -1 : root.has-stop(a) ? a
+            : b < 0 || b > 6 ? -1 : root.has-stop(b) ? b
+            : c < 0 || c > 6 ? -1 : root.has-stop(c) ? c
+            : e < 0 || e > 6 ? -1 : root.has-stop(e) ? e
+            : f < 0 || f > 6 ? -1 : root.has-stop(f) ? f
+            : g < 0 || g > 6 ? -1 : root.has-stop(g) ? g : -1;
     }
     function scroll-by(by: length) {
         scroll.content-y = Math.max(Math.min(0px, scroll.visible-height - scroll.content-height), Math.min(0px, scroll.content-y - by));
@@ -84,9 +104,10 @@ export component ViewingJournalPage inherits Rectangle {
             else { root.step(root.step-choice == 1 ? 1 : -1); }
         }
         else if root.stop == 2 && d != 0 { chart.step(d); }
-        else if root.stop == 3 && d == 0 { root.all-titles = !root.all-titles; }
-        else if root.stop == 4 && d != 0 { JournalBridge.start = Math.clamp(JournalBridge.start + d, 0, JournalBridge.starts.length - 1); }
-        else if root.stop == 5 && d == 0 { root.all-sessions = !root.all-sessions; }
+        else if root.stop == 3 && d == 0 { YearReviewBridge.opened(); }
+        else if root.stop == 4 && d == 0 { root.all-titles = !root.all-titles; }
+        else if root.stop == 5 && d != 0 { JournalBridge.start = Math.clamp(JournalBridge.start + d, 0, JournalBridge.starts.length - 1); }
+        else if root.stop == 6 && d == 0 { root.all-sessions = !root.all-sessions; }
     }
     function step(by: int) {
         if by < 0 ? JournalBridge.can_go_back : JournalBridge.can_go_forward { JournalBridge.step_period(by); }
@@ -218,6 +239,10 @@ export component ViewingJournalPage inherits Rectangle {
                         }
                         Rectangle { height: 14px; }
                         StatsText { text: JournalBridge.summary; }
+                        if !root.wide && YearReviewBridge.link_title != "": ReviewLink {
+                            focused: root.keys && root.stop == 3;
+                            reveal(y, h) => { root.reveal(y, h); }
+                        }
                     }
                     most := VerticalLayout {
                         x: 0px; y: lead.height; width: root.main-width; height: self.preferred-height;
@@ -239,7 +264,7 @@ export component ViewingJournalPage inherits Rectangle {
                                 more-titles := TextAction {
                                     x: -8px;
                                     label: root.all-titles ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.titles.length - root.few-titles);
-                                    focused: root.keys && root.stop == 3;
+                                    focused: root.keys && root.stop == 4;
                                     changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
                                     // A longer or shorter list moves its own control.
                                     property <length> place: self.absolute-position.y - scroll.content-y;
@@ -254,6 +279,10 @@ export component ViewingJournalPage inherits Rectangle {
                         y: root.wide ? 0px : lead.height + most.height;
                         width: root.wide ? root.side-width : root.main-width; height: self.preferred-height;
                         alignment: start;
+                        if root.wide && YearReviewBridge.link_title != "": ReviewLink {
+                            focused: root.keys && root.stop == 3;
+                            reveal(y, h) => { root.reveal(y, h); }
+                        }
                         StatsHeading { title: @tr("Series and movies"); }
                         Rectangle { height: 14px; }
                         KindsBar { kinds: JournalBridge.kinds; }
@@ -274,7 +303,7 @@ export component ViewingJournalPage inherits Rectangle {
                                 bars: ChartRows.bars(JournalBridge.starts); selected: JournalBridge.start;
                                 axis-top: JournalBridge.starts_top; axis-half: JournalBridge.starts_half;
                                 keyboard-focusable: false;
-                                focused: root.keys && root.stop == 4;
+                                focused: root.keys && root.stop == 5;
                                 changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
                                 picked(i) => { JournalBridge.start = i; }
                             }
@@ -293,7 +322,7 @@ export component ViewingJournalPage inherits Rectangle {
                                 more-sessions := TextAction {
                                     x: -8px;
                                     label: root.all-sessions ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.sessions.length - root.few-sessions);
-                                    focused: root.keys && root.stop == 5;
+                                    focused: root.keys && root.stop == 6;
                                     changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
                                     // A longer or shorter list moves its own control.
                                     property <length> place: self.absolute-position.y - scroll.content-y;

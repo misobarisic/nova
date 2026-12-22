@@ -139,6 +139,13 @@ pub(super) struct Record<'a> {
     days: Vec<(i64, f64)>,
 }
 
+impl Record<'_> {
+    /// The days something of the session was watched on.
+    pub fn days(&self) -> impl Iterator<Item = i64> + '_ {
+        self.days.iter().map(|(day, _)| *day)
+    }
+}
+
 pub(super) fn records<'a>(rows: impl Iterator<Item = &'a ViewingSession>) -> Vec<Record<'a>> {
     let mut records: Vec<_> = rows
         .map(|row| Record {
@@ -152,11 +159,7 @@ pub(super) fn records<'a>(rows: impl Iterator<Item = &'a ViewingSession>) -> Vec
 }
 
 pub(super) fn first_day(records: &[Record]) -> Option<i64> {
-    records
-        .iter()
-        .flat_map(|record| &record.days)
-        .map(|(day, _)| *day)
-        .min()
+    records.iter().flat_map(Record::days).min()
 }
 
 /// The part of a session that lies in the period.
