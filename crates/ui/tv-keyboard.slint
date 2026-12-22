@@ -343,20 +343,20 @@ export component TvSearchPanel inherits Rectangle {
         key-pressed(e) => {
             if (e.text == Key.LeftArrow) {
                 if (Math.mod(root.ri, root.cols) == 0) { root.focus_keys(); } else { root.ri -= 1; }
-                accept
+                return accept;
             }
             if (e.text == Key.RightArrow) {
                 if (Math.mod(root.ri, root.cols) < root.cols - 1 && root.ri + 1 < root.results.length) { root.ri += 1; }
-                accept
+                return accept;
             }
-            if (e.text == Key.UpArrow) { if (root.ri >= root.cols) { root.ri -= root.cols; } accept }
+            if (e.text == Key.UpArrow) { if (root.ri >= root.cols) { root.ri -= root.cols; } return accept; }
             if (e.text == Key.DownArrow) {
                 if (root.ri + root.cols < root.results.length) { root.ri += root.cols; }
                 else if (root.focus-row < Math.floor((root.results.length - 1) / root.cols)) { root.ri = root.results.length - 1; }
-                accept
+                return accept;
             }
-            if (e.text == Key.Return) { if (!e.repeat) { root.picked(root.results[root.ri].id, root.ri); } accept }
-            if (e.text == Key.Back || e.text == Key.Escape) { root.focus_keys(); accept }
+            if (e.text == Key.Return) { if (!e.repeat) { root.picked(root.results[root.ri].id, root.ri); } return accept; }
+            if (e.text == Key.Back || e.text == Key.Escape) { root.focus_keys(); return accept; }
             reject
         }
     }
