@@ -1204,6 +1204,10 @@ impl Bridge {
         let volume = android_player::player_volume() as f64;
         #[cfg(not(target_os = "android"))]
         let volume = app.get_volume() as f64;
+        let unnamed_file = state
+            .playback_intent
+            .as_ref()
+            .is_some_and(|intent| intent.context.own_file && intent.context.media_id.is_empty());
         PlaybackSnapshot {
             sleep_timer: state
                 .sleep_timer
@@ -1215,10 +1219,17 @@ impl Bridge {
                 PlaybackRole::Local
             },
             session: remote.session,
-            title: remote_display_text(app.get_player_show_title().as_str(), 512)
-                .replace('\n', " "),
-            episode: remote_display_text(app.get_player_episode_title().as_str(), 512)
-                .replace('\n', " "),
+            // The name of the user's own file stays on this device.
+            title: if unnamed_file {
+                text::tr("A video file").to_owned()
+            } else {
+                remote_display_text(app.get_player_show_title().as_str(), 512).replace('\n', " ")
+            },
+            episode: if unnamed_file {
+                String::new()
+            } else {
+                remote_display_text(app.get_player_episode_title().as_str(), 512).replace('\n', " ")
+            },
             phase: if !active {
                 PlaybackPhase::Idle
             } else if self.player.playback_failed() {

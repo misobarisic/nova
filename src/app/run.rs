@@ -357,6 +357,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     bridge.setup_smart_offline();
     bridge.setup_release_reminders();
     bridge.setup_bookmarks();
+    bridge.setup_local_play();
     bridge.setup_sync_inspector();
     bridge.setup_smart_collections();
     bridge.wire_stream_filters();

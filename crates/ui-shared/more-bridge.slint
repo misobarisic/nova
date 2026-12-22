@@ -73,6 +73,12 @@ export global MoreBridge {
     // One Settings section picked from the unified index.
     callback settings_section_picked(int);
     callback about_picked();
+    // One of the user's own video files. Offered only where Nova has a file
+    // dialog and the profile is not restricted (src/app/local_play.rs).
+    in-out property <bool> open_file_offered;
+    callback open_file();
+    // A short message shown over the current page for a few seconds.
+    in-out property <string> file_notice;
     // Unified More/Settings index: wide column beside a mounted section.
     in-out property <bool> two_pane;
     in-out property <bool> peer_open;

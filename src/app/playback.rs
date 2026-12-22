@@ -28,6 +28,15 @@ pub(super) struct PlaybackContext {
     history: Option<PlaybackHistory>,
     /// Explicit History action: includes zero for Play again.
     history_resume: Option<f64>,
+    /// The user's own file. Its name stays on this device.
+    pub(super) own_file: bool,
+}
+
+#[cfg(all(test, feature = "desktop"))]
+impl PlaybackContext {
+    pub(super) fn file_resume(&self) -> Option<f64> {
+        self.history_resume
+    }
 }
 
 pub(super) fn replay_source(context: &PlaybackContext) -> Option<String> {
@@ -593,9 +602,43 @@ impl Bridge {
         self.begin_playback_request_with_party_guard(guard)
     }
 
+    /// Start a file that belongs to no title. An open details page keeps its
+    /// own retry, scene and history choices: none of them is about this file.
+    pub(super) fn begin_file_playback(
+        &self,
+        title: String,
+        number: String,
+        resume: Option<f64>,
+    ) -> Option<crate::torrent::PlaybackRequest> {
+        let guard = self.party_playback_guard().ok()?;
+        let request = self.begin_playback_request_for(
+            guard,
+            Some(PlaybackContext {
+                title,
+                osd_episode_title: number.clone(),
+                episode_number: number.clone(),
+                episode_label: number,
+                history_resume: resume,
+                own_file: true,
+                ..Default::default()
+            }),
+        );
+        request.is_current().then_some(request)
+    }
+
     fn begin_playback_request_with_party_guard(
         &self,
         party_guard: Option<party::PlaybackGuard>,
+    ) -> crate::torrent::PlaybackRequest {
+        self.begin_playback_request_for(party_guard, None)
+    }
+
+    /// `file`: the context of a file without a title, used instead of the open
+    /// details page.
+    fn begin_playback_request_for(
+        &self,
+        party_guard: Option<party::PlaybackGuard>,
+        file: Option<PlaybackContext>,
     ) -> crate::torrent::PlaybackRequest {
         if profile_policy::entry_blocked() {
             let rejected = crate::torrent::PlaybackRequest::default();
@@ -615,7 +658,10 @@ impl Bridge {
         }
         let (retry, bookmark, selected_stream) = {
             let mut state = self.shared.lock().unwrap();
-            if state.remote_playback.start_context.is_some() {
+            if file.is_some() {
+                state.pending_subtitle_hints.clear();
+                (None, None, None)
+            } else if state.remote_playback.start_context.is_some() {
                 // Receiver-owned starts cannot inherit an unrelated Detail
                 // opening's retry, scene seek, or last clicked source row.
                 (
@@ -697,6 +743,7 @@ impl Bridge {
         let mut state = self.shared.lock().unwrap();
         state.casting.capture_destination(&token);
         let remote_context = state.remote_playback.start_context.take();
+        let without_title = file.is_some();
         state.remote_playback.begin();
         if let Some(media) = &remote_context {
             state.remote_playback.receiver_videos =
@@ -738,6 +785,7 @@ impl Bridge {
                     is_movie: media.media_type == "movie",
                     ..Default::default()
                 })
+                .or(file)
                 .unwrap_or_else(|| {
                     state
                         .modal_item
@@ -850,16 +898,18 @@ impl Bridge {
                 .is_some_and(|p| p.watched),
         });
         let fields = &mut *state;
-        context.history_resume = (!detached)
-            .then(|| {
-                let selection = fields.history_selection.as_mut()?;
-                let modal = fields.modal_item.as_ref()?;
-                (selection.matches(modal) && !selection.resume_spent).then(|| {
-                    selection.resume_spent = true;
-                    selection.resume_position()
+        if !without_title {
+            context.history_resume = (!detached)
+                .then(|| {
+                    let selection = fields.history_selection.as_mut()?;
+                    let modal = fields.modal_item.as_ref()?;
+                    (selection.matches(modal) && !selection.resume_spent).then(|| {
+                        selection.resume_spent = true;
+                        selection.resume_position()
+                    })
                 })
-            })
-            .flatten();
+                .flatten();
+        }
         if state.playback.as_ref().is_some_and(|target| {
             target.force_start_over
                 && target.series_id == context.media_id
@@ -886,7 +936,7 @@ impl Bridge {
             state.playback_intent.as_mut().unwrap().private_playback = true;
         }
 
-        if context.ending_replay.is_none() && !detached {
+        if context.ending_replay.is_none() && !detached && !without_title {
             context.ending_replay = previously_watched::take_replay(&state, &context);
         }
         let ending_replay = context.ending_replay.is_some();
@@ -1183,6 +1233,7 @@ impl Bridge {
     }
 
     pub(super) fn finish_playback_request(&self) {
+        self.save_file_position(true);
         self.finish_viewing_journal();
         self.clear_playback_end_menu();
         self.playback_closed();
@@ -1942,7 +1993,7 @@ impl Bridge {
         );
     }
 
-    fn open_requested_stream(
+    pub(super) fn open_requested_stream(
         &self,
         request: crate::torrent::PlaybackRequest,
         url: String,
@@ -2039,6 +2090,7 @@ impl Bridge {
             persistence::flush_report();
         }
         self.flush_playback_preferences(true);
+        self.save_file_position(false);
         let outgoing = self.shared.lock().unwrap().playback.clone();
         if let Some(target) = outgoing.filter(|_| stopped) {
             self.list_services_playback(&target, target.last_pos, target.last_dur, false, true);
@@ -2475,11 +2527,13 @@ impl Bridge {
         // room coordinator owns any correction instead of local history.
         let start_at = {
             let state = self.shared.lock().unwrap();
-            state
-                .playback
-                .as_ref()
-                .and_then(|t| t.resume_pos)
-                .unwrap_or(0.0)
+            match state.playback.as_ref() {
+                Some(target) => target.resume_pos,
+                // A file without a title has no target; its saved position
+                // comes with the request.
+                None => context.history_resume.filter(|_| context.own_file),
+            }
+            .unwrap_or(0.0)
         };
 
         self.publish_player_context(&context);
@@ -2876,6 +2930,9 @@ impl Bridge {
         }
         let pos = app.get_position() as f64;
         let dur = app.get_duration() as f64;
+        if player_open && app.get_playback_started() {
+            self.note_file_position(pos, dur, app.get_is_paused());
+        }
 
         // Snapshot the target without holding the lock across player calls.
         let target = self.shared.lock().unwrap().playback.clone();

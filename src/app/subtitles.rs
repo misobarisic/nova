@@ -9,7 +9,7 @@ pub(super) struct State {
     selection: u64,
     secondary_selection: u64,
     secondary_automatic_attempted: bool,
-    pending: usize,
+    pub(super) pending: usize,
     source_session: Option<u64>,
     source_pending: usize,
     failed: usize,
@@ -183,6 +183,9 @@ impl Bridge {
             let targets = state
                 .installed
                 .iter()
+                // The user's own file without a title: nothing to ask for, and
+                // no addon should learn that it was opened.
+                .filter(|_| !media_type.is_empty() && !id.is_empty())
                 .filter(|addon| {
                     addon.enabled
                         && addon.available

@@ -1849,6 +1849,14 @@ pub fn tr(english: &str) -> &str {
         "The device ran low on memory" => "Uređaju je ponestalo memorije",
         "Android closed Nova" => "Android je zatvorio Novu",
         "Nova closed unexpectedly" => "Nova se neočekivano zatvorila",
+        // ---- The user's own video files --------------------------------
+        "Open a video file" => "Otvori videodatoteku",
+        "Videos" => "Videozapisi",
+        "A video file" => "Videodatoteka",
+        "This file could not be opened." => "Ovu datoteku nije moguće otvoriti.",
+        "Choose a title first to watch this together." => {
+            "Najprije odaberite naslov da biste ovo gledali zajedno."
+        }
         // ---- Air-date labels -------------------------------------------
         other => other,
     }

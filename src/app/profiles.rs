@@ -218,6 +218,7 @@ const SCOPED_EXACT_KEYS: &[&str] = &[
     "watch_history_hidden:v1",
     "new_episodes_hidden:v1",
     "playback_preferences:v1",
+    nova_local_media::POSITIONS_KEY,
     "stream_family_preferences:v1",
     "scene_bookmarks:v1",
     "secondary_subtitles:v1",

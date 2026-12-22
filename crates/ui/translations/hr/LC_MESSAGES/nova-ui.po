@@ -7620,3 +7620,9 @@ msgstr "Podcrtano"
 
 msgid "Sliding track"
 msgstr "Klizna traka"
+
+msgid "Open a video file"
+msgstr "Otvori videodatoteku"
+
+msgid "Play a video from this device"
+msgstr "Reproduciraj video s ovog uređaja"

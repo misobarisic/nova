@@ -300,6 +300,7 @@ struct Shared {
     previously_watched: previously_watched::State,
     watch_queue: watch_queue::State,
     playback_tools: playback_tools::PlaybackToolsState,
+    local_play: local_play::State,
     progress_projection: progress_projection::State,
     calendar: calendar::State,
     library_prefetch_preparing: bool,
@@ -917,6 +918,7 @@ mod episodes;
 mod i18n;
 mod io;
 mod list_services;
+mod local_play;
 mod logs;
 mod streams;
 mod stremio;

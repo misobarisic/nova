@@ -87,10 +87,12 @@ pub fn title_key(title: &str) -> String {
         .collect()
 }
 
+/// Video files Nova looks for, and offers in the file dialog.
+pub const EXTENSIONS: &[&str] = &[
+    "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg", "ogv",
+];
+
 pub fn is_video(name: &str) -> bool {
-    const EXTENSIONS: &[&str] = &[
-        "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg", "ogv",
-    ];
     !name.starts_with('.')
         && name
             .rsplit_once('.')
