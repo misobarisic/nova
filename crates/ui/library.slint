@@ -11,7 +11,6 @@ import { SmartCollectionsRail } from "smart-collections.slint";
 import { NvFocusRing, NvStatusPill } from "nv-controls.slint";
 import { Spinner } from "std-widgets.slint";
 
-import { KbMark } from "kbnav.slint";
 import { LibrarySortGlyph, LibrarySortMenu } from "library-sort.slint";
 import { MenuSheet } from "menusheet.slint";
 import { TitleMenu } from "title-menu.slint";
@@ -25,7 +24,8 @@ import { SearchField } from "searchfield.slint";
 
 import { LibraryFilterChip } from "filter-chip.slint";
 export { LibraryFilterChip }
-import { LibraryCategoryTabs } from "library-categories.slint";
+import { CategoryRow as CategoryTabs } from "@NovaUiBase/category-row.slint";
+import { LibraryTvCategories } from "library-categories.slint";
 
 // One Library card's face: poster, status, progress and caption. The grid
 // wraps it with touch, menus and focus; the neighbouring categories beside a
@@ -849,11 +849,6 @@ export component LibraryPage {
     function pager_land(d: int) {
         let v = Math.clamp(root.kb_f + d, -1, root.category_names.length - 1);
         if v == root.kb_f { return; }
-        root.selected_filter_left = root.target_filter_left;
-        root.selected_filter_width = root.target_filter_width;
-        root.pill_hold = true;
-        pill_hold_timer.restart();
-        pill_hold_timer.start();
         root.pager_held_cards = d > 0 ? root.library_next : root.library_prev;
         root.pager_held_filter = root.category_at(v);
         root.pager_held_way = d;
@@ -1213,46 +1208,11 @@ export component LibraryPage {
         }
     }
     changed category_index => { root.kb_f = root.category_index; }
-    property <length> selected_filter_left: 0px;
-    property <length> selected_filter_width: 0px;
-    // The category bar follows the pages as Mihon's tabs do: while a swipe
-    // moves the page, the highlight passes from the selected name to the
-    // next one (`LibraryCategoryTabs`), and the bar glides to keep the point between
-    // them centred (`rail_glide`); a pick or a landed swipe centres its pill.
+    init => { root.kb_f = root.category_index; }
+    // The category bar follows the pages as Mihon's tabs do (kit `CategoryRow`).
     private property <bool> pager_live: root.page_x != 0px || root.pager_held;
     private property <float> pager_p: Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width + root.pager_gap), 0, 1);
-    private property <int> pager_d: root.page_x < 0px ? 1 : -1;
-    private property <int> pager_target: root.page_x != 0px && root.swipe_has(root.pager_d) ? root.kb_f + root.pager_d : -2;
-    property <length> target_filter_left: 0px;
-    property <length> target_filter_width: 0px;
-    // After a landing the new pill's own selection fade is still running:
-    // keep handing out the highlight until it has settled.
-    private property <bool> pill_hold: false;
-    pill_hold_timer := Timer { interval: 250ms; running: false; triggered => { self.stop(); root.pill_hold = false; } }
-    changed pager_live => { if root.pager_live { rail_glide.start(); } }
-    function reveal_filter(left: length, w: length) {
-        root.selected_filter_left = left;
-        root.selected_filter_width = w;
-        rail_glide.start();
-    }
-    rail_glide := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            let from = root.selected_filter_left + root.selected_filter_width / 2;
-            let to = root.target_filter_left + root.target_filter_width / 2;
-            let centre = root.pager_target == -2 ? from : from + (to - from) * root.pager_p;
-            let min_x = Math.min(0px, filter_rail.width - filter_rail.content-width);
-            let goal = Math.max(min_x, Math.min(0px, filter_rail.width / 2 - centre));
-            let gap = goal - filter_rail.content-x;
-            if Math.abs(gap) < 0.5px {
-                filter_rail.content-x = goal;
-                if !root.pager_live { self.stop(); }
-            } else {
-                filter_rail.content-x += gap * 0.35;
-            }
-        }
-    }
+    private property <int> pager_way: root.page_x == 0px ? 0 : root.page_x < 0px ? (root.swipe_has(1) ? 1 : 0) : root.swipe_has(-1) ? -1 : 0;
     changed library_filter_category => {
         lib_scroll.stop(); glide_timer.running = false;
         // Another category starts at its first row, but a collapsed header
@@ -1702,114 +1662,31 @@ export component LibraryPage {
                                 }
                                 // All automatic and custom categories remain reachable on a fresh
                                 // install. A horizontal rail keeps every pill at its natural size.
-                                filter_row := Rectangle {
+                                filter_rail := Rectangle {
                                     visible: root.category_names.length > 0;
                                     height: root.category_names.length > 0 ? (InterfaceStyle.tv ? 56px : 44px) : 0px;
                                     vertical-stretch: 0;
-                                    // Phones and desktop: Settings → Appearance → Library categories.
-                                    private property <bool> track: !InterfaceStyle.tv && SettingsBridge.library_category_style_index == 1;
-                                    private property <bool> underline: !InterfaceStyle.tv && !self.track;
-                                    private property <color> edge-color: self.track ? Theme.current.card : Theme.current.artwork_canvas;
-                                    if filter_row.underline: Rectangle {
-                                        y: parent.height - 1px; height: 1px;
-                                        background: Theme.current.border_medium;
+                                    if !InterfaceStyle.tv: CategoryTabs {
+                                        // Settings → Appearance → Library categories.
+                                        track: SettingsBridge.library_category_style_index == 1;
+                                        lead: @tr("All");
+                                        labels: root.category_labels.length >= root.category_names.length ? root.category_labels : root.category_names;
+                                        counts: root.filter_counts;
+                                        selected: root.kb_f;
+                                        live: root.pager_live;
+                                        way: root.pager_way;
+                                        progress: root.pager_p;
+                                        focused: root.kb_active && root.kb_zone == 1;
+                                        picked(i) => { root.library_filter_picked(root.category_at(i)); }
                                     }
-                                    filter_track := Rectangle {
-                                        x: 0px; y: 0px;
-                                        // No longer than its names.
-                                        width: filter_row.track ? Math.min(parent.width, filter_rail.content-width + 8px) : parent.width;
-                                        height: 100%;
-                                        border-radius: filter_row.track ? Math.min(Theme.button_corner_radius, self.height / 2) : 0px;
-                                        background: filter_row.track ? Theme.current.card : transparent;
-                                        rail_window := Rectangle {
-                                            x: filter_row.track ? 4px : 0px;
-                                            y: 0px;
-                                            width: parent.width - 2 * self.x;
-                                            height: 100%;
-                                            border-radius: Math.max(0px, filter_track.border-radius - 4px);
-                                            clip: filter_row.track && filter_rail.content-width > self.width + 1px;
-                                            filter_rail := Flickable {
-                                                width: 100%; height: 100%;
-                                                content-width: filter_chips.preferred-width;
-                                                content-height: self.height;
-                                                interactive: true;
-                                                changed width => {
-                                                    root.reveal_filter(root.selected_filter_left, root.selected_filter_width);
-                                                }
-                                                changed content-width => {
-                                                    root.reveal_filter(root.selected_filter_left, root.selected_filter_width);
-                                                }
-                                                filter_chips := HorizontalLayout {
-                                                    spacing: 8px;
-                                                    alignment: start;
-                                                    if !InterfaceStyle.tv: LibraryCategoryTabs {
-                                                        track: filter_row.track;
-                                                        names: root.category_names;
-                                                        labels: root.category_labels;
-                                                        counts: root.filter_counts;
-                                                        category: root.library_filter_category;
-                                                        swiping: root.pager_live || root.pill_hold;
-                                                        current: root.kb_f;
-                                                        target: root.pager_target;
-                                                        progress: root.pager_p;
-                                                        focused: root.kb_active && root.kb_zone == 1;
-                                                        touch_feedback: root.touch_menus;
-                                                        picked(name) => { root.library_filter_picked(name); }
-                                                        reveal(left, w) => { root.reveal_filter(left, w); }
-                                                        target_reveal(left, w) => { root.target_filter_left = left; root.target_filter_width = w; }
-                                                    }
-                                                    // TV (tv.html): selection is an accent wash, and
-                                                    // the D-pad's chip (which it also selects) turns white.
-                                                    if InterfaceStyle.tv: LibraryFilterChip {
-                                                        touch_feedback: root.touch_menus;
-                                                        tonal: true;
-                                                        focused: root.kb_active && root.kb_zone == 1 && self.selected;
-                                                        label: @tr("All");
-                                                        count: root.filter_counts.length > 0 ? "" + root.filter_counts[0] : "";
-                                                        selected: root.library_filter_category == "";
-                                                        picked => { root.library_filter_picked(""); }
-                                                        reveal(left, w) => { root.reveal_filter(left, w); }
-                                                    }
-                                                    for name[i] in InterfaceStyle.tv ? root.category_names : []: LibraryFilterChip {
-                                                        touch_feedback: root.touch_menus;
-                                                        tonal: true;
-                                                        focused: root.kb_active && root.kb_zone == 1 && self.selected;
-                                                        label: i < root.category_labels.length ? root.category_labels[i] : name;
-                                                        count: i + 1 < root.filter_counts.length ? "" + root.filter_counts[i + 1] : "";
-                                                        selected: root.library_filter_category == name;
-                                                        // Empty filters stay reachable but step back.
-                                                        opacity: self.count == "0" && !self.selected ? 0.5 : 1.0;
-                                                        animate opacity { duration: Anim.transition_fade; }
-                                                        picked => { root.library_filter_picked(name); }
-                                                        reveal(left, w) => { root.reveal_filter(left, w); }
-                                                    }
-                                                }
-                                                if InterfaceStyle.tv: KbMark { on: root.kb_zone == 1; active: root.kb_active; }
-                                            }
-                                            // Overflow cue: the rail fades out at an edge while more
-                                            // of it waits off-screen there.
-                                            Rectangle {
-                                                x: 0px; width: 40px;
-                                                background: @linear-gradient(270deg, filter_row.edge-color.with-alpha(0) 0%, filter_row.edge-color 100%);
-                                                visible: self.opacity > 0;
-                                                opacity: !InterfaceStyle.tv && filter_rail.content-x < -1px ? 1.0 : 0.0;
-                                                animate opacity { duration: Anim.transition_fade; }
-                                            }
-                                            rail_fade := Rectangle {
-                                                x: parent.width - self.width; width: 40px;
-                                                background: @linear-gradient(90deg, filter_row.edge-color.with-alpha(0) 0%, filter_row.edge-color 100%);
-                                                visible: self.opacity > 0;
-                                                opacity: filter_rail.content-width > filter_rail.width + 1px
-                                                    && filter_rail.content-x > filter_rail.width - filter_rail.content-width + 1px ? 1.0 : 0.0;
-                                                animate opacity { duration: Anim.transition_fade; }
-                                            }
-                                        }
-                                        if filter_row.track: Rectangle {
-                                            width: 100%; height: 100%;
-                                            border-radius: filter_track.border-radius;
-                                            border-width: 1px;
-                                            border-color: Theme.current.border_soft;
-                                        }
+                                    if InterfaceStyle.tv: LibraryTvCategories {
+                                        width: 100%; height: 100%;
+                                        names: root.category_names;
+                                        labels: root.category_labels;
+                                        counts: root.filter_counts;
+                                        category: root.library_filter_category;
+                                        focused: root.kb_active && root.kb_zone == 1;
+                                        picked(name) => { root.library_filter_picked(name); }
                                     }
                                 }
 

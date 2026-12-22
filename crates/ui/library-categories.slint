@@ -1,256 +1,77 @@
 import { Theme, Anim } from "@NovaUiShared";
-import { FeedbackProgress } from "feedback-motion.slint";
+import { LibraryFilterChip } from "filter-chip.slint";
+import { KbMark } from "kbnav.slint";
 
-// My Library's category row on phones and desktop, in two looks (Settings →
-// Appearance → Library categories): names over a line whose accent bar
-// stretches from one to the next (Underline, the default), or a thumb that
-// slides along one shared track (Sliding track). TV keeps `LibraryFilterChip`.
-// The page owns scrolling; this only reports where the names are.
-
-component LibraryCategoryTab inherits Rectangle {
-    in property <bool> track;
-    in property <string> label;
-    in property <string> count;
-    in property <bool> selected;
-    // 0-1: how much of the highlight this name has, also halfway in a swipe.
-    in property <float> lit;
-    in property <bool> focused;
-    in property <bool> touch_feedback;
-    callback picked();
-    // The label is measured bold, so becoming selected moves nothing.
-    private property <length> label-font: root.track ? 13px : 15px;
-    private property <length> pad: root.track ? 13px : 1px;
-    private property <length> count-width: root.count == "" ? 0px
-        : root.track ? 6px + count_measure.preferred-width
-        : 7px + Math.max(22px, count_measure.preferred-width + 12px);
-    private property <length> content-width: label_measure.preferred-width + root.count-width;
-    private property <length> lead: (root.width - root.content-width) / 2;
-    // Empty categories stay reachable but step back.
-    private property <color> resting: root.count == "0" ? Theme.current.text_muted : Theme.current.text_secondary;
-    width: Math.max(root.track ? 56px : 0px, root.content-width + 2 * root.pad);
-    height: 44px;
-    accessible-role: button;
-    accessible-label: root.count != "" ? @tr("{0}, {1} titles", root.label, root.count) : root.label;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.picked(); }
-
-    label_measure := Text { visible: false; text: root.label; font-size: root.label-font; font-weight: 700; }
-    count_measure := Text { visible: false; text: root.count; font-size: root.track ? 11px : 12px; font-weight: 700; }
-    hover := FeedbackProgress {
-        active: root.touch_feedback ? touch.pressed : touch.has-hover;
-        motion: Anim.enabled && Anim.hover;
-        duration: Anim.hover_fast;
-    }
-    Rectangle {
-        x: root.track ? 0px : -9px; y: root.track ? 4px : 5px;
-        width: root.width - 2 * self.x; height: root.track ? 36px : 32px;
-        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-        background: Theme.current.hover_subtle;
-        opacity: hover.value;
-    }
-    if root.focused && !root.track: Rectangle {
-        x: -9px; y: 5px;
-        width: root.width - 2 * self.x; height: 32px;
-        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-        border-width: 2px;
-        border-color: Theme.current.focus_ring;
-    }
-    label_text := Text {
-        x: root.lead; width: label_measure.preferred-width; height: 100%;
-        text: root.label;
-        color: root.track ? root.resting : Theme.current.text_bright.mix(root.resting, root.lit);
-        font-size: root.label-font;
-        font-weight: root.track || root.lit > 0.5 ? 700 : 400;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-    if root.count != "": Rectangle {
-        x: root.lead + label_measure.preferred-width + (root.track ? 6px : 7px);
-        y: root.track ? 0px : (root.height - self.height) / 2;
-        width: root.count-width - (root.track ? 6px : 7px);
-        height: root.track ? root.height : 19px;
-        border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
-        background: root.track ? transparent : Theme.current.selection_fill.mix(Theme.current.control, root.lit);
-        border-width: !root.track && Theme.true_black ? 1px : 0px;
-        border-color: Theme.current.border_soft;
-        Text {
-            width: 100%; height: 100%;
-            text: root.count;
-            color: root.track ? Theme.current.text_muted : Theme.current.accent_soft.mix(root.resting, root.lit);
-            font-size: root.track ? 11px : 12px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-    }
-    touch := TouchArea {
-        // Underline's names stand apart: each takes half the gap either side.
-        x: root.track ? 0px : -11px;
-        width: root.width - 2 * self.x;
-        mouse-cursor: pointer;
-        clicked => { root.picked(); }
-    }
-}
-
-export component LibraryCategoryTabs inherits Rectangle {
-    in property <bool> track;
+// My Library's category row on TV (tv.html): chips whose selection is an accent
+// wash, and the D-pad's chip (which it also selects) turns white. Phones and
+// desktop use the kit's `CategoryRow`.
+export component LibraryTvCategories inherits Flickable {
     in property <[string]> names;
     in property <[string]> labels;
     // The first count is All's, then one for each name.
     in property <[int]> counts;
     in property <string> category;
-    // A swipe is moving the pages: `progress` of the way from the name at
-    // `current` to the one at `target` (-1 is All, -2 none).
-    in property <bool> swiping;
-    in property <int> current;
-    in property <int> target;
-    in property <float> progress;
     in property <bool> focused;
-    in property <bool> touch_feedback;
     callback picked(string);
-    // Where the selected name is, and the one a swipe is heading to.
-    callback reveal(length, length);
-    callback target_reveal(length, length);
-
-    pure function label_of(i: int) -> string {
-        return i < 0 ? @tr("All") : i < root.labels.length ? root.labels[i] : root.names[i];
+    private property <length> selected-left;
+    private property <length> selected-width;
+    function reveal(left: length, w: length) {
+        root.selected-left = left;
+        root.selected-width = w;
+        rail-glide.start();
     }
-    pure function count_of(i: int) -> string {
-        return i + 1 < root.counts.length ? "" + root.counts[i + 1] : "";
-    }
-    pure function lit_of(i: int, settled: float) -> float {
-        return !root.swiping ? settled
-            : i == root.current ? 1 - (root.target == -2 ? 0 : root.progress)
-            : i == root.target ? root.progress : 0;
-    }
-
-    private property <length> from_left;
-    private property <length> from_width;
-    private property <length> to_left;
-    private property <length> to_width;
-    // A pick glides the highlight over; a swipe or a new layout places it.
-    private property <bool> gliding: false;
-    private property <bool> rightward: true;
-    glide_end := Timer { interval: 300ms; running: false; triggered => { self.stop(); root.gliding = false; } }
-    function select(left: length, w: length, picked: bool) {
-        if picked && !root.swiping && root.from_width > 0px && Anim.enabled {
-            root.rightward = left > root.from_left;
-            root.gliding = true;
-            glide_end.restart();
-        }
-        root.from_left = left;
-        root.from_width = w;
-        root.reveal(left, w);
-    }
-    function aim(left: length, w: length) {
-        root.to_left = left;
-        root.to_width = w;
-        root.target_reveal(left, w);
-    }
-    // The bar's leading edge runs ahead and the other follows, a short
-    // stretch between two names; the thumb moves in one piece.
-    private property <bool> between: root.swiping && root.target != -2;
-    private property <bool> right: root.between ? root.to_left > root.from_left : root.rightward;
-    private property <float> ahead: root.track ? root.progress : 1 - (1 - root.progress) * (1 - root.progress);
-    private property <float> behind: root.track ? root.progress : root.progress * root.progress;
-    private property <length> edge_left: root.from_left
-        + (root.between ? (root.to_left - root.from_left) * (root.right ? root.behind : root.ahead) : 0px);
-    private property <length> edge_right: root.from_left + root.from_width
-        + (root.between ? (root.to_left + root.to_width - root.from_left - root.from_width) * (root.right ? root.ahead : root.behind) : 0px);
-    private property <bool> animated: root.gliding && !root.swiping;
-    animate edge_left { duration: !root.animated ? 0ms : root.track ? 220ms : root.rightward ? 240ms : 160ms; easing: ease-out; }
-    animate edge_right { duration: !root.animated ? 0ms : root.track ? 220ms : root.rightward ? 160ms : 240ms; easing: ease-out; }
-
-    height: 44px;
-    row := HorizontalLayout {
-        alignment: start;
-        spacing: root.track ? 0px : 22px;
-        // On touch the first name lines up with the title; elsewhere it leaves
-        // room for the hover tint and focus ring, which the page would cut off.
-        padding-left: root.track || root.touch_feedback ? 0px : 10px;
-        padding-right: self.padding-left;
-        all_tab := LibraryCategoryTab {
-            track: root.track;
-            label: root.label_of(-1);
-            count: root.count_of(-1);
-            selected: root.category == "";
-            lit: root.lit_of(-1, all_settled.value);
-            focused: root.focused && self.selected;
-            touch_feedback: root.touch_feedback;
-            picked => { root.picked(""); }
-            all_settled := FeedbackProgress { active: all_tab.selected; }
-            property <bool> aimed: root.target == -1;
-            changed aimed => { if self.aimed { root.aim(self.x, self.width); } }
-            init => { if self.selected { root.select(self.x, self.width, false); } }
-            changed selected => { if self.selected { root.select(self.x, self.width, true); } }
-            changed x => { if self.selected { root.select(self.x, self.width, false); } }
-            changed width => { if self.selected { root.select(self.x, self.width, false); } }
-        }
-        for name[i] in root.names: tab := LibraryCategoryTab {
-            track: root.track;
-            label: root.label_of(i);
-            count: root.count_of(i);
-            selected: root.category == name;
-            lit: root.lit_of(i, settled.value);
-            focused: root.focused && self.selected;
-            touch_feedback: root.touch_feedback;
-            picked => { root.picked(name); }
-            settled := FeedbackProgress { active: tab.selected; }
-            property <bool> aimed: root.target == i;
-            changed aimed => { if self.aimed { root.aim(self.x, self.width); } }
-            init => { if self.selected { root.select(self.x, self.width, false); } }
-            changed selected => { if self.selected { root.select(self.x, self.width, true); } }
-            changed x => { if self.selected { root.select(self.x, self.width, false); } }
-            changed width => { if self.selected { root.select(self.x, self.width, false); } }
-        }
-    }
-    marker := Rectangle {
-        x: root.edge_left;
-        y: root.track ? 4px : root.height - self.height;
-        width: Math.max(0px, root.edge_right - root.edge_left);
-        height: root.track ? 36px : 3px;
-        border-radius: root.track ? Math.min(Theme.button_corner_radius, self.height / 2) : 0px;
-        border-top-left-radius: root.track ? self.border-radius : 3px;
-        border-top-right-radius: root.track ? self.border-radius : 3px;
-        background: root.track ? Theme.current.primary_button : Theme.current.accent;
-        // The names once more in the fill's ink, seen only through the thumb,
-        // so they stay readable wherever it is.
-        if root.track: Rectangle {
-            width: 100%; height: 100%;
-            clip: true;
-            HorizontalLayout {
-                x: -marker.x; y: -marker.y;
-                width: root.width; height: root.height;
-                alignment: start;
-                for i in root.names.length + 1: HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-                    min-width: 56px;
-                    padding-left: 13px; padding-right: 13px;
-                    Text {
-                        text: root.label_of(i - 1);
-                        color: Theme.current.on_accent;
-                        font-size: 13px; font-weight: 700;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                    if root.count_of(i - 1) != "": Text {
-                        text: root.count_of(i - 1);
-                        color: Theme.current.on_accent;
-                        font-size: 11px; font-weight: 700;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                }
+    rail-glide := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            let goal = Math.max(Math.min(0px, root.width - root.content-width),
+                Math.min(0px, root.width / 2 - root.selected-left - root.selected-width / 2));
+            let left = goal - root.content-x;
+            if Math.abs(left) < 0.5px {
+                root.content-x = goal;
+                self.stop();
+            } else {
+                root.content-x += left * 0.35;
             }
         }
-        if root.track && root.focused: Rectangle {
-            width: 100%; height: 100%;
-            border-radius: marker.border-radius;
-            border-width: 2px;
-            border-color: Theme.current.focus_ring;
+    }
+    content-width: chips.preferred-width;
+    content-height: self.height;
+    changed width => { rail-glide.start(); }
+    changed content-width => { rail-glide.start(); }
+    chips := HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        LibraryFilterChip {
+            tonal: true;
+            focused: root.focused && self.selected;
+            label: @tr("All");
+            count: root.counts.length > 0 ? "" + root.counts[0] : "";
+            selected: root.category == "";
+            picked => { root.picked(""); }
+            reveal(left, w) => { root.reveal(left, w); }
+        }
+        for name[i] in root.names: LibraryFilterChip {
+            tonal: true;
+            focused: root.focused && self.selected;
+            label: i < root.labels.length ? root.labels[i] : name;
+            count: i + 1 < root.counts.length ? "" + root.counts[i + 1] : "";
+            selected: root.category == name;
+            // Empty filters stay reachable but step back.
+            opacity: self.count == "0" && !self.selected ? 0.5 : 1.0;
+            animate opacity { duration: Anim.transition_fade; }
+            picked => { root.picked(name); }
+            reveal(left, w) => { root.reveal(left, w); }
         }
     }
+    // Overflow cue: the rail fades out at the edge while more chips wait there.
+    Rectangle {
+        x: -root.content-x + root.width - self.width;
+        width: 40px;
+        height: root.height;
+        background: @linear-gradient(90deg, Theme.current.artwork_canvas.with-alpha(0) 0%, Theme.current.artwork_canvas 100%);
+        opacity: root.content-width + root.content-x > root.width + 1px ? 1.0 : 0.0;
+        animate opacity { duration: Anim.transition_fade; }
+    }
+    KbMark { on: root.focused; }
 }

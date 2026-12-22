@@ -44,7 +44,7 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
     assert!(rail.size().height <= 44.0);
     for name in ["Watching", "All"] {
         let pill = ElementHandle::find_by_accessible_label(&app, name)
-            .find(|e| e.type_name().as_deref() == Some("LibraryCategoryTab"))
+            .find(|e| e.type_name().as_deref() == Some("CategoryTab"))
             .expect(name);
         let p = pill.absolute_position();
         let s = pill.size();
@@ -68,6 +68,7 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
     // Select a pill at the end of the rail and rotate in both directions.
     // Resizing must clamp the old offset and keep the selection visible.
     app.set_library_filter_category("Plan to Watch".into());
+    app.set_library_category_index(4);
     for width in [360, 1000, 320, 620] {
         app.window().set_size(slint::PhysicalSize::new(width, 800));
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
@@ -75,7 +76,7 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
             .next()
             .unwrap();
         let pill = ElementHandle::find_by_accessible_label(&app, "Plan to Watch")
-            .find(|e| e.type_name().as_deref() == Some("LibraryCategoryTab"))
+            .find(|e| e.type_name().as_deref() == Some("CategoryTab"))
             .unwrap();
         assert!(pill.absolute_position().x >= rail.absolute_position().x - 0.5);
         assert!(
