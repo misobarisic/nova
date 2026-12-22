@@ -261,8 +261,9 @@ fn smart_downloads_blocks_covered_actions_and_back_closes_only_one_layer() {
 }
 
 fn click(app: &nova::AppWindow, label: &str) {
+    // The last one is on the page in front.
     let element = ElementHandle::find_by_accessible_label(app, label)
-        .next()
+        .last()
         .unwrap_or_else(|| panic!("missing {label:?}"));
     assert!(element.size().height >= 44., "{label} is a finger target");
     element.mock_single_click(slint::platform::PointerEventButton::Left);
