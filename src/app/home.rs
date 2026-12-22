@@ -2017,42 +2017,67 @@ impl Bridge {
         }
     }
 
-    /// A swipe on the hero shows the artwork of the title either side, when it
-    /// is in memory; what is missing is fetched for the next one.
+    /// A title's text and whatever of its art is in memory.
+    fn home_showcase_slide(preview: &MetaPreview) -> crate::FeaturedSlideData {
+        crate::FeaturedSlideData {
+            title: preview.title().into(),
+            media_type: preview.type_.as_str().into(),
+            rating: Self::showcase_rating(preview).into(),
+            runtime: preview.runtime.as_deref().unwrap_or_default().into(),
+            release_info: preview.year_str().unwrap_or_default().into(),
+            tagline: preview
+                .extra
+                .get("tagline")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .trim()
+                .into(),
+            description: preview.description.as_deref().unwrap_or_default().into(),
+            logo: transparent_title_logo(
+                preview.logo.as_deref().and_then(|url| {
+                    decoded_cache_get(&image_cache_key(url, ImageUse::Fixed(None)))
+                }),
+            )
+            .map(Image::from_rgba8)
+            .unwrap_or_default(),
+            backdrop: home_showcase_art_urls(preview)
+                .iter()
+                .find_map(|url| {
+                    decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
+                })
+                .map(Image::from_rgba8)
+                .unwrap_or_default(),
+        }
+    }
+
+    /// A swipe on the hero fades into the title on either side, with the art
+    /// that is in memory; what is missing is fetched for the next one.
     pub(super) fn home_showcase_peek(&self) {
-        let (sides, generation) = {
+        let (sides, listed, generation) = {
             let state = self.shared.lock().unwrap();
-            let count = state.home_showcase.len();
-            if count < 2 {
-                return;
-            }
-            let base = state
-                .home_showcase_pending_index
-                .unwrap_or(state.home_showcase_index);
-            let side = |index: usize| (index, state.home_showcase.get(index).cloned());
+            // A list refreshed meanwhile takes over with the next step.
+            let titles = home_showcase_peek_titles(&state);
+            let Some(titles) = titles else { return };
             (
-                [side((base + 1) % count), side((base + count - 1) % count)],
+                titles,
+                state.home_showcase_refresh.is_none(),
                 state.home_showcase_list_generation,
             )
         };
-        let [next, prev] = sides.each_ref().map(|(_, preview)| {
-            preview
-                .as_ref()
-                .and_then(|preview| {
-                    home_showcase_art_urls(preview).iter().find_map(|url| {
-                        decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
-                    })
-                })
-                .map(Image::from_rgba8)
-                .unwrap_or_default()
-        });
+        let [next, prev] = sides
+            .each_ref()
+            .map(|(_, preview)| Self::home_showcase_slide(preview));
         if let Some(app) = self.app() {
             let bridge = app.global::<crate::HomeBridge>();
-            bridge.set_featured_next_backdrop(next);
-            bridge.set_featured_prev_backdrop(prev);
+            bridge.set_featured_next(next);
+            bridge.set_featured_prev(prev);
         }
-        for (index, _) in sides {
-            self.ensure_home_showcase_art(index, generation);
+        for (index, preview) in sides {
+            if listed {
+                self.ensure_home_showcase_art(index, generation);
+            } else if let Some(url) = home_showcase_art_urls(&preview).into_iter().next() {
+                net::fetch_image(url, effects::screen_backdrop(), |_| {});
+            }
         }
     }
 
@@ -3492,6 +3517,22 @@ fn home_showcase_refreshed_index(state: &Shared, previews: &[MetaPreview], delta
         })
         .unwrap_or(base);
     (base as i64 + delta as i64).rem_euclid(previews.len() as i64) as usize
+}
+
+/// The titles a step forward and back lead to, with their places in the list
+/// that step will use.
+fn home_showcase_peek_titles(state: &Shared) -> Option<[(usize, MetaPreview); 2]> {
+    let previews = state
+        .home_showcase_refresh
+        .as_ref()
+        .unwrap_or(&state.home_showcase);
+    if previews.len() < 2 {
+        return None;
+    }
+    Some([1, -1].map(|delta| {
+        let index = home_showcase_refreshed_index(state, previews, delta);
+        (index, previews[index].clone())
+    }))
 }
 
 /// Preserve the settings order of selected catalogs, cap each at five distinct
@@ -5443,6 +5484,14 @@ mod tests {
         assert_eq!(
             persisted.previews(std::slice::from_ref(&source))[0].id,
             "fresh-c"
+        );
+        let beside = home_showcase_peek_titles(&bridge.shared.lock().unwrap())
+            .unwrap()
+            .map(|(index, preview)| (index, preview.id));
+        assert_eq!(
+            beside,
+            [(2, "fresh-b".into()), (0, "fresh-c".into())],
+            "a drag shows the titles the next step leads to, not the old list's"
         );
         bridge.home_showcase_step(1);
         assert_eq!(app.get_home_featured_title(), "fresh-b");

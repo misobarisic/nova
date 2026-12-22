@@ -144,13 +144,16 @@ pub(crate) fn library_badge_for(
 /// grid card too narrow for the short form shows `fit` when it is not empty
 /// ("9 new" for "9 new · 1 unaired"). In
 /// order: a resume point, unwatched new episodes (only while the card's
-/// status says so), then the next air date. Empty when none applies.
+/// status says so), then the next air date. A series with episodes out that
+/// was never started, by its progress or its status (`started`), has no air
+/// date: the first episode is already waiting. Empty when none applies.
 pub(crate) fn library_card_fact(
     series_id: &str,
     episodes: &[Video],
     map: &HashMap<String, EpisodeProgress>,
     is_movie: bool,
     new_episodes: bool,
+    started: bool,
 ) -> (String, String, String) {
     let policy = nova_config::progress::active_progress_policy(series_id);
     let spoilers = active_cache_settings().spoiler_protection;
@@ -243,7 +246,11 @@ pub(crate) fn library_card_fact(
             fit,
         );
     }
-    if let Some(day) = next_air {
+    let started = started
+        || map
+            .values()
+            .any(|p| p.series_id == series_id && (p.watched || p.position_secs > 0.0));
+    if let Some(day) = next_air.filter(|_| started || unwatched == 0) {
         let (year, month, date) = super::home::civil_from_days(day);
         let (this_year, _, _) = super::home::civil_from_days(today);
         let weekday = super::home::weekday_monday0(day);
@@ -759,6 +766,42 @@ pub(crate) fn clear_stream_episode_panel(app: &AppWindow) {
 #[cfg(test)]
 mod date_tests {
     use super::*;
+
+    #[test]
+    fn a_card_names_the_next_air_date_only_once_the_series_was_started() {
+        let video = |id: &str, offset: i64| {
+            let (year, month, day) = super::super::home::civil_from_days(today_days() + offset);
+            Video {
+                id: id.into(),
+                season: Some(1),
+                released: Some(format!("{year:04}-{month:02}-{day:02}")),
+                ..Video::default()
+            }
+        };
+        let fact = |episodes: &[Video], map: &HashMap<_, _>, started| {
+            library_card_fact("show", episodes, map, false, false, started).0
+        };
+        let airing = [video("one", -8), video("two", -1), video("three", 1)];
+        let mut map = HashMap::new();
+        assert_eq!(fact(&airing, &map, false), "", "episodes are waiting");
+        assert_ne!(fact(&airing, &map, true), "", "its status says started");
+        assert_ne!(
+            fact(&airing[2..], &map, false),
+            "",
+            "nothing is out yet, so the date is the news"
+        );
+        map.insert(
+            progress_map_key("show", "one"),
+            EpisodeProgress {
+                series_id: "show".into(),
+                episode_id: "one".into(),
+                watched: true,
+                ..EpisodeProgress::default()
+            },
+        );
+        assert_ne!(fact(&airing, &map, false), "", "one episode was watched");
+    }
+
     #[test]
     fn date_prefixes_are_safe_and_gregorian() {
         for bad in [

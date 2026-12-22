@@ -9,6 +9,14 @@ fn s(value: &str) -> SharedString {
     SharedString::from(value)
 }
 
+/// Browsing's own controls, and whether each is on the page.
+fn browse_controls(app: &nova::AppWindow) -> [(&'static str, bool); 3] {
+    ["Type", "Catalog", "Filters, 1 on"].map(|label| {
+        let found = ElementHandle::find_by_accessible_label(app, label).next();
+        (label, found.is_some())
+    })
+}
+
 fn after(ms: u64, body: impl FnOnce() + 'static) {
     slint::Timer::single_shot(std::time::Duration::from_millis(ms), body);
 }
@@ -43,8 +51,6 @@ fn search_results_back_restores_discover_filters_and_browse_model() {
     i_slint_backend_testing::init_integration_test_with_system_time();
 
     let app = nova::AppWindow::new().unwrap();
-    // All controls fit here; the narrow, clipped filter rail is exercised by
-    // discover_reveal_and_filters instead of counting off-screen dropdowns.
     app.window().set_size(slint::PhysicalSize::new(900, 800));
     app.window().show().unwrap();
     app.set_show_home(false);
@@ -76,11 +82,12 @@ fn search_results_back_restores_discover_filters_and_browse_model() {
     let failures1 = failures.clone();
     after(300, move || {
         let app = app1.upgrade().unwrap();
-        let filters = ElementHandle::find_by_element_type_name(&app, "Dropdown").count();
-        if filters != 3 {
-            failures1.borrow_mut().push(format!(
-                "browse view should show type, catalog, and genre filters (found {filters})"
-            ));
+        for (control, shown) in browse_controls(&app) {
+            if !shown {
+                failures1
+                    .borrow_mut()
+                    .push(format!("browse view should show {control}"));
+            }
         }
         if ElementHandle::find_by_accessible_label(&app, "(30 items)")
             .next()
@@ -97,7 +104,7 @@ fn search_results_back_restores_discover_filters_and_browse_model() {
         let failures2 = failures1.clone();
         after(200, move || {
             let app = app2.upgrade().unwrap();
-            if ElementHandle::find_by_element_type_name(&app, "Dropdown").count() != 1
+            if browse_controls(&app).iter().any(|(_, shown)| *shown)
                 || ElementHandle::find_by_accessible_label(&app, "Search scope")
                     .next()
                     .is_none()
@@ -199,12 +206,10 @@ fn search_results_back_restores_discover_filters_and_browse_model() {
                             .borrow_mut()
                             .push("browse and search results should retain separate models".into());
                     }
-                    let filters =
-                        ElementHandle::find_by_element_type_name(&app, "Dropdown").count();
-                    if filters != 3 {
-                        failures3.borrow_mut().push(format!(
-                            "returning to browse should restore all three filters (found {filters})"
-                        ));
+                    if browse_controls(&app).iter().any(|(_, shown)| !shown) {
+                        failures3
+                            .borrow_mut()
+                            .push("returning to browse should restore its filters".into());
                     }
                     slint::quit_event_loop().unwrap();
                 });

@@ -64,6 +64,10 @@ export global NavMetrics {
 }
 
 export global NavState {
+    // While a page fades in, the shell draws the bar over it (`page_nav_held`)
+    // and the page's own bar stays out of sight: two see-through bars on top
+    // of each other are darker than the one that is left at the end.
+    in-out property <bool> bar-held: false;
     // Section IDs are shared with backend routing and the narrow bottom bar.
     // Only the wide rail places Calendar and Downloads before More.
     public pure function step(section: int, direction: int, narrow: bool) -> int {

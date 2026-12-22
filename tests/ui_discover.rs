@@ -3,6 +3,9 @@
 #[path = "support/isolation.rs"]
 mod isolation;
 
+#[path = "discover/filters.rs"]
+mod filters;
+
 #[path = "discover/retry.rs"]
 mod retry;
 

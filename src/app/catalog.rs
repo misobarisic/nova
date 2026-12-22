@@ -1980,7 +1980,7 @@ impl Bridge {
             let mut state = self.shared.lock().unwrap();
             state.chosen_type = idx;
             state.chosen_catalog = 0;
-            state.chosen_genre.clear();
+            keep_offered_genre(&mut state);
         }
         if changed {
             self.apply_selection_to_ui();
@@ -2009,7 +2009,7 @@ impl Bridge {
         {
             let mut state = self.shared.lock().unwrap();
             state.chosen_catalog = idx;
-            state.chosen_genre.clear();
+            keep_offered_genre(&mut state);
         }
         if changed {
             // Only update the combo index — the model (catalog_names) hasn't
@@ -2218,6 +2218,7 @@ impl Bridge {
         if let Some(app) = app {
             app.set_discover_search_animate_results(true);
             app.set_search_results(Rc::new(VecModel::<MediaCard>::from(vec![])).into());
+            set_search_scope_counts(&app, "", [0; 6]);
             app.set_search_loading(has_query);
             app.set_search_loading_more(false);
             app.set_search_can_load_more(false);
@@ -2881,6 +2882,7 @@ impl Bridge {
         app.set_search_loading(pending > 0 && !append && catalogs_visible);
         app.set_search_loading_more(pending > 0 && append && catalogs_visible);
         app.set_search_can_load_more(can_load_more && catalogs_visible);
+        set_search_scope_counts(&app, &prepared.request.query, prepared.scope_counts);
         if let Some(history) = prepared.history {
             self.apply_search_history(&history);
         }
@@ -3788,6 +3790,35 @@ impl Bridge {
         self.apply_catalog_labels_to_ui();
         self.apply_genre_selection_to_ui();
         self.refresh_catalog_pagination_ui();
+    }
+}
+
+/// The numbers beside the places to search; none before there is a query.
+fn set_search_scope_counts(app: &AppWindow, query: &str, counts: [i32; 6]) {
+    let bridge = app.global::<nova_ui::DiscoverBridge>();
+    let shown = if query.trim().chars().count() >= 2 {
+        &counts[..]
+    } else {
+        &[]
+    };
+    if !bridge
+        .get_search_scope_counts()
+        .iter()
+        .eq(shown.iter().copied())
+    {
+        bridge.set_search_scope_counts(Rc::new(VecModel::from(shown.to_vec())).into());
+    }
+}
+
+/// Another type or catalog keeps the chosen genre where it offers it too.
+fn keep_offered_genre(state: &mut Shared) {
+    let offered = state
+        .type_defs
+        .get(state.chosen_type)
+        .and_then(|ty| ty.catalogs.get(state.chosen_catalog))
+        .is_some_and(|catalog| catalog.genre_options.contains(&state.chosen_genre));
+    if !offered {
+        state.chosen_genre.clear();
     }
 }
 
@@ -5059,6 +5090,7 @@ struct PreparedSearchProjection {
     stats: SearchPreparationStats,
     completed_outcomes: u64,
     history: Option<Vec<SearchHistoryEntry>>,
+    scope_counts: [i32; 6],
 }
 #[derive(Debug, PartialEq, Eq)]
 enum SearchModelEdit {
@@ -5292,6 +5324,7 @@ impl SearchProjectionProcessor {
             &saved,
         );
         let metas = unified_search::merge_plain(&local, &saved, remote.clone());
+        let scope_counts = unified_search::scope_counts(&local, &saved, &remote);
         if self.header_stamp != Some(request.stamp.metadata_key()) {
             self.headers.clear();
             self.header_order.clear();
@@ -5450,6 +5483,7 @@ impl SearchProjectionProcessor {
             stats,
             completed_outcomes: self.completed_outcomes,
             history,
+            scope_counts,
         })
     }
 }
@@ -7583,6 +7617,18 @@ mod tests {
             assert_eq!(state.chosen_catalog, 1);
             assert_eq!(state.chosen_genre, "Drama");
             assert_eq!(state.next_skip, 40);
+        }
+        {
+            // A genre stays with another catalog that has it, and goes with one
+            // that does not.
+            let mut state = bridge.shared.lock().unwrap();
+            keep_offered_genre(&mut state);
+            assert_eq!(state.chosen_genre, "Drama");
+            state.chosen_catalog = 0;
+            keep_offered_genre(&mut state);
+            assert_eq!(state.chosen_genre, "");
+            state.chosen_catalog = 1;
+            state.chosen_genre = "Drama".into();
         }
         bridge.shared.lock().unwrap().next_skip = 0;
         bridge.shared.lock().unwrap().loading_more = true;

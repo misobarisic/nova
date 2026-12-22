@@ -54,6 +54,12 @@ import { BottomNav } from "bottomnav.slint";
 // `set_*`, `get_*`, `on_*` and `invoke_*` calls in src/app/) and
 // forwards them into the per-screen components below. The screen switching
 // guards live here so each page component stays self-contained.
+// Tells the pages' own phone bars that the shell draws one over them.
+component NavBarHold inherits Rectangle {
+    in property <bool> held <=> NavState.bar-held;
+    width: 0px; height: 0px;
+}
+
 export component AppWindow inherits Window {
     in-out property <bool> casting_open <=> CastBridge.open;
     property <bool> casting_visual_retained;
@@ -3425,11 +3431,15 @@ export component AppWindow inherits Window {
 
     if root.page_nav_held && !root.narrow_ui && !root.profiles_require_selection && !root.onboarding_visible: SideNav {
         viewport-width: root.width; active: root.page_key; arriving: root.page_before < 10; kb_zone: -1;
+        // The same panel as the page's own rail (Home's is on the canvas).
+        panel-background: root.page_key == 0 ? Theme.current.artwork_canvas : Theme.current.nav_rail;
         safe-top: root.ui-inset-top; safe-left: root.ui-inset-left; safe-bottom: root.ui-inset-bottom;
         home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); }
         library_picked => { root.navigate_section(2); } more_picked => { root.navigate_section(3); }
     }
+    NavBarHold { held: root.page_nav_held && root.narrow_ui && !root.profiles_require_selection && !root.onboarding_visible; }
     if root.page_nav_held && root.narrow_ui && !root.profiles_require_selection && !root.onboarding_visible: BottomNav {
+        over-page: true;
         y: root.height - self.height; width: root.width;
         active: root.page_key; arriving: root.page_before < 10; kb_zone: -1;
         safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;

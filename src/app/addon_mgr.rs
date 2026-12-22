@@ -1037,6 +1037,7 @@ impl Bridge {
                 .get(state.chosen_catalog)
                 .map(|c| (t.type_.clone(), c.addon_url.clone(), c.id.clone()))
         });
+        let selected_type = selected.as_ref().map(|(type_, ..)| type_.clone());
         let selected_genre = state.chosen_genre.clone();
 
         // Rebuild type/catalog definitions from the active addon.
@@ -1059,7 +1060,11 @@ impl Bridge {
             Some((type_index, catalog_index))
         });
         let kept_selection = restored.is_some();
-        let (chosen_type, chosen_catalog) = restored.unwrap_or((0, 0));
+        // A source without this catalog still opens on the same type.
+        let (chosen_type, chosen_catalog) = restored.unwrap_or_else(|| {
+            let same = |t: &TypeDef| selected_type.as_ref() == Some(&t.type_);
+            (state.type_defs.iter().position(same).unwrap_or(0), 0)
+        });
         state.chosen_type = chosen_type;
         state.chosen_catalog = chosen_catalog;
         state.chosen_genre = if kept_selection

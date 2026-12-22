@@ -114,3 +114,102 @@ fn home_showcase_swipes_between_titles() {
 
     slint::run_event_loop().unwrap();
 }
+
+/// A swipe fades the title into its neighbour as far as the finger went; both
+/// only drift, and the finger lifting changes nothing abruptly.
+#[test]
+fn a_swipe_fades_into_the_neighbour_under_the_finger() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_swipe_fades_into_the_neighbour_under_the_finger"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let frames = |count: usize| {
+        for _ in 0..count {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+        }
+    };
+    let app = nova::AppWindow::new().unwrap();
+    app.set_animations(true);
+    app.set_anim_transitions(true);
+    app.window().set_size(slint::PhysicalSize::new(360, 800));
+    app.window().show().unwrap();
+    app.set_show_home(true);
+    app.set_home_featured_title("Title 0".into());
+    app.set_home_featured_count(3);
+    app.set_home_featured_revision(1);
+    let bridge = app.global::<nova::HomeBridge>();
+    let slide = |title: &str| nova::FeaturedSlideData {
+        title: title.into(),
+        ..Default::default()
+    };
+    bridge.set_featured_next(slide("Title 1"));
+    bridge.set_featured_prev(slide("Title 2"));
+    let weak = app.as_weak();
+    app.on_home_featured_step(move |delta| {
+        let app = weak.unwrap();
+        let index = (app.get_home_featured_index() + delta).rem_euclid(3);
+        app.set_home_featured_title(format!("Title {index}").into());
+        app.set_home_featured_index(index);
+        app.set_home_featured_revision(app.get_home_featured_revision() + 1);
+    });
+    frames(40);
+    // How strongly a title shows, and where its caption is.
+    let title = |name: &str| {
+        ElementHandle::find_by_accessible_label(&app, name)
+            .filter(|text| text.absolute_position().y < 400.0)
+            .map(|text| (text.computed_opacity(), text.absolute_position().x))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .filter(|(opacity, _)| *opacity > 0.0)
+    };
+    let picture = |name: &str| {
+        ElementHandle::find_by_element_id(&app, &format!("FeaturedShowcase::{name}"))
+            .next()
+            .map(|picture| (picture.absolute_position().x, picture.size().width))
+    };
+    let (_, home) = title("Title 0").expect("the title at rest");
+    assert_eq!(title("Title 1"), None);
+    assert_eq!(picture("side_picture"), None);
+    let rest = picture("shown_picture").unwrap();
+
+    let y = 170.0;
+    press(&app, LogicalPosition::new(300.0, y));
+    for step in 1..=10 {
+        frames(1);
+        moved(&app, LogicalPosition::new(300.0 - 15.0 * step as f32, y));
+    }
+    frames(1);
+    // The finger took it 140 px of 360 (150 less the 10 px threshold).
+    let turned = 140.0 / 360.0;
+    let (leaving, at) = title("Title 0").unwrap();
+    assert!((leaving - (1.0 - turned)).abs() < 0.02, "{leaving}");
+    assert!((home - at - 140.0 * 0.18).abs() < 1.5, "{home} to {at}");
+    let (coming, _) = title("Title 1").expect("the next title comes in");
+    assert!((coming - turned).abs() < 0.02, "{coming}");
+    for name in ["shown_picture", "side_picture"] {
+        let (x, width) = picture(name).unwrap();
+        assert!(
+            x <= rest.0 + 0.5 && x + width >= rest.0 + rest.1 - 0.5,
+            "{name} covers the banner: {x} {width}"
+        );
+    }
+    release(&app, LogicalPosition::new(150.0, y));
+    let mut last = coming;
+    for _ in 0..80 {
+        frames(1);
+        let (now, _) = title("Title 1").expect("the next title stays");
+        assert!(
+            now >= last - 0.02 && now - last < 0.3,
+            "it jumped from {last} to {now}"
+        );
+        last = now;
+    }
+    assert_eq!(app.get_home_featured_index(), 1);
+    assert!((last - 1.0).abs() < 0.001, "{last}");
+    assert_eq!(title("Title 0"), None);
+    assert_eq!(picture("side_picture"), None);
+    assert_eq!(picture("shown_picture"), Some(rest));
+}

@@ -100,6 +100,17 @@ fn quick_and_edge_swipes_change_the_category() {
         assert_eq!(*picked.borrow(), [expected], "{case}");
     }
     assert_eq!(opened.get(), 0, "a flick is not a tap");
+
+    // An empty category, and the space under a single title.
+    for (case, titles) in [("empty", 0), ("one title", 1)] {
+        app.set_library(Rc::new(VecModel::from(vec![nova::MediaCard::default(); titles])).into());
+        frames(&app, 30);
+        picked.borrow_mut().clear();
+        swipe(&app, 90.0, 15.0, 12);
+        swipe(&app, 330.0, -15.0, 12);
+        assert_eq!(*picked.borrow(), ["Watching", "Completed"], "{case}");
+    }
+    assert_eq!(opened.get(), 0);
 }
 
 /// The shown grid's left edge, or that of the page swiped in while it is held.

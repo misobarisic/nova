@@ -35,12 +35,15 @@ export component BottomNav inherits Rectangle {
     vertical-stretch: 0;
 
     in property <bool> arriving: false;
+    // The shell's bar over a page that is still coming in.
+    in property <bool> over-page: false;
     motion := NavFeedback { active: root.selected; arriving: root.arriving; }
 
     pill := Rectangle {
         x: -root.page-inset-left;
         y: Theme.transparent_navbar ? -self.height : 0px;
         width: root.width + root.page-inset-left + root.page-inset-right;
+        opacity: NavState.bar-held && !root.over-page ? 0 : 1;
         height: root.bar-height + (Theme.transparent_navbar ? 32px : 0px);
         background: Theme.transparent_navbar ? @linear-gradient(180deg, Theme.current.nav_bottom.with-alpha(0) 0%, Theme.current.nav_bottom.with-alpha(0.72) 40%, Theme.current.nav_bottom.with-alpha(0.95) 100%) : Theme.current.nav_bottom;
         // Square corners keep the full-width bar flush against screen edges.

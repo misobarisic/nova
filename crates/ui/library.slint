@@ -4,6 +4,7 @@ import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, SettingsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme, Effects, LibraryFacetOption } from "@NovaUiShared";
 import { LibraryFilterSheet } from "library-filter-sheet.slint";
 import { LibraryPickSheet } from "library-pick-sheet.slint";
+import { LibraryFiltersButton, LibraryActiveChip } from "filter-controls.slint";
 import { LibraryScroll } from "library-scroll.slint";
 import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
@@ -366,70 +367,6 @@ component LibrarySearchButton inherits Rectangle {
     }
 }
 
-// Filters: a funnel, the word, and how many filters are on.
-component LibraryFiltersButton inherits Rectangle {
-    in property <int> active: 0;
-    in property <bool> focused;
-    in property <bool> open;
-    in property <bool> touch_feedback;
-    callback clicked();
-    private property <bool> on: root.active > 0;
-    height: InterfaceStyle.tv ? 56px : 44px;
-    preferred-width: label.preferred-width + 44px + (root.on ? badge.width + 8px : 0px) + 14px;
-    min-width: self.preferred-width;
-    horizontal-stretch: 0;
-    border-radius: self.height / 2;
-    border-width: root.focused ? 3px : 1px;
-    on_feedback := FeedbackProgress { active: root.on; }
-    hover := FeedbackProgress {
-        active: root.open || (root.touch_feedback ? touch.pressed : touch.has-hover);
-        motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
-    }
-    border-color: root.focused ? Theme.current.focus_ring : Theme.current.accent_soft.mix(Theme.current.border_medium, on_feedback.value);
-    background: Theme.current.control_hover.mix(Theme.current.selection_wash.mix(Theme.current.hero_control, on_feedback.value), hover.value);
-    accessible-role: button;
-    accessible-label: root.on ? @tr("Filters, {} on", root.active) : @tr("Filters");
-    accessible-action-default => { root.clicked(); }
-    Path {
-        x: 12px; y: (parent.height - 18px) / 2; width: 18px; height: 18px;
-        viewbox-width: 24; viewbox-height: 24;
-        commands: "M4 5h16l-6 7.5V19l-4-2v-4.5z";
-        stroke: Theme.current.accent.mix(Theme.current.text_primary, on_feedback.value);
-        stroke-width: 2px;
-        stroke-line-join: round;
-        fill: transparent;
-    }
-    label := Text {
-        x: 38px;
-        height: parent.height;
-        text: @tr("Filters");
-        font-size: InterfaceStyle.tv ? 20px : 15px;
-        color: Theme.current.text_primary;
-        vertical-alignment: center;
-    }
-    badge := Rectangle {
-        x: label.x + label.preferred-width + 8px;
-        y: (parent.height - self.height) / 2;
-        width: Math.max(20px, count.preferred-width + 10px);
-        height: 20px;
-        border-radius: 10px;
-        background: Theme.current.primary_button;
-        opacity: on_feedback.value;
-        count := Text {
-            text: root.active;
-            font-size: 12px;
-            font-weight: 800;
-            color: Theme.current.on_accent;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 // Pick for me: its name where there is room, an icon on phones.
 component LibraryPickButton inherits Rectangle {
     in property <bool> compact;
@@ -472,38 +409,6 @@ component LibraryPickButton inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
-    }
-}
-
-// An active filter under the toolbar; tapping it removes the filter.
-component LibraryActiveChip inherits Rectangle {
-    in property <string> label;
-    callback removed();
-    height: 32px;
-    width: text.preferred-width + 40px;
-    border-radius: 16px;
-    border-width: 1px;
-    border-color: Theme.current.accent_soft;
-    background: touch.has-hover ? Theme.current.control_hover : Theme.current.selection_wash;
-    accessible-role: button;
-    accessible-label: @tr("Remove filter {}", root.label);
-    accessible-action-default => { root.removed(); }
-    text := Text {
-        x: 12px;
-        height: parent.height;
-        text: root.label;
-        font-size: InterfaceStyle.tv ? 18px : 13px;
-        font-weight: 600;
-        color: Theme.current.text_bright;
-        vertical-alignment: center;
-    }
-    IcClose {
-        x: parent.width - 24px; y: (parent.height - 14px) / 2; width: 14px; height: 14px;
-        fill: Theme.current.text_secondary;
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.removed(); }
     }
 }
 
@@ -1611,10 +1516,12 @@ export component LibraryPage {
                     // above then keeps it from the scroller.
                     lib_swipe := SwipeGestureHandler {
                         width: 100%;
-                        height: library_content.preferred-height;
+                        // Never shorter than the screen: an empty category, or
+                        // the space under a few titles, swipes as well.
+                        height: Math.max(library_content.preferred-height, lib_scroll.visible-height);
                         // While selecting, a drag over the posters never changes
-                        // category; the edge strips below still do.
-                        enabled: root.swipe_enabled && !root.selecting;
+                        // category; an empty category and the edge strips do.
+                        enabled: root.swipe_enabled && (!root.selecting || root.library.length == 0);
                         handle-swipe-left: true;
                         handle-swipe-right: true;
                         // The scroller already kept every drag that went
@@ -1633,6 +1540,7 @@ export component LibraryPage {
                             // slides in from the swiped side.
                             x: root.page_x;
                             width: 100%;
+                            height: self.preferred-height;
                             // Keep the first row's pointer hover lift inside the
                             // ScrollView's clip, just like Home's landing rails.
                             padding-top: root.grid-top;
@@ -2129,6 +2037,8 @@ export component LibraryPage {
             // collection without matches, 3 a category/type with no titles.
             if root.grid_empty: EmptyState {
                 property <int> reason: root.empty_reason;
+                // Swiped away and in like a page of titles.
+                x: root.page_x;
                 y: root.header_cover;
                 width: 100%;
                 height: Math.max(1px, parent.height - root.header_cover - (root.narrow ? 68px + root.safe-bottom : 0px));

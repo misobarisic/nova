@@ -181,6 +181,19 @@ export struct AddonBrowserRow {
     busy: bool,
 }
 
+// All of one title in the Home showcase, published as a whole.
+export struct FeaturedSlideData {
+    title: string,
+    media_type: string,
+    rating: string,
+    runtime: string,
+    release_info: string,
+    tagline: string,
+    description: string,
+    backdrop: image,
+    logo: image,
+}
+
 /// One Library filter sheet choice: a genre (section 1) or a decade
 /// (section 2, `key` is its first year; "0" is the Older bucket).
 export struct LibraryFacetOption {

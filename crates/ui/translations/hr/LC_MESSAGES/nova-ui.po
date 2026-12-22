@@ -7688,3 +7688,6 @@ msgstr "Podcrtano"
 
 msgid "Sliding track"
 msgstr "Klizna traka"
+
+msgid "Show titles"
+msgstr "Prikaži naslove"

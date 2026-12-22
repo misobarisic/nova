@@ -440,3 +440,121 @@ fn swiping_the_episode_list_steps_through_the_seasons() {
     idle(16);
     assert_eq!(opened.borrow().len(), 1, "a tap still opens the episode");
 }
+
+/// Episodes that count how often a card asks for its row.
+struct CountedRows {
+    len: usize,
+    reads: std::cell::Cell<usize>,
+}
+
+impl slint::Model for CountedRows {
+    type Data = nova::EpisodeRow;
+    fn row_count(&self) -> usize {
+        self.len
+    }
+    fn row_data(&self, row: usize) -> Option<Self::Data> {
+        (row < self.len).then(|| {
+            self.reads.set(self.reads.get() + 1);
+            nova::EpisodeRow {
+                id: format!("tt1:2:{row}").into(),
+                text: format!("Episode {}", row + 1).into(),
+                ..Default::default()
+            }
+        })
+    }
+    fn model_tracker(&self) -> &dyn slint::ModelTracker {
+        &()
+    }
+}
+
+fn counted(len: usize) -> Rc<CountedRows> {
+    Rc::new(CountedRows {
+        len,
+        reads: Default::default(),
+    })
+}
+
+fn faces(app: &nova::AppWindow, id: &str) -> usize {
+    ElementHandle::find_by_element_id(app, &format!("DetailEpisodesModule::{id}")).count()
+}
+
+/// Lookups only see what is on screen: each card's place there has its card.
+fn every_card_on_screen_is_built(app: &nova::AppWindow) {
+    let places = faces(app, "ep_card");
+    assert!(places > 0, "no episode is on screen");
+    assert_eq!(faces(app, "face"), places);
+}
+
+/// A season swipe moves cards that are already there: rebuilding them for
+/// every frame made it stutter on phones.
+#[test]
+fn a_season_swipe_does_not_rebuild_its_cards() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_season_swipe_does_not_rebuild_its_cards"
+    )) {
+        return;
+    }
+    use i_slint_core::input::TouchPhase;
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, _) = setup();
+    app.set_animations(true);
+    let next = counted(12);
+    app.set_episode_rows_next(next.clone().into());
+    settle(&app);
+    // The cards beside the page, and their row reads, once they show.
+    let mut shown = None;
+
+    let top = element(&app, "episode_grid").absolute_position().y;
+    touch(
+        &app,
+        LogicalPosition::new(300.0, top + 100.0),
+        TouchPhase::Started,
+    );
+    for step in 1..=20 {
+        idle(16);
+        touch(
+            &app,
+            LogicalPosition::new(300.0 - 5.0 * step as f32, top + 100.0),
+            TouchPhase::Moved,
+        );
+        let _ = element(&app, "episode_grid").absolute_position();
+        let now = (faces(&app, "neighbour_face"), next.reads.get());
+        if now.0 > 0 {
+            assert_eq!(*shown.get_or_insert(now), now, "the cards were built again");
+        }
+    }
+    let ready = shown.map_or(0, |(count, _)| count);
+    assert!((1..12).contains(&ready), "{ready} neighbour cards built");
+    assert!(element(&app, "episode_grid").absolute_position().x < -20.0);
+
+    // The season swiped to: only the cards near the screen are built.
+    let weak = app.as_weak();
+    app.on_season_picked(move |index| {
+        let app = weak.unwrap();
+        app.set_season_combo_idx(index);
+        app.set_episode_rows(counted(50).into());
+    });
+    touch(
+        &app,
+        LogicalPosition::new(200.0, top + 100.0),
+        TouchPhase::Ended,
+    );
+    settle(&app);
+    assert_eq!(app.get_season_combo_idx(), 1);
+    every_card_on_screen_is_built(&app);
+    // Scrolled down, the cards there are built.
+    let grid = element(&app, "episode_grid");
+    let (top, height) = (grid.absolute_position().y, grid.size().height);
+    for _ in 0..4 {
+        swipe(&app, LogicalPosition::new(220.0, 900.0), 0.0, -800.0);
+        idle(2000);
+        settle(&app);
+        every_card_on_screen_is_built(&app);
+    }
+    let grid = element(&app, "episode_grid");
+    let moved = top - grid.absolute_position().y;
+    assert!(moved > 1500.0, "the list only scrolled by {moved}");
+    assert!((grid.size().height - height).abs() < 0.5);
+}

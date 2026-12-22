@@ -2695,3 +2695,6 @@ msgstr "Underline"
 
 msgid "Sliding track"
 msgstr "Sliding track"
+
+msgid "Show titles"
+msgstr "Show titles"

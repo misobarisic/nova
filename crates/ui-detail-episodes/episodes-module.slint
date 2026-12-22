@@ -504,9 +504,12 @@ component EpisodeCardFace inherits Rectangle {
     // dates or synopses never change the card's height and
     // every row of the grid stays aligned.
     property <length> still_w: root.compact_rows ? Math.min(150px, self.width * 0.4) : self.width;
-    property <length> still_h: self.still_w * 9 / 16;
+    out property <length> still_h: self.still_w * 9 / 16;
+    // What a Compact row's height is made of besides its own title.
+    out property <length> title_max_h: episode_title_two_lines.preferred-height;
+    out property <length> compact_rest: episode_content.spacing + episode_meta_line.preferred-height + 1px;
+    out property <length> text_w: self.width - self.text_x;
     property <length> text_x: root.compact_rows ? self.still_w + 12px : 0px;
-    property <length> text_w: self.width - self.text_x;
     // The number leaves the meta line when the still shows it.
     property <bool> meta_number: root.episode.ep_no != "" && !root.title_on_image;
     property <length> still_inset: InterfaceStyle.tv ? 18px : 12px;
@@ -806,6 +809,14 @@ component EpisodeCardFace inherits Rectangle {
     }
 }
 
+// Measures an episode title in the visible title's font.
+component EpisodeTitleMeasure inherits Text {
+    font-size: InterfaceStyle.tv ? 24px : 15px;
+    font-weight: 700;
+    wrap: word-wrap;
+    visible: false;
+}
+
 export component DetailEpisodesModule inherits Window {
     background: transparent; default-font-family: "Roboto";
     width: DetailContent.episodes_slot_width; height: DetailContent.episodes_slot_height;
@@ -974,6 +985,10 @@ export component DetailEpisodesModule inherits Window {
     // season's page beside them (see `neighbour_page`), as in My Library.
     private property <length> page_x: glide.offset + root.swipe_follow;
     private property <length> pager_gap: 32px;
+    // Compact rows are as tall as their title needs, two lines at most.
+    pure function compact_height(title: length) -> length {
+        return Math.max(card_probe.still_h, Math.min(title, card_probe.title_max_h) + card_probe.compact_rest);
+    }
     // The released cards' way to their place, at the finger's speed. The next
     // season takes over as soon as the old one is off the screen.
     glide := PagerGlide {
@@ -1558,23 +1573,42 @@ export component DetailEpisodesModule inherits Window {
             // it is swiped. They start where the new season's first card
             // will land: under the pinned toolbar once the list is scrolled
             // (a season change then scrolls back to its first card).
-            for side in root.page_x != 0px ? [-1, 1] : []: neighbour_page := GridLayout {
-                visible: root.swipe_has(side);
+            //
+            // They stay built between swipes, as in My Library. The model must
+            // not depend on `page_x`: a list written here is a new one each
+            // time it is read, so every card was built anew on every frame.
+            for side in root.swipe_enabled ? [-1, 1] : []: neighbour_page := GridLayout {
+                visible: root.page_x != 0px && root.swipe_has(side);
                 x: root.page_x + side * (root.width + root.pager_gap);
                 y: Math.max(0px, DetailContent.episodes_viewport_top - episode_toolbar_slot.absolute-position.y);
                 width: root.episode_content_w;
                 spacing: root.card-gap;
-                for e[i] in side < 0 ? DetailBridge.episode_rows_prev : DetailBridge.episode_rows_next: neighbour_face := EpisodeCardFace {
+                for e[i] in side < 0 ? DetailBridge.episode_rows_prev : DetailBridge.episode_rows_next: neighbour_card := Rectangle {
                     row: Math.floor(i / root.ep_cols);
                     col: Math.mod(i, root.ep_cols);
                     width: root.ep_card_w;
-                    height: self.card_height;
-                    episode: e;
-                    boxed: root.boxed;
-                    compact_rows: root.compact_rows;
-                    title_on_image: root.title_on_image;
-                    up_next: DetailBridge.up_next_id != "" && e.id == DetailBridge.up_next_id;
+                    height: root.compact_rows ? root.compact_height(neighbour_title.preferred-height) : card_probe.card_height;
+                    neighbour_title := EpisodeTitleMeasure { width: card_probe.text_w; text: root.compact_rows ? e.text : ""; }
+                    if self.y < DetailBridge.viewport_height: neighbour_face := EpisodeCardFace {
+                        width: parent.width;
+                        height: parent.height;
+                        episode: e;
+                        boxed: root.boxed;
+                        compact_rows: root.compact_rows;
+                        title_on_image: root.title_on_image;
+                        up_next: DetailBridge.up_next_id != "" && e.id == DetailBridge.up_next_id;
+                    }
                 }
+            }
+            // The size of every card, from one that is never shown: the cards
+            // are only built near the screen, their places are always there.
+            card_probe := EpisodeCardFace {
+                visible: false;
+                width: root.ep_card_w;
+                height: self.card_height;
+                boxed: root.boxed;
+                compact_rows: root.compact_rows;
+                title_on_image: root.title_on_image;
             }
             episode_grid := GridLayout {
                 x: root.page_x;
@@ -1664,7 +1698,13 @@ export component DetailEpisodesModule inherits Window {
                         }
                     }
                     property <bool> up_next: DetailBridge.up_next_id != "" && e.id == DetailBridge.up_next_id;
-                    height: face.card_height;
+                    height: root.compact_rows ? root.compact_height(ep_title.preferred-height) : card_probe.card_height;
+                    ep_title := EpisodeTitleMeasure { width: card_probe.text_w; text: root.compact_rows ? e.text : ""; }
+                    // Two rows beyond the screen are kept ready for scrolling.
+                    // A season of 50 built whole held up the swipe to it.
+                    property <length> window_y: episode_grid.absolute-position.y + self.y;
+                    property <bool> in_view: self.window_y < DetailBridge.viewport_height + 2 * card_probe.card_height
+                        && self.window_y + self.height > -2 * card_probe.card_height;
 
                     // Card menu: desktop right-click opens the
                     // native popup at the cursor; touch hold
@@ -1752,8 +1792,9 @@ export component DetailEpisodesModule inherits Window {
                         }
                     }
 
-                    face := EpisodeCardFace {
+                    if ep_card.in_view: face := EpisodeCardFace {
                         width: parent.width;
+                        height: parent.height;
                         episode: e;
                         boxed: root.boxed;
                         compact_rows: root.compact_rows;

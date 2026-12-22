@@ -61,7 +61,7 @@ fn assert_no_browse(app: &nova::AppWindow) {
             .is_none()
     );
     assert!(
-        ElementHandle::find_by_element_id(app, "DiscoverHeader::filter_flick")
+        ElementHandle::find_by_element_id(app, "DiscoverHeader::type_row")
             .next()
             .is_none()
     );
@@ -198,7 +198,7 @@ fn search_context_is_isolated_before_typing_and_animates_without_losing_browse_s
                     .is_some()
             );
             assert!(
-                ElementHandle::find_by_element_id(&app, "DiscoverHeader::filter_flick")
+                ElementHandle::find_by_element_id(&app, "DiscoverHeader::type_row")
                     .next()
                     .is_some()
             );

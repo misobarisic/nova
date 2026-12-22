@@ -1,4 +1,4 @@
-//! Discover card reveals survive poster updates; browse filters pan horizontally.
+//! Discover card reveals survive poster updates; sideways drags do not scroll the page.
 
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle, LogicalPosition, Model, SharedString, VecModel};
@@ -64,11 +64,11 @@ fn sample_reveal_frames(app: &nova::AppWindow) -> Rc<Cell<bool>> {
 }
 
 #[test]
-fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
+fn poster_updates_cannot_strand_reveals_and_sideways_drags_change_the_type() {
     if !crate::isolation::run(concat!(
         module_path!(),
         "::",
-        "poster_updates_cannot_strand_reveals_and_filters_are_draggable"
+        "poster_updates_cannot_strand_reveals_and_sideways_drags_change_the_type"
     )) {
         return;
     }
@@ -89,28 +89,21 @@ fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
         ))
         .into()
     };
-    // Cinema chips are sized to their value (up to 220px), so short values
-    // fit a phone's rail and leave nothing to drag. Realistic addon and
-    // catalog names make the row overflow, as it does in use.
     app.set_addon_names(names(&["Cinemeta community catalogs", "Cinemeta"]));
     app.set_type_names(names(&["movie", "series"]));
     app.set_catalog_names(names(&["Popular this week worldwide", "Top rated"]));
     app.set_genre_names(names(&["Science Fiction", "Action"]));
+    app.set_type_combo_idx(0);
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    let types = picked.clone();
+    app.on_type_picked(move |name| types.borrow_mut().push(name.to_string()));
     app.set_catalog(Rc::new(VecModel::from((0..20).map(card).collect::<Vec<_>>())).into());
     let failures = Rc::new(RefCell::new(Vec::<String>::new()));
     let app1 = app.as_weak();
     let failures1 = failures.clone();
     after(300, move || {
         let app = app1.upgrade().unwrap();
-        let rail = ElementHandle::find_by_element_id(&app, "DiscoverHeader::filter_flick")
-            .next()
-            .expect("Discover filter Flickable");
-        let filter_row = ElementHandle::find_by_element_id(&app, "DiscoverFilters::filter_row")
-            .next()
-            .expect("filter row");
-        let before_x = filter_row.absolute_position().x;
-        let pos = rail.absolute_position();
-        let start = LogicalPosition::new(pos.x + 160.0, pos.y + rail.size().height / 2.0);
+        let start = LogicalPosition::new(260.0, 520.0);
         app.window()
             .dispatch_event(slint::platform::WindowEvent::PointerPressed {
                 position: start,
@@ -138,24 +131,16 @@ fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
         let app2 = app.as_weak();
         after(500, move || {
             let app = app2.upgrade().unwrap();
-            // Cinema chips hug their values, so the row may overflow the
-            // rail by less than the 120px drag: require it to overflow, then
-            // to pan by that overflow (capped at the old 30px threshold).
-            let overflow = filter_row.size().width - rail.size().width;
-            if overflow < 4.0 {
+            if *picked.borrow() != ["series"] || app.get_type_combo_idx() != 1 {
                 failures1.borrow_mut().push(format!(
-                    "filter row must overflow its rail to test dragging: rail width {}, row width {}",
-                    rail.size().width,
-                    filter_row.size().width
+                    "a sideways drag over the grid must go to the next type: {:?}",
+                    picked.borrow()
                 ));
-            }
-            if filter_row.absolute_position().x > before_x - (overflow.min(30.0) - 1.0).max(1.0) {
-                failures1.borrow_mut().push(format!("dragging the filter rail did not pan its dropdowns: x {before_x} -> {}, rail width {}, row width {}", filter_row.absolute_position().x, rail.size().width, filter_row.size().width));
             }
             if app.get_discover_scroll_y().abs() > 1.0 {
                 failures1
                     .borrow_mut()
-                    .push("horizontal filter drag moved the page vertically".into());
+                    .push("sideways drag moved the page vertically".into());
             }
             app.set_discover_search_open(true);
             let results = Rc::new(VecModel::from((0..8).map(card).collect::<Vec<_>>()));

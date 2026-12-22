@@ -42,19 +42,20 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * The camera pipeline lives here (framework Camera2 only — cargo-apk2 cannot
  * bundle an AAR, so no CameraX/ZXing/ML Kit); each frame's luma plane is handed
- * to Rust through {@link #nativeOnFrame}, which decodes with `rqrr` and, on a
- * valid invite, joins on the UI thread. A hit makes the native call return true
- * and this activity finishes.
+ * to Rust through {@link #nativeOnFrame}, which decodes with `rqrr` and hands a
+ * validated invite to whoever asked for the scan. A hit makes the native call
+ * return true and this activity finishes; every other ending is reported once
+ * through {@link #nativeCancelled}.
  *
- * Launched from Rust (`android_qr::start_scan`), never exported.
+ * Launched from Rust, never exported.
  */
 public class QrScanActivity extends Activity {
-    // NativeActivity loads libnova through its own loader, which does not
-    // bind Java `native` methods. If a low-memory TV kills the process while
-    // the scanner is on top, Android recreates this Activity first and
-    // nativeOnFrame would throw UnsatisfiedLinkError on the camera thread.
-    static { System.loadLibrary("nova"); }
     private static final String TAG = "NovaQrScan";
+    // NativeActivity loads the native library through its own loader, which
+    // does not bind Java `native` methods. If a low-memory device kills the
+    // process while the scanner is on top, Android recreates this Activity
+    // first and its native calls would throw UnsatisfiedLinkError.
+    static { System.loadLibrary("nova"); }
     private static final int REQUEST_CAMERA = 0x51;
     /** Analyse at most one frame per interval; a decode is a few ms of CPU. */
     private static final long FRAME_INTERVAL_MS = 150;
@@ -77,6 +78,7 @@ public class QrScanActivity extends Activity {
     private volatile boolean resumed;
     private final AtomicBoolean opening = new AtomicBoolean(false);
     private final AtomicInteger cameraGeneration = new AtomicInteger();
+    private boolean cancelReported;
 
     /** Launch the scanner. Called from Rust; always from the UI/Activity. */
     public static void start(Context context) {
@@ -92,6 +94,14 @@ public class QrScanActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // A process restored directly into this secondary Activity has lost
+        // the Rust side of its request. Return to the app instead of scanning
+        // forever; there is nothing to cancel.
+        if (!nativeHasRequest()) {
+            cancelReported = true;
+            finish();
+            return;
+        }
         setTitle("Scan invite code");
 
         FrameLayout root = new FrameLayout(this);
@@ -419,6 +429,9 @@ public class QrScanActivity extends Activity {
     protected void onPause() {
         resumed = false;
         closeCamera();
+        // Already here, not only in onDestroy, which may come seconds later:
+        // the user can ask for the next scan as soon as this one is gone.
+        if (isFinishing()) reportCancelled();
         super.onPause();
     }
 
@@ -426,7 +439,19 @@ public class QrScanActivity extends Activity {
     protected void onDestroy() {
         resumed = false;
         closeCamera();
+        if (!isChangingConfigurations()) reportCancelled();
         super.onDestroy();
+    }
+
+    /**
+     * Tell Rust, once, that this scan ends without a result. Only after
+     * {@link #closeCamera}, which joins the frame thread: a hit it was still
+     * decoding has then set {@link #finished}.
+     */
+    private void reportCancelled() {
+        if (cancelReported || finished.get()) return;
+        cancelReported = true;
+        nativeCancelled();
     }
 
     private void closeCamera() {
@@ -456,6 +481,10 @@ public class QrScanActivity extends Activity {
         if (surface != null) surface.release();
     }
 
+    /** Whether Rust still waits for a scan (false after process death). */
+    private native boolean nativeHasRequest();
+    /** The scan ended without a result: Cancel, Back, no camera, no permission. */
+    private native void nativeCancelled();
     /** Decode one frame in Rust; returns true when an invite ticket was found. */
     private native boolean nativeOnFrame(byte[] luma, int width, int height, int rowStride);
 }
