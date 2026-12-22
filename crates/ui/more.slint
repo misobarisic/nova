@@ -5,8 +5,7 @@ import { ProfilesPage } from "profiles.slint";
 import { ViewingJournalPage } from "viewing-journal.slint";
 import { WatchQueuePage } from "watch-queue.slint";
 import { BookmarksPage } from "bookmarks.slint";
-import { BackupPanel } from "backup.slint";
-import { LogsPanel } from "logs.slint";
+import { MoreBackupHost, MoreLogsHost } from "tools-host.slint";
 
 import { ScrollView } from "scrollview.slint";
 import { BottomNav } from "bottomnav.slint";
@@ -59,6 +58,8 @@ export component MorePage inherits Rectangle {
     private property <int> logs_focus;
     private property <bool> data_live: root.data_open && BackupBridge.open;
     private property <bool> logs_live: root.logs_open && LogsBridge.open;
+    private property <bool> data_seen: false;
+    private property <bool> logs_seen: false;
     private property <float> data-slide: 0.0;
     animate data-slide { duration: root.profile-motion ? Anim.transition_slide : 0ms; easing: ease-out; }
     private property <float> data-alpha: 0.0;
@@ -68,6 +69,8 @@ export component MorePage inherits Rectangle {
     private property <float> logs-alpha: 0.0;
     animate logs-alpha { duration: root.profile-motion ? Anim.transition_fade : 0ms; }
     function update_tools_transition() {
+        if root.data_live { root.data_seen = true; }
+        if root.logs_live { root.logs_seen = true; }
         root.data-slide = root.data_live ? 1.0 : 0.0;
         root.data-alpha = root.data_live ? 1.0 : 0.0;
         root.logs-slide = root.logs_live ? 1.0 : 0.0;
@@ -952,29 +955,31 @@ export component MorePage inherits Rectangle {
         safe-right: root.safe-right;
         back => { BookmarksBridge.open = false; root.selected = ""; entry_focus.start(); }
     }
-    data_page := BackupPanel {
+    // Built when first opened, then kept (hidden and inert) like the pages
+    // above, so its scroll position and selection survive reopening.
+    if root.data_seen: data_page := MoreBackupHost {
         visible: !root.profiles_require_selection && (root.data_live || (root.profile-motion && (root.data-slide > 0.0 || root.data-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.data-slide) : 0px);
         opacity: root.profile-motion ? root.data-alpha : 1.0;
-        active: root.active && root.data_live && !root.profiles_require_selection;
-        focus-request: root.backup_focus_request + root.data_focus;
         width: root.pane_width; height: 100%;
-        safe-top: root.safe-top;
-        safe-bottom: root.safe-bottom;
-        safe-left: root.pane_safe_left;
-        safe-right: root.safe-right;
+        slot: {
+            active: root.active && root.data_live && !root.profiles_require_selection, focus_request: root.backup_focus_request + root.data_focus,
+            width: self.width, height: self.height,
+            safe_top: root.safe-top, safe_bottom: root.safe-bottom,
+            safe_left: root.pane_safe_left, safe_right: root.safe-right,
+        };
     }
-    logs_page := LogsPanel {
+    if root.logs_seen: logs_page := MoreLogsHost {
         visible: !root.profiles_require_selection && (root.logs_live || (root.profile-motion && (root.logs-slide > 0.0 || root.logs-alpha > 0.0)));
         x: root.pane_x + (root.profile-motion ? 48px * (1.0 - root.logs-slide) : 0px);
         opacity: root.profile-motion ? root.logs-alpha : 1.0;
-        active: root.active && root.logs_live && !root.profiles_require_selection;
-        focus-request: root.logs_focus_request + root.logs_focus;
         width: root.pane_width; height: 100%;
-        safe-top: root.safe-top;
-        safe-bottom: root.safe-bottom;
-        safe-left: root.pane_safe_left;
-        safe-right: root.safe-right;
+        slot: {
+            active: root.active && root.logs_live && !root.profiles_require_selection, focus_request: root.logs_focus_request + root.logs_focus,
+            width: self.width, height: self.height,
+            safe_top: root.safe-top, safe_bottom: root.safe-bottom,
+            safe_left: root.pane_safe_left, safe_right: root.safe-right,
+        };
     }
     if !root.narrow && !root.external_navigation && !root.profiles_require_selection: SideNav {
         viewport-width: root.nav-viewport-width;

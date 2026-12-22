@@ -27,6 +27,7 @@ nova-ui-library = { path = "../ui-library" }
 nova-ui-more = { path = "../ui-more" }
 nova-ui-remote = { path = "../ui-remote" }
 nova-ui-party = { path = "../ui-party" }
+nova-ui-tools = { path = "../ui-tools" }
 nova-ui-player-osd = { path = "../ui-player-osd" }
 nova-ui-onboarding = { path = "../ui-onboarding" }
 

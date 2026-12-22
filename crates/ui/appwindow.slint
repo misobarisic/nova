@@ -5,11 +5,10 @@ import { CastBridge } from "@NovaUiShared";
 export { CastBridge }
 import { PillButton } from "settings-controls.slint";
 import { CatalogSourceChooser } from "catalog-source-chooser.slint";
-import { BackupPanel } from "backup.slint";
+import { BackupHost, LogsHost } from "tools-host.slint";
 import { OfflineBridge, BackupBridge } from "@NovaUiShared";
 export { OfflineBridge, BackupBridge }
 // Settings → Advanced → Logs: a page over Settings, like Data (no motion).
-import { LogsPanel } from "logs.slint";
 import { LogsBridge } from "@NovaUiShared";
 export { LogsBridge }
 import { CompletionRatingPrompt } from "completion-rating.slint";
@@ -3641,14 +3640,16 @@ export component AppWindow inherits Window {
         // The page fades in over Settings (which eases back and fades), so
         // its viewport canvas fades with it rather than covering at once.
         Rectangle { x: root.settings_overlay_x; width: parent.width - self.x; height: 100%; background: Theme.current.artwork_canvas; opacity: root.backup_alpha; }
-        backup_page := BackupPanel {
+        backup_page := BackupHost {
             x: root.settings_overlay_x + (1.0 - root.backup_slide) * 48px;
             opacity: root.backup_alpha;
-            active: root.backup_open;
-            focus-request: root.backup_focus_request;
             width: parent.width - root.settings_overlay_x; height: 100%;
-            safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-            safe-left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left; safe-right: root.ui-inset-right;
+            slot: {
+                active: root.backup_open, focus_request: root.backup_focus_request,
+                width: self.width, height: self.height,
+                safe_top: root.ui-inset-top, safe_bottom: root.ui-inset-bottom,
+                safe_left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left, safe_right: root.ui-inset-right,
+            };
         }
     }
     if LogsBridge.open && !root.logs_in_more: logs_host := Rectangle {
@@ -3658,13 +3659,15 @@ export component AppWindow inherits Window {
             scroll-event => { accept }
             clicked => { if self.mouse-x < root.settings_overlay_x { LogsBridge.closed(); } }
         }
-        logs_page := LogsPanel {
+        logs_page := LogsHost {
             x: root.settings_overlay_x;
-            active: LogsBridge.open;
-            focus-request: root.logs_focus_request;
             width: parent.width - root.settings_overlay_x; height: 100%;
-            safe-top: root.ui-inset-top; safe-bottom: root.ui-inset-bottom;
-            safe-left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left; safe-right: root.ui-inset-right;
+            slot: {
+                active: LogsBridge.open, focus_request: root.logs_focus_request,
+                width: self.width, height: self.height,
+                safe_top: root.ui-inset-top, safe_bottom: root.ui-inset-bottom,
+                safe_left: root.settings_overlay_x > 0px ? 0px : root.ui-inset-left, safe_right: root.ui-inset-right,
+            };
         }
     }
     if MoreBridge.policy_browse: Rectangle {

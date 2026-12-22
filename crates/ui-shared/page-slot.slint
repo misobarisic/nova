@@ -4,6 +4,8 @@ export struct PageSlot {
     width: length, height: length,
     safe_top: length, safe_bottom: length,
     safe_left: length, safe_right: length,
+    // Bumped by the owner to hand keyboard focus back to the page.
+    focus_request: int,
 }
 
 // The window-sized slot of every full-window overlay page (Controls, dialogs,

@@ -6157,6 +6157,7 @@ dependencies = [
  "nova-ui-remote",
  "nova-ui-settings",
  "nova-ui-shared",
+ "nova-ui-tools",
  "serde_json",
  "slint",
  "slint-build",
@@ -6501,6 +6502,17 @@ version = "0.1.0"
 dependencies = [
  "i-slint-core",
  "nova-ui-base",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "nova-ui-tools"
+version = "0.1.0"
+dependencies = [
+ "i-slint-core",
+ "nova-ui-base",
+ "nova-ui-shared",
  "slint",
  "slint-build",
 ]

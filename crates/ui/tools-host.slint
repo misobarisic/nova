@@ -1,0 +1,23 @@
+import { BackupBridge, LogsBridge, PageSlot } from "@NovaUiShared";
+
+// Data and Logs (crates/ui-tools). AppWindow and More each mount their own
+// root over the same compiled panels; see tools-module.slint.
+export component BackupHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> BackupBridge.slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: BackupBridge.factory; }
+}
+
+export component MoreBackupHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> BackupBridge.more_slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: BackupBridge.more_factory; }
+}
+
+export component LogsHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> LogsBridge.slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: LogsBridge.factory; }
+}
+
+export component MoreLogsHost inherits Rectangle {
+    in-out property <PageSlot> slot <=> LogsBridge.more_slot;
+    ComponentContainer { width: 100%; height: 100%; component-factory: LogsBridge.more_factory; }
+}

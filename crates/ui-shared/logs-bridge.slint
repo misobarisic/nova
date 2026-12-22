@@ -1,6 +1,14 @@
+import { PageSlot } from "page-slot.slint";
+
 // Settings → Advanced → Logs: the saved log's tail plus Copy, Share/Save and
 // Clear (src/app/logs.rs). A full-window page over Settings, like Data.
 export global LogsBridge {
+    // Factories and slots of the two mounts (crates/ui-tools): AppWindow's
+    // over Settings, and More's own copy.
+    in-out property <component-factory> factory;
+    in-out property <component-factory> more_factory;
+    in-out property <PageSlot> slot;
+    in-out property <PageSlot> more_slot;
     in-out property <bool> open;
     // A read, copy, clear or share is running on a worker.
     in-out property <bool> busy;

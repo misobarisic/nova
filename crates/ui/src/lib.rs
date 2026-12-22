@@ -79,6 +79,7 @@ mod party_bridge;
 mod playback_factories;
 mod remote_bridge;
 mod settings_factory;
+mod tools_factories;
 mod window;
 pub use window::AppWindow;
 

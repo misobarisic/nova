@@ -31,6 +31,7 @@ members = [
     "crates/ui-more",
     "crates/ui-remote",
     "crates/ui-party",
+    "crates/ui-tools",
     "crates/ui-player-osd",
     "crates/ui-onboarding",
     "crates/config",

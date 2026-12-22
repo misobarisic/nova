@@ -14,6 +14,7 @@ impl AppWindow {
         crate::remote_bridge::install(&app);
         crate::party_bridge::install(&app);
         crate::completion_bridge::install(&app);
+        crate::tools_factories::install(&app);
         crate::catalog_grouping_bridge::install(&app);
         Ok(Self(app))
     }

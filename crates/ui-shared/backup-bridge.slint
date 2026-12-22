@@ -1,6 +1,13 @@
+import { PageSlot } from "page-slot.slint";
 export struct BackupOption { id: string, label: string, checked: bool }
 export struct BackupMapping { id: string, label: string, target: string }
 export global BackupBridge {
+    // Factories and slots of the two mounts (crates/ui-tools): AppWindow's
+    // over Settings, and More's own copy.
+    in-out property <component-factory> factory;
+    in-out property <component-factory> more_factory;
+    in-out property <PageSlot> slot;
+    in-out property <PageSlot> more_slot;
     in-out property <bool> open;
     in-out property <bool> busy;
     in-out property <bool> importing;

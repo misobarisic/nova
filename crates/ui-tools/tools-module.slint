@@ -1,0 +1,54 @@
+import { BackupPanel } from "../ui/backup.slint";
+import { LogsPanel } from "../ui/logs.slint";
+import { BackupBridge, LogsBridge } from "@NovaUiShared";
+
+// Each panel has two roots over one compiled body: AppWindow mounts it over
+// Settings and More keeps its own copy, and both can exist at once, so each
+// mount reads its own slot.
+export component BackupModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: BackupBridge.slot.width; height: BackupBridge.slot.height;
+    BackupPanel {
+        width: 100%; height: 100%;
+        active: BackupBridge.slot.active; focus-request: BackupBridge.slot.focus_request;
+        safe-top: BackupBridge.slot.safe_top; safe-bottom: BackupBridge.slot.safe_bottom;
+        safe-left: BackupBridge.slot.safe_left; safe-right: BackupBridge.slot.safe_right;
+    }
+}
+
+export component MoreBackupModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: BackupBridge.more_slot.width; height: BackupBridge.more_slot.height;
+    BackupPanel {
+        width: 100%; height: 100%;
+        active: BackupBridge.more_slot.active; focus-request: BackupBridge.more_slot.focus_request;
+        safe-top: BackupBridge.more_slot.safe_top; safe-bottom: BackupBridge.more_slot.safe_bottom;
+        safe-left: BackupBridge.more_slot.safe_left; safe-right: BackupBridge.more_slot.safe_right;
+    }
+}
+
+export component LogsModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: LogsBridge.slot.width; height: LogsBridge.slot.height;
+    LogsPanel {
+        width: 100%; height: 100%;
+        active: LogsBridge.slot.active; focus-request: LogsBridge.slot.focus_request;
+        safe-top: LogsBridge.slot.safe_top; safe-bottom: LogsBridge.slot.safe_bottom;
+        safe-left: LogsBridge.slot.safe_left; safe-right: LogsBridge.slot.safe_right;
+    }
+}
+
+export component MoreLogsModule inherits Window {
+    default-font-family: "Roboto";
+    background: transparent;
+    width: LogsBridge.more_slot.width; height: LogsBridge.more_slot.height;
+    LogsPanel {
+        width: 100%; height: 100%;
+        active: LogsBridge.more_slot.active; focus-request: LogsBridge.more_slot.focus_request;
+        safe-top: LogsBridge.more_slot.safe_top; safe-bottom: LogsBridge.more_slot.safe_bottom;
+        safe-left: LogsBridge.more_slot.safe_left; safe-right: LogsBridge.more_slot.safe_right;
+    }
+}
