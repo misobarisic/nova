@@ -155,8 +155,10 @@ fn os_bytes(path: &Path) -> Vec<u8> {
 fn os_path(bytes: Vec<u8>) -> Option<PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     let wide: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     Some(std::ffi::OsString::from_wide(&wide).into())
 }

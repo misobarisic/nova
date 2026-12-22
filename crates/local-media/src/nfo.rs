@@ -93,8 +93,10 @@ fn without_actors(text: &str) -> String {
 fn decode(data: &[u8]) -> String {
     let wide = |unit: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = data[2..]
-            .chunks_exact(2)
-            .map(|pair| unit([pair[0], pair[1]]))
+            .as_chunks()
+            .0
+            .iter()
+            .map(|pair| unit(*pair))
             .collect();
         String::from_utf16_lossy(&units)
     };
