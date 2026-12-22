@@ -346,17 +346,14 @@ pub(super) fn stream_facts(stream: &addons::Stream) -> StreamFacts {
     facts
 }
 
-/// Keep completed artifacts accessible. Online candidates use one ruleset no
+/// Keep the user's files and completed artifacts accessible. Online candidates use one ruleset no
 /// matter which addon returned them; stable ties retain provider/source order.
 pub(super) fn apply_stream_rules(rows: &mut Vec<StreamUi>, rules: &StreamFilterRules) -> usize {
     if !rules.enabled {
         return 0;
     }
     let before = rows.len();
-    rows.retain(|row| {
-        matches!(row.source, StreamSource::Downloaded { .. })
-            || rules.accepts(&row.card.filter_facts)
-    });
+    rows.retain(|row| row.source.is_on_device() || rules.accepts(&row.card.filter_facts));
     rank_stream_rules(rows, rules);
     before - rows.len()
 }
@@ -364,11 +361,9 @@ pub(super) fn apply_stream_rules(rows: &mut Vec<StreamUi>, rules: &StreamFilterR
 pub(super) fn rank_stream_rules(rows: &mut [StreamUi], rules: &StreamFilterRules) {
     if rules.enabled {
         rows.sort_by(|a, b| {
-            usize::from(!matches!(a.source, StreamSource::Downloaded { .. }))
-                .cmp(&usize::from(!matches!(
-                    b.source,
-                    StreamSource::Downloaded { .. }
-                )))
+            a.source
+                .place()
+                .cmp(&b.source.place())
                 .then_with(|| rules.compare(&a.card.filter_facts, &b.card.filter_facts))
         });
     }
@@ -386,11 +381,11 @@ pub(super) fn preferred_stream_rules<'a>(
     let Some(first) = rows.first() else {
         return rows;
     };
-    let offline = matches!(first.source, StreamSource::Downloaded { .. });
+    let place = first.source.place();
     let count = rows
         .iter()
         .take_while(|row| {
-            matches!(row.source, StreamSource::Downloaded { .. }) == offline
+            row.source.place() == place
                 && rules
                     .compare(&first.card.filter_facts, &row.card.filter_facts)
                     .is_eq()
@@ -935,6 +930,28 @@ mod tests {
         assert_eq!(
             rows[0].id, "download",
             "completed artifacts remain pinned and accessible"
+        );
+
+        // The user's own file: never hidden, always first, and a better addon
+        // row or download does not compete with it.
+        let mut local = row("local", "", "en", None);
+        local.source = StreamSource::Local {
+            file_id: "file".into(),
+        };
+        rules.excluded_video_codecs.clear();
+        rows.insert(0, row("better", "first-addon", "ja", Some(900)));
+        rows.push(local);
+        apply_stream_rules(&mut rows, &rules);
+        assert_eq!(
+            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            ["local", "download", "better"]
+        );
+        assert_eq!(preferred_stream_rules(&rows, &rules).len(), 1);
+        rules.excluded_video_codecs = vec![VideoCodec::Av1];
+        apply_stream_rules(&mut rows, &rules);
+        assert_eq!(
+            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            ["local", "download"]
         );
     }
 

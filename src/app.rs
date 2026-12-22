@@ -192,6 +192,27 @@ pub(crate) enum StreamSource {
     Unsupported,
     /// A completed local download represented in the stream list.
     Downloaded { job_id: String, path: PathBuf },
+    /// The user's own file in one of their folders. Only the id: the path is
+    /// looked up when playing, so it never reaches a UI model or a log.
+    Local { file_id: String },
+}
+
+impl StreamSource {
+    /// A finished download or the user's own file. Stream rules and addon
+    /// ranking only apply to what is not.
+    fn is_on_device(&self) -> bool {
+        matches!(self, Self::Downloaded { .. } | Self::Local { .. })
+    }
+
+    /// Order in every stream list, before any rule: the user's own files,
+    /// downloads, then addon rows.
+    fn place(&self) -> u8 {
+        match self {
+            Self::Local { .. } => 0,
+            Self::Downloaded { .. } => 1,
+            _ => 2,
+        }
+    }
 }
 
 /// Resolved playback target held while the user chooses whether to resume.
@@ -218,6 +239,26 @@ struct StreamUi {
     /// filter pills above the list (empty when the addon is unknown).
     addon: String,
     download: Option<DownloadJob>,
+}
+
+impl StreamUi {
+    /// Rows of this device: the user's files and downloads in any phase. All
+    /// others come from an addon.
+    fn is_on_device(&self) -> bool {
+        self.download.is_some() || self.source.is_on_device()
+    }
+
+    /// Whether the profile may use where this row comes from. The title is
+    /// checked separately, except for downloads, which carry their own.
+    fn source_allowed(&self, owner: &profiles::ProfileStore) -> bool {
+        match &self.download {
+            Some(job) => smart_offline::allows_download(owner, job),
+            None if matches!(self.source, StreamSource::Local { .. }) => {
+                profile_policy::allows_addon(owner, "local")
+            }
+            None => profile_policy::allows_addon(owner, &self.owner_url),
+        }
+    }
 }
 
 /// Request state for an item in Home's featured carousel. Decoded pixels live

@@ -3072,7 +3072,8 @@ pub(super) fn stream_source_downloadable(source: &StreamSource) -> bool {
         StreamSource::Torrent { .. } | StreamSource::Resolver { .. } => true,
         StreamSource::Unsupported
         | StreamSource::ExternalUrl(_)
-        | StreamSource::Downloaded { .. } => false,
+        | StreamSource::Downloaded { .. }
+        | StreamSource::Local { .. } => false,
     }
 }
 
@@ -3094,7 +3095,7 @@ impl Bridge {
             app.set_stream_action_items(
                 Rc::new(VecModel::from(vec![SheetItem {
                     label: text::tr("Select stream").into(),
-                    enabled: stream.download.is_none(),
+                    enabled: !stream.is_on_device(),
                 }]))
                 .into(),
             );
@@ -3272,7 +3273,7 @@ impl Bridge {
         }
         if matches!(
             stream.source,
-            StreamSource::Unsupported | StreamSource::ExternalUrl(_)
+            StreamSource::Unsupported | StreamSource::ExternalUrl(_) | StreamSource::Local { .. }
         ) {
             self.set_stream_hint(Some(StreamHint::Fixed(
                 "This stream cannot be downloaded here.",
@@ -3393,7 +3394,7 @@ impl Bridge {
                 source
             }
             StreamSource::Unsupported | StreamSource::ExternalUrl(_) => return None,
-            StreamSource::Downloaded { .. } => return None,
+            StreamSource::Downloaded { .. } | StreamSource::Local { .. } => return None,
         };
         Some((source, resolver))
     }

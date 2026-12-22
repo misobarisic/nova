@@ -1885,16 +1885,8 @@ impl Bridge {
         let rules = self.effective_stream_filter_rules();
         let mut rows = rows
             .into_iter()
-            .filter(|(row, _)| {
-                row.download.as_ref().map_or_else(
-                    || profile_policy::allows_addon(&policy_owner, &row.owner_url),
-                    |job| smart_offline::allows_download(&policy_owner, job),
-                )
-            })
-            .filter(|(row, _)| {
-                matches!(row.source, StreamSource::Downloaded { .. })
-                    || rules.accepts(&row.card.filter_facts)
-            })
+            .filter(|(row, _)| row.source_allowed(&policy_owner))
+            .filter(|(row, _)| row.source.is_on_device() || rules.accepts(&row.card.filter_facts))
             .collect::<Vec<_>>();
         // The same last-used/recommendation policy as this device's own stream
         // selector. The chosen row leads the addon rows and its offer ID carries
@@ -1924,11 +1916,9 @@ impl Bridge {
         }
         if rules.enabled {
             rows.sort_by(|(a, _), (b, _)| {
-                usize::from(!matches!(a.source, StreamSource::Downloaded { .. }))
-                    .cmp(&usize::from(!matches!(
-                        b.source,
-                        StreamSource::Downloaded { .. }
-                    )))
+                a.source
+                    .place()
+                    .cmp(&b.source.place())
                     .then_with(|| rules.compare(&a.card.filter_facts, &b.card.filter_facts))
             });
         }
@@ -2099,19 +2089,14 @@ impl Bridge {
                 &profiles::ProfileStore::capture(),
                 &offer.media.media_type,
                 &offer.media.title_id,
-            ) || !offer.stream.download.as_ref().map_or_else(
-                || {
-                    profile_policy::allows_addon(
-                        &profiles::ProfileStore::capture(),
-                        &offer.stream.owner_url,
-                    )
-                },
-                |j| smart_offline::allows_download(&profiles::ProfileStore::capture(), j),
-            ) || offer.peer != peer.peer_id
+            ) || !offer
+                .stream
+                .source_allowed(&profiles::ProfileStore::capture())
+                || offer.peer != peer.peer_id
                 || offer.created.elapsed() > Duration::from_secs(300)
                 || offer.settings_generation
                     != nova_providers::plugin_settings::settings_generation()
-                || (!matches!(offer.stream.source, StreamSource::Downloaded { .. })
+                || (!offer.stream.source.is_on_device()
                     && !stream_filters::effective_rules(&state.cache_settings)
                         .accepts(&offer.stream.card.filter_facts))
                 || (!offer.stream.owner_url.is_empty()
@@ -2192,7 +2177,9 @@ impl Bridge {
                 file_idx,
             } => self.play_torrent(display, info_hash, file_idx),
             StreamSource::Downloaded { job_id, .. } => self.play_download(&job_id),
-            StreamSource::Unsupported | StreamSource::ExternalUrl(_) => {}
+            StreamSource::Unsupported
+            | StreamSource::ExternalUrl(_)
+            | StreamSource::Local { .. } => {}
         }
         let mut state = self.shared.lock().unwrap();
         state.remote_playback.start_context = None;

@@ -144,15 +144,7 @@ pub(super) fn automatic_choice_with_rules(
         .iter()
         .filter(|row| {
             stream_recommendation_usable(row)
-                && match &row.download {
-                    Some(job) => {
-                        smart_offline::allows_download(&profiles::ProfileStore::capture(), job)
-                    }
-                    None => profile_policy::allows_addon(
-                        &profiles::ProfileStore::capture(),
-                        &row.owner_url,
-                    ),
-                }
+                && row.source_allowed(&profiles::ProfileStore::capture())
                 && (torrents || !matches!(row.source, StreamSource::Torrent { .. }))
         })
         .cloned()
