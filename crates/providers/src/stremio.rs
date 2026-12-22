@@ -370,7 +370,8 @@ pub fn normalize_external_ids(
         "movie" => Some(IdNamespace::TmdbMovie),
         _ => None,
     };
-    for name in ["tmdb_id", "tmdbId", "_tmdbId", "tmdb"] {
+    // `moviedb_id` is Cinemeta's name for it.
+    for name in ["tmdb_id", "tmdbId", "_tmdbId", "tmdb", "moviedb_id"] {
         if let Some(value) = fields.get(name).and_then(value_string)
             && value.len() <= 512
         {
@@ -550,6 +551,7 @@ mod identity_tests {
             ("mal:1575", "_malId", json!(1575)),
             ("anilist:1575", "anilist_id", json!("1575")),
             ("tmdb:tv:31724", "_tmdbId", json!("31724")),
+            ("tmdb:tv:31724", "moviedb_id", json!(31724)),
         ] {
             let mut meta = json!({"id":"tt0994314", "type":"series", "videos":[{"id":"tt0994314:1:1", "season":1, "episode":1}]});
             meta[field] = value;

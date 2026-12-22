@@ -1292,6 +1292,33 @@ fn release_aliases(detail: &MetaItem) -> BTreeSet<String> {
     aliases
 }
 
+/// Which neighbouring release an addon's link names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Neighbor {
+    Prequel,
+    Sequel,
+}
+
+/// The neighbour a link declares, and its title. Addons use a category of that
+/// name, or (Anime Kitsu) "Franchise" with the relation in front of the title.
+pub fn neighbor_link(link: &serde_json::Value) -> Option<(Neighbor, &str)> {
+    let kind = |text: &str| {
+        [("prequel", Neighbor::Prequel), ("sequel", Neighbor::Sequel)]
+            .into_iter()
+            .find_map(|(name, kind)| text.trim().eq_ignore_ascii_case(name).then_some(kind))
+    };
+    let category = link.get("category")?.as_str()?;
+    let name = link.get("name").and_then(serde_json::Value::as_str);
+    if let Some(kind) = kind(category) {
+        return Some((kind, name.unwrap_or_default()));
+    }
+    if !category.eq_ignore_ascii_case("franchise") {
+        return None;
+    }
+    let (relation, title) = name?.split_once(':')?;
+    Some((kind(relation)?, title.trim()))
+}
+
 /// Parse only an explicit, unique addon-native prequel link. Titles constrain
 /// the relationship; they never discover or prove it on their own.
 pub(crate) fn season_relation(
@@ -1327,13 +1354,9 @@ pub(crate) fn season_relation(
             .flatten()
             .take(64)
         {
-            if !link
-                .get("category")
-                .and_then(serde_json::Value::as_str)
-                .is_some_and(|kind| kind.eq_ignore_ascii_case("prequel"))
-            {
+            let Some((Neighbor::Prequel, title)) = neighbor_link(link) else {
                 continue;
-            }
+            };
             let url = url::Url::parse(link.get("url")?.as_str()?).ok()?;
             if url.scheme() != "stremio"
                 || url.host_str().is_some()
@@ -1358,7 +1381,6 @@ pub(crate) fn season_relation(
             if release_aliases(detail).contains(&id) {
                 return None;
             }
-            let title = link.get("name")?.as_str()?;
             let previous = crate::sequence::series_identity(title);
             if excluded_season_title(title)
                 || (!previous.labeled && current.season != 2)
@@ -1423,9 +1445,7 @@ pub(crate) fn infer_season_parent(
             .flatten()
             .take(64)
             .any(|link| {
-                link.get("category")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|kind| kind.eq_ignore_ascii_case("prequel"))
+                matches!(neighbor_link(link), Some((Neighbor::Prequel, _)))
                     && link
                         .get("url")
                         .and_then(serde_json::Value::as_str)
@@ -2538,6 +2558,16 @@ mod tests {
         let parent = parse(&parent_value);
         let original_videos = serde_json::to_value(&detail.videos).unwrap();
         let relation = season_relation(&source, &detail).unwrap();
+        let mut franchise = value.clone();
+        franchise["meta"]["links"] = json!([
+            {"category":"Franchise","name":"Sequel: DAN DA DAN Season 4","url":"stremio:///detail/series/kitsu:51000"},
+            {"category":"Franchise","name":"Prequel: DAN DA DAN Season 2","url":"stremio:///detail/series/kitsu:49425"},
+            {"category":"Franchise","name":"DAN DA DAN: Prequel","url":"stremio:///detail/series/kitsu:1"}]);
+        assert_eq!(
+            season_relation(&source, &parse(&franchise)).map(|r| (r.source.id, r.season)),
+            Some(("kitsu:49425".into(), 2)),
+            "Anime Kitsu names the relation in front of the title"
+        );
         let inferred = infer_season_parent(&source, &detail, &relation, &parent, owner).unwrap();
         assert!(inferred.is_inferred() && inferred.verified());
         assert_eq!(
