@@ -38,6 +38,8 @@ fn touch(app: &HoverProbe, y: f32, phase: TouchPhase) {
             id: 0,
             position: i_slint_core::lengths::logical_point_from_api(LogicalPosition::new(160.0, y)),
             phase,
+            event_time: None,
+            history: Default::default(),
         }));
 }
 

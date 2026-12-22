@@ -1,7 +1,7 @@
 # Nova's Slint core Flickable patch
 
-Vendored from the crates.io `i-slint-core` **1.18.0** package, upstream Slint
-commit `bd20dab8529add087b5cbc81aec70bf30861ae4c`, directory `internal/core`.
+Vendored from the crates.io `i-slint-core` **1.19.1** package, upstream Slint
+commit `5d235f5fbf237c74d18c1c6af4dd1821fe46acd0`, directory `internal/core`.
 Upstream source and licensing notices are retained; the normalized registry
 manifest is used unchanged.
 
@@ -27,11 +27,27 @@ manifest is used unchanged.
   press has not taken the drag, the press goes through at once, followed by the
   move. Drags the holding item takes, taps and holds are unchanged.
 - A `SwipeGestureHandler` that held the press and found nothing inside to take
-  it keeps the grab, as it already did when it was not the item holding it.
+  it keeps the drag, as it already did when it was not the item holding it.
   Otherwise moves reached it only inside its own geometry, so Library's narrow
-  edge strips rarely saw a swipe leave them.
+  edge strips rarely saw a swipe leave them. An item the pointer reaches outside
+  the strip does not end the gesture either, and once the handler is swiping the
+  release no longer replays the held press as a tap (1.19 replays it otherwise).
 - `tests/library/category_swipe.rs` covers it. Nova Reader carries the same
   change, with `tests/nested_flick.rs`.
+
+`input.rs`, a second finger during a held-back press:
+
+- When a second finger lands, `TouchState` releases the first one under the
+  second one's id. Upstream 1.19 resolves a held press only for a release with
+  the same id, so the press arrived later without a release and could open a
+  hold menu. Patched, any touch release resolves it, as in 1.18.
+
+`window.rs`, focus inside a Flickable:
+
+- Upstream 1.19 glides to a control that gets focus out of view. Pages already
+  scroll to the focused control themselves, and both together overshoot (TV
+  stream offers ended up off screen). Patched, the reveal is immediate, as in
+  1.18.
 
 The root `[patch.crates-io]` selects this crate. On a Slint upgrade, re-apply
 these changes or drop the ones upstream has gained an equivalent for.

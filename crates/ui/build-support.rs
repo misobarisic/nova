@@ -1,7 +1,7 @@
 fn enable_experimental_components() {
     // SAFETY: UI build scripts do not start threads before configuring Slint.
     unsafe {
-        std::env::set_var("SLINT_ENABLE_EXPERIMENTAL_FEATURES", "1");
+        std::env::set_var("SLINT_ENABLE_EXPERIMENTAL_FEATURES", "component-container");
         std::env::set_var("SLINT_BUNDLE_TRANSLATIONS_DOMAIN", "nova-ui");
     };
 }

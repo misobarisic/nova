@@ -351,6 +351,8 @@ fn stats_header_drags_with_mouse_and_touch_without_playback_changes() {
                     id: 7,
                     position: i_slint_core::lengths::logical_point_from_api(position),
                     phase,
+                    event_time: None,
+                    history: Default::default(),
                 }));
         } else {
             app.window().dispatch_event(match phase {
@@ -687,6 +689,8 @@ fn overflowing_stats_body_still_pans_and_wakes_on_hover() {
                 id: 7,
                 position: i_slint_core::lengths::logical_point_from_api(position),
                 phase,
+                event_time: None,
+                history: Default::default(),
             }));
         settle(&app);
     };

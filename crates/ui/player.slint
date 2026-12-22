@@ -2683,7 +2683,7 @@ export component PlayerOverlay {
         root.tv_cancel_seek();
         if allowed { root.seek(Math.clamp(target, 0, root.duration)); }
     }
-    // Slint 1.18 has no media-key enum; the Android backend reserves these
+    // Slint 1.19 has no media-key enum; the Android backend reserves these
     // codes and the window consumes them outside playback (never editor text).
     function media_key(text: string, repeated: bool) -> bool {
         if text == "\u{e100}" || text == "\u{e101}" || text == "\u{e102}" {

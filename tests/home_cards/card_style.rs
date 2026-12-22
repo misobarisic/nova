@@ -292,6 +292,8 @@ fn home_card_geometry_menus_and_footer_flick_remain_usable() {
                     id: 1,
                     position: i_slint_core::lengths::LogicalPoint::new(position.x, position.y),
                     phase,
+                    event_time: None,
+                    history: Default::default(),
                 },
             ));
     };

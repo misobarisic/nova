@@ -14,7 +14,7 @@ mod generated {
 // Model types and globals preserve their existing public paths. AppWindow's
 // wrapper installs the factory for production and headless callers alike.
 pub use generated::*;
-// Imported library models are not re-exported by Slint 1.18's generator.
+// Imported library models are not re-exported by Slint 1.19's generator.
 // Preserve Nova's public model paths while sharing the leaf's exact types.
 pub use nova_ui_shared::{
     AddonBrowserRow, AddonRow, BookmarkSceneRow, BookmarkTitleRow, CalCell, CalendarDay,

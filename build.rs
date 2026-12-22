@@ -26,7 +26,7 @@ fn main() {
         println!("cargo:rustc-env={key}={value}");
     }
     // Shared bridge declarations contain experimental ComponentFactory types.
-    println!("cargo:rustc-env=SLINT_ENABLE_EXPERIMENTAL_FEATURES=1");
+    println!("cargo:rustc-env=SLINT_ENABLE_EXPERIMENTAL_FEATURES=component-container");
     // The Slint UI is compiled by the `nova-ui` crate's build script. This
     // root script generates the About catalog and emits native link directives.
 

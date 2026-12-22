@@ -52,6 +52,8 @@ fn touch(app: &PillHarness, position: LogicalPosition, phase: TouchPhase) {
             id: 1,
             position: i_slint_core::lengths::logical_point_from_api(position),
             phase,
+            event_time: None,
+            history: Default::default(),
         }));
 }
 

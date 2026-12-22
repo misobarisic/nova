@@ -382,6 +382,8 @@ fn subtitle_style_vertical_touch_drags_scroll_without_editing_sliders() {
                 id: 1,
                 position: i_slint_core::lengths::logical_point_from_api(position),
                 phase,
+                event_time: None,
+                history: Default::default(),
             }));
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
         slint::platform::update_timers_and_animations();

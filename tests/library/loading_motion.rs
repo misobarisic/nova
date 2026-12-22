@@ -91,6 +91,8 @@ fn fast_mouse_and_touch_flicks_decelerate_without_opening_cards() {
                 id: 7,
                 position: i_slint_core::lengths::logical_point_from_api(position),
                 phase,
+                event_time: None,
+                history: Default::default(),
             })
         } else {
             match phase {
@@ -253,6 +255,8 @@ fn library_momentum_matches_native_flickable_and_repositioning_stops_it() {
                 id: 7,
                 position: i_slint_core::lengths::logical_point_from_api(position),
                 phase,
+                event_time: None,
+                history: Default::default(),
             })
         } else {
             match phase {

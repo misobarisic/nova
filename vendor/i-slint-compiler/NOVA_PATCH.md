@@ -1,9 +1,9 @@
 # Nova compiled component embedding patch
 
-This directory vendors the published `i-slint-compiler` **1.18.0** crate from
+This directory vendors the published `i-slint-compiler` **1.19.1** crate from
 crates.io, copied from the matching Cargo registry source. Its upstream project
 is <https://github.com/slint-ui/slint>; the retained `.cargo_vcs_info.json`
-identifies commit `bd20dab8529add087b5cbc81aec70bf30861ae4c` and source directory
+identifies commit `5d235f5fbf237c74d18c1c6af4dd1821fe46acd0` and source directory
 `internal/compiler`. All upstream license files, source copyright notices,
 package manifests and dependency versions are preserved. Registry installation
 markers `.cargo-ok` and `.cargo-checksum.json` are omitted because this is a
@@ -13,11 +13,11 @@ The modified upstream sources are `generator/rust.rs` (compiled root
 attachment), `passes/remove_aliases.rs` (preserving consumer property storage
 across compiled-library boundaries), `passes.rs` (shared source translation
 catalogs), and `typeloader.rs` (Cargo source-library directory metadata). Workspace
-Slint dependencies are pinned exactly to 1.18.0 so native field layouts and the embedding constructor match.
+Slint dependencies are pinned exactly to 1.19.1 so native field layouts and the embedding constructor match.
 
 ## Why this patch exists
 
-Slint 1.18.0 exposes `ComponentFactory` and `ComponentContainer`, but its Rust
+Slint 1.19.1 exposes `ComponentFactory` and `ComponentContainer`, but its Rust
 code generator cannot attach an exported compiled root to a factory's parent
 slot. `new_with_existing_window` replaces the existing window root and clears
 its interaction state; it is not an embedding constructor. Interpreter roots
@@ -44,12 +44,14 @@ AppWindow's nonvisual `page-bindings.slint` components connect backend propertie
 to the shared bridge pools once for the window's lifetime. Conditional hosts
 only supply mount-specific one-way inputs, and each factory product connects
 fresh page properties. Do not merge already-connected pools again on remount:
-Slint 1.18's `Property::link_two_way` is not idempotent and can install a binding
+Slint 1.19's `Property::link_two_way` is not idempotent and can install a binding
 that points to its own common property, panicking with `Recursion detected`.
 
 ## Generated API
 
-When the Slint compiler's experimental option is enabled, every exported
+When the Slint compiler's `component-container` experimental feature is enabled
+(`SLINT_ENABLE_EXPERIMENTAL_FEATURES=component-container`; 1.19 dropped the
+blanket `1`), every exported
 Window-rooted component additionally receives:
 
 ```rust
@@ -106,12 +108,13 @@ owned by the main root and active leaves. Each leaf still owns its own local
 root metadata and UI timers. A bundle cannot cross independent host windows.
 
 Generated consumers must depend directly on the matching `i-slint-core` crate,
-because Slint 1.18.0 does not publicly re-export `FactoryContext`. Non-windowed
+because Slint 1.19.1 does not publicly re-export `FactoryContext`. Non-windowed
 system tray components do not receive this API.
 
 The constructor rejects an expired parent, an invalid/non-dynamic parent slot,
 or a parent without an existing window adapter. It does not create a fallback
-window. It stores the exact dynamic slot and inherits the parent's adapter
+window. It uses the parent window's `SlintContext`,
+stores the exact dynamic slot and inherits the parent's adapter
 before eager globals, item registration and component bindings initialize.
 Inherited adapters also propagate into imported compiled-library globals.
 
@@ -175,7 +178,7 @@ teardown behavior. See the production measurements in
 ## Source-only UI libraries
 
 Nova Kit's `nova-ui-base` exports Slint source files rather than another native
-shared-globals bundle. `find_file_in_library_path` first honors explicit library
+shared-globals bundle. `library_import` first honors explicit library
 paths, then accepts Cargo's `DEP_<LIBRARY>_SLINT_SOURCE_DIR` metadata as the source
 directory for `@Library/file.slint` imports. Its existing file loader and import
 semantics remain unchanged. Nova's root build script forwards this directory to
