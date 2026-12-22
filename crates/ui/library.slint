@@ -1368,7 +1368,9 @@ export component LibraryPage {
                     // above then keeps it from the scroller.
                     lib_swipe := SwipeGestureHandler {
                         width: 100%;
-                        height: library_content.preferred-height;
+                        // Never shorter than the screen: an empty category, or
+                        // the space under a few titles, swipes as well.
+                        height: Math.max(library_content.preferred-height, lib_scroll.visible-height);
                         enabled: !InterfaceStyle.tv && root.kb_filter_on() && !root.view_loading;
                         handle-swipe-left: true;
                         handle-swipe-right: true;
@@ -1388,6 +1390,7 @@ export component LibraryPage {
                             // slides in from the swiped side.
                             x: root.page_x;
                             width: 100%;
+                            height: self.preferred-height;
                             // Keep the first row's pointer hover lift inside the
                             // ScrollView's clip, just like Home's landing rails.
                             padding-top: root.grid-top;
@@ -1838,6 +1841,8 @@ export component LibraryPage {
             // collection without matches, 3 a category/type with no titles.
             if root.grid_empty: EmptyState {
                 property <int> reason: root.empty_reason;
+                // Swiped away and in like a page of titles.
+                x: root.page_x;
                 y: root.header_cover;
                 width: 100%;
                 height: Math.max(1px, parent.height - root.header_cover - (root.narrow ? 68px + root.safe-bottom : 0px));
