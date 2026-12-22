@@ -204,6 +204,10 @@ layouts. ARMv7 Skia still builds from source because upstream's Android binary
 cache covers ARM64/x86_64 only; the shell supplies its Python/GN/Ninja/Git tools.
 Its `SKIA_GN_COMMAND` wrapper also fixes the one zlib line NDK 26 cannot compile
 for ARMv7.
+The upstream ARM64/x86_64 Skia is built with a newer NDK and needs a libc++
+function NDK 26 lacks; the kit's `nova-android` (`libcxx.rs`) provides it, and
+`build.rs` links with `--no-undefined`, so a missing function fails the build
+instead of crashing the app at startup.
 
 The Windows shell exports `MPV_SOURCE` with import libraries/DLLs in `64/`,
 configurations in `metadata/` and native licenses in `licenses/`. Both target

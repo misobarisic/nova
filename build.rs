@@ -60,6 +60,9 @@ fn main() {
     // The shell and cargo-apk2 use the same immutable Nix build output. FFmpeg
     // is shared separately, including avcodec's JavaVM registration API.
     if target_os == "android" {
+        // Android refuses to load a library with a missing function, so the app would
+        // crash on every start. Fail the build instead.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
         println!("cargo:rerun-if-env-changed=NOVA_ANDROID_LIBS");
         let source = env::var_os("NOVA_ANDROID_LIBS").map(PathBuf::from).expect(
             "NOVA_ANDROID_LIBS must point to the built Android media directory (use nix develop .#android)",
