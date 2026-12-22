@@ -486,3 +486,40 @@ fn transparent_bar_overlays_content_and_keeps_navigation_reachable() {
     idle(&app, false, 20);
     assert!((content_height() - opaque_height).abs() < 0.5);
 }
+
+/// Two see-through bars on top of each other look darker, and brighten when
+/// the shell's one goes: only one may ever be drawn.
+#[test]
+fn a_page_change_never_draws_two_bars() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_page_change_never_draws_two_bars"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let app = nova::AppWindow::new().unwrap();
+    app.window().set_size(slint::PhysicalSize::new(390, 844));
+    app.show().unwrap();
+    switch(&app, 0);
+    idle(&app, false, 600);
+    let bars = || -> Vec<f32> {
+        ElementHandle::find_by_element_id(&app, "BottomNav::pill")
+            .map(|bar| bar.computed_opacity())
+            .collect()
+    };
+    assert_eq!(bars(), [1.0]);
+    let mut held = 0;
+    for tab in [2, 1, 0] {
+        click(&app, false, tab);
+        for _ in 0..40 {
+            let shown = bars();
+            held += usize::from(shown.len() == 2);
+            assert_eq!(shown.iter().sum::<f32>(), 1.0, "{shown:?} to tab {tab}");
+            idle(&app, false, 10);
+        }
+        assert_eq!(bars(), [1.0]);
+    }
+    assert!(held > 5, "the bar was never held over a page");
+}
