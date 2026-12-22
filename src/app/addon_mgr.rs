@@ -1340,6 +1340,16 @@ impl Bridge {
         let query = app.get_addon_search_text().trim().to_lowercase();
         let filter = app.get_addon_capability_filter();
         let shared = self.shared.lock().unwrap();
+        app.global::<crate::SettingsBridge>()
+            .set_addon_capability_counts(slint::ModelRc::new(VecModel::from_iter((0..5).map(
+                |filter| {
+                    shared
+                        .installed
+                        .iter()
+                        .filter(|addon| addon_matches(addon, &query, filter))
+                        .count() as i32
+                },
+            ))));
         let rows = shared
             .installed
             .iter()
@@ -1626,12 +1636,7 @@ fn addon_matches(addon: &Installed, query: &str, filter: i32) -> bool {
     let matches_text = query.split_whitespace().all(|term| haystack.contains(term));
     matches_text
         && match filter {
-            1 => addon.manifest.catalogs.iter().any(|catalog| {
-                addon
-                    .manifest
-                    .search_catalogs(&catalog.type_)
-                    .any(|c| c.id == catalog.id)
-            }),
+            1 => addon.manifest.has_catalogs(),
             2 => addon.manifest.has_meta(),
             3 => addon.manifest.has_streams(),
             4 => addon.manifest.has_subtitles(),
@@ -1674,6 +1679,14 @@ mod addon_filter_tests {
         );
         assert!(addon_matches(&streams, "", 3));
         assert!(!addon_matches(&streams, "", 1));
+        // A catalog without search belongs to the catalogs too.
+        let browse = addon(
+            "Browse",
+            "https://browse.example",
+            serde_json::json!(["catalog"]),
+            serde_json::json!([{"id":"top","name":"Top","type":"series"}]),
+        );
+        assert!(addon_matches(&browse, "", 1));
     }
     #[test]
     fn filtered_row_actions_resolve_identity_after_reordering_and_removal() {

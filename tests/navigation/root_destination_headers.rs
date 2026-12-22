@@ -23,7 +23,6 @@ fn root_headings_align_with_discover_without_nested_header_padding() {
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova::AppWindow::new().unwrap();
     app.global::<nova::Anim>().set_enabled(false);
-    app.set_downloads_page_summary("20 downloads · 10 series".into());
     app.window().show().unwrap();
     for width in [699, 700, 1280] {
         app.window().set_size(slint::PhysicalSize::new(width, 900));
@@ -64,7 +63,7 @@ fn root_headings_align_with_discover_without_nested_header_padding() {
                 ElementHandle::find_by_accessible_label(&app, "Back").count(),
                 usize::from(back)
             );
-            if section != 3 {
+            if section == 4 {
                 let caption = element(&app, "PageHeader::description");
                 assert!((caption.absolute_position().y - p.y - 52.0).abs() < 1.0);
             }

@@ -69,7 +69,6 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
     app.set_show_home(false);
     app.set_show_downloads(true);
     app.set_downloads_page_counts(Rc::new(VecModel::from(vec![1, 0, 1, 0])).into());
-    app.set_downloads_page_summary("1 download · 1 series · 42 MiB".into());
     app.set_downloads_page_groups(
         Rc::new(VecModel::from(vec![nova::DownloadGroup {
             id: "series-season-2".into(),
@@ -135,9 +134,14 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
                 assert!(p.x + element.size().width <= width as f32 + 1.0);
             }
         }
-        for (index, label) in ["All 1", "Unwatched 0", "In progress 1", "Watched 0"]
-            .into_iter()
-            .enumerate()
+        for (index, label) in [
+            "All, 1 titles",
+            "Unwatched, 0 titles",
+            "In progress, 1 titles",
+            "Watched, 0 titles",
+        ]
+        .into_iter()
+        .enumerate()
         {
             // The horizontal rail reveals a selected chip, including filters
             // restored by the backend or carried across a phone rotation.
@@ -151,7 +155,7 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
                 .next()
                 .unwrap();
             let p = chip.absolute_position();
-            assert_eq!(chip.size().height, 40.0, "shared Library pill height");
+            assert_eq!(chip.size().height, 44.0, "a full touch target");
             let rail = ElementHandle::find_by_element_id(&app, "DownloadsPage::filter_rail")
                 .next()
                 .unwrap();
@@ -168,11 +172,11 @@ fn completed_episode_actions_keep_job_identity_across_layouts() {
             usize::from(width < 700),
             "sidebar destinations omit the header Back arrow"
         );
-        key(&app, slint::platform::Key::Return.into());
-        assert_eq!(
-            filters.borrow().last(),
-            Some(&3),
-            "focused pill activates with Return"
+        key(&app, slint::platform::Key::LeftArrow.into());
+        key(&app, slint::platform::Key::RightArrow.into());
+        assert!(
+            filters.borrow().ends_with(&[2, 3]),
+            "the focused row steps with the arrows"
         );
         if width < 700 {
             let before_back = *backs.borrow();
@@ -1124,4 +1128,83 @@ fn tv_error_paging_request_belongs_to_one_job_across_row_changes() {
         reached_beginning,
         "the full explanation is reviewable in reverse before leaving"
     );
+}
+
+#[test]
+fn delete_watched_asks_with_the_size_and_only_then_deletes() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "delete_watched_asks_with_the_size_and_only_then_deletes"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    for (width, tv) in [(412, false), (1440, false), (1280, true)] {
+        let app = nova::AppWindow::new().unwrap();
+        app.global::<nova::Anim>().set_enabled(false);
+        app.global::<nova::InterfaceStyle>().set_tv(tv);
+        app.set_downloads_page_counts(Rc::new(VecModel::from(vec![2, 1, 0, 1])).into());
+        app.set_downloads_page_groups(
+            Rc::new(VecModel::from(vec![nova::DownloadGroup {
+                id: "movie".into(),
+                title: "Klaus".into(),
+                collapsed: true,
+                ..Default::default()
+            }]))
+            .into(),
+        );
+        let storage = app.global::<nova_ui_shared::DownloadsStorageBridge>();
+        storage.set_any(true);
+        storage.set_watched_note("Deleting these frees 1.9 GiB".into());
+        let weak = app.as_weak();
+        storage.on_ask_delete_watched(move || {
+            let app = weak.upgrade().unwrap();
+            let storage = app.global::<nova_ui_shared::DownloadsStorageBridge>();
+            storage.set_question("Delete 1 watched download?".into());
+            storage.set_question_detail("This frees 1.9 GiB on this device.".into());
+        });
+        let deleted = Rc::new(std::cell::Cell::new(0));
+        let seen = deleted.clone();
+        storage.on_delete_watched(move || seen.set(seen.get() + 1));
+        app.window().set_size(slint::PhysicalSize::new(width, 900));
+        app.invoke_navigate_section(5);
+        app.show().unwrap();
+        settle_download_geometry(&app);
+        let find = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next();
+        assert!(
+            find("Delete watched").is_none(),
+            "offered only while watched downloads are listed"
+        );
+        app.set_downloads_page_filter(3);
+        settle_download_geometry(&app);
+        let ask = || {
+            if tv {
+                key(&app, slint::platform::Key::Return.into());
+            } else {
+                click(&app, "Delete watched");
+            }
+            settle_download_geometry(&app);
+        };
+        if tv {
+            // Search, filters, the Smart downloads row, then the action.
+            for _ in 0..3 {
+                key(&app, slint::platform::Key::DownArrow.into());
+                settle_download_geometry(&app);
+            }
+        }
+        ask();
+        assert!(find("Delete 1 watched download?").is_some());
+        assert!(find("This frees 1.9 GiB on this device.").is_some());
+        // Return takes the safe choice.
+        key(&app, slint::platform::Key::Return.into());
+        settle_download_geometry(&app);
+        assert!(find("Delete 1 watched download?").is_none());
+        assert_eq!(deleted.get(), 0);
+        ask();
+        key(&app, slint::platform::Key::RightArrow.into());
+        key(&app, slint::platform::Key::Return.into());
+        settle_download_geometry(&app);
+        assert_eq!(deleted.get(), 1, "at {width}, tv={tv}");
+    }
 }

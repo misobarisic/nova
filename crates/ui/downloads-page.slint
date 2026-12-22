@@ -1,4 +1,4 @@
-import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, NovaTheme, SettingsStyle } from "@NovaUiShared";
+import { Theme, Anim, OfflineBridge, InterfaceStyle, NavState, ControlInput, NavMetrics, DownloadEpisode, DownloadGroup, DownloadsStorageBridge, NovaTheme, SettingsStyle } from "@NovaUiShared";
 import { TvFocus, TvLegend } from "tv-focus.slint";
 // Reduced effects (Settings → Display) drop shadows.
 import { Effects } from "@NovaUiShared";
@@ -7,14 +7,14 @@ import { Cinema } from "@NovaUiBase/cinema.slint";
 import { ScrollView } from "scrollview.slint";
 import { SearchField } from "searchfield.slint";
 import { SideNav } from "sidenav.slint";
-import { LibraryFilterChip } from "filter-chip.slint";
+import { FilterRow } from "filter-row.slint";
 import { IcChevronDown, IcDelete, IcPlay, IcPause } from "icons.slint";
-import { NvFocusRing, NvButton } from "nv-controls.slint";
-import { ToggleSwitch } from "settings-controls.slint";
+import { NvFocusRing } from "nv-controls.slint";
 import { PageHeader } from "page-header.slint";
 import { SmartDownloads } from "smart-downloads.slint";
+import { NextList, StorageOverview } from "storage-parts.slint";
 import { SettingsNote } from "settings-controls.slint";
-import { MediaRow, CaptionRow, ProgressLine } from "@NovaUiBase/media-list.slint";
+import { MediaRow, CaptionRow, ProgressLine, TextAction } from "@NovaUiBase/media-list.slint";
 
 
 
@@ -311,6 +311,10 @@ component DownloadSeriesCard inherits Rectangle {
 component DownloadDeleteDialog inherits Rectangle {
     in property <string> title;
     in property <bool> partial;
+    // Deleting every watched download: the question names how many, the line
+    // below it their size.
+    in property <string> question;
+    in property <string> question-detail;
     in property <bool> cancel-selected;
     in property <length> safe-top; in property <length> safe-bottom;
     in property <length> safe-left; in property <length> safe-right;
@@ -356,57 +360,43 @@ component DownloadDeleteDialog inherits Rectangle {
             dialog_body := VerticalLayout {
                 width: panel.width;
                 padding: 20px; spacing: 10px; alignment: start;
-                Text { vertical-stretch: 0; text: root.partial ? @tr("Cancel download?") : @tr("Delete downloaded file?"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 18px; font-weight: 700; wrap: word-wrap; }
-                Text { vertical-stretch: 0; text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 14px; font-weight: 600; wrap: word-wrap; }
-                Text { vertical-stretch: 0; text: root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; }
+                Text { vertical-stretch: 0; text: root.question != "" ? root.question : root.partial ? @tr("Cancel download?") : @tr("Delete downloaded file?"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 18px; font-weight: 700; wrap: word-wrap; }
+                if root.question == "": Text { vertical-stretch: 0; text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 21px : 14px; font-weight: 600; wrap: word-wrap; }
+                Text { vertical-stretch: 0; text: root.question != "" ? root.question-detail : root.partial ? @tr("The partially downloaded data will be deleted from this device.") : @tr("This file will be deleted from this device."); color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 13px; wrap: word-wrap; }
                 Rectangle { height: 6px; vertical-stretch: 0; }
                 HorizontalLayout {
                     spacing: 8px; alignment: end; vertical-stretch: 0;
                     cancel_action := DownloadButton { label: root.partial ? @tr("Keep downloading") : @tr("Cancel"); tv-focused: root.cancel-selected; picked => { root.finished(false); } }
-                    delete_action := DownloadButton { label: root.partial ? @tr("Cancel download") : @tr("Delete file"); destructive: true; tv-focused: !root.cancel-selected; picked => { root.finished(true); } }
+                    delete_action := DownloadButton { label: root.question != "" ? @tr("Delete") : root.partial ? @tr("Cancel download") : @tr("Delete file"); destructive: true; tv-focused: !root.cancel-selected; picked => { root.finished(true); } }
                 }
             }
         }
     }
 }
 
-// Desktop: Smart downloads as a raised side panel beside the list (the
-// preview), so its state and the device switch are visible without opening
-// the rules page. "Manage rules" still opens the full page; phones and TV
-// keep the row button.
-component SmartDownloadsPanel inherits Rectangle {
+// Desktop: storage and what comes next beside the list. Phones and TV show
+// the storage above it and open Smart downloads from a row.
+component DownloadsSide inherits Rectangle {
     in property <bool> live;
     // OfflineBridge is otherwise refreshed only when the rules page opens.
     changed live => { if root.live { OfflineBridge.refresh(); } }
-    init => { device_switch.checked = OfflineBridge.device_enabled; if root.live { OfflineBridge.refresh(); } }
-    property <bool> device-enabled: OfflineBridge.device_enabled;
-    changed device-enabled => { device_switch.checked = self.device-enabled; }
-    background: Theme.current.card;
-    border-radius: Theme.card_corner_radius;
-    height: panel_body.preferred-height;
-    panel_body := VerticalLayout {
-        padding: 20px; spacing: 12px; alignment: start;
-        Text { text: @tr("Smart downloads"); color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta; font-weight: 700; }
-        Text { text: @tr("Rules that queue new episodes of the series you follow. Set them up once; they run in the background."); color: Theme.current.text_secondary; font-size: NovaTheme.fs-body; wrap: word-wrap; }
-        if OfflineBridge.storage_summary != "": Text { text: OfflineBridge.storage_summary; color: Theme.current.text_primary; font-size: NovaTheme.fs-meta; wrap: word-wrap; }
-        Text {
-            text: OfflineBridge.rows.length == 0 ? @tr("No rules yet") : @tr("{n} rule" | "{n} rules" % OfflineBridge.rows.length);
-            color: NovaTheme.text-meta; font-size: NovaTheme.fs-meta;
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            Text { text: @tr("Enabled on this device"); color: Theme.current.text_primary; font-size: NovaTheme.fs-body; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
-            device_switch := ToggleSwitch {
-                name: @tr("Enabled on this device");
-                // The switch flips itself on click, which would break a plain
-                // binding; it shows the stored value instead, and the bridge
-                // (behind the profile PIN) republishes `device_enabled`.
-                toggled => { self.checked = OfflineBridge.device_enabled; OfflineBridge.device_toggle(); }
+    init => { if root.live { OfflineBridge.refresh(); } }
+    side_scroll := ScrollView {
+        width: 100%; height: 100%;
+        content-width: self.visible-width; mouse-drag-pan-enabled: true;
+        VerticalLayout {
+            width: 100%; alignment: start; padding-bottom: 24px;
+            if DownloadsStorageBridge.any: StorageOverview { }
+            if DownloadsStorageBridge.any: Rectangle { height: 22px; }
+            CaptionRow {
+                label: @tr("Smart downloads"); action: @tr("Manage");
+                action-clicked => { OfflineBridge.open_requested(); }
             }
-        }
-        HorizontalLayout {
-            alignment: start;
-            NvButton { kind: 1; dense: true; label: @tr("Manage rules"); clicked => { OfflineBridge.open_requested(); } }
+            Text {
+                text: OfflineBridge.next_line; wrap: word-wrap; min-width: 0px;
+                color: Theme.current.text_settings; font-size: 14px;
+            }
+            NextList { downloading: false; }
         }
     }
 }
@@ -421,21 +411,30 @@ export component DownloadsPage inherits Rectangle {
     private property <string> delete-title;
     private property <bool> delete-cancel-selected: true;
     private property <bool> delete-partial;
+    // The dialog asks about the watched downloads instead of one file.
+    private property <bool> delete-watched;
+    function request-delete-watched() {
+        DownloadsStorageBridge.ask_delete_watched();
+        if DownloadsStorageBridge.question != "" {
+            root.request-delete("watched", "", false); root.delete-watched = true;
+        }
+    }
     function request-delete(id: string, title: string, partial: bool) {
-        root.delete-id = id; root.delete-title = title; root.delete-partial = partial; root.delete-cancel-selected = true;
+        root.delete-id = id; root.delete-title = title; root.delete-partial = partial; root.delete-watched = false; root.delete-cancel-selected = true;
         page_scope.focus();
     }
     function finish-delete(confirmed: bool) {
         let id = root.delete-id;
         root.delete-id = ""; root.delete-title = "";
         page_scope.focus();
-        if confirmed && id != "" { root.action(id, root.delete-partial ? 1 : 3); }
+        if confirmed && root.delete-watched { DownloadsStorageBridge.delete_watched(); }
+        else if confirmed && id != "" { root.action(id, root.delete-partial ? 1 : 3); }
     }
     changed active => { if !root.active { root.delete-id = ""; root.delete-title = ""; } }
 
     // Semantic remote focus stays in this persistent scope while native text
     // editing opts in only after OK. Model changes cannot strand focus in a row.
-    private property <int> tv-zone: 0; // -1 rail, 0 search, 1 filters, 2 sort, 3 series, 4 transfers
+    private property <int> tv-zone: 0; // -1 rail, 0 search, 1 filters, 2 sort, 3 series, 4 transfers, 5 delete watched
     private property <int> tv-nav: 5;
     private property <int> tv-group: 0;
     private property <int> tv-episode: -1;
@@ -477,8 +476,9 @@ export component DownloadsPage inherits Rectangle {
         } else if root.tv-zone == 4 {
             if root.transfers.length == 0 { root.tv-zone = 2; root.tv-episode = -1; }
             else { root.tv-episode = Math.max(0, Math.min(root.tv-episode, root.transfers.length - 1)); }
-        }
+        } else if root.tv-zone == 5 && !root.offers-delete { root.tv-zone = 2; }
     }
+    changed offers-delete => { if InterfaceStyle.tv { root.tv-normalize(); } }
     // Transfer completion/removal and search filters can shrink live models.
     changed groups => { if InterfaceStyle.tv { root.tv-normalize(); } }
     changed transfers => { if InterfaceStyle.tv { root.tv-normalize(); } }
@@ -495,14 +495,17 @@ export component DownloadsPage inherits Rectangle {
             } else {
                 if root.tv-episode >= 0 { root.tv-episode -= 1; }
                 else if root.tv-group > 0 { root.tv-group -= 1; root.tv-episode = root.groups[root.tv-group].collapsed ? -1 : root.groups[root.tv-group].episodes.length - 1; }
-                else { root.tv-zone = 2; root.tv-episode = -1; }
+                else { root.tv-zone = root.offers-delete ? 5 : 2; root.tv-episode = -1; }
             }
+        } else if root.tv-zone == 5 {
+            if d < 0 { root.tv-zone = 2; }
+            else if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; }
         } else if root.tv-zone == 4 {
             if d < 0 && root.tv-episode == 0 { root.tv-zone = 1; root.tv-episode = -1; }
             else if d > 0 && root.tv-episode + 1 >= root.transfers.length { root.tv-zone = 2; root.tv-episode = -1; }
             else { root.tv-episode = Math.max(0, Math.min(root.transfers.length - 1, root.tv-episode + d)); }
         } else if root.tv-zone == 2 {
-            if d > 0 { if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; } }
+            if d > 0 { if root.offers-delete { root.tv-zone = 5; } else if root.groups.length > 0 { root.tv-zone = 3; root.tv-group = 0; root.tv-episode = -1; } }
             else if root.transfers.length > 0 { root.tv-zone = 4; root.tv-episode = root.transfers.length - 1; }
             else { root.tv-zone = 1; }
         } else if d > 0 {
@@ -517,6 +520,7 @@ export component DownloadsPage inherits Rectangle {
             && ((root.tv-zone == 4 && root.transfers[root.tv-episode].action_kind == 3)
                 || (root.tv-zone == 3 && root.groups[root.tv-group].episodes[root.tv-episode].action_kind == 3)) ? 2 : 0;
         if root.tv-zone <= 1 { groups-scroll.content-y = 0px; }
+        if root.tv-zone == 5 { root.tv-reveal(delete_slot.absolute-position.y, delete_slot.height); }
         if root.tv-zone == 2 { root.tv-reveal(smart_slot.absolute-position.y, ready_caption.absolute-position.y + ready_caption.height - smart_slot.absolute-position.y); }
     }
     function tv-activate() {
@@ -537,7 +541,8 @@ export component DownloadsPage inherits Rectangle {
                 if root.tv-action == 1 { root.request-delete(episode.id, episode.title, episode.action_kind != 4); }
                 else { root.action(episode.id, root.tv-action); }
             }
-        } else {
+        } else if root.tv-zone == 5 { root.request-delete-watched(); }
+        else {
             let episode = root.transfers[root.tv-episode];
             if root.tv-action == 1 { root.request-delete(episode.id, episode.title, episode.action_kind != 4); }
             else { root.action(episode.id, root.tv-action); }
@@ -551,7 +556,6 @@ export component DownloadsPage inherits Rectangle {
     background: Theme.current.artwork_canvas;
     in property <[DownloadGroup]> groups;
     in property <[DownloadEpisode]> transfers;
-    in property <string> summary;
     in property <[int]> counts;
     in-out property <string> query;
     in-out property <int> filter;
@@ -566,7 +570,9 @@ export component DownloadsPage inherits Rectangle {
     // into ScrollView's minimum width calculation.
     private property <length> content_x: root.narrow || root.external_navigation ? 0px : NavMetrics.width-for(root.nav-viewport-width);
     private property <length> available-width: root.width - root.content_x - root.safe-left - root.safe-right - 36px;
-    // Desktop side panel (Smart downloads): wide pointer layouts only.
+    // Watched downloads in view can go in one step.
+    private property <bool> offers-delete: root.filter == 3 && DownloadsStorageBridge.watched_note != "";
+    // Desktop side panel (storage, what comes next): wide pointer layouts only.
     private property <length> panel-width: 320px;
     private property <length> panel-gap: 32px;
     private property <bool> side-panel: !InterfaceStyle.tv && !root.narrow && root.available-width >= 1080px;
@@ -581,17 +587,6 @@ export component DownloadsPage inherits Rectangle {
     private property <bool> smart-button-selected;
     private property <int> last-back;
     private property <[string]> filter-labels: [@tr("All"), @tr("Unwatched"), @tr("In progress"), @tr("Watched")];
-    private property <length> selected_filter_left;
-    private property <length> selected_filter_width;
-    function reveal_filter(left: length, w: length) {
-        root.selected_filter_left = left; root.selected_filter_width = w;
-        let min_x = Math.min(0px, filter_rail.width - filter_rail.content-width);
-        filter_rail.content-x = Math.max(min_x, Math.min(0px, filter_rail.content-x));
-        if (left < -filter_rail.content-x) { filter_rail.content-x = -left; }
-        else if (left + w > -filter_rail.content-x + filter_rail.width) {
-            filter_rail.content-x = Math.max(min_x, filter_rail.width - left - w);
-        }
-    }
     in property <bool> artwork-active: true;
     callback artwork-visible(string, bool);
     callback artwork-active-changed(bool);
@@ -632,7 +627,7 @@ export component DownloadsPage inherits Rectangle {
                 if root.tv-zone < 0 { if d > 0 { root.tv-zone = 0; } }
                 else if root.tv-zone == 2 {root.smart-button-selected=!root.smart-button-selected;}
                 else if root.tv-zone == 1 { root.tv-filter = Math.max(0, Math.min(3, root.tv-filter + d)); }
-                else if root.tv-zone >= 3 && root.tv-episode >= 0 { root.tv-action = Math.max(0, Math.min(((root.tv-zone == 4 && root.transfers[root.tv-episode].action_kind == 3) || (root.tv-zone == 3 && root.groups[root.tv-group].episodes[root.tv-episode].action_kind == 3)) ? 2 : 1, root.tv-action + d)); }
+                else if (root.tv-zone == 3 || root.tv-zone == 4) && root.tv-episode >= 0 { root.tv-action = Math.max(0, Math.min(((root.tv-zone == 4 && root.transfers[root.tv-episode].action_kind == 3) || (root.tv-zone == 3 && root.groups[root.tv-group].episodes[root.tv-episode].action_kind == 3)) ? 2 : 1, root.tv-action + d)); }
                 else if d < 0 { root.tv-zone = -1; }
                 accept
             } else if InterfaceStyle.tv && (e.text == Key.Return || e.text == " ") {
@@ -669,8 +664,12 @@ export component DownloadsPage inherits Rectangle {
                 height: root.scrolling_landscape ? download_header.height + root.safe-top : 0px;
                 vertical-stretch: 0;
             }
-            controls_slot := Rectangle { height: download_controls.preferred-height; vertical-stretch: 0; }
-            if root.transfers.length > 0: Rectangle { height: 22px; vertical-stretch: 0; }
+            if !root.side-panel && DownloadsStorageBridge.any: StorageOverview { vertical-stretch: 0; }
+            if !root.side-panel && DownloadsStorageBridge.any: Rectangle { height: 22px; vertical-stretch: 0; }
+            // The remote reaches search and filters first; elsewhere they
+            // stand with the list they narrow.
+            top_slot := Rectangle { height: InterfaceStyle.tv ? download_controls.preferred-height : 0px; vertical-stretch: 0; }
+            if InterfaceStyle.tv && root.transfers.length > 0: Rectangle { height: 22px; vertical-stretch: 0; }
             if root.transfers.length > 0: CaptionRow { vertical-stretch: 0; label: @tr("Downloading · {}", root.transfers.length); }
             if root.transfers.length > 0: Rectangle { height: 8px; vertical-stretch: 0; }
             if root.transfers.length > 0: Rectangle {
@@ -690,7 +689,7 @@ export component DownloadsPage inherits Rectangle {
             // Left/Right move between them.
             smart_slot := VerticalLayout {
                 vertical-stretch: 0;
-                if !root.side-panel: Rectangle { height: 22px; }
+                if !root.side-panel && (InterfaceStyle.tv || root.transfers.length > 0): Rectangle { height: 22px; }
                 if !root.side-panel: Rectangle {
                     height: smart_row.preferred-height;
                     background: Theme.current.card;
@@ -701,23 +700,40 @@ export component DownloadsPage inherits Rectangle {
                         width: 100%; divider: false;
                         show-poster: false; inset-left: 16px;
                         title: @tr("Smart downloads");
-                        subtitle: @tr("Queues new episodes of shows you follow");
+                        subtitle: OfflineBridge.next_line;
                         trailing: 1;
                         focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && root.smart-button-selected;
                         clicked => { OfflineBridge.open_requested(); }
                     }
                 }
             }
-            Rectangle { height: 22px; vertical-stretch: 0; }
+            Rectangle { height: root.side-panel && root.transfers.length == 0 ? 0px : 22px; vertical-stretch: 0; }
             ready_caption := CaptionRow {
                 vertical-stretch: 0;
-                label: @tr("Ready to watch");
+                label: @tr("On this device");
                 action: root.sort_recent ? @tr("Newest first") : @tr("Series & episode");
                 action-menu: true;
                 action-focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 2 && !root.smart-button-selected;
                 action-clicked => { root.sort_changed(!root.sort_recent); }
             }
             Rectangle { height: 8px; vertical-stretch: 0; }
+            list_slot := Rectangle { height: InterfaceStyle.tv ? 0px : download_controls.preferred-height + 12px; vertical-stretch: 0; }
+            delete_slot := VerticalLayout {
+                vertical-stretch: 0;
+                if root.offers-delete: HorizontalLayout {
+                    padding-left: 6px; spacing: 8px; padding-bottom: 4px;
+                    Text {
+                        horizontal-stretch: 1; min-width: 0px;
+                        text: DownloadsStorageBridge.watched_note; wrap: word-wrap; vertical-alignment: center;
+                        color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 20px : 14px;
+                    }
+                    TextAction {
+                        label: @tr("Delete watched"); danger: true;
+                        focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 5;
+                        clicked => { root.request-delete-watched(); }
+                    }
+                }
+            }
             if root.groups.length == 0: Text { vertical-stretch: 0;
                 text: root.counts[0] == 0 ? @tr("Your completed downloads will appear here.") : @tr("No downloads match your search or filter.");
                 color: Theme.current.text_settings; wrap: word-wrap; font-size: InterfaceStyle.tv ? 20px : 14px;
@@ -756,7 +772,7 @@ export component DownloadsPage inherits Rectangle {
         x: root.content_x + 18px + root.safe-left;
         y: 18px + root.safe-top + (root.scrolling_landscape ? groups-scroll.content-y : 0px);
         width: root.available-width;
-        title: @tr("Downloads"); subtitle: root.summary; narrow: root.narrow;
+        title: @tr("Downloads"); narrow: root.narrow;
         show-back: root.narrow && root.show_back;
         back => { root.back(); }
     }
@@ -769,8 +785,8 @@ export component DownloadsPage inherits Rectangle {
         sticky_controls := Rectangle {
             x: 0px;
             y: root.scrolling_landscape
-                ? Math.max(0px, controls_slot.absolute-position.y - controls_clip.absolute-position.y - root.safe-top)
-                : controls_slot.absolute-position.y - controls_clip.absolute-position.y;
+                ? Math.max(0px, (InterfaceStyle.tv ? top_slot.absolute-position.y : list_slot.absolute-position.y) - controls_clip.absolute-position.y - root.safe-top)
+                : (InterfaceStyle.tv ? top_slot.absolute-position.y : list_slot.absolute-position.y) - controls_clip.absolute-position.y;
             width: controls_clip.width;
             height: download_controls.preferred-height + (root.scrolling_landscape ? root.safe-top : 0px);
             background: root.scrolling_landscape ? Theme.current.artwork_canvas : transparent;
@@ -787,29 +803,14 @@ export component DownloadsPage inherits Rectangle {
                     border-color: InterfaceStyle.tv && root.kb_active && root.tv-zone == 0 ? Theme.current.focus_ring : Theme.current.control_border;
                     edited(value) => { root.query_changed(value); }
                 }
-                filter_rail := Flickable {
-                    height: InterfaceStyle.tv ? 56px : 44px; vertical-stretch: 0; min-width: 0px;
-                    content-width: filter_chips.preferred-width;
-                    content-height: self.height;
-                    changed width => { root.reveal_filter(root.selected_filter_left, root.selected_filter_width); }
-                    changed content-width => { root.reveal_filter(root.selected_filter_left, root.selected_filter_width); }
-                    filter_chips := HorizontalLayout {
-                        x: 0px; y: 0px; width: self.preferred-width;
-                        spacing: 8px; alignment: start;
-                        for label[index] in root.filter-labels: LibraryFilterChip {
-                            label: label + " " + root.counts[index]; selected: root.filter == index;
-                            touch_feedback: ControlInput.touch-feedback;
-                            // TV (tv.html): selection is an accent wash and the
-                            // remote's chip is white (Nova's chip draws both).
-                            tonal: InterfaceStyle.tv;
-                            keyboard-focusable: true;
-                            property <bool> tv-highlight: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-filter == index;
-                            changed tv-highlight => { if self.tv-highlight { root.reveal_filter(self.x, self.width); } }
-                            focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1 && root.tv-filter == index;
-                            picked => { root.filter_changed(index); }
-                            reveal(left, w) => { root.reveal_filter(left, w); }
-                        }
-                    }
+                filter_rail := FilterRow {
+                    labels: root.filter-labels;
+                    counts: root.counts;
+                    selected: root.filter;
+                    focused: InterfaceStyle.tv && root.kb_active && root.tv-zone == 1;
+                    cursor: root.tv-filter;
+                    keyboard-focusable: !InterfaceStyle.tv;
+                    picked(i) => { root.filter_changed(i); }
                 }
             }
         }
@@ -820,15 +821,18 @@ export component DownloadsPage inherits Rectangle {
             background: @linear-gradient(180deg, Theme.current.artwork_canvas, transparent);
         }
     }
-    if root.side-panel: SmartDownloadsPanel {
+    if root.side-panel: DownloadsSide {
         live: root.active && !OfflineBridge.opened;
         x: root.content_x + 18px + root.safe-left + root.list-width + root.panel-gap;
         y: groups-scroll.y + 18px;
         width: root.panel-width;
+        height: root.height - self.y - root.safe-bottom;
     }
     if root.delete-id != "": DownloadDeleteDialog {
         x: root.content_x; width: root.width - self.x; height: root.height;
-        title: root.delete-title; partial: root.delete-partial; cancel-selected: root.delete-cancel-selected;
+        title: root.delete-title; partial: root.delete-partial;
+        question: root.delete-watched ? DownloadsStorageBridge.question : "";
+        question-detail: DownloadsStorageBridge.question_detail; cancel-selected: root.delete-cancel-selected;
         safe-top: root.safe-top; safe-bottom: root.safe-bottom; safe-left: root.safe-left; safe-right: root.safe-right;
         finished(confirmed) => { root.finish-delete(confirmed); }
     }
@@ -839,7 +843,7 @@ export component DownloadsPage inherits Rectangle {
     if InterfaceStyle.tv && root.active && root.kb_active && root.delete-id == "": TvLegend {
         x: root.width - self.width - root.safe-right - 48px;
         y: root.height - self.height - root.safe-bottom - 24px;
-        keys: root.tv-zone >= 3 && root.tv-episode >= 0 ? [
+        keys: (root.tv-zone == 3 || root.tv-zone == 4) && root.tv-episode >= 0 ? [
             { key: @tr("OK"), label: root.tv-action == 1 ? @tr("Delete") : @tr("Select") },
             { key: "← →", label: @tr("Actions") },
             { key: @tr("Back"), label: @tr("Back") },

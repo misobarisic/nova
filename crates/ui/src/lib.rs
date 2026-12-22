@@ -21,13 +21,14 @@ pub use nova_ui_shared::{
     CalendarRelease, CastDeviceRow, CastTextTrackRow, CatalogGroupMemberRow, CatalogGroupingRow,
     CategoryRow, ChapterRow, CompletionDestination, ContinueRow, DetailActionRow, DetailInfo,
     DownloadEpisode, DownloadGroup, DownloadRow, EpisodeRow, FeaturedSlideData, HomeCatalogCard,
-    HomeCatalogRow, HomeCatalogSection, JournalMonthRow, JournalSessionRow, JournalTitleRow,
+    HomeCatalogRow, HomeCatalogSection, JournalBar, JournalKinds, JournalRank, JournalSessionRow,
     LibraryFacetOption, LicenseSource, LocalChoiceRow, LocalFolderRow, LocalResultRow, MediaCard,
     PartyMemberRow, PlayerStatsRow, PluginSettingRow, ProfileRow, RemoteBookmarkRow,
-    RemoteChapterRow, RemoteDeviceRow, RemoteOfferRow, SceneBookmarkRow, SeasonCard,
-    SettingSyncInfo, SheetItem, SmartCollectionRow, SmartOfflineRow, StreamRow, SyncInspectorRow,
-    SyncInvite, SyncPeer, ThemePalette, TrackRow, TrackingAccountRow, TrackingCandidateRow,
-    TrackingLinkRow, TrackingMappingRow, TrackingSetupRow, UpcomingRow, WatchQueueRow,
+    RemoteChapterRow, RemoteDeviceRow, RemoteOfferRow, ReviewFinish, ReviewMoment, ReviewMonth,
+    SceneBookmarkRow, SeasonCard, SettingSyncInfo, SheetItem, SmartCollectionRow, SmartOfflineRow,
+    StreamRow, SyncInspectorRow, SyncInvite, SyncPeer, ThemePalette, TrackRow, TrackingAccountRow,
+    TrackingCandidateRow, TrackingLinkRow, TrackingMappingRow, TrackingSetupRow, UpcomingRow,
+    WatchQueueRow,
 };
 // Native page callbacks route through AppWindow without keeping it alive.
 macro_rules! forward_app_callbacks {

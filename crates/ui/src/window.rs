@@ -93,6 +93,7 @@ forward_globals!(
     LocalFoldersBridge,
     BookmarksBridge,
     JournalBridge,
+    YearReviewBridge,
     LastTimeBridge,
     QueueBridge,
     InterfaceStyle,
@@ -121,6 +122,7 @@ forward_globals!(
     MoreBridge,
     AboutBridge,
     DownloadsBridge,
+    DownloadsStorageBridge,
     PlayerOsdBridge,
     OnboardingBridge
 );

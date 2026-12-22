@@ -138,7 +138,7 @@ fn installed_addon_filters_and_actions_survive_layout_changes() {
         );
         // Natural-width capability pills stay in one horizontal rail. Scroll
         // that rail to reach Streams rather than changing the document offset.
-        let rail = ElementHandle::find_by_element_id(&app, "SettingsAddonsModule::capability_rail")
+        let rail = ElementHandle::find_by_element_id(&app, "SettingsAddonsModule::capability_row")
             .next()
             .unwrap();
         let rail_position = rail.absolute_position();

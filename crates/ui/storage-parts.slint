@@ -1,0 +1,183 @@
+import { Anim, DownloadsStorageBridge, InterfaceStyle, OfflineBridge, SmartNextRow, Theme } from "@NovaUiShared";
+import { MediaIcons, ProgressLine, RowIconButton } from "@NovaUiBase/media-list.slint";
+import { SplitBar } from "@NovaUiBase/split-bar.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
+import { PillButton } from "settings-controls.slint";
+
+// Pieces shared by Downloads and Smart downloads.
+
+// A size as the page's one large figure, with a smaller part after it.
+component SizeFigure inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> rest;
+    private property <length> figure: InterfaceStyle.tv ? 56px : 44px;
+    alignment: start;
+    accessible-role: text;
+    accessible-label: root.number + " " + root.rest;
+    Text { text: root.number; font-size: root.figure; font-weight: 700; color: Theme.current.text_bright; vertical-alignment: bottom; accessible-role: none; }
+    VerticalLayout {
+        alignment: end; padding-bottom: root.figure * 0.09;
+        Text { text: " " + root.rest; font-size: root.figure / 2; font-weight: 700; color: Theme.current.text_bright; accessible-role: none; }
+    }
+}
+
+component PartsNote inherits Text {
+    color: Theme.current.text_secondary;
+    font-size: InterfaceStyle.tv ? 20px : 14px;
+    wrap: word-wrap; min-width: 0px;
+}
+
+// What the downloads take on this device, and what is left.
+export component StorageOverview inherits VerticalLayout {
+    alignment: start;
+    SizeFigure { number: DownloadsStorageBridge.size; rest: DownloadsStorageBridge.unit; }
+    PartsNote { text: DownloadsStorageBridge.detail; }
+    Rectangle { height: 14px; }
+    if DownloadsStorageBridge.has_free: SplitBar {
+        bar-height: 10px;
+        label: @tr("Storage on this device");
+        parts: [
+            { fraction: DownloadsStorageBridge.kept_share, tone: 0, name: @tr("Kept by you"), value: DownloadsStorageBridge.kept },
+            { fraction: DownloadsStorageBridge.smart_share, tone: 1, name: @tr("Smart downloads"), value: DownloadsStorageBridge.smart },
+            { fraction: DownloadsStorageBridge.unfinished_share, tone: 2, name: @tr("Not finished yet"), value: DownloadsStorageBridge.unfinished },
+            { fraction: DownloadsStorageBridge.free_share, tone: 3, name: @tr("Free"), value: DownloadsStorageBridge.free },
+        ];
+    }
+    // Without the free space the parts share what is used.
+    if !DownloadsStorageBridge.has_free: SplitBar {
+        bar-height: 10px;
+        label: @tr("Storage on this device");
+        parts: [
+            { fraction: DownloadsStorageBridge.kept_share, tone: 0, name: @tr("Kept by you"), value: DownloadsStorageBridge.kept },
+            { fraction: DownloadsStorageBridge.smart_share, tone: 1, name: @tr("Smart downloads"), value: DownloadsStorageBridge.smart },
+            { fraction: DownloadsStorageBridge.unfinished_share, tone: 2, name: @tr("Not finished yet"), value: DownloadsStorageBridge.unfinished },
+        ];
+    }
+}
+
+// How much of the smart downloads' allowance is used and spoken for.
+export component AllowanceOverview inherits VerticalLayout {
+    alignment: start;
+    SizeFigure { number: OfflineBridge.used; rest: OfflineBridge.used_of; }
+    Rectangle { height: 12px; }
+    meter := Rectangle {
+        height: 10px;
+        border-radius: self.height / 2; clip: true;
+        background: Theme.current.control;
+        border-width: Theme.true_black ? 1px : 0px; border-color: Theme.current.border_strong;
+        accessible-role: none;
+        used := Rectangle {
+            x: 0px; height: 100%;
+            width: parent.width * Math.min(1, OfflineBridge.used_share);
+            background: Theme.current.accent;
+            animate width { duration: Anim.enabled ? Anim.transition_fade : 0ms; easing: ease-out; }
+        }
+        Rectangle {
+            x: used.width + 2px; height: 100%;
+            width: Math.max(0px, Math.min(parent.width - self.x, parent.width * OfflineBridge.reserved_share - 2px));
+            background: Theme.current.accent_soft;
+            animate width { duration: Anim.enabled ? Anim.transition_fade : 0ms; easing: ease-out; }
+        }
+    }
+    Rectangle { height: 12px; }
+    PartsNote { text: OfflineBridge.overview; }
+}
+
+component NextRow inherits Rectangle {
+    in property <SmartNextRow> item;
+    in property <bool> focused;
+    in property <bool> last;
+    in property <bool> first;
+    in property <bool> enabled: true;
+    callback picked();
+    callback reveal(length, length);
+    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+    min-width: 0px;
+    min-height: Math.max(body.preferred-height, InterfaceStyle.tv ? 104px : 80px);
+    background: Theme.current.card;
+    border-top-left-radius: root.first ? Theme.card_corner_radius : 0px;
+    border-top-right-radius: root.first ? Theme.card_corner_radius : 0px;
+    border-bottom-left-radius: root.last ? Theme.card_corner_radius : 0px;
+    border-bottom-right-radius: root.last ? Theme.card_corner_radius : 0px;
+    accessible-role: groupbox;
+    accessible-label: root.item.title + " " + root.item.episode;
+    accessible-description: root.item.detail;
+    if !root.first: Rectangle { x: 14px; y: 0px; width: parent.width - 14px; height: 1px; background: Cinema.line; }
+    body := HorizontalLayout {
+        padding-left: 14px; padding-right: 10px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 12px;
+        Rectangle {
+            width: InterfaceStyle.tv ? 52px : 40px; height: self.width * 1.5;
+            y: (parent.height - self.height) / 2;
+            border-radius: Cinema.r-xs; clip: true;
+            background: Theme.current.home_artwork_placeholder;
+            if root.item.has_poster: Image { width: 100%; height: 100%; source: root.item.poster; image-fit: cover; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 3px;
+            // The episode stays readable next to a long title.
+            HorizontalLayout {
+                alignment: start; spacing: 6px;
+                Text { min-width: 0px; text: root.item.title; overflow: elide; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 500; accessible-role: none; }
+                Text { min-width: self.preferred-width; text: root.item.episode; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 500; accessible-role: none; }
+            }
+            Text { min-width: 0px; text: root.item.detail; wrap: word-wrap; color: Theme.current.text_settings; font-size: InterfaceStyle.tv ? 18px : 13px; accessible-role: none; }
+            if root.item.group == 0: Rectangle {
+                height: 8px;
+                ProgressLine { y: 4px; width: 100%; fraction: root.item.progress; }
+            }
+        }
+        if root.item.action != 0: VerticalLayout {
+            alignment: center;
+            if root.item.action == 1: RowIconButton {
+                icon: MediaIcons.pause; solid: true; label: @tr("Pause"); enabled: root.enabled;
+                focused: root.focused;
+                clicked => { root.picked(); }
+            }
+            if root.item.action != 1: PillButton {
+                label: root.item.action == 2 ? @tr("Resume") : root.item.action == 3 ? @tr("Choose") : @tr("Retry");
+                compact: true; enabled: root.enabled;
+                focused: root.focused;
+                clicked => { root.picked(); }
+            }
+        }
+    }
+    // A row without an action still shows where the remote stands.
+    if root.focused && root.item.action == 0: Rectangle {
+        x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px;
+        border-radius: Cinema.r-sm; border-width: 2px; border-color: Theme.current.focus_ring;
+    }
+}
+
+// What Smart downloads fetches next, grouped by what it waits for.
+export component NextList inherits VerticalLayout {
+    // Off where the running downloads have a list of their own.
+    in property <bool> downloading: true;
+    in property <int> focused: -1;
+    in property <bool> enabled: true;
+    callback reveal(length, length);
+    private property <[SmartNextRow]> rows: OfflineBridge.next_rows;
+    pure function heading(group: int) -> string {
+        return group == 0 ? @tr("Downloading now") : group == 1 ? @tr("Next in line")
+            : group == 2 ? @tr("When you finish one") : @tr("Not out yet");
+    }
+    alignment: start;
+    for row[i] in root.rows: entry := VerticalLayout {
+        property <bool> shown: root.downloading || row.group != 0;
+        property <bool> first: i == 0 || root.rows[i - 1].group != row.group;
+        if self.shown && self.first: Text {
+            height: InterfaceStyle.tv ? 56px : 42px;
+            text: root.heading(row.group);
+            vertical-alignment: center; overflow: elide; min-width: 0px;
+            color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 15px; font-weight: 700;
+        }
+        if self.shown: NextRow {
+            item: row; first: entry.first;
+            last: i + 1 >= root.rows.length || root.rows[i + 1].group != row.group;
+            focused: root.focused == i; enabled: root.enabled;
+            reveal(y, h) => { root.reveal(y, h); }
+            picked => { OfflineBridge.next_action(row.policy, row.job, row.action); }
+        }
+        if self.shown && (i + 1 >= root.rows.length || root.rows[i + 1].group != row.group): Rectangle { height: 8px; }
+    }
+}

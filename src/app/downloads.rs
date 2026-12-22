@@ -1649,6 +1649,30 @@ impl DownloadCoordinator {
         Ok(self.claim_removals(&mut downloads, &ids))
     }
 
+    /// The Downloads page's "Delete watched": claims the confirmed downloads
+    /// that are still watched and not playing, under the same two locks.
+    fn try_claim_confirmed_watched(
+        &self,
+        shared: &profile_session::SessionState,
+        confirmed: &HashSet<String>,
+    ) -> Result<Option<PendingRemoval>, ()> {
+        let mut downloads = match self.inner.state.try_lock() {
+            Ok(state) => state,
+            Err(std::sync::TryLockError::Poisoned(error)) => error.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return Err(()),
+        };
+        let state = shared.try_lock().map_err(|_| ())?;
+        let ids = downloads
+            .manifest
+            .jobs
+            .iter()
+            .filter(|job| confirmed.contains(&job.id))
+            .filter(|job| downloads_page::usage::watched_and_idle(&state, job))
+            .map(|job| job.id.clone())
+            .collect();
+        Ok(self.claim_removals(&mut downloads, &ids))
+    }
+
     #[cfg(test)]
     fn remove_for_watched_episode(
         &self,
@@ -3520,6 +3544,46 @@ impl Bridge {
         let _ = profiles::invoke_from_event_loop(move || {
             bridge.claim_watched_download_cleanup(owner, series_id, episode_ids);
         });
+    }
+
+    pub(super) fn claim_confirmed_watched(&self, owner: profiles::Context, ids: HashSet<String>) {
+        if ids.is_empty() || !profiles::is_current(&owner) {
+            return;
+        }
+        match self
+            .downloads
+            .try_claim_confirmed_watched(&self.shared, &ids)
+        {
+            Err(()) => {
+                let bridge = self.clone();
+                slint::Timer::single_shot(Duration::from_millis(10), move || {
+                    if profiles::is_current(&owner) {
+                        profiles::with_context(owner.clone(), || {
+                            bridge.claim_confirmed_watched(owner, ids)
+                        });
+                    }
+                });
+            }
+            Ok(None) => {}
+            Ok(Some(pending)) => {
+                let bridge = self.clone();
+                // Manifest, torrent and file work stays off the UI.
+                profiles::thread::Builder::new()
+                    .name("delete-watched-downloads".into())
+                    .spawn(move || {
+                        for job in &pending.jobs {
+                            smart_offline::suppress_removed_job(job);
+                        }
+                        bridge.downloads.finish_removals(pending);
+                        let _ = profiles::invoke_from_event_loop(move || {
+                            bridge.apply_stream_filter();
+                            bridge.downloads_list_to_ui();
+                            bridge.refresh_downloads_page();
+                        });
+                    })
+                    .expect("spawn watched download deletion");
+            }
+        }
     }
 
     fn claim_watched_download_cleanup(
@@ -5427,6 +5491,62 @@ mod tests {
                 .0
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn delete_watched_takes_only_confirmed_watched_files_that_do_not_play() {
+        let root = temp_root("delete-watched-claim");
+        let coordinator = DownloadCoordinator::new(root.clone());
+        let mut state = Shared::default();
+        for (id, watched) in [
+            ("gone", true),
+            ("other", true),
+            ("unwatched", false),
+            ("playing", true),
+        ] {
+            let mut job = DownloadJob::new(id, JobSource::http("https://example.test/video"));
+            job.media_id = "series".into();
+            job.request_id = id.into();
+            job.phase = DownloadPhase::Completed;
+            coordinator.inner.state().manifest.jobs.push(job);
+            Bridge::set_episode_watched_locked(&mut state.progress, "series", id, watched);
+        }
+        state.playback = Some(PlaybackTarget {
+            series_id: "series".into(),
+            episode_id: "playing".into(),
+            ..Default::default()
+        });
+        let shared = profile_session::SessionState(profile_session::SessionDirectory::new());
+        *shared.lock().unwrap() = state;
+        // "other" is watched too, but the question did not name it; "absent"
+        // is no download of Nova's.
+        let confirmed: HashSet<String> = ["gone", "unwatched", "playing", "absent"]
+            .map(String::from)
+            .into();
+        let busy = coordinator.inner.state();
+        assert!(
+            coordinator
+                .try_claim_confirmed_watched(&shared, &confirmed)
+                .is_err(),
+            "a busy coordinator is asked again later"
+        );
+        drop(busy);
+        let pending = coordinator
+            .try_claim_confirmed_watched(&shared, &confirmed)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            pending
+                .jobs
+                .iter()
+                .map(|job| job.id.as_str())
+                .collect::<Vec<_>>(),
+            ["gone"]
+        );
+        for kept in ["other", "unwatched", "playing"] {
+            assert!(coordinator.job(kept).is_some(), "{kept} stays");
+        }
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

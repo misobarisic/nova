@@ -128,7 +128,6 @@ fn render_feature_design_previews() {
 
     let offline = app.global::<nova_ui_shared::OfflineBridge>();
     offline.set_device_enabled(true);
-    offline.set_storage_summary("2.1 GiB of 5 GiB · 18 GiB free".into());
     offline.set_rows(
         Rc::new(VecModel::from(vec![nova_ui_shared::SmartOfflineRow {
             id: "show-one".into(),

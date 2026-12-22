@@ -569,6 +569,16 @@ pub fn tr(english: &str) -> &str {
         "Waiting for charging" => "Čeka se punjenje",
         "Automatic storage allowance reached" => "Dosegnuto je ograničenje automatske pohrane",
         "Preserving free storage reserve" => "Čuva se rezerva slobodnog prostora",
+        "Starts soon" => "Uskoro počinje",
+        "Needs a source" => "Treba izvor",
+        "You removed it" => "Uklonili ste je",
+        "Off on this device" => "Isključeno na ovom uređaju",
+        "Queues new episodes of shows you follow" => "Preuzima nove epizode serija koje pratite",
+        "Everything is ready" => "Sve je spremno",
+        "No new episode has a date yet" => "Nijedna nova epizoda još nema datum",
+        "The space is used up. New episodes wait until you make room." => {
+            "Prostor je popunjen. Nove epizode čekaju dok ne oslobodite mjesto."
+        }
         "Execution disabled on this device" => "Izvršavanje je isključeno na ovom uređaju",
         "Size unknown — choose Download manually" => {
             "Veličina nije poznata — odaberite ručno preuzimanje"
@@ -602,18 +612,12 @@ pub fn tr(english: &str) -> &str {
             "Izvanmrežne postavke nisu spremljene — pokušajte ponovno"
         }
         "Use this source for smart downloads" => "Koristi ovaj izvor za pametna preuzimanja",
-        "Automatic storage" => "Automatska pohrana",
-        "Reserved" => "Rezervirano",
-        "Manually kept" => "Ručno zadržano",
         "ready" => "spremno",
-        "downloading" => "preuzima se",
         "Source lookup failed — retry later" => {
             "Pretraživanje izvora nije uspjelo — pokušajte kasnije"
         }
         "Offline settings unavailable" => "Izvanmrežne postavke nisu dostupne",
-        "Over allowance" => "Prekoračenje ograničenja",
         "Profiles enabled on this device" => "Profili uključeni na ovom uređaju",
-        "Enabled on this device" => "Uključeno na ovom uređaju",
         "Disabled on this device" => "Isključeno na ovom uređaju",
 
         "Queue item is unavailable on this device. Sync, then retry or choose a source on the TV." => {
@@ -1315,6 +1319,20 @@ pub fn tr(english: &str) -> &str {
         "Recovered files" => "Oporavljene datoteke",
         "Downloads" => "Preuzimanja",
         "Series" => "Serije",
+        "Nothing" => "Ništa",
+        "Not here yet" => "Tek dolazi",
+        "Your most usual hour" => "Vaš najčešći sat",
+        "Your year on one page" => "Vaša godina na jednoj stranici",
+        "Your year on one page, so far" => "Vaša dosadašnja godina na jednoj stranici",
+        "Longest day" => "Najduži dan",
+        "Longest run of days" => "Najduži niz dana",
+        "Longest sitting" => "Najdulje gledanje odjednom",
+        "First of the year" => "Prvo u godini",
+        "Watched again" => "Ponovno pogledano",
+        "Scenes you saved" => "Spremljene scene",
+        "Everything here comes from this profile’s own sessions." => {
+            "Sve na ovoj stranici dolazi iz vlastitih zapisa ovog profila."
+        }
         "Play" => "Reproduciraj",
         "Streams for other sources" => "Streamovi za druge izvore",
         // ---- Anime tracking -------------------------------------------
@@ -3651,20 +3669,54 @@ pub fn downloads_item_count(count: usize, episodes: bool) -> String {
     format!("{count} {noun}")
 }
 
-pub fn downloads_summary(files: usize, series: usize, bytes: &str) -> String {
-    let downloads = if croatian() {
-        plural(files as u64, "preuzimanje", "preuzimanja", "preuzimanja")
-    } else if files == 1 {
+fn downloads_noun(count: usize) -> &'static str {
+    if croatian() {
+        plural(count as u64, "preuzimanje", "preuzimanja", "preuzimanja")
+    } else if count == 1 {
         "download"
     } else {
         "downloads"
-    };
-    let shows = if croatian() {
-        plural(series as u64, "serija", "serije", "serija")
+    }
+}
+
+/// The line under the size of everything stored.
+pub fn downloads_on_device(count: usize) -> String {
+    let noun = downloads_noun(count);
+    if croatian() {
+        format!("{count} {noun} na ovom uređaju")
     } else {
-        "series"
-    };
-    format!("{files} {downloads} · {series} {shows} · {bytes}")
+        format!("in {count} {noun} on this device")
+    }
+}
+
+pub fn downloads_watched_note(size: &str) -> String {
+    if croatian() {
+        format!("Brisanjem se oslobađa {size}")
+    } else {
+        format!("Deleting these frees {size}")
+    }
+}
+
+pub fn downloads_delete_watched_question(count: usize) -> String {
+    let noun = downloads_noun(count);
+    if croatian() {
+        let watched = plural(count as u64, "pogledano", "pogledana", "pogledanih");
+        format!("Izbrisati {count} {watched} {noun}?")
+    } else {
+        format!("Delete {count} watched {noun}?")
+    }
+}
+
+pub fn downloads_delete_watched_detail(size: &str) -> String {
+    if croatian() {
+        format!(
+            "Na ovom uređaju oslobađa se {size}. Povijest gledanja ostaje, a epizode možete ponovno preuzeti."
+        )
+    } else {
+        format!(
+            "This frees {size} on this device. Your watch history stays, and you can download them again."
+        )
+    }
 }
 
 /// Compact release-planner range, avoiding repeated months and years.
@@ -4966,34 +5018,172 @@ pub fn sleep_timer_status(mode: u8, seconds: u32, episodes: u8) -> String {
 }
 
 /// Device accounting uses GiB consistently; reservations remain visibly separate.
-pub fn smart_offline_storage(used: u64, reserved: u64, manual: u64, budget: u64) -> String {
-    let gib = 1024.0 * 1024.0 * 1024.0;
-    let mut label = format!(
-        "{}: {:.2} / {:.0} GiB · {}: {:.2} GiB · {}: {:.2} GiB",
-        tr("Automatic storage"),
-        used as f64 / gib,
-        budget as f64 / gib,
-        tr("Reserved"),
-        reserved as f64 / gib,
-        tr("Manually kept"),
-        manual as f64 / gib
-    );
-    if used > budget {
-        label.push_str(&format!(
-            " · {}: {:.2} GiB",
-            tr("Over allowance"),
-            (used - budget) as f64 / gib
+fn gib(bytes: u64) -> String {
+    let gib = bytes as f64 / (1024.0 * 1024.0 * 1024.0);
+    if bytes == 0 {
+        "0".into()
+    } else if gib >= 10.0 {
+        format!("{gib:.0}")
+    } else {
+        format!("{:.1}", gib.max(0.1))
+    }
+}
+
+/// The smart downloads' space as a figure, with the rest of its line apart.
+pub fn smart_used(bytes: u64) -> String {
+    gib(bytes)
+}
+pub fn smart_used_of(allowance: u64) -> String {
+    let gib = (allowance as f64 / (1024.0 * 1024.0 * 1024.0)).round();
+    format!("{} {gib:.0} GiB", if croatian() { "od" } else { "of" })
+}
+
+/// What is reserved, which shows are on and how many wait for a source.
+pub fn smart_overview(reserved: u64, on: usize, sourceless: usize, full: bool) -> String {
+    let mut parts = Vec::new();
+    if reserved > 0 {
+        parts.push(if croatian() {
+            format!(
+                "Još {} GiB čuva se za preuzimanja koja nisu gotova.",
+                gib(reserved)
+            )
+        } else {
+            format!(
+                "{} GiB more is reserved for downloads that are not finished.",
+                gib(reserved)
+            )
+        });
+    }
+    if full {
+        parts.push(tr("The space is used up. New episodes wait until you make room.").into());
+    }
+    let shows = if croatian() {
+        format!(
+            "{on} {}",
+            plural(
+                on as u64,
+                "serija je uključena",
+                "serije su uključene",
+                "serija je uključeno"
+            )
+        )
+    } else if on == 1 {
+        "1 show is on".into()
+    } else {
+        format!("{on} shows are on")
+    };
+    parts.push(if sourceless == 0 {
+        format!("{shows}.")
+    } else {
+        format!("{shows}, {}.", smart_sourceless(sourceless, false))
+    });
+    parts.join(" ")
+}
+
+fn smart_sourceless(count: usize, shows: bool) -> String {
+    if croatian() {
+        let noun = if shows {
+            format!(" {}", plural(count as u64, "seriji", "serije", "serija"))
+        } else {
+            String::new()
+        };
+        format!(
+            "{count}{noun} {}",
+            plural(count as u64, "treba izvor", "trebaju izvor", "treba izvor")
+        )
+    } else {
+        format!(
+            "{count}{} {} a source",
+            match (shows, count) {
+                (false, _) => "",
+                (true, 1) => " show",
+                (true, _) => " shows",
+            },
+            if count == 1 { "needs" } else { "need" }
+        )
+    }
+}
+
+/// The Downloads page's line about smart downloads.
+pub fn smart_next_line(next: Option<&str>, sourceless: usize) -> String {
+    let mut parts = Vec::new();
+    if let Some(next) = next {
+        parts.push(format!(
+            "{}: {next}",
+            if croatian() { "Sljedeće" } else { "Next" }
         ));
     }
-    label
+    if sourceless > 0 {
+        parts.push(smart_sourceless(sourceless, true));
+    }
+    if parts.is_empty() {
+        tr("Everything is ready").into()
+    } else {
+        parts.join(" · ")
+    }
 }
-pub fn smart_offline_status(ready: usize, active: usize, message: &str) -> String {
-    format!(
-        "{ready} {} · {active} {} · {}",
-        tr("ready"),
-        tr("downloading"),
-        tr(message)
-    )
+
+/// When an episode of "Coming next" starts.
+pub fn smart_next_after(episode: &str) -> String {
+    if croatian() {
+        format!("Počinje kad {episode} bude gotova")
+    } else {
+        format!("Starts when {episode} is done")
+    }
+}
+pub fn smart_next_when_watched(episode: &str) -> String {
+    if croatian() {
+        format!("Nakon što pogledate {episode}")
+    } else {
+        format!("After you watch {episode}")
+    }
+}
+pub fn smart_next_out(day: &str) -> String {
+    if croatian() {
+        format!("Izlazi: {day}")
+    } else {
+        format!("Out {day}")
+    }
+}
+
+/// A show's own line about its next episode. `group` as in "Coming next".
+pub fn smart_rule_next(group: i32, episode: &str, detail: &str) -> String {
+    match (group, croatian()) {
+        (2, true) => format!("{episode} dolazi kad pogledate jednu"),
+        (2, false) => format!("{episode} comes when you finish one"),
+        _ => format!("{episode}: {}", lower_first(detail)),
+    }
+}
+
+/// What a show keeps and what is there.
+pub fn smart_rule_status(keep: u8, ready: usize, active: usize) -> String {
+    let mut parts = Vec::new();
+    if croatian() {
+        if ready > 0 {
+            parts.push(format!(
+                "{ready} {}",
+                plural(ready as u64, "spremna", "spremne", "spremno")
+            ));
+        }
+        if active > 0 {
+            parts.push(format!("{active} u preuzimanju"));
+        }
+        if parts.is_empty() {
+            parts.push("još ništa spremno".into());
+        }
+        format!("Čuvaj sljedećih {keep} · {}", parts.join(", "))
+    } else {
+        if ready > 0 {
+            parts.push(format!("{ready} ready"));
+        }
+        if active > 0 {
+            parts.push(format!("{active} downloading"));
+        }
+        if parts.is_empty() {
+            parts.push("nothing ready yet".into());
+        }
+        format!("Keep next {keep} · {}", parts.join(", "))
+    }
 }
 
 pub fn release_export_preview(
@@ -5113,5 +5303,686 @@ pub fn subs_chip(languages: &[String]) -> String {
         format!("Titlovi {codes}")
     } else {
         format!("Subs {codes}")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Statistics and Year in review
+// ---------------------------------------------------------------------------
+
+/// `"3 episodes"` / `"3 epizode"`.
+fn counted(
+    count: usize,
+    english: (&'static str, &'static str),
+    croatian_forms: (&'static str, &'static str, &'static str),
+) -> String {
+    let noun = if croatian() {
+        plural(
+            count as u64,
+            croatian_forms.0,
+            croatian_forms.1,
+            croatian_forms.2,
+        )
+    } else if count == 1 {
+        english.0
+    } else {
+        english.1
+    };
+    format!("{count} {noun}")
+}
+
+fn counted_episodes(count: usize) -> String {
+    counted(
+        count,
+        ("episode", "episodes"),
+        ("epizoda", "epizode", "epizoda"),
+    )
+}
+
+/// A watched time as its number of hours and minutes; an empty text is left
+/// out. Under an hour only minutes, from 100 hours on only whole hours.
+pub fn stats_duration_parts(seconds: f64) -> (String, String) {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return (String::new(), "0".into());
+    }
+    // Rounding the whole time carries 60 minutes over to the next hour.
+    let minutes = ((seconds / 60.0).round() as u64).max(1);
+    if minutes < 60 {
+        (String::new(), minutes.to_string())
+    } else if minutes < 100 * 60 {
+        let rest = minutes % 60;
+        (
+            (minutes / 60).to_string(),
+            if rest == 0 {
+                String::new()
+            } else {
+                rest.to_string()
+            },
+        )
+    } else {
+        ((((minutes + 30) / 60).to_string()), String::new())
+    }
+}
+
+/// `"45 min"`, `"11 h 24 min"`, `"158 h"`; the units read the same in Croatian.
+pub fn stats_duration(seconds: f64) -> String {
+    match stats_duration_parts(seconds) {
+        (hours, minutes) if hours.is_empty() => format!("{minutes} min"),
+        (hours, minutes) if minutes.is_empty() => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+/// Weekday from Monday = 0.
+fn weekday_name(weekday: u32) -> &'static str {
+    const EN: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    const HR: [&str; 7] = [
+        "ponedjeljak",
+        "utorak",
+        "srijeda",
+        "četvrtak",
+        "petak",
+        "subota",
+        "nedjelja",
+    ];
+    let index = weekday.min(6) as usize;
+    if croatian() { HR[index] } else { EN[index] }
+}
+
+/// `"Mon"` / `"pon"`, from Monday = 0.
+pub fn stats_weekday(weekday: u32) -> &'static str {
+    let name = weekday_name(weekday);
+    // Every third letter ends on a character boundary, "č" included.
+    let end = name.char_indices().nth(3).map_or(name.len(), |(at, _)| at);
+    &name[..end]
+}
+
+pub fn stats_month(month: u32) -> &'static str {
+    month_abbreviation(month)
+}
+
+/// `"Saturday 19 December"` / `"subota, 19. prosinca"`.
+pub fn stats_long_day(weekday: u32, day: u32, month: u32) -> String {
+    if croatian() {
+        const GENITIVE: [&str; 12] = [
+            "siječnja",
+            "veljače",
+            "ožujka",
+            "travnja",
+            "svibnja",
+            "lipnja",
+            "srpnja",
+            "kolovoza",
+            "rujna",
+            "listopada",
+            "studenoga",
+            "prosinca",
+        ];
+        format!(
+            "{}, {day}. {}",
+            weekday_name(weekday),
+            GENITIVE[(month.clamp(1, 12) - 1) as usize]
+        )
+    } else {
+        format!("{} {day} {}", weekday_name(weekday), month_name(month))
+    }
+}
+
+/// `"19 Dec"` / `"19. pro"`.
+pub fn stats_short_day(day: u32, month: u32) -> String {
+    if croatian() {
+        format!("{day}. {}", month_abbreviation(month))
+    } else {
+        format!("{day} {}", month_abbreviation(month))
+    }
+}
+
+pub fn stats_year(year: i64) -> String {
+    if croatian() {
+        format!("{year}.")
+    } else {
+        year.to_string()
+    }
+}
+
+/// A week as its first and last day; the current one says so.
+pub fn stats_week(current: bool, first: (u32, u32), last: (u32, u32)) -> String {
+    let days = format!(
+        "{} – {}",
+        stats_short_day(first.0, first.1),
+        stats_short_day(last.0, last.1)
+    );
+    match (current, croatian()) {
+        (false, _) => days,
+        (true, false) => format!("Last 7 days, {days}"),
+        (true, true) => format!("Zadnjih 7 dana, {days}"),
+    }
+}
+
+pub fn stats_since(day: u32, month: u32, year: i64) -> String {
+    let date = format!("{} {}", stats_short_day(day, month), stats_year(year));
+    if croatian() {
+        format!("Od {date}, otkad Nova bilježi gledanje")
+    } else {
+        format!("Since {date}, when Nova began recording")
+    }
+}
+
+/// What a period is compared with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatsEarlier {
+    Week,
+    /// The month, and whether only its first days count.
+    Month(u32, bool),
+    Year(i64, bool),
+}
+
+/// `"2 h 10 min more than in November"`. Differences under five minutes are
+/// no difference.
+pub fn stats_comparison(seconds: f64, earlier: StatsEarlier) -> String {
+    let same = seconds.abs() < 300.0;
+    let more = seconds > 0.0;
+    if croatian() {
+        let than = match earlier {
+            StatsEarlier::Week => "u 7 dana prije".to_owned(),
+            StatsEarlier::Month(_, true) => "u istim danima prošlog mjeseca".into(),
+            StatsEarlier::Month(_, false) => "mjesec prije".into(),
+            StatsEarlier::Year(year, true) => format!("u istom razdoblju {year}."),
+            StatsEarlier::Year(year, false) => format!("{year}."),
+        };
+        if same {
+            format!("Otprilike jednako kao {than}")
+        } else {
+            format!(
+                "{} {} nego {than}",
+                stats_duration(seconds.abs()),
+                if more { "više" } else { "manje" }
+            )
+        }
+    } else {
+        let than = match earlier {
+            StatsEarlier::Week => "the 7 days before".to_owned(),
+            StatsEarlier::Month(month, true) => format!("the same days in {}", month_name(month)),
+            StatsEarlier::Month(month, false) => format!("in {}", month_name(month)),
+            StatsEarlier::Year(year, true) => format!("in the same part of {year}"),
+            StatsEarlier::Year(year, false) => format!("in {year}"),
+        };
+        if same {
+            format!("About the same as {than}")
+        } else {
+            format!(
+                "{} {} than {than}",
+                stats_duration(seconds.abs()),
+                if more { "more" } else { "less" }
+            )
+        }
+    }
+}
+
+pub fn stats_active_days(days: usize) -> String {
+    if croatian() {
+        format!("Nešto ste gledali {}", counted_days(days))
+    } else {
+        format!("{} with something watched", counted_days(days))
+    }
+}
+
+fn counted_days(days: usize) -> String {
+    counted(days, ("day", "days"), ("dan", "dana", "dana"))
+}
+
+/// `"You finished 17 episodes and 2 movies."`
+fn stats_finished(episodes: usize, movies: usize) -> String {
+    let films = |forms| counted(movies, ("movie", "movies"), forms);
+    // "Završili ste jednu epizodu": the accusative differs only for one.
+    let eps = || {
+        counted(
+            episodes,
+            ("episode", "episodes"),
+            ("epizodu", "epizode", "epizoda"),
+        )
+    };
+    let movies_text = || films(("film", "filma", "filmova"));
+    let hr = croatian();
+    let list = match (episodes, movies) {
+        (0, 0) => {
+            return if hr {
+                "Još niste ništa završili.".into()
+            } else {
+                "Nothing finished yet.".into()
+            };
+        }
+        (_, 0) => eps(),
+        (0, _) => movies_text(),
+        _ => format!(
+            "{} {} {}",
+            eps(),
+            if hr { "i" } else { "and" },
+            movies_text()
+        ),
+    };
+    if hr {
+        format!("Završili ste {list}.")
+    } else {
+        format!("You finished {list}.")
+    }
+}
+
+pub fn stats_summary(
+    episodes: usize,
+    movies: usize,
+    days: usize,
+    of_days: usize,
+    titles: usize,
+) -> String {
+    let finished = stats_finished(episodes, movies);
+    if croatian() {
+        format!(
+            "{finished} Gledali ste {days} od {}, ukupno {}.",
+            counted(of_days, ("day", "days"), ("dana", "dana", "dana")),
+            counted(
+                titles,
+                ("title", "titles"),
+                ("naslov", "naslova", "naslova")
+            )
+        )
+    } else {
+        format!(
+            "{finished} You watched on {days} of {}, {} in all.",
+            counted_days(of_days),
+            counted(titles, ("title", "titles"), ("", "", ""))
+        )
+    }
+}
+
+/// `"12 episodes · finished 14 Dec"`.
+pub fn stats_title_detail(movie: bool, episodes: usize, finished: Option<(u32, u32)>) -> String {
+    let kind = if movie {
+        tr("Movie").to_owned()
+    } else {
+        counted_episodes(episodes)
+    };
+    match finished {
+        Some((day, month)) if croatian() => {
+            format!("{kind} · završeno {}", stats_short_day(day, month))
+        }
+        Some((day, month)) => format!("{kind} · finished {}", stats_short_day(day, month)),
+        None => kind,
+    }
+}
+
+pub fn stats_genres_note(known: usize, titles: usize) -> String {
+    let mut note = if croatian() {
+        "Vrijeme naslova s tim žanrom. Naslov se može brojati u više njih.".to_owned()
+    } else {
+        "Time of titles with that genre. A title can count in several.".to_owned()
+    };
+    if known < titles {
+        note.push(' ');
+        note.push_str(&if croatian() {
+            format!("Žanrovi su poznati za {known} od {titles} naslova.")
+        } else {
+            format!("Known for {known} of {titles} titles.")
+        });
+    }
+    note
+}
+
+pub fn stats_starts(count: usize) -> String {
+    counted(
+        count,
+        ("start", "starts"),
+        ("početak", "početka", "početaka"),
+    )
+}
+
+pub fn stats_hour(hour: usize) -> String {
+    let next = (hour + 1) % 24;
+    if croatian() {
+        format!("Od {hour:02}:00 do {next:02}:00")
+    } else {
+        format!("From {hour:02}:00 to {next:02}:00")
+    }
+}
+
+/// A session's day and start, and whether it was unusual:
+/// `"21 Dec, 21:52 · rewatch"`.
+pub fn stats_session(
+    (day, month): (u32, u32),
+    minute_of_day: u32,
+    finished: bool,
+    rewatch: bool,
+) -> String {
+    let mut line = format!(
+        "{}, {:02}:{:02}",
+        stats_short_day(day, month),
+        minute_of_day / 60,
+        minute_of_day % 60
+    );
+    if rewatch {
+        line.push_str(if croatian() {
+            " · ponovno gledanje"
+        } else {
+            " · rewatch"
+        });
+    } else if !finished {
+        line.push_str(if croatian() {
+            " · nije završeno"
+        } else {
+            " · not finished"
+        });
+    }
+    line
+}
+
+/// How the figures come about; `utc_days` when older sessions are among them.
+pub fn stats_note(utc_days: bool) -> String {
+    let mut note = if croatian() {
+        "Broji se samo reprodukcija: bez pauza, učitavanja i preskakanja. Naslov je završen na 90 %."
+    } else {
+        "Time counts playback only: no pauses, buffering or skips. A title is finished at 90%."
+    }
+    .to_owned();
+    if utc_days {
+        note.push_str(if croatian() {
+            " Dani starijih zapisa računaju se po UTC-u."
+        } else {
+            " Older sessions count their days in UTC."
+        });
+    }
+    note
+}
+
+/// `"Dune, Andor and 2 more"`.
+pub fn stats_list(names: &[String], max: usize) -> String {
+    if names.len() <= max {
+        return names.join(", ");
+    }
+    let shown = names[..max].join(", ");
+    let more = names.len() - max;
+    if croatian() {
+        format!("{shown} i još {more}")
+    } else {
+        format!("{shown} and {more} more")
+    }
+}
+
+pub fn stats_days_in_a_row(days: usize) -> String {
+    if croatian() {
+        format!("{} zaredom", counted_days(days))
+    } else {
+        format!("{} in a row", counted_days(days))
+    }
+}
+
+pub fn stats_from_to(first: (u32, u32), last: (u32, u32)) -> String {
+    let (first, last) = (
+        stats_short_day(first.0, first.1),
+        stats_short_day(last.0, last.1),
+    );
+    if croatian() {
+        format!("Od {first} do {last}")
+    } else {
+        format!("{first} to {last}")
+    }
+}
+
+/// When one sitting was: `"On 4 Nov"`, `"4 in a row on 3 Nov"`.
+pub fn stats_sitting(sessions: usize, (day, month): (u32, u32)) -> String {
+    let day = stats_short_day(day, month);
+    match (sessions, croatian()) {
+        (0 | 1, false) => format!("On {day}"),
+        (0 | 1, true) => day,
+        (_, false) => format!("{sessions} in a row on {day}"),
+        (_, true) => format!("{sessions} zaredom, {day}"),
+    }
+}
+
+/// `"3 episodes, 1 movie"`.
+pub fn stats_counted_finishes(episodes: usize, movies: usize) -> String {
+    let movies_text = || counted(movies, ("movie", "movies"), ("film", "filma", "filmova"));
+    match (episodes, movies) {
+        (_, 0) => counted_episodes(episodes),
+        (0, _) => movies_text(),
+        _ => format!("{}, {}", counted_episodes(episodes), movies_text()),
+    }
+}
+
+pub fn stats_bookmarks(count: usize) -> String {
+    counted(
+        count,
+        ("bookmark", "bookmarks"),
+        ("oznaka", "oznake", "oznaka"),
+    )
+}
+
+/// `"In 2 titles, most in Dune"`.
+pub fn stats_bookmark_titles(titles: usize, most: Option<&String>) -> String {
+    let hr = croatian();
+    match most {
+        Some(title) if titles == 1 => {
+            if hr {
+                format!("Naslov: {title}")
+            } else {
+                format!("In {title}")
+            }
+        }
+        _ => {
+            let count = counted(
+                titles,
+                ("title", "titles"),
+                ("naslovu", "naslova", "naslova"),
+            );
+            let mut line = format!("{} {count}", if hr { "U" } else { "In" });
+            if let Some(title) = most {
+                line.push_str(if hr { ", najviše: " } else { ", most in " });
+                line.push_str(title);
+            }
+            line
+        }
+    }
+}
+
+pub fn stats_finish_date((day, month): (u32, u32), again: bool) -> String {
+    let day = stats_short_day(day, month);
+    match (again, croatian()) {
+        (false, _) => day,
+        (true, false) => format!("{day}, again"),
+        (true, true) => format!("{day}, ponovno"),
+    }
+}
+
+/// The row in Statistics that opens a year: `"2026 in review"`.
+pub fn review_link(year: i64) -> String {
+    if croatian() {
+        format!("Vaša {year}. godina")
+    } else {
+        format!("{year} in review")
+    }
+}
+
+/// The sentences under the year's time. `since` is the first recorded day of
+/// a year Nova did not record from the start.
+pub fn review_intro(year: i64, running: bool, summary: String, since: Option<String>) -> String {
+    let hr = croatian();
+    let mut intro = match (running, hr) {
+        (false, _) => summary,
+        (true, false) => format!("So far in {year}: {}", lower_first(&summary)),
+        (true, true) => format!("Dosad u {year}.: {}", lower_first(&summary)),
+    };
+    if let Some(day) = since {
+        intro.push_str(&if hr {
+            format!(" Prvi je zapis iz te godine {day}, pa je pokriven samo dio godine.")
+        } else {
+            format!(" The first record is from {day}, so this covers only part of the year.")
+        });
+    }
+    if running {
+        intro.push_str(if hr {
+            " Godina još traje, pa se ova stranica i dalje mijenja."
+        } else {
+            " The year is not over, so this page still changes."
+        });
+    }
+    intro
+}
+
+fn lower_first(text: &str) -> String {
+    let mut rest = text.chars();
+    match rest.next() {
+        // Abbreviations such as P2P keep their capitals.
+        Some(first)
+            if !text
+                .chars()
+                .nth(1)
+                .is_some_and(|c| c.is_ascii_digit() || c.is_uppercase()) =>
+        {
+            first.to_lowercase().chain(rest).collect()
+        }
+        _ => text.into(),
+    }
+}
+
+pub fn review_grid_label(year: i64) -> String {
+    if croatian() {
+        format!("Vrijeme gledanja za svaki dan {year}.")
+    } else {
+        format!("Time watched on each day of {year}")
+    }
+}
+
+pub fn review_finished(titles: usize) -> String {
+    if croatian() {
+        counted(
+            titles,
+            ("", ""),
+            (
+                "naslov koji ste pogledali do kraja",
+                "naslova koja ste pogledali do kraja",
+                "naslova koje ste pogledali do kraja",
+            ),
+        )
+    } else {
+        format!(
+            "{} you saw to the end",
+            counted(titles, ("title", "titles"), ("", "", ""))
+        )
+    }
+}
+
+#[cfg(test)]
+mod stats_tests {
+    use super::*;
+
+    #[test]
+    fn durations_round_once_and_drop_empty_parts() {
+        assert_eq!(stats_duration(0.0), "0 min");
+        assert_eq!(stats_duration(f64::NAN), "0 min");
+        assert_eq!(stats_duration(5.0), "1 min");
+        assert_eq!(stats_duration(45.0 * 60.0), "45 min");
+        // 59 min 40 s is an hour, never "60 min"; so is 11 h 59 min 40 s.
+        assert_eq!(stats_duration(3580.0), "1 h");
+        assert_eq!(stats_duration(12.0 * 3600.0 - 20.0), "12 h");
+        assert_eq!(stats_duration(11.0 * 3600.0 + 24.0 * 60.0), "11 h 24 min");
+        assert_eq!(stats_duration(99.5 * 3600.0), "99 h 30 min");
+        assert_eq!(stats_duration(100.0 * 3600.0 - 1.0), "100 h");
+        assert_eq!(stats_duration(158.4 * 3600.0), "158 h");
+    }
+
+    #[test]
+    fn sentences_agree_with_their_numbers_in_both_languages() {
+        with_thread_language(Language::English, || {
+            assert_eq!(
+                stats_summary(17, 1, 6, 7, 5),
+                "You finished 17 episodes and 1 movie. You watched on 6 of 7 days, 5 titles in all."
+            );
+            assert_eq!(
+                stats_summary(0, 0, 1, 1, 1),
+                "Nothing finished yet. You watched on 1 of 1 day, 1 title in all."
+            );
+            assert_eq!(
+                stats_comparison(7800.0, StatsEarlier::Month(11, true)),
+                "2 h 10 min more than the same days in November"
+            );
+            assert_eq!(
+                stats_comparison(-299.0, StatsEarlier::Week),
+                "About the same as the 7 days before"
+            );
+            assert_eq!(stats_long_day(5, 19, 12), "Saturday 19 December");
+            assert_eq!(stats_weekday(2), "Wed");
+            assert_eq!(
+                stats_title_detail(false, 1, Some((3, 1))),
+                "1 episode · finished 3 Jan"
+            );
+            assert!(stats_genres_note(3, 3).ends_with("several."));
+        });
+        with_thread_language(Language::Croatian, || {
+            assert_eq!(
+                stats_summary(21, 2, 2, 7, 4),
+                "Završili ste 21 epizodu i 2 filma. Gledali ste 2 od 7 dana, ukupno 4 naslova."
+            );
+            assert_eq!(
+                stats_comparison(-7800.0, StatsEarlier::Week),
+                "2 h 10 min manje nego u 7 dana prije"
+            );
+            assert_eq!(stats_long_day(5, 19, 12), "subota, 19. prosinca");
+            assert_eq!(stats_weekday(3), "čet");
+            assert_eq!(stats_starts(22), "22 početka");
+            assert_eq!(
+                stats_genres_note(3, 5),
+                "Vrijeme naslova s tim žanrom. Naslov se može brojati u više njih. Žanrovi su poznati za 3 od 5 naslova."
+            );
+        });
+    }
+
+    #[test]
+    fn storage_and_coming_next_sentences_agree_in_both_languages() {
+        const G: u64 = 1024 * 1024 * 1024;
+        with_thread_language(Language::English, || {
+            assert_eq!(smart_used(0), "0");
+            assert_eq!(smart_used(4 * G + G / 10), "4.1");
+            assert_eq!(smart_used_of(5 * G), "of 5 GiB");
+            assert_eq!(smart_overview(0, 1, 0, false), "1 show is on.");
+            assert_eq!(
+                smart_overview(G, 4, 1, false),
+                "1.0 GiB more is reserved for downloads that are not finished. 4 shows are on, 1 needs a source."
+            );
+            assert_eq!(
+                smart_next_line(Some("Slow Horses S4 E6"), 2),
+                "Next: Slow Horses S4 E6 · 2 shows need a source"
+            );
+            assert_eq!(
+                smart_rule_next(1, "S1 E3", "Starts when S1 E2 is done"),
+                "S1 E3: starts when S1 E2 is done"
+            );
+            assert_eq!(downloads_on_device(1), "in 1 download on this device");
+            assert_eq!(
+                downloads_delete_watched_question(4),
+                "Delete 4 watched downloads?"
+            );
+        });
+        with_thread_language(Language::Croatian, || {
+            assert_eq!(
+                smart_overview(0, 3, 2, false),
+                "3 serije su uključene, 2 trebaju izvor."
+            );
+            assert_eq!(smart_next_line(None, 5), "5 serija treba izvor");
+            assert_eq!(
+                downloads_delete_watched_question(3),
+                "Izbrisati 3 pogledana preuzimanja?"
+            );
+            assert_eq!(
+                smart_rule_status(2, 1, 1),
+                "Čuvaj sljedećih 2 · 1 spremna, 1 u preuzimanju"
+            );
+        });
     }
 }

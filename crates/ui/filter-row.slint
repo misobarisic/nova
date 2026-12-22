@@ -1,0 +1,90 @@
+import { ControlInput, InterfaceStyle, SettingsBridge, SettingsStyle } from "@NovaUiShared";
+import { CategoryRow } from "@NovaUiBase/category-row.slint";
+import { LibraryFilterChip } from "filter-chip.slint";
+
+// Which part of a list a page shows: the kit's category row in the look set
+// under Appearance → Category rows. A TV keeps Nova's large chips.
+export component FilterRow inherits Rectangle {
+    in property <[string]> labels;
+    // Empty hides the counts.
+    in property <[int]> counts;
+    in property <int> selected;
+    // A page that routes its own keys marks the row with `focused` and, for a
+    // remote that moves before it picks, the chip with `cursor`. Otherwise
+    // `keyboard-focusable` makes the row one focus stop: left and right pick.
+    in property <bool> focused;
+    in property <bool> enabled: true;
+    in property <int> cursor: root.selected;
+    in property <bool> keyboard-focusable;
+    // Off while the row is pinned: it is in view and must not move the page.
+    in property <bool> reveals: true;
+    out property <bool> has-focus: key.has-focus;
+    callback picked(int);
+
+    public function step(by: int) {
+        let i = Math.clamp(root.selected + by, 0, root.labels.length - 1);
+        if i != root.selected { root.picked(i); }
+    }
+    private property <bool> marked: root.focused || (key.has-focus && SettingsStyle.keyboard-mode);
+    property <bool> revealed: key.has-focus && SettingsStyle.keyboard-mode;
+    changed revealed => {
+        if self.revealed && root.reveals { SettingsStyle.reveal_control(root.absolute-position.y, root.height, false); }
+    }
+
+    min-width: 0px;
+    vertical-stretch: 0;
+    height: InterfaceStyle.tv ? 56px : 44px;
+    forward-focus: key;
+
+    key := FocusScope {
+        enabled: root.keyboard-focusable && root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.step(e.text == Key.LeftArrow ? -1 : 1);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    if !InterfaceStyle.tv: CategoryRow {
+        width: 100%; height: 44px;
+        track: SettingsBridge.library_category_style_index == 1;
+        labels: root.labels;
+        counts: root.counts;
+        selected: root.selected;
+        focused: root.marked;
+        picked(i) => {
+            if root.keyboard-focusable { SettingsStyle.keyboard-mode = false; key.focus(); }
+            if root.enabled { root.picked(i); }
+        }
+    }
+    if InterfaceStyle.tv: chip_rail := Flickable {
+        width: 100%; height: 100%;
+        content-width: chips.preferred-width; content-height: self.height;
+        property <length> shown-left;
+        property <length> shown-width;
+        function reveal(left: length, w: length) {
+            self.shown-left = left; self.shown-width = w;
+            let least = Math.min(0px, self.width - self.content-width);
+            self.content-x = left < -self.content-x ? -left
+                : left + w > self.width - self.content-x ? Math.max(least, self.width - left - w) : self.content-x;
+        }
+        changed width => { self.reveal(self.shown-left, self.shown-width); }
+        changed content-width => { self.reveal(self.shown-left, self.shown-width); }
+        chips := HorizontalLayout {
+            x: 0px; y: 0px; width: self.preferred-width;
+            spacing: 8px; alignment: start;
+            for label[i] in root.labels: LibraryFilterChip {
+                label: i < root.counts.length ? label + " " + root.counts[i] : label;
+                selected: root.selected == i;
+                focused: root.marked && root.cursor == i;
+                changed focused => { if self.focused { chip_rail.reveal(self.x, self.width); } }
+                tonal: true;
+                touch_feedback: ControlInput.touch-feedback;
+                picked => { if root.enabled { root.picked(i); } }
+                reveal(left, w) => { chip_rail.reveal(left, w); }
+            }
+        }
+    }
+}

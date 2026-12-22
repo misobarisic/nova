@@ -772,7 +772,6 @@ fn populate_downloads(app: &nova::AppWindow) {
         ]))
         .into(),
     );
-    app.set_downloads_page_summary(s("12 downloads · 3 series · 18.4 GB"));
     app.set_downloads_page_counts(Rc::new(VecModel::from(vec![12, 5, 2, 5])).into());
 }
 

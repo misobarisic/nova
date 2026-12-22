@@ -15,6 +15,13 @@ execution is disabled by default on each device. The device profile list can
 explicitly enable additional profiles without selecting their UI sessions.
 Import restores intent and atomically disables execution for affected profiles.
 
+The page shows the allowance (used, reserved, how many shows are on and how many
+need a source) above three views. **Coming next** lists what is downloading, what
+is next in line with the reason it waits, the episode that follows once one is
+watched, and the next dated release of a show that is caught up. **Shows** holds
+the rules; a show opens to its options. **This device** holds the switch, the
+space, charging and the profiles. Nova never states when a download will finish.
+
 A new rule keeps three released, unwatched regular episodes, with an unfinished
 resume target first and then the established season/episode order. The count is
 adjustable from one to ten. Specials are optional; unknown and future release
@@ -53,7 +60,7 @@ routed interface to have allowed NetworkManager link/metering information;
 Windows uses the OS connection-cost API through PowerShell. Missing cost information blocks
 unattended work. Network, charging and device-policy pauses resume when their
 conditions recover; user pauses remain paused. Budget, free-space and changed-source
-pauses require **Retry / Restore offline** after adjusting storage, the allowance
+pauses require **Retry** after adjusting storage, the allowance
 or the selected source. Until then a refused slot looks its source up again only
 every 15 minutes, or at once when the allowance, rule, source or addon settings
 change. Source/settings revisions and profile retirement are
@@ -68,7 +75,7 @@ artifact. Per-rule watched retention keeps the policy's completed files.
 Removing a rule offers keeping completed files (the default, promoting them to
 manual keep) or removing unneeded files. Unfinished automatic work loses that
 rule reference and stops if no other owner needs it. A manual download removal suppresses the same
-policy/episode until its frontier changes or Restore offline is chosen.
+policy/episode until its frontier changes or Retry is chosen.
 
 Desktop execution lasts while Nova runs. Android's persisted, constrained
 `NovaOfflineJobService` performs bounded metadata refresh, planning and transfers

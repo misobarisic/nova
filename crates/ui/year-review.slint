@@ -1,0 +1,380 @@
+import { YearReviewBridge, JournalBridge, Theme, InterfaceStyle, SettingsStyle, Anim } from "@NovaUiShared";
+import { PageHeader } from "page-header.slint";
+import { ScrollView } from "scrollview.slint";
+import { FilterRow } from "filter-row.slint";
+import { ChartRows, HeroTime, KindsBar, StatsText, StatsNote, StatsHeading } from "stats-parts.slint";
+import { TextAction } from "@NovaUiBase/media-list.slint";
+import { BarChart } from "@NovaUiBase/bar-chart.slint";
+import { DayGrid } from "@NovaUiBase/day-grid.slint";
+import { RankRow } from "@NovaUiBase/rank-row.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
+
+// A poster that keeps its place while the picture is not there yet.
+component Cover inherits Rectangle {
+    in property <image> source;
+    border-radius: Cinema.r-xs; clip: true;
+    background: Theme.current.home_artwork_placeholder;
+    accessible-role: none;
+    if root.source.width > 0: Image { width: 100%; height: 100%; source: root.source; image-fit: cover; accessible-role: none; }
+}
+
+component MonthRow inherits Rectangle {
+    in property <string> label;
+    in property <string> title;
+    in property <string> value;
+    in property <float> fraction;
+    in property <image> poster;
+    accessible-role: text;
+    accessible-label: root.label + ", " + root.title + (root.value != "" ? ", " + root.value : "");
+    height: InterfaceStyle.tv ? 72px : 54px;
+    min-width: 0px;
+    if root.y > 0: Rectangle { x: 0px; y: 0px; width: 100%; height: 1px; background: Cinema.line; }
+    HorizontalLayout {
+        spacing: 12px;
+        Text { width: InterfaceStyle.tv ? 56px : 34px; text: root.label; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 14px; vertical-alignment: center; accessible-role: none; }
+        Rectangle {
+            width: InterfaceStyle.tv ? 40px : 28px;
+            if root.value != "": Cover { y: (parent.height - self.height) / 2; width: 100%; height: self.width * 1.5; source: root.poster; }
+        }
+        middle := Rectangle {
+            horizontal-stretch: 1; min-width: 0px;
+            VerticalLayout {
+                alignment: center; spacing: 7px;
+                Text { text: root.title; color: root.value != "" ? Theme.current.text_primary : Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 14px; overflow: elide; min-width: 0px; accessible-role: none; }
+                if root.value != "": Rectangle {
+                    height: 6px;
+                    Rectangle {
+                        x: 0px; height: 100%; width: Math.max(3px, middle.width * Math.clamp(root.fraction, 0, 1));
+                        border-top-right-radius: 4px; border-bottom-right-radius: 4px;
+                        background: Theme.current.accent;
+                    }
+                }
+            }
+        }
+        Text { text: root.value; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 18px : 14px; vertical-alignment: center; accessible-role: none; }
+    }
+}
+
+component Moment inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> detail;
+    min-width: 0px;
+    min-height: fact.preferred-height;
+    accessible-role: text;
+    accessible-label: root.label + ", " + root.value;
+    accessible-description: root.detail;
+    if root.y > 0: Rectangle { x: 0px; y: 0px; width: 100%; height: 1px; background: Cinema.line; }
+    fact := VerticalLayout {
+        padding-top: 13px; padding-bottom: 13px; spacing: 2px;
+        Text { text: root.label; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; accessible-role: none; }
+        Text { text: root.value; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 16px; wrap: word-wrap; min-width: 0px; accessible-role: none; }
+        if root.detail != "": Text { text: root.detail; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; accessible-role: none; }
+    }
+}
+
+// One year on one page. It only shows; the years, the days and the hours are
+// the controls. Parts nothing is known about are left out.
+//
+// Keys as in Stats: up and down go from one control to the next and scroll in
+// between, left and right act. In the grid of days all four arrows move the
+// day, and past its first or last month they leave it.
+export component YearReviewPage inherits Rectangle {
+    in property <bool> active: true;
+    in property <bool> narrow: root.width < 700px;
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> safe-left;
+    in property <length> safe-right;
+    callback back();
+    public function focus_shell() { if root.active { focus.focus(); } }
+    background: Theme.current.artwork_canvas;
+    clip: true;
+    changed active => { if root.active { focus.focus(); } }
+
+    // Comes in over Stats.
+    private property <bool> motion: Anim.enabled && Anim.transitions;
+    private property <float> shown: 0;
+    animate shown { duration: Anim.transition_fade; easing: ease-out; }
+    opacity: root.shown;
+    init => { if root.motion { arrive.start(); } else { root.shown = 1; } }
+    arrive := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.shown = 1; } }
+
+    private property <length> gutter: root.narrow ? 16px : 24px;
+    private property <length> content-width: Math.max(0px, root.width - root.safe-left - root.safe-right - 2 * root.gutter);
+    private property <bool> wide: root.content-width >= 780px;
+    private property <length> half: root.wide ? (root.content-width - 40px) / 2 : root.content-width;
+    private property <int> per-row: root.content-width >= 1000px ? 10 : root.wide ? 8 : root.content-width >= 560px ? 6 : root.content-width < 300px ? 3 : 4;
+    private property <length> wall-gap: root.wide ? 14px : 10px;
+    private property <length> cover-width: (root.content-width - (root.per-row - 1) * root.wall-gap) / root.per-row;
+    private property <bool> whole-wall;
+    private property <int> few: 2 * root.per-row;
+
+    // 0 years, 1 days, 2 all finished titles, 3 hours.
+    private property <int> stop: 0;
+    private property <bool> keys: SettingsStyle.keyboard-mode && root.active;
+    pure function has-stop(id: int) -> bool {
+        return id == 0 || id == 1
+            || (id == 2 && YearReviewBridge.finished.length > root.few)
+            || (id == 3 && YearReviewBridge.starts.length > 0);
+    }
+    pure function next-stop(from: int, d: int) -> int {
+        let a = from + d; let b = a + d; let c = b + d;
+        return a < 0 || a > 3 ? -1 : root.has-stop(a) ? a
+            : b < 0 || b > 3 ? -1 : root.has-stop(b) ? b
+            : c < 0 || c > 3 ? -1 : root.has-stop(c) ? c : -1;
+    }
+    pure function stop-top(id: int) -> length {
+        return (id == 0 ? years.absolute-position.y : id == 1 ? grid.absolute-position.y : id == 2 ? finished.absolute-position.y : hours.absolute-position.y) - scroll.absolute-position.y;
+    }
+    pure function stop-height(id: int) -> length {
+        return id == 0 ? years.height : id == 1 ? grid.height : id == 2 ? finished.height : hours.height;
+    }
+    function scroll-by(by: length) {
+        scroll.content-y = Math.max(Math.min(0px, scroll.visible-height - scroll.content-height), Math.min(0px, scroll.content-y - by));
+    }
+    function move(d: int) {
+        let next = root.next-stop(root.stop, d);
+        let step = scroll.visible-height * 0.6;
+        // What lies between two controls is read on the way: a control that is
+        // still further off than one step is scrolled towards first.
+        if next < 0 { root.scroll-by(d * step); }
+        else if d > 0 && root.stop-top(next) > scroll.visible-height + step { root.scroll-by(step); }
+        else if d < 0 && root.stop-top(next) + root.stop-height(next) < -step { root.scroll-by(-step); }
+        else {
+            root.stop = next;
+            if next == 0 { scroll.content-y = 0px; }
+            else if root.stop-top(next) < 12px { root.scroll-by(root.stop-top(next) - 12px); }
+            else if root.stop-top(next) + root.stop-height(next) > scroll.visible-height - 12px {
+                root.scroll-by(Math.min(root.stop-top(next) - 12px, root.stop-top(next) + root.stop-height(next) - scroll.visible-height + 12px));
+            }
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.active;
+        width: 100%; height: 100%;
+        init => { if root.active { self.focus(); } }
+        key-pressed(e) => {
+            if e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape {
+                if !e.repeat { root.back(); }
+                return accept;
+            }
+            let down = e.text == Key.DownArrow ? 1 : e.text == Key.UpArrow ? -1 : 0;
+            let right = e.text == Key.RightArrow ? 1 : e.text == Key.LeftArrow ? -1 : 0;
+            if down != 0 {
+                if SettingsStyle.keyboard-mode || InterfaceStyle.tv {
+                    if root.stop == 1 {
+                        let before = YearReviewBridge.day;
+                        days.move(0, down);
+                        if YearReviewBridge.day == before { root.move(down); }
+                    } else { root.move(down); }
+                }
+                SettingsStyle.keyboard-mode = true;
+                return accept;
+            }
+            if right != 0 {
+                SettingsStyle.keyboard-mode = true;
+                if root.stop == 0 { years.step(right); }
+                else if root.stop == 1 { days.move(right, 0); }
+                else if root.stop == 3 { YearReviewBridge.start = Math.clamp(YearReviewBridge.start + right, 0, YearReviewBridge.starts.length - 1); }
+                return accept;
+            }
+            if e.text == Key.Return || e.text == " " {
+                SettingsStyle.keyboard-mode = true;
+                if !e.repeat && root.stop == 2 { root.whole-wall = !root.whole-wall; }
+                return accept;
+            }
+            if e.text == Key.PageUp || e.text == Key.PageDown {
+                root.scroll-by((e.text == Key.PageDown ? 0.8 : -0.8) * scroll.visible-height);
+                return accept;
+            }
+            if e.text == Key.Home || e.text == Key.End {
+                scroll.content-y = e.text == Key.Home ? 0px : Math.min(0px, scroll.visible-height - scroll.content-height);
+                return accept;
+            }
+            return reject;
+        }
+        scroll := ScrollView {
+            x: root.safe-left; y: root.safe-top;
+            width: Math.max(0px, root.width - root.safe-left - root.safe-right);
+            height: Math.max(0px, root.height - root.safe-top);
+            content-width: self.visible-width;
+            enabled: root.active;
+            VerticalLayout {
+                width: scroll.visible-width;
+                padding-left: root.gutter; padding-right: root.gutter; padding-top: 18px;
+                padding-bottom: 28px + root.safe-bottom;
+                spacing: 0px; alignment: start;
+                PageHeader {
+                    title: @tr("Year in review");
+                    narrow: root.narrow; show-back: true;
+                    back => { root.back(); }
+                }
+                Rectangle { height: 14px; }
+                years := FilterRow {
+                    labels: YearReviewBridge.years;
+                    selected: YearReviewBridge.selected;
+                    focused: root.keys && root.stop == 0;
+                    picked(i) => { root.stop = 0; root.whole-wall = false; YearReviewBridge.select_year(i); }
+                }
+                Rectangle { height: 22px; }
+                HeroTime { hours: YearReviewBridge.hero_hours; minutes: YearReviewBridge.hero_minutes; wide: !root.narrow; }
+                Rectangle { height: 10px; }
+                HorizontalLayout {
+                    alignment: start;
+                    StatsText { width: Math.min(root.content-width, InterfaceStyle.tv ? 1100px : 620px); text: YearReviewBridge.intro; }
+                }
+                grid := VerticalLayout {
+                    StatsHeading { title: @tr("Every day"); }
+                    Rectangle { height: 14px; }
+                    days := DayGrid {
+                        property <length> pitch: self.cell + self.gap;
+                        label: YearReviewBridge.grid_label;
+                        source: YearReviewBridge.grid;
+                        row-labels: YearReviewBridge.months_short;
+                        open: YearReviewBridge.days_open;
+                        selected: YearReviewBridge.day;
+                        levels: [
+                            { color: YearReviewBridge.heat[0], label: @tr("nothing") },
+                            { color: YearReviewBridge.heat[1], label: @tr("under 1 h") },
+                            { color: YearReviewBridge.heat[2], label: @tr("1–2 h") },
+                            { color: YearReviewBridge.heat[3], label: @tr("2–4 h") },
+                            { color: YearReviewBridge.heat[4], label: @tr("over 4 h") },
+                        ];
+                        title: YearReviewBridge.day_title; detail: YearReviewBridge.day_detail; value: YearReviewBridge.day_value;
+                        keyboard-focusable: false;
+                        focused: root.keys && root.stop == 1;
+                        picked(i) => { YearReviewBridge.select_day(i); }
+                        init => { YearReviewBridge.resized(self.cell, self.gap); }
+                        changed pitch => { YearReviewBridge.resized(self.cell, self.gap); }
+                    }
+                }
+                StatsHeading { title: @tr("What you watched most"); }
+                most := Rectangle {
+                    height: root.wide ? Math.max(first.height, others.height) : first.height + others.height;
+                    first := VerticalLayout {
+                        x: 0px; y: 0px; width: root.half; height: self.preferred-height;
+                        padding-top: 12px; alignment: start; spacing: 12px;
+                        if YearReviewBridge.banner_key != "": Rectangle {
+                            height: root.half / 2; border-radius: Cinema.r-md; clip: true;
+                            background: Theme.current.home_artwork_placeholder;
+                            if YearReviewBridge.banner.width > 0: Image { width: 100%; height: 100%; source: YearReviewBridge.banner; image-fit: cover; accessible-role: none; }
+                        }
+                        HorizontalLayout {
+                            spacing: 14px;
+                            if YearReviewBridge.banner_key == "": Cover {
+                                width: InterfaceStyle.tv ? 120px : 84px; height: self.width * 1.5;
+                                source: YearReviewBridge.favourite.poster;
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text { text: YearReviewBridge.favourite.title; horizontal-stretch: 1; min-width: 0px; wrap: word-wrap; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 28px : 22px; font-weight: 700; }
+                                    Text { text: YearReviewBridge.favourite.value; vertical-alignment: center; color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 22px : 17px; font-weight: 700; }
+                                }
+                                StatsText { text: YearReviewBridge.favourite.detail; }
+                            }
+                        }
+                    }
+                    others := VerticalLayout {
+                        x: root.wide ? root.half + 40px : 0px; y: root.wide ? 0px : first.height;
+                        width: root.half; height: self.preferred-height; padding-top: 4px; alignment: start;
+                        for title in YearReviewBridge.titles: RankRow {
+                            with-poster: true;
+                            poster: title.poster; name: title.title; value: title.value; detail: title.detail; fraction: title.fraction;
+                        }
+                    }
+                }
+                StatsHeading { title: @tr("Month by month"); detail: @tr("Time, and what you watched most"); }
+                Rectangle { height: 6px; }
+                VerticalLayout {
+                    for month in YearReviewBridge.months: MonthRow {
+                        label: month.label; title: month.title; value: month.value; fraction: month.fraction; poster: month.poster;
+                    }
+                }
+                finished := VerticalLayout {
+                    if YearReviewBridge.finished.length > 0: VerticalLayout {
+                        StatsHeading { title: @tr("Finished"); detail: YearReviewBridge.finished_note; }
+                        Rectangle { height: 14px; }
+                        FlexboxLayout {
+                            flex-wrap: wrap;
+                            spacing-horizontal: root.wall-gap; spacing-vertical: root.wide ? 18px : 16px;
+                            for i in root.whole-wall ? YearReviewBridge.finished.length : Math.min(root.few, YearReviewBridge.finished.length): VerticalLayout {
+                                property <{title: string, detail: string, poster: image, poster_key: string}> entry: YearReviewBridge.finished[i];
+                                // A hair less, so rounding never breaks the row early.
+                                width: root.cover-width - 0.1px;
+                                alignment: start; spacing: 2px;
+                                Cover { height: root.cover-width * 1.5; border-radius: 8px; source: entry.poster; }
+                                Rectangle { height: 4px; }
+                                Text { text: entry.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 18px : 13px; wrap: word-wrap; min-width: 0px; }
+                                Text { text: entry.detail; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 16px : 12px; wrap: word-wrap; min-width: 0px; }
+                            }
+                        }
+                        if YearReviewBridge.finished.length > root.few: HorizontalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: more.width - 8px;
+                                height: more.height;
+                                more := TextAction {
+                                    x: -8px;
+                                    label: root.whole-wall ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % YearReviewBridge.finished.length - root.few);
+                                    focused: root.keys && root.stop == 2;
+                                    clicked => { root.whole-wall = !root.whole-wall; }
+                                }
+                            }
+                        }
+                    }
+                }
+                StatsHeading { title: @tr("Moments"); }
+                Rectangle { height: 6px; }
+                VerticalLayout {
+                    for moment in YearReviewBridge.moments: Moment { label: moment.label; value: moment.value; detail: moment.detail; }
+                }
+                ends := Rectangle {
+                    height: root.wide ? Math.max(kinds.height, hours.height) : kinds.height + hours.height;
+                    kinds := VerticalLayout {
+                        x: 0px; y: 0px; width: root.half; height: self.preferred-height; alignment: start;
+                        StatsHeading { title: @tr("Series and movies"); }
+                        Rectangle { height: 14px; }
+                        KindsBar { kinds: YearReviewBridge.kinds; }
+                        if YearReviewBridge.genres.length > 0: VerticalLayout {
+                            StatsHeading { title: @tr("Genres"); detail: YearReviewBridge.genres_note; }
+                            Rectangle { height: 10px; }
+                            for genre in YearReviewBridge.genres: RankRow {
+                                compact: true; name-width: InterfaceStyle.tv ? 160px : 104px;
+                                name: genre.title; value: genre.value; fraction: genre.fraction;
+                            }
+                        }
+                    }
+                    hours := VerticalLayout {
+                        x: root.wide ? root.half + 40px : 0px; y: root.wide ? 0px : kinds.height;
+                        width: root.half; height: self.preferred-height; alignment: start;
+                        if YearReviewBridge.starts.length > 0: VerticalLayout {
+                            StatsHeading { title: @tr("When you press play"); detail: @tr("Sessions by the hour they started"); }
+                            Rectangle { height: 13px; }
+                            BarChart {
+                                label: @tr("Sessions by the hour they started");
+                                plot-height: 96px;
+                                bars: ChartRows.bars(YearReviewBridge.starts); selected: YearReviewBridge.start;
+                                axis-top: YearReviewBridge.starts_top; axis-half: YearReviewBridge.starts_half;
+                                keyboard-focusable: false;
+                                focused: root.keys && root.stop == 3;
+                                picked(i) => { YearReviewBridge.start = i; }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 28px; }
+                StatsNote { text: YearReviewBridge.note; }
+            }
+        }
+    }
+    forward-focus: focus;
+    if !root.active: TouchArea {
+        width: 100%; height: 100%;
+        clicked => { }
+        scroll-event(e) => { accept }
+    }
+}

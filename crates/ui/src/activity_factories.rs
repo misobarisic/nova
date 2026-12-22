@@ -1,5 +1,5 @@
-use nova_ui_shared::{BookmarksBridge, JournalBridge, QueueBridge};
-use slint::ComponentHandle;
+use nova_ui_shared::{BookmarksBridge, JournalBar, JournalBridge, QueueBridge};
+use slint::{ComponentHandle, MapModel, ModelRc};
 
 // More's own pages. Backend callbacks are wired in src/app; only page
 // construction and the calls More makes into a mounted page live here.
@@ -9,6 +9,8 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
             app,
             nova_ui_activity::JournalModule,
             |app, page| {
+                page.global::<nova_ui_activity::ChartRows>()
+                    .on_bars(|bars| ModelRc::new(MapModel::new(bars, chart_bar)));
                 let weak = page.as_weak();
                 app.global::<JournalBridge>().on_focus_shell(move || {
                     if let Some(page) = weak.upgrade() {
@@ -50,4 +52,14 @@ pub(crate) fn install(app: &crate::generated::AppWindow) {
                 });
             }
         ));
+}
+
+fn chart_bar(bar: JournalBar) -> nova_ui_activity::ChartBar {
+    nova_ui_activity::ChartBar {
+        label: bar.label,
+        tick: bar.tick,
+        fraction: bar.fraction,
+        value: bar.value,
+        detail: bar.detail,
+    }
 }

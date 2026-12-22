@@ -1,0 +1,26 @@
+// What the downloads take on this device, and "Delete watched".
+export global DownloadsStorageBridge {
+    // Something is stored; without it the page leaves the part out.
+    in-out property <bool> any;
+    in-out property <string> size;
+    in-out property <string> unit;
+    in-out property <string> detail;
+    in-out property <string> kept;
+    in-out property <string> smart;
+    in-out property <string> unfinished;
+    in-out property <string> free;
+    // Shares of used plus free space, or of the used space alone when the
+    // disk does not tell what is free.
+    in-out property <bool> has_free;
+    in-out property <float> kept_share;
+    in-out property <float> smart_share;
+    in-out property <float> unfinished_share;
+    in-out property <float> free_share;
+    // Empty while no watched download is in view.
+    in-out property <string> watched_note;
+    // Fills the question, or leaves it empty when nothing can be deleted.
+    callback ask_delete_watched();
+    in-out property <string> question;
+    in-out property <string> question_detail;
+    callback delete_watched();
+}

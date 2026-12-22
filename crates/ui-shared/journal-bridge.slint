@@ -1,49 +1,158 @@
 import { PageSlot } from "page-slot.slint";
+import { Theme } from "../ui/theme.slint";
 
-// Profile-local viewing facts. No stream URLs or inherited progress are recorded.
-export struct JournalSessionRow {
-    id: string,
-    title: string,
-    episode: string,
-    date: string,
-    watched: string,
-    completed: bool,
-    rewatch: bool,
-}
-export struct JournalTitleRow {
-    title: string,
-    is_movie: bool,
-    first_date: string,
-    finished_date: string,
-    watched: string,
-    sessions: int,
-    rewatches: int,
-}
-export struct JournalMonthRow {
+// One bar of a chart: the kit's ChartBar, which this file cannot import (the
+// kit's chart builds on the shared globals). The page turns one into the other.
+export struct JournalBar {
     label: string,
+    tick: string,
     fraction: float,
+    value: string,
+    detail: string,
+}
+// Series against movies.
+export struct JournalKinds {
+    series_share: float,
+    series: string,
+    movies: string,
+}
+
+// One entry of a ranked list. `poster_key` names the picture that belongs to
+// it, so a late image finds its row.
+export struct JournalRank {
+    title: string,
+    value: string,
+    detail: string,
+    fraction: float,
+    poster: image,
+    poster_key: string,
+}
+export struct JournalSessionRow {
+    title: string,
+    detail: string,
     watched: string,
 }
+
+// Statistics of the current profile. Texts and figures are finished by the
+// backend; no stream addresses are recorded or shown.
 export global JournalBridge {
     // The page is built by crates/ui-activity and hosted by More.
     in-out property <component-factory> factory;
     in-out property <PageSlot> slot;
     callback focus_shell();
     in-out property <bool> open;
-    // Zero selects all time. Positive years select the yearly recap.
-    in-out property <int> year;
-    in-out property <int> current_year;
-    in-out property <int> oldest_year;
-    in-out property <string> watched;
-    in-out property <int> session_count;
-    in-out property <int> title_count;
-    in-out property <int> completion_count;
-    in-out property <int> rewatch_count;
-    in-out property <int> active_days;
+    // Nothing has ever been recorded.
+    in-out property <bool> blank;
     in-out property <string> error;
+
+    // 0 week, 1 month, 2 year, 3 everything.
+    in-out property <int> period;
+    in-out property <string> period_label;
+    in-out property <bool> can_go_back;
+    in-out property <bool> can_go_forward;
+    // Nothing was watched in this period.
+    in-out property <bool> empty;
+    in-out property <string> hero_hours;
+    in-out property <string> hero_minutes;
+    // Against the period before, or the days watched while there is nothing
+    // fair to compare with.
+    in-out property <string> comparison;
+    in-out property <string> summary;
+    in-out property <[JournalBar]> bars;
+    in-out property <int> bar;
+    in-out property <string> axis_top;
+    in-out property <string> axis_half;
+    in-out property <[JournalRank]> titles;
+    in-out property <JournalKinds> kinds;
+    in-out property <[JournalRank]> genres;
+    in-out property <string> genres_note;
+    // Sessions by the hour they started; empty for a week.
+    in-out property <[JournalBar]> starts;
+    in-out property <int> start;
+    in-out property <string> starts_top;
+    in-out property <string> starts_half;
     in-out property <[JournalSessionRow]> sessions;
-    in-out property <[JournalTitleRow]> titles;
-    in-out property <[JournalMonthRow]> months;
+    in-out property <string> note;
+
+    callback opened();
+    callback select_period(int);
+    // -1 for the period before, 1 for the next one.
+    callback step_period(int);
+}
+
+// Year in review, opened from Statistics.
+export struct ReviewMonth {
+    label: string,
+    title: string,
+    value: string,
+    fraction: float,
+    poster: image,
+    poster_key: string,
+}
+export struct ReviewFinish {
+    title: string,
+    detail: string,
+    poster: image,
+    poster_key: string,
+}
+export struct ReviewMoment {
+    label: string,
+    value: string,
+    detail: string,
+}
+export global YearReviewBridge {
+    in-out property <bool> open;
+    // Every year with records, the latest first.
+    in-out property <[string]> years;
+    in-out property <int> selected;
+    // The row in Statistics that opens the page.
+    in-out property <string> link_title;
+    in-out property <string> link_detail;
+
+    in-out property <string> hero_hours;
+    in-out property <string> hero_minutes;
+    in-out property <string> intro;
+    // Every day of the year: the page says how large its cells are and the
+    // backend draws them. A cell counts along rows of 31 days.
+    in-out property <image> grid;
+    in-out property <string> grid_label;
+    in-out property <[string]> months_short;
+    in-out property <[bool]> days_open;
+    in-out property <int> day;
+    in-out property <string> day_title;
+    in-out property <string> day_detail;
+    in-out property <string> day_value;
+    // The colours of a day: outside the record, then by the time watched.
+    out property <color> no_day: Theme.current.card.with-alpha(0.55);
+    out property <[color]> heat: [
+        Theme.current.settings_control,
+        Theme.current.accent.mix(Theme.current.canvas, 0.5),
+        Theme.current.accent.mix(Theme.current.canvas, 0.8),
+        Theme.current.accent.mix(Theme.current.accent_soft, 0.67),
+        Theme.current.accent_soft.mix(#ffffff, 0.7),
+    ];
+
+    in-out property <JournalRank> favourite;
+    // A wide picture of it; empty when none is saved.
+    in-out property <image> banner;
+    in-out property <string> banner_key;
+    in-out property <[JournalRank]> titles;
+    in-out property <[ReviewMonth]> months;
+    in-out property <string> finished_note;
+    in-out property <[ReviewFinish]> finished;
+    in-out property <[ReviewMoment]> moments;
+    in-out property <JournalKinds> kinds;
+    in-out property <[JournalRank]> genres;
+    in-out property <string> genres_note;
+    in-out property <[JournalBar]> starts;
+    in-out property <int> start;
+    in-out property <string> starts_top;
+    in-out property <string> starts_half;
+    in-out property <string> note;
+
     callback opened();
     callback select_year(int);
+    callback select_day(int);
+    // The size of a cell and of the gap between two, before scaling.
+    callback resized(length, length);
 }

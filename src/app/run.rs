@@ -352,6 +352,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     backup::install(&app);
     logs::install(&app);
     bridge.setup_viewing_journal();
+    bridge.setup_downloads_storage();
     bridge.setup_last_time();
     bridge.setup_watch_queue();
     bridge.setup_smart_offline();

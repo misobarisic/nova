@@ -178,7 +178,10 @@ fn stage(app: slint::Weak<nova::AppWindow>, step: usize, failures: Rc<RefCell<Ve
                         e.accessible_role() == Some(AccessibleRole::Button)
                             // Natural-width filter chips are clipped by their
                             // horizontal rail; partial neighbours are expected.
-                            && e.type_name().as_deref() != Some("LibraryFilterChip")
+                            && !matches!(
+                                e.type_name().as_deref(),
+                                Some("LibraryFilterChip" | "CategoryTab")
+                            )
                     })
                     .find_all()
                 {
@@ -329,7 +332,6 @@ fn calendar_and_downloads_destinations_fit_desktop_and_phone() {
         app.set_show_downloads(false);
         app.set_show_home(true);
     });
-    app.set_downloads_page_summary("2 series · 5 episodes".into());
     app.set_downloads_page_counts(Rc::new(slint::VecModel::from(vec![5, 2, 1, 2])).into());
     app.set_downloads_page_groups(
         Rc::new(slint::VecModel::from(

@@ -1741,9 +1741,6 @@ msgstr "Nastavite"
 msgid "Search installed addons…"
 msgstr "Pretraži instalirane dodatke…"
 
-msgid "Searchable catalogs"
-msgstr "Pretraživi katalozi"
-
 msgid "Metadata"
 msgstr "Metapodaci"
 
@@ -5054,9 +5051,6 @@ msgstr "Prekoračenje ograničenja"
 msgid "Profiles enabled on this device"
 msgstr "Profili uključeni na ovom uređaju"
 
-msgid "Enabled on this device"
-msgstr "Uključeno na ovom uređaju"
-
 msgid "Disabled on this device"
 msgstr "Isključeno na ovom uređaju"
 
@@ -6088,9 +6082,6 @@ msgstr "Slike epizoda u Kalendaru"
 msgid "Images of released episodes. Upcoming and spoiler-protected ones keep the poster."
 msgstr "Slike objavljenih epizoda. Nadolazeće i one zaštićene od spojlera zadržavaju poster."
 
-msgid "Ready to watch"
-msgstr "Spremno za gledanje"
-
 msgid "Storage limits, formats and compression"
 msgstr "Ograničenja pohrane, formati i kompresija"
 
@@ -6143,18 +6134,6 @@ msgid "Party"
 msgstr "Zajedno"
 msgid "Rules that queue new episodes of the series you follow. Set them up once; they run in the background."
 msgstr "Pravila koja u red stavljaju nove epizode serija koje pratite. Postavite ih jednom; rade u pozadini."
-
-msgid "No rules yet"
-msgstr "Još nema pravila"
-
-msgid "{n} rule"
-msgid_plural "{n} rules"
-msgstr[0] "{n} pravilo"
-msgstr[1] "{n} pravila"
-msgstr[2] "{n} pravila"
-
-msgid "Manage rules"
-msgstr "Upravljaj pravilima"
 
 msgid "Player loading screen"
 msgstr "Zaslon učitavanja reproduktora"
@@ -6237,9 +6216,6 @@ msgstr "Reproducirajte epizodu"
 
 msgid "Results"
 msgstr "Rezultati"
-
-msgid "Show day"
-msgstr "Prikažite dan"
 
 msgid "Titles"
 msgstr "Naslovi"
@@ -6440,9 +6416,6 @@ msgstr "Preuzimaj za ovaj profil"
 
 msgid "Pause to stop automatic downloads here without changing any show's rule."
 msgstr "Pauzirajte automatska preuzimanja na ovom uređaju bez mijenjanja pravila serija."
-
-msgid "Automatic allowance"
-msgstr "Prostor za automatska preuzimanja"
 
 msgid "{} GiB"
 msgstr "{} GiB"
@@ -6761,9 +6734,6 @@ msgstr "Odgledano {} od {}"
 
 msgid "All {} watched"
 msgstr "Odgledano svih {}"
-
-msgid "Auto"
-msgstr "Auto"
 
 msgid "Auto · {}"
 msgstr "Auto · {}"
@@ -7644,9 +7614,6 @@ msgstr "Što je novo"
 msgid "Downloading · {}"
 msgstr "Preuzimanje · {}"
 
-msgid "Queues new episodes of shows you follow"
-msgstr "Dodaje nove epizode serija koje pratite"
-
 msgid "Downloads play offline from this device only."
 msgstr "Preuzimanja se reproduciraju izvan mreže samo na ovom uređaju."
 
@@ -7680,8 +7647,8 @@ msgstr "Više u Postavke → Napredno → Zapisnici."
 msgid "Save to file"
 msgstr "Spremi u datoteku"
 
-msgid "Library categories"
-msgstr "Kategorije biblioteke"
+msgid "Category rows"
+msgstr "Redovi kategorija"
 
 msgid "Underline"
 msgstr "Podcrtano"
@@ -7784,3 +7751,126 @@ msgstr "Odaberi naslov"
 
 msgid "Then it counts in your history"
 msgstr "Tada se bilježi u vašoj povijesti"
+
+msgid "Show {n} more"
+msgid_plural "Show {n} more"
+msgstr[0] "Prikaži još {n}"
+msgstr[1] "Prikaži još {n}"
+msgstr[2] "Prikaži još {n}"
+
+msgid "Show fewer"
+msgstr "Prikaži manje"
+
+msgid "Earlier"
+msgstr "Ranije"
+
+msgid "Nothing watched in this period. Go back to an earlier one, or start something."
+msgstr "U ovom razdoblju ništa niste gledali. Vratite se na ranije razdoblje ili pokrenite nešto."
+
+msgid "Series and movies"
+msgstr "Serije i filmovi"
+
+msgid "When you press play"
+msgstr "Kada pokrećete gledanje"
+
+msgid "Sessions by the hour they started"
+msgstr "Gledanja prema satu početka"
+
+msgid "Latest"
+msgstr "Najnovije"
+
+msgid "Still searching"
+msgstr "Pretraživanje još traje"
+
+msgid "{0}, {1} titles"
+msgstr "{0}, naslova: {1}"
+
+msgid "1–2 h"
+msgstr "1–2 h"
+
+msgid "2–4 h"
+msgstr "2–4 h"
+
+msgid "Every day"
+msgstr "Svaki dan"
+
+msgid "Moments"
+msgstr "Trenuci"
+
+msgid "Month by month"
+msgstr "Mjesec po mjesec"
+
+msgid "Time, and what you watched most"
+msgstr "Vrijeme i ono što ste najviše gledali"
+
+msgid "What you watched most"
+msgstr "Što ste najviše gledali"
+
+msgid "Year in review"
+msgstr "Pregled godine"
+
+msgid "nothing"
+msgstr "ništa"
+
+msgid "over 4 h"
+msgstr "više od 4 h"
+
+msgid "under 1 h"
+msgstr "manje od 1 h"
+
+msgid "Lists"
+msgstr "Popisi"
+
+msgid "With a note"
+msgstr "S bilješkom"
+
+msgid "None of your bookmarks are in this group."
+msgstr "Nijedna vaša oznaka nije u ovoj skupini."
+
+msgid "Manage"
+msgstr "Upravljaj"
+
+msgid "Delete watched"
+msgstr "Izbriši pogledano"
+
+msgid "Coming next"
+msgstr "Slijedi"
+
+msgid "Off on this device"
+msgstr "Isključeno na ovom uređaju"
+
+msgid "Your shows keep their rules, but nothing is downloaded here."
+msgstr "Serije zadržavaju svoja pravila, ali ovdje se ništa ne preuzima."
+
+msgid "Turn on"
+msgstr "Uključi"
+
+msgid "Everything is ready. New episodes show up here."
+msgstr "Sve je spremno. Nove epizode pojavit će se ovdje."
+
+msgid "Space for smart downloads"
+msgstr "Prostor za pametna preuzimanja"
+
+msgid "Storage on this device"
+msgstr "Pohrana na ovom uređaju"
+
+msgid "Kept by you"
+msgstr "Čuvate sami"
+
+msgid "Not finished yet"
+msgstr "Još nije gotovo"
+
+msgid "Free"
+msgstr "Slobodno"
+
+msgid "Downloading now"
+msgstr "Upravo se preuzima"
+
+msgid "Next in line"
+msgstr "Sljedeće na redu"
+
+msgid "When you finish one"
+msgstr "Kad pogledate jednu"
+
+msgid "Not out yet"
+msgstr "Još nije izašlo"
