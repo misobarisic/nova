@@ -3,8 +3,8 @@ import { LibraryBridge } from "@NovaUiShared";
 
 export component LibraryModule inherits Window {
     private property <bool> card_menu_open: page.card_menu_open;
-    // A selection does not outlive its page.
-    init => { LibraryBridge.card_menu_open = false; LibraryBridge.select_stop(); }
+    // A selection and the pick sheet do not outlive their page.
+    init => { LibraryBridge.card_menu_open = false; LibraryBridge.select_stop(); LibraryBridge.pick_close(); }
     changed card_menu_open => { LibraryBridge.card_menu_open = root.card_menu_open; }
     public function focus_shell() { page.focus_shell(); }
     default-font-family: "Roboto";
@@ -71,6 +71,26 @@ export component LibraryModule inherits Window {
         library_status_action(arg0, arg1) => { if !LibraryBridge.view_loading { LibraryBridge.library_status_action(arg0, arg1); } }
         library_status_code(arg0) => { return LibraryBridge.library_status_code(arg0); }
         library_visible_range(arg0, arg1) => { LibraryBridge.library_visible_range(arg0, arg1); }
+        pick_open: LibraryBridge.pick_open;
+        pick_loading: LibraryBridge.pick_loading;
+        pick_type <=> LibraryBridge.pick_type;
+        pick_length <=> LibraryBridge.pick_length;
+        pick_genre <=> LibraryBridge.pick_genre;
+        pick_genres: LibraryBridge.pick_genres;
+        pick_unfinished <=> LibraryBridge.pick_unfinished;
+        pick_found: LibraryBridge.pick_found;
+        pick_count: LibraryBridge.pick_count;
+        pick_unknown: LibraryBridge.pick_unknown;
+        pick_title: LibraryBridge.pick_title;
+        pick_facts: LibraryBridge.pick_facts;
+        pick_genre_line: LibraryBridge.pick_genre_line;
+        pick_poster: LibraryBridge.pick_poster;
+        pick_has_poster: LibraryBridge.pick_has_poster;
+        pick_start() => { LibraryBridge.pick_start(); }
+        pick_changed() => { LibraryBridge.pick_changed(); }
+        pick_another() => { LibraryBridge.pick_another(); }
+        pick_open_title() => { LibraryBridge.pick_open_title(); }
+        pick_close() => { LibraryBridge.pick_close(); }
         selecting: LibraryBridge.selecting;
         selected_count: LibraryBridge.selected_count;
         selected_hidden: LibraryBridge.selected_hidden;

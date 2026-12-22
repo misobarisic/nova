@@ -52,6 +52,12 @@ evidence; stale or ambiguous alias links are ignored.
   Watched skips series without a cached episode list, or without a released
   episode, and says how many. Undo leaves a title alone whose status or
   categories changed again meanwhile.
+- **Pick for me**: suggests one random title from the library that fits the
+  chosen type, longest running time (the limit itself still fits; a series
+  counts by its episode length) and genre, by default only unfinished ones.
+  No title repeats until all fitting ones were shown; changing a choice starts
+  over. With a length chosen, titles of unknown length are left out and
+  counted. Nothing is fetched except a missing poster.
 - **Order**: Recently added (newest first) by default, with Last watched,
   Title and Release year alternatives, chosen from the sort pill's menu (as in
   Nova Reader). Each sort has a natural direction (Title A→Z, the others newest

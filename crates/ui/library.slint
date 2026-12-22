@@ -3,6 +3,7 @@ import { LibraryKindSwitch } from "library-kind-switch.slint";
 import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, SettingsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme, Effects, LibraryFacetOption } from "@NovaUiShared";
 import { LibraryFilterSheet } from "library-filter-sheet.slint";
+import { LibraryPickSheet } from "library-pick-sheet.slint";
 import { LibraryScroll } from "library-scroll.slint";
 import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
@@ -429,6 +430,51 @@ component LibraryFiltersButton inherits Rectangle {
     }
 }
 
+// Pick for me: its name where there is room, an icon on phones.
+component LibraryPickButton inherits Rectangle {
+    in property <bool> compact;
+    in property <bool> focused;
+    in property <bool> touch_feedback;
+    callback clicked();
+    height: InterfaceStyle.tv ? 56px : 44px;
+    preferred-width: root.compact ? self.height : label.preferred-width + 58px;
+    min-width: self.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 3px : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : root.compact ? Theme.current.border_strong : Theme.current.border_medium;
+    hover := FeedbackProgress {
+        active: root.touch_feedback ? touch.pressed : touch.has-hover;
+        motion: Anim.enabled && Anim.hover; duration: Anim.hover_fast;
+    }
+    background: Theme.current.control_hover.mix(Theme.current.hero_control, hover.value);
+    accessible-role: button;
+    accessible-label: @tr("Pick for me");
+    accessible-action-default => { root.clicked(); }
+    Path {
+        x: root.compact ? (parent.width - self.width) / 2 : 14px; y: (parent.height - 18px) / 2; width: 18px; height: 18px;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
+        stroke: Theme.current.text_primary;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    label := Text {
+        visible: !root.compact;
+        x: 40px;
+        height: parent.height;
+        text: @tr("Pick for me");
+        font-size: InterfaceStyle.tv ? 20px : 15px;
+        color: Theme.current.text_primary;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 // An active filter under the toolbar; tapping it removes the filter.
 component LibraryActiveChip inherits Rectangle {
     in property <string> label;
@@ -622,6 +668,30 @@ export component LibraryPage {
     callback library_status_code(int) -> int;
     callback remove_library_item(int);
 
+    // Pick for me (see library-pick-sheet.slint; choices and picks in Rust,
+    // pick.rs).
+    in property <bool> pick_open: false;
+    in property <bool> pick_loading: false;
+    in-out property <int> pick_type: 0;
+    in-out property <int> pick_length: 0;
+    in-out property <int> pick_genre: 0;
+    in property <[string]> pick_genres: [];
+    in-out property <bool> pick_unfinished: true;
+    in property <bool> pick_found: false;
+    in property <int> pick_count: 0;
+    in property <int> pick_unknown: 0;
+    in property <string> pick_title;
+    in property <string> pick_facts;
+    in property <string> pick_genre_line;
+    in property <image> pick_poster;
+    in property <bool> pick_has_poster: false;
+    callback pick_start();
+    callback pick_changed();
+    callback pick_another();
+    callback pick_open_title();
+    callback pick_close();
+    changed pick_open => { if !root.pick_open { nav_scope.focus(); } }
+
     // Select mode (state and actions in Rust, library_select.rs). A tap
     // marks a title; the header counts them and the bar acts on them all.
     in property <bool> selecting: false;
@@ -683,7 +753,7 @@ export component LibraryPage {
 
     // Card bottom-sheet menu state (single instance).
     // Pure UI state: actions reuse the callbacks above.
-    out property <bool> card_menu_open: root.menu_open || root.status_menu_open || root.filters_open || root.select_categories_open;
+    out property <bool> card_menu_open: root.menu_open || root.status_menu_open || root.filters_open || root.select_categories_open || root.pick_open;
     property <bool> menu_open: false;
     property <bool> status_menu_open: false;
     // A desktop right-click anchors the card menu at the pointer (window
@@ -761,6 +831,8 @@ export component LibraryPage {
             nav_scope.focus();
         } else if (root.menu_open || root.status_menu_open) {
             root.close_menu();
+        } else if root.pick_open {
+            root.pick_close();
         } else if root.select_categories_open {
             root.close_select_categories();
         } else if root.selecting {
@@ -993,14 +1065,15 @@ export component LibraryPage {
         }
     }
 
-    // 0 sort, 1 grid, 2 list, 3 search, 4 Filters (shown second: see toolbar_step).
+    // 0 sort, 1 grid, 2 list, 3 search, 4 Filters and 5 Pick for me (shown
+    // second and third: see toolbar_step). On TV 4 is Pick for me.
     private property <int> toolbar_control: 0;
     // Left-to-right order of the toolbar controls off the TV.
-    property <[int]> toolbar_order: [0, 4, 1, 2, 3];
+    property <[int]> toolbar_order: [0, 4, 5, 1, 2, 3];
     function toolbar_step(direction: int) -> int {
-        if InterfaceStyle.tv { return Math.clamp(root.toolbar_control + direction, 0, 3); }
-        let at = root.toolbar_control == 0 ? 0 : root.toolbar_control == 4 ? 1 : root.toolbar_control + 1;
-        return root.toolbar_order[Math.clamp(at + direction, 0, 4)];
+        if InterfaceStyle.tv { return Math.clamp(root.toolbar_control + direction, 0, 4); }
+        let at = root.toolbar_control == 0 ? 0 : root.toolbar_control >= 4 ? root.toolbar_control - 3 : root.toolbar_control + 2;
+        return root.toolbar_order[Math.clamp(at + direction, 0, 5)];
     }
     // TV (tv.html Library): the toolbar zone is a row of sort chips instead
     // (toolbar_control 0-3 = the chip, in the sort menu's order; the grid/list
@@ -1189,9 +1262,13 @@ export component LibraryPage {
         if root.kb_zone == 8 { root.selection_action(root.select_kb); return; }
         if root.kb_zone == 6 { if root.grid_empty { root.empty_action(); } return; }
         if (root.kb_zone == 3) {
-            if InterfaceStyle.tv { root.tv_pick_sort(root.toolbar_control); return; }
+            if InterfaceStyle.tv {
+                if root.toolbar_control == 4 { root.pick_start(); } else { root.tv_pick_sort(root.toolbar_control); }
+                return;
+            }
             if (root.toolbar_control == 0) { root.open_sort_menu(); }
             else if (root.toolbar_control == 4) { root.open_filters(); }
+            else if root.toolbar_control == 5 { root.pick_start(); }
             else if (root.toolbar_control == 3) { root.toggle_search(); }
             else { root.list_view = root.toolbar_control == 2; }
             return;
@@ -1910,6 +1987,12 @@ export component LibraryPage {
                                                 + (root.sort_index == code ? (root.sort_descending ? " ↓" : " ↑") : "");
                                             picked => { root.toolbar_control = i; root.tv_pick_sort(i); }
                                         }
+                                        LibraryFilterChip {
+                                            tonal: true;
+                                            focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 4;
+                                            label: @tr("Pick for me");
+                                            picked => { root.toolbar_control = 4; root.pick_start(); }
+                                        }
                                     }
                                     library_sort := Rectangle {
                                         visible: !InterfaceStyle.tv;
@@ -1945,6 +2028,12 @@ export component LibraryPage {
                                         focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 4;
                                         touch_feedback: root.touch_menus;
                                         clicked => { root.open_filters(); }
+                                    }
+                                    if !InterfaceStyle.tv: LibraryPickButton {
+                                        compact: root.narrow;
+                                        focused: root.kb_active && root.kb_zone == 3 && root.toolbar_control == 5;
+                                        touch_feedback: root.touch_menus;
+                                        clicked => { root.pick_start(); }
                                     }
                                     Rectangle { horizontal-stretch: 1; min-width: 0px; }
                                     // Narrow windows move these beside the title.
@@ -2270,6 +2359,31 @@ export component LibraryPage {
                 if reversed != root.sort_reversed { root.sort_reversed = reversed; root.view_changed(); }
             }
             closed => { root.sort_menu_open = false; nav_scope.focus(); }
+        }
+        LibraryPickSheet {
+            width: 100%; height: 100%;
+            open: root.pick_open;
+            sheet: root.narrow;
+            safe-top: root.safe-top; safe-left: root.safe-left; safe-right: root.safe-right; safe-bottom: root.safe-bottom;
+            kb_active <=> root.kb_active;
+            type <=> root.pick_type;
+            length <=> root.pick_length;
+            genre <=> root.pick_genre;
+            genres: root.pick_genres;
+            unfinished <=> root.pick_unfinished;
+            loading: root.pick_loading;
+            found: root.pick_found;
+            count: root.pick_count;
+            unknown: root.pick_unknown;
+            title: root.pick_title;
+            facts: root.pick_facts;
+            genre-line: root.pick_genre_line;
+            poster: root.pick_poster;
+            has-poster: root.pick_has_poster;
+            changed-filters => { root.pick_changed(); }
+            another => { root.pick_another(); }
+            open-title => { root.pick_open_title(); }
+            closed => { root.pick_close(); }
         }
         if !InterfaceStyle.tv: LibraryFilterSheet {
             width: 100%; height: 100%;

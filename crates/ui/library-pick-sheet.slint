@@ -1,0 +1,443 @@
+import { Theme, Anim, InterfaceStyle, Effects } from "@NovaUiShared";
+import { FeedbackProgress } from "feedback-motion.slint";
+import { Dropdown } from "@NovaUiBase/dropdown.slint";
+import { ToggleSwitch } from "settings-controls.slint";
+import { IcClose } from "icons.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
+
+// Pick for me: type, longest running time and genre, then one title from the
+// library that fits. A bottom sheet on narrow windows, a centred panel
+// elsewhere. Rust (pick.rs) chooses the title and never repeats one until
+// every fitting title has been shown.
+component PickLabel inherits Text {
+    font-size: InterfaceStyle.tv ? 20px : 14px;
+    color: Theme.current.text_secondary;
+    accessible-role: none;
+}
+
+// One choice out of a few, side by side.
+component PickSegments inherits Rectangle {
+    in property <string> name;
+    in property <[string]> labels;
+    in property <int> current;
+    in property <bool> focused;
+    callback picked(int);
+    height: InterfaceStyle.tv ? 56px : 46px;
+    border-radius: self.height / 2;
+    border-width: root.focused ? 2px : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_strong;
+    accessible-role: groupbox;
+    accessible-label: root.name;
+    HorizontalLayout {
+        padding: 1px;
+        for label[i] in root.labels: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            border-radius: self.height / 2;
+            private property <bool> on: root.current == i;
+            feedback := FeedbackProgress { active: parent.on; }
+            background: Theme.current.primary_button.mix(touch.has-hover ? Theme.current.control_hover : transparent, feedback.value);
+            accessible-role: radio-button;
+            accessible-label: label;
+            accessible-checkable: true;
+            accessible-checked: self.on;
+            accessible-action-default => { root.picked(i); }
+            Text {
+                x: 8px; width: parent.width - 16px; height: 100%;
+                text: label;
+                font-size: InterfaceStyle.tv ? 20px : 14px;
+                font-weight: 700;
+                color: Theme.current.on_accent.mix(Theme.current.text_secondary, feedback.value);
+                horizontal-alignment: center; vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { root.picked(i); } }
+        }
+    }
+}
+
+component PickButton inherits Rectangle {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    in property <bool> focused;
+    callback clicked();
+    private property <color> ink: root.primary ? Theme.current.on_accent : Theme.current.text_primary;
+    private property <length> lead: root.icon == "" ? 0px : 26px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+    min-width: 0px;
+    height: Math.max(InterfaceStyle.tv ? 56px : 46px, text.preferred-height + 16px);
+    border-radius: Math.min(Theme.button_corner_radius, self.height / 2);
+    border-width: root.focused ? 2px : root.primary ? 0px : 1px;
+    border-color: root.focused ? Theme.current.focus_ring : Theme.current.border_strong;
+    background: root.primary ? (touch.has-hover && root.enabled ? Theme.current.accent_hover : Theme.current.primary_button)
+        : touch.has-hover && root.enabled ? Theme.current.control_hover : Theme.current.hero_control;
+    animate background { duration: Anim.hover_fast; }
+    opacity: root.enabled ? 1 : 0.45;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+    private property <length> text-width: Math.min(text.preferred-width, root.width - 20px - root.lead);
+    if root.icon != "": Path {
+        x: (root.width - root.text-width - root.lead) / 2; y: (parent.height - 18px) / 2;
+        width: 18px; height: 18px;
+        viewbox-width: 24; viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.ink; stroke-width: 2px; fill: transparent;
+        accessible-role: none;
+    }
+    text := Text {
+        x: (root.width - root.text-width - root.lead) / 2 + root.lead;
+        width: root.text-width; height: 100%;
+        text: root.label;
+        font-size: InterfaceStyle.tv ? 20px : 14px;
+        font-weight: 700;
+        color: root.ink;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+export component LibraryPickSheet inherits Rectangle {
+    in property <bool> open: false;
+    // Bottom sheet instead of the centred panel.
+    in property <bool> sheet: true;
+    in property <length> safe-top: 0px;
+    in property <length> safe-left: 0px;
+    in property <length> safe-right: 0px;
+    in property <length> safe-bottom: 0px;
+    in-out property <bool> kb_active;
+    // 0 any, 1 movies, 2 series.
+    in-out property <int> type;
+    // 0 any, 1 90 minutes, 2 two hours.
+    in-out property <int> length;
+    in-out property <int> genre;
+    in property <[string]> genres;
+    in-out property <bool> unfinished: true;
+    in property <bool> loading;
+    in property <bool> found;
+    // Titles that fit, and those left out for lacking a known length.
+    in property <int> count;
+    in property <int> unknown;
+    in property <string> title;
+    in property <string> facts;
+    in property <string> genre-line;
+    in property <image> poster;
+    in property <bool> has-poster;
+    callback changed-filters();
+    callback another();
+    callback open-title();
+    callback closed();
+
+    width: 100%;
+    height: 100%;
+    visible: root.open || root.retained;
+
+    private property <bool> retained: false;
+    private property <bool> revealed: false;
+    private property <bool> motion: Anim.enabled && Anim.transitions && !Effects.reduced;
+    private property <float> progress: root.revealed ? 1 : 0;
+    // Leaving is quicker than arriving, like the filter sheet.
+    animate progress { duration: root.motion ? (root.revealed ? 240ms : 180ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    function update_open() {
+        enter_t.stop();
+        exit_t.stop();
+        if root.open {
+            root.retained = true;
+            root.kb = InterfaceStyle.tv || root.kb_active ? 1 : 0;
+            if root.motion { enter_t.start(); } else { root.revealed = true; }
+            keys.focus();
+        } else {
+            root.revealed = false;
+            if root.motion && root.retained { exit_t.start(); } else { root.retained = false; }
+        }
+    }
+    init => { root.update_open(); }
+    changed open => { root.update_open(); }
+    enter_t := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.revealed = root.open; } }
+    exit_t := Timer { interval: 190ms; running: false; triggered => { self.stop(); root.retained = false; } }
+
+    // Keyboard and remote: 0 close, 1 type, 2 length, 3 genre, 4 unfinished,
+    // 5 another, 6 open.
+    private property <int> kb: 1;
+    private property <bool> ring: root.kb_active && root.open;
+    function set_type(value: int) {
+        let v = Math.clamp(value, 0, 2);
+        if v != root.type { root.type = v; root.changed-filters(); }
+    }
+    function set_length(value: int) {
+        let v = Math.clamp(value, 0, 2);
+        if v != root.length { root.length = v; root.changed-filters(); }
+    }
+    function toggle_unfinished() {
+        root.unfinished = !root.unfinished;
+        root.changed-filters();
+    }
+    function step(by: int) {
+        root.kb = Math.clamp(root.kb + by, 0, 6);
+        root.reveal();
+    }
+    // Keep the focused control in view when the panel scrolls.
+    function reveal() {
+        if !scroll.interactive { return; }
+        let top = root.kb <= 1 ? 0px : root.kb == 2 ? length_row.y : root.kb == 3 ? genre_row.y : root.kb == 4 ? finished_row.y : actions.y;
+        let bottom = root.kb <= 1 ? type_row.y + type_row.height : root.kb == 2 ? length_row.y + length_row.height
+            : root.kb == 3 ? genre_row.y + genre_row.height : root.kb == 4 ? finished_row.y + finished_row.height : scroll.content-height;
+        if top < -scroll.content-y { scroll.content-y = -top; }
+        else if bottom > scroll.height - scroll.content-y { scroll.content-y = scroll.height - bottom; }
+    }
+    function sideways(by: int) {
+        if root.kb == 1 { root.set_type(root.type + by); }
+        else if root.kb == 2 { root.set_length(root.length + by); }
+        else if root.kb >= 5 { root.kb = by < 0 ? 5 : 6; }
+    }
+    function activate() {
+        if root.kb == 0 { root.closed(); }
+        else if root.kb == 1 { root.set_type(root.type == 2 ? 0 : root.type + 1); }
+        else if root.kb == 2 { root.set_length(root.length == 2 ? 0 : root.length + 1); }
+        else if root.kb == 3 { genre_box.open_popup(); }
+        else if root.kb == 4 { root.toggle_unfinished(); }
+        else if root.kb == 5 { if root.count > 1 { root.another(); } }
+        else if root.found { root.open-title(); }
+    }
+    keys := FocusScope {
+        width: 0px; height: 0px;
+        enabled: root.open;
+        key-pressed(e) => {
+            if e.text == Key.Escape || e.text == Key.Back || e.text == Key.Backspace { root.closed(); return accept; }
+            root.kb_active = true;
+            if e.text == Key.UpArrow || (e.text == Key.Tab && e.modifiers.shift) || e.text == Key.Backtab { root.step(root.kb == 6 ? (e.text == Key.UpArrow ? -2 : -1) : -1); }
+            else if e.text == Key.DownArrow || e.text == Key.Tab { root.step(root.kb == 5 && e.text == Key.DownArrow ? 0 : 1); }
+            else if e.text == Key.LeftArrow { root.sideways(-1); }
+            else if e.text == Key.RightArrow { root.sideways(1); }
+            else if (e.text == Key.Return || e.text == " ") && !e.repeat { root.activate(); }
+            // The page behind takes no keys while the sheet is open.
+            return accept;
+        }
+    }
+
+    private property <length> panel_w: root.sheet
+        ? Math.min(560px, root.width - root.safe-left - root.safe-right)
+        : Math.min(InterfaceStyle.tv ? 640px : 520px, root.width - 24px);
+    private property <length> head_h: (InterfaceStyle.tv ? 56px : 44px) + (root.sheet ? 20px : 24px);
+    private property <length> foot: root.sheet ? 22px + root.safe-bottom : 26px;
+    private property <length> max_h: root.sheet ? root.height - root.safe-top - 24px : root.height - 48px;
+    private property <length> panel_h: Math.min(root.max_h, root.head_h + body.preferred-height + root.foot);
+    private property <length> gutter: root.sheet ? 18px : 26px;
+
+    Rectangle {
+        width: 100%; height: 100%;
+        background: Theme.current.scrim_shadow;
+        opacity: root.progress;
+    }
+    TouchArea {
+        width: 100%; height: 100%;
+        clicked => { if root.open { root.closed(); } }
+    }
+
+    panel := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.sheet ? root.height - self.height * root.progress : (root.height - self.height) / 2 + 24px * (1 - root.progress);
+        width: root.panel_w;
+        height: root.panel_h;
+        background: Theme.current.card;
+        border-top-left-radius: root.sheet ? 20px : 18px;
+        border-top-right-radius: root.sheet ? 20px : 18px;
+        border-bottom-left-radius: root.sheet ? 0px : 18px;
+        border-bottom-right-radius: root.sheet ? 0px : 18px;
+        border-width: root.sheet ? 0px : 1px;
+        border-color: Theme.current.border_medium;
+        clip: true;
+        opacity: root.sheet ? 1 : root.progress;
+        accessible-role: groupbox;
+        accessible-label: @tr("Pick for me");
+        // Taps on the panel never reach the backdrop.
+        TouchArea {}
+
+        Text {
+            x: root.gutter; y: root.head_h - close.height;
+            width: parent.width - 2 * root.gutter - close.width; height: close.height;
+            text: @tr("Pick for me");
+            font-size: InterfaceStyle.tv ? 26px : 20px;
+            font-weight: 700;
+            color: Theme.current.text_bright;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        close := Rectangle {
+            x: parent.width - root.gutter - self.width; y: root.head_h - self.height;
+            width: InterfaceStyle.tv ? 56px : 44px; height: self.width;
+            border-radius: self.width / 2;
+            background: close_touch.has-hover ? Theme.current.control_hover : Theme.current.control;
+            border-width: root.ring && root.kb == 0 ? 2px : 0px;
+            border-color: Theme.current.focus_ring;
+            accessible-role: button;
+            accessible-label: @tr("Close");
+            accessible-action-default => { root.closed(); }
+            IcClose {
+                x: (parent.width - 20px) / 2; y: (parent.height - 20px) / 2; width: 20px; height: 20px;
+                fill: Theme.current.text_primary;
+            }
+            close_touch := TouchArea { mouse-cursor: pointer; clicked => { root.closed(); } }
+        }
+
+        scroll := Flickable {
+            y: root.head_h;
+            width: 100%;
+            height: root.panel_h - root.head_h;
+            content-width: self.width;
+            content-height: body.preferred-height + root.foot;
+            interactive: self.content-height > self.height + 1px;
+            body := VerticalLayout {
+                y: 0px;
+                width: scroll.width;
+                height: self.preferred-height;
+                padding-left: root.gutter; padding-right: root.gutter; padding-top: 14px;
+                spacing: 14px;
+                type_row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Type"); }
+                    PickSegments {
+                        name: @tr("Type");
+                        labels: [@tr("Any"), @tr("Movies"), @tr("Series")];
+                        current: root.type;
+                        focused: root.ring && root.kb == 1;
+                        picked(i) => { root.kb_active = false; root.set_type(i); }
+                    }
+                }
+                length_row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Longest running time"); }
+                    PickSegments {
+                        name: @tr("Longest running time");
+                        labels: [@tr("Any"), @tr("90 min"), @tr("2 hours")];
+                        current: root.length;
+                        focused: root.ring && root.kb == 2;
+                        picked(i) => { root.kb_active = false; root.set_length(i); }
+                    }
+                }
+                genre_row := VerticalLayout {
+                    spacing: 7px;
+                    PickLabel { text: @tr("Genre"); }
+                    Rectangle {
+                        height: genre_box.height;
+                        genre_box := Dropdown {
+                            width: 100%;
+                            roomy: true; prominent: true;
+                            name: @tr("Genre");
+                            model: root.genres;
+                            current-index <=> root.genre;
+                            // The sheet routes its own keys.
+                            keyboard-input-enabled: false;
+                            selected(_) => { root.changed-filters(); keys.focus(); }
+                        }
+                        if root.ring && root.kb == 3: Rectangle {
+                            border-radius: genre_box.border-radius;
+                            border-width: 2px; border-color: Theme.current.focus_ring;
+                        }
+                    }
+                }
+                finished_row := Rectangle {
+                    height: Math.max(InterfaceStyle.tv ? 56px : 48px, finished_text.preferred-height + 8px);
+                    accessible-role: switch;
+                    accessible-label: finished_text.text;
+                    accessible-checkable: true;
+                    accessible-checked: root.unfinished;
+                    accessible-action-default => { root.toggle_unfinished(); }
+                    finished_text := Text {
+                        x: 0px;
+                        width: parent.width - finished_switch.width - 12px; height: 100%;
+                        text: @tr("Only what I haven't finished");
+                        font-size: InterfaceStyle.tv ? 20px : 15px;
+                        color: Theme.current.text_primary;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        accessible-role: none;
+                    }
+                    finished_switch := ToggleSwitch {
+                        x: parent.width - self.width; y: (parent.height - self.height) / 2;
+                        checked: root.unfinished;
+                        focused: root.ring && root.kb == 4;
+                        accessible-role: none;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.kb_active = false; root.toggle_unfinished(); }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.current.border_medium; }
+                result := Rectangle {
+                    height: Math.max(154px, facts.preferred-height);
+                    accessible-role: text;
+                    accessible-label: root.loading ? @tr("Looking through your library") : root.found ? root.title + ", " + root.facts : @tr("Nothing fits");
+                    if root.found: Rectangle {
+                        x: 0px; width: 102px; height: 153px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.card_corner_radius;
+                        clip: true;
+                        background: Theme.current.home_artwork_placeholder;
+                        FadeInImage {
+                            private property <image> none;
+                            source: root.has-poster ? root.poster : self.none;
+                            image-fit: cover;
+                            width: 100%; height: 100%;
+                        }
+                    }
+                    facts := VerticalLayout {
+                        x: root.found ? 118px : 0px;
+                        y: (parent.height - self.height) / 2;
+                        width: parent.width - self.x;
+                        height: self.preferred-height;
+                        spacing: 6px;
+                        Text {
+                            text: root.loading ? @tr("Looking through your library") : root.found ? root.title : @tr("Nothing fits");
+                            font-size: InterfaceStyle.tv ? 24px : 19px; font-weight: 700;
+                            color: Theme.current.text_bright;
+                            wrap: word-wrap;
+                        }
+                        if !root.loading: Text {
+                            text: root.found ? root.facts : @tr("Try a longer running time or another genre.");
+                            font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if root.found && root.genre-line != "": Text {
+                            text: root.genre-line;
+                            font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if root.found: Text {
+                            text: @tr("{n} title fits" | "{n} titles fit" % root.count);
+                            font-size: InterfaceStyle.tv ? 20px : 14px; color: Theme.current.text_secondary; wrap: word-wrap;
+                        }
+                        if !root.loading && root.unknown > 0: Text {
+                            text: @tr("{n} title left out, its length is not known" | "{n} titles left out, their length is not known" % root.unknown);
+                            font-size: InterfaceStyle.tv ? 18px : 13px; color: Theme.current.text_muted; wrap: word-wrap;
+                        }
+                    }
+                }
+                actions := HorizontalLayout {
+                    spacing: 10px;
+                    PickButton {
+                        label: @tr("Another one");
+                        icon: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3";
+                        enabled: !root.loading && root.count > 1;
+                        focused: root.ring && root.kb == 5;
+                        clicked => { root.kb_active = false; root.another(); }
+                    }
+                    PickButton {
+                        label: @tr("Open");
+                        primary: true;
+                        enabled: root.found;
+                        focused: root.ring && root.kb == 6;
+                        clicked => { root.open-title(); }
+                    }
+                }
+            }
+        }
+    }
+}

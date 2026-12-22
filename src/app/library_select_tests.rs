@@ -121,6 +121,7 @@ pub(in crate::app) fn bridge(app: &AppWindow, root: &Path) -> Bridge {
     );
     super::super::run::wire_page_navigation(app, &bridge);
     setup_library_selection(app, &bridge);
+    super::super::pick::setup_pick(app, &bridge);
     let b = bridge.clone();
     app.on_undo_pressed(move |serial| b.undo_pressed(serial));
     let b = bridge.clone();

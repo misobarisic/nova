@@ -148,6 +148,49 @@ msgstr "Dodatak je onemogućen"
 msgid "Unavailable addon"
 msgstr "Dodatak nije dostupan"
 
+# My Library: Pick for me.
+msgid "Pick for me"
+msgstr "Odaberite za mene"
+
+msgid "Any"
+msgstr "Svejedno"
+
+msgid "Longest running time"
+msgstr "Najdulje trajanje"
+
+msgid "90 min"
+msgstr "90 min"
+
+msgid "2 hours"
+msgstr "2 sata"
+
+msgid "Only what I haven't finished"
+msgstr "Samo ono što još nije završeno"
+
+msgid "Another one"
+msgstr "Drugi prijedlog"
+
+msgid "Looking through your library"
+msgstr "Pregledavanje biblioteke"
+
+msgid "Nothing fits"
+msgstr "Ništa ne odgovara"
+
+msgid "Try a longer running time or another genre."
+msgstr "Pokušajte s duljim trajanjem ili drugim žanrom."
+
+msgid "{n} title fits"
+msgid_plural "{n} titles fit"
+msgstr[0] "{n} naslov odgovara"
+msgstr[1] "{n} naslova odgovaraju"
+msgstr[2] "{n} naslova odgovara"
+
+msgid "{n} title left out, its length is not known"
+msgid_plural "{n} titles left out, their length is not known"
+msgstr[0] "{n} naslov je izostavljen jer mu trajanje nije poznato"
+msgstr[1] "{n} naslova izostavljena su jer im trajanje nije poznato"
+msgstr[2] "{n} naslova izostavljeno je jer im trajanje nije poznato"
+
 # My Library select mode.
 msgid "Status for {n} title"
 msgid_plural "Status for {n} titles"

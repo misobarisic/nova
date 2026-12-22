@@ -1303,6 +1303,7 @@ pub fn tr(english: &str) -> &str {
         "Ask" => "Pitaj",
         "System default" => "Zadano sustava",
         "Movie" => "Film",
+        "Any genre" => "Svi žanrovi",
         "TV" => "TV",
         "Metadata and streams" => "Metapodaci i streamovi",
         "Metadata" => "Metapodaci",
@@ -2359,6 +2360,30 @@ pub fn titles_not_marked(no_episode_list: usize, unreleased: usize) -> String {
         });
     }
     parts.join(" ")
+}
+
+/// Pick for me: `"Movie · 1 h 52 min"`, `"Series · 48 min per episode"`, or
+/// the type alone while the length is not known.
+pub fn pick_facts(movie: bool, minutes: Option<u32>) -> String {
+    let kind = match (movie, croatian()) {
+        (true, true) => "Film",
+        (true, false) => "Movie",
+        (false, true) => "Serija",
+        (false, false) => "Series",
+    };
+    let Some(minutes) = minutes else {
+        return kind.to_owned();
+    };
+    let length = match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    };
+    match (movie, croatian()) {
+        (true, _) => format!("{kind} · {length}"),
+        (false, true) => format!("{kind} · {length} po epizodi"),
+        (false, false) => format!("{kind} · {length} per episode"),
+    }
 }
 
 /// Undo bar: `"Removed “Severance” from Continue Watching"`.
@@ -4061,7 +4086,7 @@ mod tests {
     }
 
     #[test]
-    fn library_selection_texts_follow_the_number() {
+    fn library_selection_and_pick_texts_follow_the_number() {
         with_language(Language::Croatian, || {
             assert_eq!(titles_removed(1), "1 naslov uklonjen");
             assert_eq!(titles_removed(3), "3 naslova uklonjena");
@@ -4070,6 +4095,7 @@ mod tests {
                 titles_not_marked(0, 2),
                 "2 serije još nemaju nijednu objavljenu epizodu."
             );
+            assert_eq!(pick_facts(false, Some(48)), "Serija · 48 min po epizodi");
         });
         with_language(Language::English, || {
             assert_eq!(
@@ -4081,6 +4107,9 @@ mod tests {
                 "3 titles added to “Weekend”"
             );
             assert_eq!(titles_not_marked(0, 0), "");
+            assert_eq!(pick_facts(true, Some(112)), "Movie · 1 h 52 min");
+            assert_eq!(pick_facts(true, Some(120)), "Movie · 2 h");
+            assert_eq!(pick_facts(true, None), "Movie");
         });
     }
 

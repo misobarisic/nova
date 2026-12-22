@@ -820,6 +820,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.on_remove_library_item(move |i| b.remove_library_at(i as usize));
     library_select::setup_library_selection(&app, &bridge);
+    pick::setup_pick(&app, &bridge);
 
     let b = bridge.clone();
     app.on_library_item_picked(move |i| b.open_library_item(i as usize));

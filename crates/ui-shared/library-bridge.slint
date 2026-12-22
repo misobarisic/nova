@@ -91,4 +91,28 @@ export global LibraryBridge {
     callback selection_categories_open();
     callback selection_category_toggled(string);
     callback selection_categories_apply();
+    // Pick for me (Rust, pick.rs). Type 0 any, 1 movies, 2 series; length
+    // 0 any, 1 90 minutes, 2 two hours; genre indexes pick_genres (0 any).
+    in-out property <bool> pick_open;
+    in-out property <bool> pick_loading;
+    in-out property <int> pick_type;
+    in-out property <int> pick_length;
+    in-out property <int> pick_genre;
+    in-out property <[string]> pick_genres;
+    in-out property <bool> pick_unfinished: true;
+    in-out property <bool> pick_found;
+    in-out property <int> pick_count;
+    // Titles left out because their length is not known.
+    in-out property <int> pick_unknown;
+    in-out property <string> pick_title;
+    in-out property <string> pick_facts;
+    in-out property <string> pick_genre_line;
+    in-out property <string> pick_poster_url;
+    in-out property <image> pick_poster;
+    in-out property <bool> pick_has_poster;
+    callback pick_start();
+    callback pick_changed();
+    callback pick_another();
+    callback pick_open_title();
+    callback pick_close();
 }

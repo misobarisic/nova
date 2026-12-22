@@ -284,14 +284,24 @@ pub(super) fn matches_library_entry(
     episodes: &[Video],
     progress: &HashMap<String, EpisodeProgress>,
 ) -> bool {
+    let (genres, runtime) = title_facts(entry, header);
+    let watched =
+        library_title_completed(&entry.type_, &entry.id, episodes, progress, today_days());
+    rule.matches(&entry.type_, watched, genres, runtime)
+}
+
+/// A library title's genres and known running time in minutes (an episode's
+/// for a series), preferring its cached metadata to the saved entry.
+pub(super) fn title_facts<'a>(
+    entry: &'a LibraryEntry,
+    header: Option<&'a MetaHeader>,
+) -> (&'a [String], Option<u32>) {
     let genres = header
         .filter(|header| !header.genres.is_empty())
         .map(|header| header.genres.as_slice())
         .unwrap_or(&entry.genres);
     let runtime = header.and_then(|header| cached_runtime_minutes(&header.details.runtime));
-    let watched =
-        library_title_completed(&entry.type_, &entry.id, episodes, progress, today_days());
-    rule.matches(&entry.type_, watched, genres, runtime)
+    (genres, runtime)
 }
 
 fn collection_id() -> String {

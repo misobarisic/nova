@@ -30,6 +30,17 @@ msgstr "Remove from New episodes"
 msgid "Wait for new episodes"
 msgstr "Wait for new episodes"
 
+# My Library: Pick for me.
+msgid "{n} title fits"
+msgid_plural "{n} titles fit"
+msgstr[0] "{n} title fits"
+msgstr[1] "{n} titles fit"
+
+msgid "{n} title left out, its length is not known"
+msgid_plural "{n} titles left out, their length is not known"
+msgstr[0] "{n} title left out, its length is not known"
+msgstr[1] "{n} titles left out, their length is not known"
+
 # My Library select mode.
 msgid "Status for {n} title"
 msgid_plural "Status for {n} titles"

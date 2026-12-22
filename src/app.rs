@@ -803,6 +803,7 @@ mod party;
 mod party_source;
 mod perf;
 mod persistence;
+mod pick;
 mod playback;
 mod playback_actions;
 mod playback_end;
