@@ -560,4 +560,4 @@ pub(super) fn setup_library_selection(app: &AppWindow, bridge: &Bridge) {
 
 #[cfg(test)]
 #[path = "library_select_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -83,25 +83,23 @@ fn category_rows_go_from_some_to_all_to_none_and_keep_one_status() {
     assert_eq!(marks(&selection)[0], CategoryMark::None);
 }
 
-/// Run the named test in a process of its own with fresh storage.
-fn isolated(name: &str) -> Option<PathBuf> {
+/// Run the named test (its path below `app`) in a process of its own with
+/// fresh storage.
+pub(in crate::app) fn isolated(test: &str) -> Option<PathBuf> {
     const ROOT: &str = "NOVA_LIBRARY_SELECT_TEST_ROOT";
     if let Some(root) = std::env::var_os(ROOT) {
         return Some(root.into());
     }
     let root = std::env::temp_dir().join(format!(
-        "nova-library-select-{name}-{}-{}",
+        "nova-{}-{}-{}",
+        test.replace("::", "-"),
         std::process::id(),
         nova_config::now_ms()
     ));
     let output = std::process::Command::new(std::env::current_exe().unwrap())
         .env(ROOT, &root)
         .env("XDG_CACHE_HOME", root.join("cache"))
-        .args([
-            "--exact",
-            &format!("app::library_select::tests::{name}"),
-            "--nocapture",
-        ])
+        .args(["--exact", &format!("app::{test}"), "--nocapture"])
         .output()
         .unwrap();
     let _ = fs::remove_dir_all(root);
@@ -114,7 +112,7 @@ fn isolated(name: &str) -> Option<PathBuf> {
     None
 }
 
-fn bridge(app: &AppWindow, root: &Path) -> Bridge {
+pub(in crate::app) fn bridge(app: &AppWindow, root: &Path) -> Bridge {
     let bridge = Bridge::new(
         app.as_weak(),
         Arc::new(AtomicU64::new(0)),
@@ -130,7 +128,7 @@ fn bridge(app: &AppWindow, root: &Path) -> Bridge {
     bridge
 }
 
-fn entry(type_: &str, id: &str, categories: &[&str]) -> LibraryEntry {
+pub(in crate::app) fn entry(type_: &str, id: &str, categories: &[&str]) -> LibraryEntry {
     serde_json::from_value(serde_json::json!({
         "id": id, "type_": type_, "name": format!("Title {id}"), "categories": categories,
     }))
@@ -145,7 +143,7 @@ fn index(app: &AppWindow, id: &str) -> i32 {
 }
 
 /// Run the real event loop until `done`, for work that visits a worker.
-fn run_until(done: impl Fn() -> bool + 'static) {
+pub(in crate::app) fn run_until(done: impl Fn() -> bool + 'static) {
     let started = std::time::Instant::now();
     let timer = slint::Timer::default();
     timer.start(
@@ -165,7 +163,7 @@ fn run_until(done: impl Fn() -> bool + 'static) {
 /// every title for sync, and one undo takes all of it back.
 #[test]
 fn fifty_titles_change_with_one_save_and_undo_as_one() {
-    let name = "fifty_titles_change_with_one_save_and_undo_as_one";
+    let name = "library_select::tests::fifty_titles_change_with_one_save_and_undo_as_one";
     let Some(root) = isolated(name) else { return };
     storage::init_at(&root);
     profiles::initialize().unwrap();
@@ -186,6 +184,8 @@ fn fifty_titles_change_with_one_save_and_undo_as_one() {
     bridge.persist_library();
     persistence::flush().unwrap();
     bridge.apply_library_to_ui();
+    let weak = app.as_weak();
+    run_until(move || weak.unwrap().get_library().row_count() == 51);
     let before = entries();
     let select = || {
         for i in 0..50 {
@@ -270,7 +270,7 @@ fn fifty_titles_change_with_one_save_and_undo_as_one() {
 /// rest is counted and named in the notice.
 #[test]
 fn watched_reports_the_series_without_an_episode_list() {
-    let name = "watched_reports_the_series_without_an_episode_list";
+    let name = "library_select::tests::watched_reports_the_series_without_an_episode_list";
     let Some(root) = isolated(name) else { return };
     storage::init_at(&root);
     profiles::initialize().unwrap();
@@ -311,7 +311,11 @@ fn watched_reports_the_series_without_an_episode_list() {
             .position_secs = 321.0;
     }
     bridge.persist_library();
+    persistence::flush().unwrap();
     bridge.apply_library_to_ui();
+    // A save landing during the read empties the page until its next refresh.
+    let weak = app.as_weak();
+    run_until(move || weak.unwrap().get_library().row_count() == 4);
     for id in ["tt1", "tt2", "tt3", "tt4"] {
         ui.invoke_select_toggle(index(&app, id));
     }
@@ -351,19 +355,19 @@ fn watched_reports_the_series_without_an_episode_list() {
 }
 
 /// Frame by frame: a press reaches a card through two nested hold delays.
-fn step(ms: u64) {
+pub(in crate::app) fn step(ms: u64) {
     for _ in 0..ms.div_ceil(16) {
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
     }
 }
 
-fn button(app: &AppWindow, label: &str) -> ElementHandle {
+pub(in crate::app) fn button(app: &AppWindow, label: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(app, label)
         .find(|item| item.accessible_role() == Some(AccessibleRole::Button))
         .unwrap_or_else(|| panic!("no button {label}"))
 }
 
-fn center(element: &ElementHandle) -> slint::LogicalPosition {
+pub(in crate::app) fn center(element: &ElementHandle) -> slint::LogicalPosition {
     let (at, size) = (element.absolute_position(), element.size());
     slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0)
 }
@@ -385,7 +389,7 @@ fn release(app: &AppWindow, at: slint::LogicalPosition) {
     app.window().dispatch_event(WindowEvent::PointerExited);
 }
 
-fn tap_at(app: &AppWindow, at: slint::LogicalPosition) {
+pub(in crate::app) fn tap_at(app: &AppWindow, at: slint::LogicalPosition) {
     press(app, at);
     step(150);
     release(app, at);
@@ -405,7 +409,7 @@ fn poster(app: &AppWindow, id: &str) -> slint::LogicalPosition {
     slint::LogicalPosition::new(at.x + 60.0, at.y - 90.0)
 }
 
-fn press_key(app: &AppWindow, key: impl Into<SharedString>) {
+pub(in crate::app) fn press_key(app: &AppWindow, key: impl Into<SharedString>) {
     let text: SharedString = key.into();
     app.window()
         .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
@@ -418,7 +422,7 @@ fn press_key(app: &AppWindow, key: impl Into<SharedString>) {
 /// Back on a phone; Ctrl, Shift and the keyboard on a desktop; the remote.
 #[test]
 fn select_mode_works_by_touch_mouse_keyboard_and_remote() {
-    let name = "select_mode_works_by_touch_mouse_keyboard_and_remote";
+    let name = "library_select::tests::select_mode_works_by_touch_mouse_keyboard_and_remote";
     let Some(root) = isolated(name) else { return };
     storage::init_at(&root);
     i_slint_backend_testing::init_integration_test_with_mock_time();
@@ -545,6 +549,17 @@ fn select_mode_works_by_touch_mouse_keyboard_and_remote() {
     press_key(&app, Key::Return);
     assert!(ui.get_card_menu_open(), "the category sheet is open");
     press_key(&app, Key::Escape);
+    assert!(!ui.get_card_menu_open());
+    assert!(ui.get_selecting());
+    // The status sheet hands the keys back to the page as well.
+    press_key(&app, Key::LeftArrow);
+    press_key(&app, Key::LeftArrow);
+    press_key(&app, Key::Return);
+    step(400);
+    assert!(ui.get_card_menu_open());
+    press_key(&app, Key::Escape);
+    step(400);
+    assert!(!ui.get_card_menu_open());
     assert!(ui.get_selecting());
     press_key(&app, Key::Escape);
     assert!(!ui.get_selecting());
@@ -556,6 +571,10 @@ fn select_mode_works_by_touch_mouse_keyboard_and_remote() {
     app.set_library_kb_idx(0);
     press_key(&app, Key::Menu);
     step(400);
+    // The sheet starts on Cancel, its last row.
+    for _ in 0..6 {
+        press_key(&app, Key::UpArrow);
+    }
     press_key(&app, Key::Return);
     step(400);
     assert_eq!(ui.get_selected_count(), 1);

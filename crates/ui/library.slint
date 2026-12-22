@@ -41,10 +41,10 @@ component LibrarySelectMark inherits Rectangle {
     background: Theme.current.primary_button.mix(#0c0b0999, feedback.value);
     Path {
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        width: parent.width * 0.6; height: self.width;
+        width: parent.width; height: self.width;
         viewbox-width: 24; viewbox-height: 24;
-        commands: "M6 12.5l4 4 8-9";
-        stroke: Theme.current.on_accent; stroke-width: 3px; fill: transparent;
+        commands: "M7 12.4l3.4 3.4 6.6-7.4";
+        stroke: Theme.current.on_accent; stroke-width: InterfaceStyle.tv ? 3.5px : 2.5px; fill: transparent;
         opacity: feedback.value;
     }
 }
@@ -651,14 +651,15 @@ export component LibraryPage {
     // Focus within the select header (0 close, 1 all) and the bar.
     property <int> select_kb: 0;
     // Grid space the floating bar covers, above the page's own padding.
-    property <length> select_space: root.selecting && !root.narrow ? root.height - select_bar.bar-top - 6px : 0px;
+    property <length> select_space: root.selecting && !root.narrow ? root.height - select_bar.bar-top - 6px + (InterfaceStyle.tv ? TvFocus.legend-reserve - 24px : 0px) : 0px;
     changed selecting => {
         if !root.selecting {
             root.select_categories_open = false;
             if root.status_for_selection { root.close_menu(); }
             if root.kb_zone == 7 || root.kb_zone == 8 { root.kb_zone = 2; root.kb_clamp_idx(); }
-            nav_scope.focus();
         }
+        // Also from the card menu: the page takes the keys again.
+        nav_scope.focus();
     }
     function selection_action(index: int) {
         if root.selected_count == 0 { return; }
@@ -752,7 +753,7 @@ export component LibraryPage {
         root.menu_open = false;
         root.status_menu_open = false;
         root.status_for_selection = false;
-        if (InterfaceStyle.tv) { nav_scope.focus(); }
+        if (InterfaceStyle.tv || root.selecting) { nav_scope.focus(); }
     }
     function system_back() {
         if root.filters_open {
@@ -2293,7 +2294,8 @@ export component LibraryPage {
     // TV: the remote legend for the focused thing (tv.html), bottom right.
     if InterfaceStyle.tv && root.kb_active && !root.card_menu_open && !root.sort_menu_open && !root.search_open: TvLegend {
         x: root.width - self.width - root.safe-right - 48px;
-        y: root.height - self.height - root.safe-bottom - 24px;
+        // Above the selection's bar, which takes its corner.
+        y: root.selecting ? select_bar.bar-top - self.height - 12px : root.height - self.height - root.safe-bottom - 24px;
         keys: root.selecting ? (root.kb_zone == 2 ? [
             { key: @tr("OK"), label: @tr("Select") },
             { key: @tr("Hold OK"), label: @tr("Actions") },

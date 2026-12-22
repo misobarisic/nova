@@ -4061,6 +4061,30 @@ mod tests {
     }
 
     #[test]
+    fn library_selection_texts_follow_the_number() {
+        with_language(Language::Croatian, || {
+            assert_eq!(titles_removed(1), "1 naslov uklonjen");
+            assert_eq!(titles_removed(3), "3 naslova uklonjena");
+            assert_eq!(titles_removed(12), "12 naslova uklonjeno");
+            assert_eq!(
+                titles_not_marked(0, 2),
+                "2 serije još nemaju nijednu objavljenu epizodu."
+            );
+        });
+        with_language(Language::English, || {
+            assert_eq!(
+                titles_status_set(1, Some("Completed")),
+                "1 title set to Completed"
+            );
+            assert_eq!(
+                titles_categories_set(3, &[("Weekend".into(), true)]),
+                "3 titles added to “Weekend”"
+            );
+            assert_eq!(titles_not_marked(0, 0), "");
+        });
+    }
+
+    #[test]
     fn calendar_month_titles_use_full_names() {
         with_language(Language::English, || {
             assert_eq!(cal_month_title(2, 2026), "February 2026");

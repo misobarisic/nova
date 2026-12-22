@@ -102,7 +102,7 @@ export component CategoryPickerPopup {
                             root.category_rows[root.kb_idx].name);
                     }
                     accept
-                } else if (e.text == Key.Backspace || e.text == Key.Back) {
+                } else if (e.text == Key.Backspace || e.text == Key.Back || e.text == Key.Escape) {
                     root.closed();
                     accept
                 } else {
