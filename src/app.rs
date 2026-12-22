@@ -780,6 +780,8 @@ mod detail_extras;
 mod downloads;
 mod downloads_page;
 mod effects;
+#[cfg(target_os = "android")]
+mod frame_rate;
 mod headless_profile;
 mod home;
 mod home_catalog_fetch;

@@ -24,7 +24,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicI8, AtomicI64, AtomicPtr, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI8, AtomicI64, AtomicPtr, AtomicU32, Ordering};
 
 use jni::objects::JString;
 use jni::refs::Global;
@@ -255,6 +255,28 @@ fn current_network_handle() -> Option<i64> {
 /// older devices. The seamless strategy is used so a rate change cannot blink
 /// the screen. A no-op when the native window or the symbol is unavailable.
 pub fn set_content_frame_rate(fps: Option<f32>) {
+    // 0.0 + DEFAULT (0) clears the request; FIXED_SOURCE (1) asks the system to
+    // pick a display mode for this content rate.
+    let (rate, compatibility) = match fps {
+        Some(fps) if fps > 0.0 => (fps, 1_i8),
+        _ => (0.0, 0_i8),
+    };
+    CONTENT_RATE_HELD.store(rate > 0.0, Ordering::SeqCst);
+    request_frame_rate(rate, compatibility);
+}
+
+/// Whether a video's own rate is requested right now.
+static CONTENT_RATE_HELD: AtomicBool = AtomicBool::new(false);
+
+/// Ask for `fps` while the interface moves, or clear that request with `None`.
+/// Does nothing while a video's own rate is requested.
+pub fn set_ui_frame_rate(fps: Option<f32>) {
+    if !CONTENT_RATE_HELD.load(Ordering::SeqCst) {
+        request_frame_rate(fps.unwrap_or(0.0), 0);
+    }
+}
+
+fn request_frame_rate(rate: f32, compatibility: i8) {
     let app = ANDROID_APP.lock().unwrap().clone();
     let Some(app) = app else {
         return;
@@ -265,13 +287,6 @@ pub fn set_content_frame_rate(fps: Option<f32>) {
         return;
     };
     let window = window.ptr().as_ptr() as *mut c_void;
-
-    // 0.0 + DEFAULT (0) clears the request; FIXED_SOURCE (1) asks the system to
-    // pick a display mode for this content rate.
-    let (rate, compatibility) = match fps {
-        Some(fps) if fps > 0.0 => (fps, 1_i8),
-        _ => (0.0, 0_i8),
-    };
 
     unsafe {
         if let Some(set) = android_set_frame_rate_with_strategy() {

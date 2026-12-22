@@ -4,6 +4,7 @@ import { StatusMenu } from "status-menu.slint";
 import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetItem, NavMetrics, NavState, Anim, Theme, NovaTheme, Effects, LibraryFacetOption } from "@NovaUiShared";
 import { LibraryFilterSheet } from "library-filter-sheet.slint";
 import { LibraryScroll } from "library-scroll.slint";
+import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { SmartCollectionsRail } from "smart-collections.slint";
 import { NvFocusRing, NvStatusPill } from "nv-controls.slint";
@@ -743,27 +744,16 @@ export component LibraryPage {
     }
 
     // A sideways swipe over the grid steps to the neighbouring category
-    // (All first, no wrap). The grid slides in from the swiped side.
-    private property <length> swipe_shift: 0px;
+    // (All first, no wrap), whose grid slides in from the swiped side.
     // Space between neighbouring category pages while swiping, so the two
     // grids never read as one.
     private property <length> pager_gap: 32px;
-    private property <bool> swipe_snap: false;
-    // `swipe_out`: the released grid finishing its way off the side.
-    private property <bool> swipe_out: false;
-    // Quick, as a pager should be: a released page finishes at the flick's
-    // own pace (`swipe_out_time`), and one that springs back takes 180ms.
-    private property <duration> swipe_out_time: 160ms;
-    animate swipe_shift { duration: root.swipe_snap || !root.results_motion ? 0ms : root.swipe_out ? root.swipe_out_time : 180ms; easing: ease-out; }
-    swipe_settle := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_snap = false;
-            // From where the finger left it back to its place, animated.
-            root.swipe_shift = 0px;
-        }
+    // A released page's way to its place, at the finger's speed.
+    glide := PagerGlide {
+        motion: root.results_motion;
+        stride: lib_scroll.width + root.pager_gap;
+        gap: root.pager_gap;
+        landed(way) => { root.pager_land(way); }
     }
     // Pager-like category swipe (as in Mihon): the grid follows the finger
     // 1:1; released past half its width, or flicked that way (about
@@ -780,7 +770,6 @@ export component LibraryPage {
     private property <length> swipe_x0;
     private property <length> swipe_y0;
     private property <duration> swipe_t0;
-    private property <int> swipe_dir: 0;
     // The finger's speed, px per ms (positive: rightwards). Every handler
     // reports moves from the press on, also for drags the list then takes
     // to scroll, which never end in a swipe: a new press starts afresh, or
@@ -811,8 +800,11 @@ export component LibraryPage {
     pure function swipe_offset(dx: length) -> length {
         return root.swipe_has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
     }
-    function swipe_release(dx: length, x: length) {
+    function swipe_release(dx: length, x: length, cancelled: bool) {
         root.swipe_live = false;
+        // A second swipe before the first one landed: that one lands first.
+        let landing = glide.direction != 0;
+        if landing { glide.land(); }
         let now = animation-tick();
         // A finger that rested before lifting does not flick.
         let recent = now - root.swipe_vt > 80ms ? 0 : root.swipe_v;
@@ -822,44 +814,12 @@ export component LibraryPage {
         let d = dx < 0 ? 1 : -1;
         // Past half the width; or flicked that way, however short, as in
         // Mihon (about 250 dp/s); or a quick swipe a speed alone can miss.
-        let go = dx != 0px && root.swipe_has(d)
+        let go = !cancelled && !landing && dx != 0px && root.swipe_has(d)
             && (Math.abs(dx) > lib_scroll.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
                 || (span < 300 && Math.abs(dx) > 20px));
-        // Hold the grid where the finger left it, then move it from there.
-        root.swipe_snap = true;
-        root.swipe_shift = root.swipe_offset(dx);
-        if go {
-            root.swipe_dir = d;
-            // The rest of the way at the finger's speed (at least 1.2 px/ms).
-            let left = (lib_scroll.width + root.pager_gap - Math.abs(root.swipe_offset(dx))) / 1px;
-            root.swipe_out_time = Math.clamp(left / Math.max(Math.abs(v), 1.2), 80, 200) * 1ms;
-            swipe_out_begin.restart();
-            swipe_out_begin.start();
-        } else {
-            swipe_settle.stop();
-            swipe_settle.start();
-        }
-    }
-    swipe_out_begin := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_snap = false;
-            root.swipe_out = true;
-            root.swipe_shift = -root.swipe_dir * (lib_scroll.width + root.pager_gap);
-            swipe_out_done.restart();
-            swipe_out_done.start();
-        }
-    }
-    swipe_out_done := Timer {
-        interval: root.swipe_out_time;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_out = false;
-            root.pager_land(root.swipe_dir);
-        }
+        // From where the finger left it. A page that only gives a little
+        // does not take the finger's speed.
+        glide.release(go ? d : 0, glide.offset + root.swipe_offset(dx), cancelled || !root.swipe_has(d) ? 0 : v);
     }
     // The finger's sideways travel while a category swipe is live, from
     // whichever handler owns it.
@@ -869,22 +829,23 @@ export component LibraryPage {
     // Pages, as in Mihon: the categories either side are drawn beside the
     // grid from their first cards (Rust publishes `library_prev`/`_next`),
     // so a swipe drags the next page in rather than leaving a gap. Swiped
-    // past, the next page slides fully in and is held there (`pager_held`,
-    // a copy of its model, which Rust replaces for the new neighbours) while
-    // the category's own grid is built; that grid then takes over in place.
-    private property <length> page_x: (root.results_motion ? root.swipe_shift : 0px) + root.swipe_offset(root.swipe_drag_dx);
+    // past, the next page becomes the current one as soon as the old one is
+    // off the screen: it is held (`pager_held`, with its own model, which Rust
+    // replaces for the new neighbours) while the category's own grid is built,
+    // and that grid then takes over in place, both along the same glide.
+    private property <length> page_x: glide.offset + root.swipe_offset(root.swipe_drag_dx);
     // The first row's place once a category is switched to: the grid goes
     // back to its first row but a collapsed header stays collapsed (see
     // `changed library_filter_category`).
     private property <length> pager_top: root.grid-top + Math.max(root.scroll_y, -library_hero.height - 14px);
     private property <bool> pager_held: false;
+    private property <int> pager_held_way: 0;
     private property <[MediaCard]> pager_held_cards: [];
     private property <string> pager_held_filter;
     pure function category_at(v: int) -> string { return v < 0 ? "" : root.category_names[v]; }
     function pager_land(d: int) {
         let v = Math.clamp(root.kb_f + d, -1, root.category_names.length - 1);
-        root.swipe_snap = true;
-        if v == root.kb_f { root.swipe_shift = 0px; swipe_settle.stop(); swipe_settle.start(); return; }
+        if v == root.kb_f { return; }
         root.selected_filter_left = root.target_filter_left;
         root.selected_filter_width = root.target_filter_width;
         root.pill_hold = true;
@@ -892,14 +853,13 @@ export component LibraryPage {
         pill_hold_timer.start();
         root.pager_held_cards = d > 0 ? root.library_next : root.library_prev;
         root.pager_held_filter = root.category_at(v);
+        root.pager_held_way = d;
         root.pager_held = true;
         root.kb_f = v;
         root.results_offset = 0px;
         // Rust hides the old grid (`view_loading`) before this returns.
         root.library_filter_picked(root.category_at(v));
-        root.swipe_shift = 0px;
         if !root.view_loading { root.pager_held = false; }
-        swipe_settle.stop(); swipe_settle.start();
     }
 
     function kb_cycle_filter(d: int) {
@@ -1257,7 +1217,7 @@ export component LibraryPage {
     // next one (`pill_lit`), and the bar glides to keep the point between
     // them centred (`rail_glide`); a pick or a landed swipe centres its pill.
     private property <bool> pager_live: root.page_x != 0px || root.pager_held;
-    private property <float> pager_p: root.pager_held ? 0 : Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width + root.pager_gap), 0, 1);
+    private property <float> pager_p: Math.clamp(Math.abs(root.page_x) / Math.max(1px, lib_scroll.width + root.pager_gap), 0, 1);
     private property <int> pager_d: root.page_x < 0px ? 1 : -1;
     private property <int> pager_target: root.page_x != 0px && root.swipe_has(root.pager_d) ? root.kb_f + root.pager_d : -2;
     property <length> target_filter_left: 0px;
@@ -1458,8 +1418,8 @@ export component LibraryPage {
                         // The scroller already kept every drag that went
                         // vertical first; a thumb's arc may still end steep.
                         moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
-                        swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
-                        cancelled => { root.swipe_release(0px, self.current-position.x); }
+                        swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
+                        cancelled => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, true); }
 
                         // Left align the grid like the reference, including when
                         // only one title is saved; wide screens add more columns.
@@ -1595,23 +1555,21 @@ export component LibraryPage {
                     height: 100%;
                     clip: true;
                     visible: root.pager_held || root.page_x != 0px;
-                    if root.pager_held: LibraryPagerPage {
+                    // The page swiped to stays the same element when it is held,
+                    // so landing does not rebuild its cards mid-glide.
+                    if root.pager_held ? root.pager_held_way < 0 : root.swipe_has(-1): LibraryPagerPage {
+                        x: root.pager_held ? root.page_x : root.page_x - parent.width - root.pager_gap;
                         width: parent.width; height: parent.height;
-                        cards: root.pager_held_cards; filter-category: root.pager_held_filter;
+                        cards: root.pager_held ? root.pager_held_cards : root.library_prev;
+                        filter-category: root.pager_held ? root.pager_held_filter : root.category_at(root.kb_f - 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
                     }
-                    if !root.pager_held && root.swipe_has(-1): LibraryPagerPage {
-                        x: root.page_x - parent.width - root.pager_gap;
+                    if root.pager_held ? root.pager_held_way > 0 : root.swipe_has(1): LibraryPagerPage {
+                        x: root.pager_held ? root.page_x : root.page_x + parent.width + root.pager_gap;
                         width: parent.width; height: parent.height;
-                        cards: root.library_prev; filter-category: root.category_at(root.kb_f - 1);
-                        cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
-                        top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
-                    }
-                    if !root.pager_held && root.swipe_has(1): LibraryPagerPage {
-                        x: root.page_x + parent.width + root.pager_gap;
-                        width: parent.width; height: parent.height;
-                        cards: root.library_next; filter-category: root.category_at(root.kb_f + 1);
+                        cards: root.pager_held ? root.pager_held_cards : root.library_next;
+                        filter-category: root.pager_held ? root.pager_held_filter : root.category_at(root.kb_f + 1);
                         cols: root.cols; item-width: root.item-width; item-gap: root.item-gap; card-height: root.card-height;
                         top: root.pager_top; list_view: root.list_view; card_facts: root.card_facts;
                     }
@@ -2020,8 +1978,8 @@ export component LibraryPage {
             handle-swipe-left: true;
             handle-swipe-right: true;
             moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
-            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
-            cancelled => { root.swipe_release(0px, self.current-position.x); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
+            cancelled => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, true); }
         }
         right_edge_swipe := SwipeGestureHandler {
             x: root.width - self.width;
@@ -2032,8 +1990,8 @@ export component LibraryPage {
             handle-swipe-left: true;
             handle-swipe-right: true;
             moved => { root.swipe_track(self.current-position.x, self.pressed-position.x, self.pressed-position.y); }
-            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x); }
-            cancelled => { root.swipe_release(0px, self.current-position.x); }
+            swiped => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, false); }
+            cancelled => { root.swipe_release(self.current-position.x - self.pressed-position.x, self.current-position.x, true); }
         }
 
         // Left navigation rail (wide layouts only; narrow uses the bottom

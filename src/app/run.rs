@@ -286,8 +286,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     // swap, which follows AfterRendering.
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let mut render_pass_started = None;
+    #[cfg(target_os = "android")]
+    let moving = app.as_weak();
     #[cfg(any(feature = "desktop", target_os = "android"))]
     let player = crate::player::Player::setup_with_render_observer(&app, move |state| {
+        #[cfg(target_os = "android")]
+        if matches!(state, slint::RenderingState::AfterRendering) {
+            frame_rate::rendered(&moving);
+        }
         if matches!(state, slint::RenderingState::BeforeRendering) {
             render_pass_started = perf::playing().then(std::time::Instant::now);
         }
