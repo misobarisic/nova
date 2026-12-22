@@ -1,7 +1,7 @@
-//! The More journal keeps recap actions reachable and consumes Back locally.
+//! Statistics: choosing and stepping periods, the chart's keys, and Back.
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
-use nova_ui_shared::JournalBridge;
-use slint::ComponentHandle;
+use nova_ui_shared::{JournalBar, JournalBridge, JournalKinds, JournalRank, JournalSessionRow};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel, platform::Key};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 fn settle(app: &nova_ui::AppWindow) {
@@ -22,14 +22,84 @@ fn button(app: &nova_ui::AppWindow, label: &str) -> ElementHandle {
         .unwrap_or_else(|| panic!("missing journal button: {label}"))
 }
 
-#[test]
-fn compact_year_actions_route_selected_year_and_keep_touch_targets_visible() {
-    if !crate::isolation::run(concat!(
-        module_path!(),
-        "::compact_year_actions_route_selected_year_and_keep_touch_targets_visible"
-    )) {
-        return;
-    }
+fn labelled(app: &nova_ui::AppWindow, label: &str) -> ElementHandle {
+    ElementHandle::find_by_accessible_label(app, label)
+        .next()
+        .unwrap_or_else(|| panic!("missing journal control: {label}"))
+}
+
+fn click(element: &ElementHandle) {
+    element.mock_single_click(slint::platform::PointerEventButton::Left);
+}
+
+fn press(app: &nova_ui::AppWindow, key: Key) {
+    let text: SharedString = key.into();
+    app.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+    app.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+    settle(app);
+}
+
+fn model<T: Clone + 'static>(rows: impl IntoIterator<Item = T>) -> ModelRc<T> {
+    Rc::new(VecModel::from_iter(rows)).into()
+}
+
+fn fill(journal: &JournalBridge) {
+    journal.set_period(1);
+    journal.set_period_label("December 2026".into());
+    journal.set_can_go_back(true);
+    journal.set_hero_hours("31".into());
+    journal.set_hero_minutes("15".into());
+    journal.set_comparison("2 h 10 min more than the same days in November".into());
+    journal.set_summary("You finished 17 episodes and 2 movies.".into());
+    let bars = |count: usize| {
+        model((0..count).map(|i| JournalBar {
+            label: format!("Day {}", i + 1).into(),
+            tick: if i % 7 == 0 {
+                format!("{}", i + 1).into()
+            } else {
+                "".into()
+            },
+            fraction: (i % 5) as f32 / 5.0,
+            value: "1 h 5 min".into(),
+            detail: "A longer title, Another one".into(),
+        }))
+    };
+    journal.set_bars(bars(31));
+    journal.set_bar(4);
+    journal.set_axis_top("4 h".into());
+    journal.set_axis_half("2 h".into());
+    journal.set_starts(bars(24));
+    journal.set_starts_top("10".into());
+    journal.set_starts_half("5".into());
+    let rank = |i: usize| JournalRank {
+        title: format!("A longer title than the row can hold, number {i}").into(),
+        value: "12 h 34 min".into(),
+        detail: "12 episodes · finished 14 Dec".into(),
+        fraction: 1.0 / (i + 1) as f32,
+        ..Default::default()
+    };
+    journal.set_titles(model((0..8).map(rank)));
+    journal.set_genres(model((0..5).map(|i| JournalRank {
+        title: "Science fiction".into(),
+        ..rank(i)
+    })));
+    journal.set_genres_note("Known for 7 of 8 titles.".into());
+    journal.set_kinds(JournalKinds {
+        series_share: 0.7,
+        series: "22 h 5 min".into(),
+        movies: "9 h 10 min".into(),
+    });
+    journal.set_sessions(model((0..6).map(|i| JournalSessionRow {
+        title: format!("A longer title · S2 E{i} · The other side of midnight").into(),
+        detail: "21 Dec, 21:52 · rewatch".into(),
+        watched: "43 min".into(),
+    })));
+    journal.set_note("Time counts playback only.".into());
+}
+
+fn open_stats() -> nova_ui::AppWindow {
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova_ui::AppWindow::new().unwrap();
     app.set_animations(false);
@@ -37,49 +107,139 @@ fn compact_year_actions_route_selected_year_and_keep_touch_targets_visible() {
     app.set_show_home(false);
     app.set_more_open(true);
     let journal = app.global::<JournalBridge>();
-    journal.set_current_year(2026);
-    journal.set_oldest_year(2024);
-    journal.set_year(0);
-    journal.set_watched("0:00:00".into());
+    fill(&journal);
     journal.set_open(true);
-    let selected = Rc::new(RefCell::new(Vec::new()));
-    let recorded = selected.clone();
-    let weak = app.as_weak();
-    journal.on_select_year(move |year| {
-        recorded.borrow_mut().push(year);
-        if let Some(app) = weak.upgrade() {
-            app.global::<JournalBridge>().set_year(year);
-        }
-    });
     app.window().show().unwrap();
-    for width in [320, 390, 1280] {
-        app.window().set_size(slint::PhysicalSize::new(width, 900));
-        journal.set_year(0);
+    app
+}
+
+#[test]
+fn periods_are_picked_and_stepped_with_full_touch_targets_at_every_width() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::periods_are_picked_and_stepped_with_full_touch_targets_at_every_width"
+    )) {
+        return;
+    }
+    let app = open_stats();
+    let journal = app.global::<JournalBridge>();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let (picked, stepped) = (calls.clone(), calls.clone());
+    journal.on_select_period(move |period| picked.borrow_mut().push(("period", period)));
+    journal.on_step_period(move |by| stepped.borrow_mut().push(("step", by)));
+    for width in [320, 412, 1280] {
+        app.window().set_size(slint::PhysicalSize::new(width, 3200));
         settle(&app);
-        for label in ["All time", "Yearly recap"] {
-            let control = button(&app, label);
-            let position = control.absolute_position();
-            assert!(position.x >= 0.0 && position.x + control.size().width <= width as f32 + 0.5);
+        for label in ["Week", "Month", "Year", "All"] {
+            let tab = labelled(&app, label);
+            let x = tab.absolute_position().x;
             assert!(
-                control.size().height >= 44.0,
-                "journal controls retain a touch target"
+                x >= 0.0 && x + tab.size().width <= width as f32 + 0.5,
+                "{label} is on screen at {width}px"
             );
+            assert!(tab.size().height >= 44.0, "{label} is a full touch target");
         }
-        button(&app, "Yearly recap").mock_single_click(slint::platform::PointerEventButton::Left);
+        for text in ["ViewingJournalPage", "RankRow", "StatsLine", "SplitBar"] {
+            for part in ElementHandle::find_by_element_type_name(&app, text) {
+                for row in part.query_descendants().match_type_name("Text").find_all() {
+                    let x = row.absolute_position().x;
+                    assert!(
+                        x >= -0.5 && x + row.size().width <= width as f32 + 0.5,
+                        "{:?} in {text} fits {width}px: {x} + {}",
+                        row.accessible_label(),
+                        row.size().width
+                    );
+                }
+            }
+        }
+        // Nothing lies in the future of the running month.
+        let later = button(&app, "Later");
+        assert_eq!(later.accessible_enabled(), Some(false));
+        assert!(later.size().width >= 44.0 && later.size().height >= 44.0);
+        click(&later);
+        click(&button(&app, "Earlier"));
+        click(&labelled(&app, "Year"));
         settle(&app);
-        assert_eq!(journal.get_year(), 2026);
-        assert_eq!(button(&app, "Next year").accessible_enabled(), Some(false));
-        button(&app, "Previous year").mock_single_click(slint::platform::PointerEventButton::Left);
-        settle(&app);
-        assert_eq!(journal.get_year(), 2025);
-        button(&app, "All time").mock_single_click(slint::platform::PointerEventButton::Left);
-        settle(&app);
-        assert_eq!(journal.get_year(), 0);
+        assert_eq!(calls.take(), [("step", -1), ("period", 2)]);
     }
     assert_eq!(
-        selected.borrow().as_slice(),
-        &[2026, 2025, 0, 2026, 2025, 0, 2026, 2025, 0]
+        ElementHandle::find_by_element_type_name(&app, "RankRow").count(),
+        5 + 5,
+        "five titles before Show more, and the genres"
     );
+    click(&button(&app, "Show 3 more"));
+    settle(&app);
+    assert_eq!(
+        ElementHandle::find_by_element_type_name(&app, "RankRow").count(),
+        8 + 5
+    );
+}
+
+#[test]
+fn a_remote_reaches_the_stepping_the_chart_and_the_longer_lists() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::a_remote_reaches_the_stepping_the_chart_and_the_longer_lists"
+    )) {
+        return;
+    }
+    let app = open_stats();
+    app.window().set_size(slint::PhysicalSize::new(412, 915));
+    settle(&app);
+    let journal = app.global::<JournalBridge>();
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let (picked, stepped) = (calls.clone(), calls.clone());
+    journal.on_select_period(move |period| picked.borrow_mut().push(("period", period)));
+    journal.on_step_period(move |by| stepped.borrow_mut().push(("step", by)));
+    // The period row holds the first focus.
+    press(&app, Key::RightArrow);
+    press(&app, Key::DownArrow);
+    press(&app, Key::Return);
+    // Later is not there yet in the running month, so nothing happens.
+    press(&app, Key::RightArrow);
+    press(&app, Key::Return);
+    assert_eq!(calls.take(), [("period", 2), ("step", -1)]);
+    press(&app, Key::DownArrow);
+    press(&app, Key::RightArrow);
+    assert_eq!(journal.get_bar(), 5);
+    press(&app, Key::DownArrow);
+    press(&app, Key::Return);
+    let more = button(&app, "Show fewer");
+    let y = more.absolute_position().y;
+    assert!(
+        y > 0.0 && y + more.size().height < 915.0,
+        "the focused control is scrolled into view: {y}"
+    );
+    press(&app, Key::DownArrow);
+    press(&app, Key::LeftArrow);
+    assert_eq!(journal.get_start(), 0);
+    press(&app, Key::RightArrow);
+    assert_eq!(journal.get_start(), 1);
+}
+
+#[test]
+fn an_empty_period_and_an_empty_journal_say_so_and_leave_the_figures_out() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::an_empty_period_and_an_empty_journal_say_so_and_leave_the_figures_out"
+    )) {
+        return;
+    }
+    let app = open_stats();
+    app.window().set_size(slint::PhysicalSize::new(412, 915));
+    let journal = app.global::<JournalBridge>();
+    journal.set_empty(true);
+    settle(&app);
+    let shown = |text: &str| ElementHandle::find_by_accessible_label(&app, text).count() > 0;
+    assert!(shown(
+        "Nothing watched in this period. Go back to an earlier one, or start something."
+    ));
+    assert!(shown("Week"));
+    journal.set_blank(true);
+    settle(&app);
+    assert!(shown("Your story starts here"));
+    assert!(!shown("Week"));
+    assert_eq!(journal.get_bars().row_count(), 31);
 }
 
 #[test]
@@ -109,91 +269,4 @@ fn back_closes_journal_and_returns_to_more_without_navigating_home() {
     assert!(!app.global::<JournalBridge>().get_open());
     assert!(app.get_more_open());
     assert!(!app.get_show_home());
-}
-
-#[test]
-fn dated_cards_contain_every_text_row_and_large_clocks_fit_compact_stats() {
-    if !crate::isolation::run(concat!(
-        module_path!(),
-        "::dated_cards_contain_every_text_row_and_large_clocks_fit_compact_stats"
-    )) {
-        return;
-    }
-    i_slint_backend_testing::init_integration_test_with_mock_time();
-    let app = nova_ui::AppWindow::new().unwrap();
-    app.set_animations(false);
-    app.set_anim_transitions(false);
-    app.set_show_home(false);
-    app.set_more_open(true);
-    let journal = app.global::<JournalBridge>();
-    journal.set_watched("123456:12:34".into());
-    journal.set_session_count(18);
-    journal.set_titles(
-        Rc::new(slint::VecModel::from(vec![
-            nova_ui_shared::JournalTitleRow {
-                title: "A longer title with dates and a completed rewatch".into(),
-                first_date: "2025-10-20".into(),
-                finished_date: "2026-10-20".into(),
-                watched: "12:34:56".into(),
-                sessions: 18,
-                rewatches: 2,
-                ..Default::default()
-            },
-        ]))
-        .into(),
-    );
-    journal.set_sessions(
-        Rc::new(slint::VecModel::from(vec![
-            nova_ui_shared::JournalSessionRow {
-                id: "session".into(),
-                title: "A longer episode title".into(),
-                episode: "S2 E4 · The other side of midnight".into(),
-                date: "2026-10-20 21:34 UTC".into(),
-                watched: "0:43:20".into(),
-                completed: true,
-                rewatch: true,
-            },
-        ]))
-        .into(),
-    );
-    journal.set_open(true);
-    app.show().unwrap();
-    for width in [320, 390, 1280] {
-        app.window().set_size(slint::PhysicalSize::new(width, 1800));
-        settle(&app);
-        for kind in ["JournalTitle", "JournalSession"] {
-            let cards = ElementHandle::find_by_element_type_name(&app, kind).collect::<Vec<_>>();
-            assert_eq!(
-                cards.len(),
-                1,
-                "dated fixture card must be measured at {width}px"
-            );
-            for card in cards {
-                let origin = card.absolute_position();
-                let size = card.size();
-                let text_rows = card.query_descendants().match_type_name("Text").find_all();
-                assert!(text_rows.len() >= 4);
-                for text in text_rows {
-                    let position = text.absolute_position();
-                    let text_size = text.size();
-                    assert!(
-                        position.x >= origin.x + 13.0
-                            && position.x + text_size.width <= origin.x + size.width - 13.0,
-                        "{kind} text stays inside horizontal padding at {width}px: {position:?} {text_size:?}"
-                    );
-                    assert!(
-                        position.y >= origin.y + 13.0
-                            && position.y + text_size.height <= origin.y + size.height - 13.0,
-                        "{kind} text stays inside vertical padding at {width}px: {position:?} {text_size:?}, card {origin:?} {size:?}"
-                    );
-                }
-            }
-        }
-        let clock = ElementHandle::find_by_element_id(&app, "JournalStat::stat_value")
-            .find(|element| element.accessible_label().as_deref() == Some("123456:12:34"))
-            .unwrap();
-        assert!(clock.size().width > 0.0);
-        assert!(clock.absolute_position().x + clock.size().width <= width as f32 - 18.0);
-        assert_eq!(clock.accessible_label().as_deref(), Some("123456:12:34"));
-    }
 }

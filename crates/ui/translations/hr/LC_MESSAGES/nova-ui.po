@@ -7620,3 +7620,36 @@ msgstr "Podcrtano"
 
 msgid "Sliding track"
 msgstr "Klizna traka"
+
+msgid "Show {n} more"
+msgid_plural "Show {n} more"
+msgstr[0] "Prikaži još {n}"
+msgstr[1] "Prikaži još {n}"
+msgstr[2] "Prikaži još {n}"
+
+msgid "Show fewer"
+msgstr "Prikaži manje"
+
+msgid "Earlier"
+msgstr "Ranije"
+
+msgid "Nothing watched in this period. Go back to an earlier one, or start something."
+msgstr "U ovom razdoblju ništa niste gledali. Vratite se na ranije razdoblje ili pokrenite nešto."
+
+msgid "Series and movies"
+msgstr "Serije i filmovi"
+
+msgid "When you press play"
+msgstr "Kada pokrećete gledanje"
+
+msgid "Sessions by the hour they started"
+msgstr "Gledanja prema satu početka"
+
+msgid "Latest"
+msgstr "Najnovije"
+
+msgid "Still searching"
+msgstr "Pretraživanje još traje"
+
+msgid "{0}, {1} titles"
+msgstr "{0}, naslova: {1}"

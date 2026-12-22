@@ -1,12 +1,18 @@
 import { JournalBridge, Theme, InterfaceStyle, SettingsStyle } from "@NovaUiShared";
 import { PageHeader } from "page-header.slint";
-import { SettingsRow, Segmented, AddonIconButton, SettingsItemRow, SettingsNote } from "settings-controls.slint";
-import { SettingsGroup, SettingsFieldRow } from "@NovaUiBase/account-list.slint";
-import { IcChevronLeft, IcChevronRight } from "icons.slint";
 import { ScrollView } from "scrollview.slint";
+import { FilterRow } from "filter-row.slint";
+import { ChartRows, HeroTime, KindsBar, StatsText, StatsNote, StatsHeading, StatsLine } from "stats-parts.slint";
+import { SettingsCard } from "settings-controls.slint";
+import { LineIcon, RowIconButton, TextAction } from "@NovaUiBase/media-list.slint";
+import { BarChart } from "@NovaUiBase/bar-chart.slint";
+import { RankRow } from "@NovaUiBase/rank-row.slint";
 
-// More owns navigation; this page owns a single, keyboard-scrollable reading
-// surface and only exposes recorded playback facts for the selected profile.
+// How much was watched in a week, a month, a year or in all: one figure, one
+// chart and what filled the time. Only recorded playback of this profile.
+//
+// Keys: the page owns one focus. Up and down go from one control to the next
+// (`stop`), left and right act on it, Page Up/Down scroll.
 export component ViewingJournalPage inherits Rectangle {
     in property <bool> active: true;
     in property <bool> narrow: root.width < 700px;
@@ -19,132 +25,289 @@ export component ViewingJournalPage inherits Rectangle {
     background: Theme.current.artwork_canvas;
     clip: true;
     changed active => { if root.active { focus.focus(); } }
+
+    private property <bool> all-titles;
+    private property <bool> all-sessions;
+    private property <int> few-titles: 5;
+    private property <int> few-sessions: 4;
+    private property <bool> filled: !JournalBridge.blank && !JournalBridge.empty;
+
+    // Two columns once the pane has room for both.
+    private property <length> gutter: root.narrow ? 16px : 24px;
+    private property <length> content-width: Math.max(0px, root.width - root.safe-left - root.safe-right - 2 * root.gutter);
+    private property <bool> wide: root.content-width >= 780px && !InterfaceStyle.tv && root.filled;
+    private property <length> side-width: 272px;
+    private property <length> main-width: root.wide ? root.content-width - root.side-width - 40px : root.content-width;
+
+    // 0 period, 1 earlier/later, 2 chart, 3 more titles, 4 starts, 5 more sessions.
+    private property <int> stop: 0;
+    private property <int> step-choice: 0;
+    private property <bool> keys: SettingsStyle.keyboard-mode && root.active;
+    pure function has-stop(id: int) -> bool {
+        return !JournalBridge.blank && (id == 0
+            || (id == 1 && (JournalBridge.can_go_back || JournalBridge.can_go_forward))
+            || (root.filled && (id == 2
+                || (id == 3 && JournalBridge.titles.length > root.few-titles)
+                || (id == 4 && JournalBridge.starts.length > 0)
+                || (id == 5 && JournalBridge.sessions.length > root.few-sessions))));
+    }
+    pure function next-stop(from: int, d: int) -> int {
+        let a = from + d; let b = a + d; let c = b + d; let e = c + d; let f = e + d;
+        return a < 0 || a > 5 ? -1 : root.has-stop(a) ? a
+            : b < 0 || b > 5 ? -1 : root.has-stop(b) ? b
+            : c < 0 || c > 5 ? -1 : root.has-stop(c) ? c
+            : e < 0 || e > 5 ? -1 : root.has-stop(e) ? e
+            : f < 0 || f > 5 ? -1 : root.has-stop(f) ? f : -1;
+    }
+    function scroll-by(by: length) {
+        scroll.content-y = Math.max(Math.min(0px, scroll.visible-height - scroll.content-height), Math.min(0px, scroll.content-y - by));
+    }
+    function reveal(top: length, h: length) {
+        let y = top - scroll.absolute-position.y;
+        if y < 12px { root.scroll-by(y - 12px); }
+        else if y + h > scroll.visible-height - 12px { root.scroll-by(y + h - scroll.visible-height + 12px); }
+    }
+    function move(d: int) {
+        let next = root.next-stop(root.stop, d);
+        if next >= 0 {
+            root.stop = next;
+            if next == 0 { scroll.content-y = 0px; }
+        } else {
+            // Past the last control the rest of the page still scrolls by.
+            root.scroll-by(d * scroll.visible-height * 0.4);
+        }
+    }
+    function act(d: int) {
+        if root.stop == 0 && d != 0 { period_row.step(d); }
+        else if root.stop == 1 {
+            if d != 0 { root.step-choice = d > 0 ? 1 : 0; }
+            else { root.step(root.step-choice == 1 ? 1 : -1); }
+        }
+        else if root.stop == 2 && d != 0 { chart.step(d); }
+        else if root.stop == 3 && d == 0 { root.all-titles = !root.all-titles; }
+        else if root.stop == 4 && d != 0 { JournalBridge.start = Math.clamp(JournalBridge.start + d, 0, JournalBridge.starts.length - 1); }
+        else if root.stop == 5 && d == 0 { root.all-sessions = !root.all-sessions; }
+    }
+    function step(by: int) {
+        if by < 0 ? JournalBridge.can_go_back : JournalBridge.can_go_forward { JournalBridge.step_period(by); }
+    }
+    // Another period can leave out the control that was chosen.
+    private property <string> shown: JournalBridge.period_label;
+    changed shown => {
+        root.all-titles = false; root.all-sessions = false;
+        if !root.has-stop(root.stop) { root.stop = 0; }
+    }
+
     focus := FocusScope {
         enabled: root.active;
         width: 100%; height: 100%;
         init => { if root.active { self.focus(); } }
         key-pressed(e) => {
-            if e.text == Key.Back || (e.text == Key.Backspace && !TextInputInterface.text-input-focused) || e.text == Key.Escape {
-                if !e.repeat { root.back(); } accept
-            } else if e.text == Key.UpArrow || e.text == Key.DownArrow || e.text == Key.PageUp || e.text == Key.PageDown {
+            if e.text == Key.Back || e.text == Key.Backspace || e.text == Key.Escape {
+                if !e.repeat { root.back(); }
+                return accept;
+            }
+            if e.text == Key.UpArrow || e.text == Key.DownArrow {
+                // The first press only shows where the focus is.
+                if SettingsStyle.keyboard-mode || InterfaceStyle.tv { root.move(e.text == Key.DownArrow ? 1 : -1); }
                 SettingsStyle.keyboard-mode = true;
-                let step = e.text == Key.PageUp || e.text == Key.PageDown ? journal_scroll.visible-height * 0.8 : 64px;
-                journal_scroll.content-y = Math.max(Math.min(0px, journal_scroll.visible-height - journal_scroll.content-height), Math.min(0px, journal_scroll.content-y + (e.text == Key.UpArrow || e.text == Key.PageUp ? step : -step)));
-                accept
-            } else if e.text == Key.Home {
-                journal_scroll.content-y = 0px; accept
-            } else if e.text == Key.End {
-                journal_scroll.content-y = Math.min(0px, journal_scroll.visible-height - journal_scroll.content-height); accept
-            } else if JournalBridge.year > 0 && (e.text == Key.LeftArrow || e.text == Key.RightArrow) {
-                if !e.repeat { JournalBridge.select_year(JournalBridge.year + (e.text == Key.LeftArrow ? -1 : 1)); } accept
-            } else { reject }
+                return accept;
+            }
+            if e.text == Key.LeftArrow || e.text == Key.RightArrow {
+                SettingsStyle.keyboard-mode = true;
+                root.act(e.text == Key.RightArrow ? 1 : -1);
+                return accept;
+            }
+            if e.text == Key.Return || e.text == " " {
+                SettingsStyle.keyboard-mode = true;
+                if !e.repeat { root.act(0); }
+                return accept;
+            }
+            if e.text == Key.PageUp || e.text == Key.PageDown {
+                root.scroll-by((e.text == Key.PageDown ? 0.8 : -0.8) * scroll.visible-height);
+                return accept;
+            }
+            if e.text == Key.Home || e.text == Key.End {
+                scroll.content-y = e.text == Key.Home ? 0px : Math.min(0px, scroll.visible-height - scroll.content-height);
+                return accept;
+            }
+            return reject;
         }
-        journal_scroll := ScrollView {
-            x: root.safe-left + 18px; y: root.safe-top + 18px;
-            width: Math.max(0px, root.width - root.safe-left - root.safe-right - 36px);
-            height: Math.max(0px, root.height - root.safe-top - root.safe-bottom - 36px);
-            VerticalLayout {
-                spacing: 24px; alignment: start;
+        scroll := ScrollView {
+            x: root.safe-left; y: root.safe-top;
+            width: Math.max(0px, root.width - root.safe-left - root.safe-right);
+            height: Math.max(0px, root.height - root.safe-top);
+            content-width: self.visible-width;
+            enabled: root.active;
+            page := VerticalLayout {
+                width: scroll.visible-width;
+                padding-left: root.gutter; padding-right: root.gutter; padding-top: 18px;
+                padding-bottom: 28px + root.safe-bottom;
+                spacing: 0px; alignment: start;
                 PageHeader {
                     title: @tr("Stats");
                     narrow: root.narrow; show-back: true;
                     back => { root.back(); }
                 }
-                SettingsGroup {
-                    SettingsRow {
-                        row-title: @tr("Range");
-                        stretch-controls: true;
-                        Segmented {
-                            stretch: true;
-                            labels: [@tr("All time"), JournalBridge.year > 0 ? "" + JournalBridge.year : "" + JournalBridge.current_year];
-                            current_index: JournalBridge.year > 0 ? 1 : 0;
-                            picked(i) => { JournalBridge.select_year(i == 0 ? 0 : (JournalBridge.year > 0 ? JournalBridge.year : JournalBridge.current_year)); }
+                if JournalBridge.error != "": VerticalLayout {
+                    padding-top: 12px;
+                    Text { text: JournalBridge.error; color: Theme.current.text_destructive; font-size: InterfaceStyle.tv ? 18px : 14px; wrap: word-wrap; min-width: 0px; }
+                }
+                if JournalBridge.blank: VerticalLayout {
+                    padding-top: 40px; spacing: 8px;
+                    Text { text: @tr("Your story starts here"); color: Theme.current.text_bright; font-size: InterfaceStyle.tv ? 26px : 20px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
+                    StatsText { text: @tr("Watch something in Nova and your dated sessions will appear here. Existing progress stays as it is; earlier viewing dates are never guessed."); }
+                }
+                Rectangle {
+                    height: JournalBridge.blank ? 0px : 14px + period_row.height;
+                    visible: !JournalBridge.blank;
+                    period_row := FilterRow {
+                        x: 0px; y: 14px; width: 100%;
+                        labels: [@tr("Week"), @tr("Month"), @tr("Year"), @tr("All")];
+                        selected: JournalBridge.period;
+                        focused: root.keys && root.stop == 0;
+                        picked(i) => { root.stop = 0; JournalBridge.select_period(i); }
+                    }
+                }
+                if !JournalBridge.blank: VerticalLayout {
+                    padding-top: 12px;
+                    HorizontalLayout {
+                        height: InterfaceStyle.tv ? 56px : 44px; spacing: 0px;
+                        StatsText { text: JournalBridge.period_label; horizontal-stretch: 1; vertical-alignment: center; }
+                        if JournalBridge.period < 3: RowIconButton {
+                            icon: "m15 5-7 7 7 7"; label: @tr("Earlier");
+                            enabled: JournalBridge.can_go_back;
+                            focused: root.keys && root.stop == 1 && root.step-choice == 0;
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                            clicked => { root.step(-1); }
+                        }
+                        if JournalBridge.period < 3: RowIconButton {
+                            icon: "m9 5 7 7-7 7"; label: @tr("Later");
+                            enabled: JournalBridge.can_go_forward;
+                            focused: root.keys && root.stop == 1 && root.step-choice == 1;
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                            clicked => { root.step(1); }
                         }
                     }
-                    // Other years step from the shown one.
-                    if JournalBridge.year > 0: SettingsRow {
-                        row-title: @tr("Year");
-                        HorizontalLayout {
-                            spacing: 8px;
-                            AddonIconButton {
-                                name: @tr("Previous year");
-                                enabled: JournalBridge.year > JournalBridge.oldest_year;
-                                clicked => { JournalBridge.select_year(JournalBridge.year - 1); }
-                                IcChevronLeft { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: Theme.current.text_settings; }
-                            }
-                            AddonIconButton {
-                                name: @tr("Next year");
-                                enabled: JournalBridge.year < JournalBridge.current_year;
-                                clicked => { JournalBridge.select_year(JournalBridge.year + 1); }
-                                IcChevronRight { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: 20px; height: 20px; fill: Theme.current.text_settings; }
+                }
+                if !JournalBridge.blank && JournalBridge.empty: VerticalLayout {
+                    padding-top: 2px; spacing: 14px;
+                    HeroTime { minutes: "0"; wide: !root.narrow; }
+                    StatsText { text: @tr("Nothing watched in this period. Go back to an earlier one, or start something."); }
+                }
+                columns := Rectangle {
+                    visible: root.filled;
+                    height: !root.filled ? 0px
+                        : root.wide ? Math.max(lead.height + most.height, side.height)
+                        : lead.height + most.height + side.height;
+                    lead := VerticalLayout {
+                        x: 0px; y: 0px; width: root.main-width; height: self.preferred-height;
+                        padding-top: 2px; alignment: start;
+                        HeroTime { hours: JournalBridge.hero_hours; minutes: JournalBridge.hero_minutes; wide: !root.narrow; }
+                        Rectangle { height: 8px; }
+                        StatsText { text: JournalBridge.comparison; }
+                        Rectangle { height: 13px; }
+                        chart := BarChart {
+                            label: @tr("Time watched");
+                            bars: ChartRows.bars(JournalBridge.bars); selected: JournalBridge.bar;
+                            axis-top: JournalBridge.axis_top; axis-half: JournalBridge.axis_half;
+                            keyboard-focusable: false;
+                            focused: root.keys && root.stop == 2;
+                            changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                            picked(i) => { JournalBridge.bar = i; }
+                        }
+                        Rectangle { height: 14px; }
+                        StatsText { text: JournalBridge.summary; }
+                    }
+                    most := VerticalLayout {
+                        x: 0px; y: lead.height; width: root.main-width; height: self.preferred-height;
+                        alignment: start;
+                        StatsHeading { title: @tr("Most watched"); }
+                        Rectangle { height: 4px; }
+                        VerticalLayout {
+                            for i in root.all-titles ? JournalBridge.titles.length : Math.min(root.few-titles, JournalBridge.titles.length): RankRow {
+                                property <{title: string, value: string, detail: string, fraction: float, poster: image, poster_key: string}> entry: JournalBridge.titles[i];
+                                with-poster: true;
+                                poster: self.entry.poster; name: self.entry.title; value: self.entry.value;
+                                detail: self.entry.detail; fraction: self.entry.fraction;
                             }
                         }
-                    }
-                }
-                if JournalBridge.error != "": Text { text: JournalBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; }
-                SettingsGroup {
-                    label: @tr("Totals");
-                    SettingsItemRow { title: @tr("Time watched"); value: JournalBridge.watched; chevron: false; enabled: false; }
-                    SettingsItemRow { title: @tr("Titles"); value: JournalBridge.title_count; chevron: false; enabled: false; }
-                    SettingsItemRow {
-                        title: @tr("Finished");
-                        subtitle: JournalBridge.rewatch_count > 0 ? @tr("{n} of them rewatch" | "{n} of them rewatches" % JournalBridge.rewatch_count) : "";
-                        value: JournalBridge.completion_count; chevron: false; enabled: false;
-                    }
-                    SettingsItemRow { title: @tr("Viewing sessions"); value: JournalBridge.session_count; chevron: false; enabled: false; }
-                    SettingsItemRow { title: @tr("Days watching"); value: JournalBridge.active_days; chevron: false; enabled: false; }
-                }
-                if JournalBridge.session_count == 0: SettingsGroup {
-                    note: JournalBridge.year > 0 ? @tr("No viewing sessions recorded for this year. Choose another year or start watching.") : @tr("Watch something in Nova and your dated sessions will appear here. Existing progress stays as it is; earlier viewing dates are never guessed.");
-                    SettingsItemRow { title: JournalBridge.year > 0 ? @tr("A fresh chapter") : @tr("Your story starts here"); chevron: false; enabled: false; }
-                }
-                if JournalBridge.year > 0 && JournalBridge.session_count > 0: SettingsGroup {
-                    label: @tr("Time watched by month");
-                    SettingsFieldRow {
-                        chart := Rectangle {
-                            height: 150px;
-                            horizontal-stretch: 1;
-                            for month[index] in JournalBridge.months: Rectangle {
-                                x: index * parent.width / 12; width: parent.width / 12; height: parent.height;
-                                accessible-role: text;
-                                accessible-label: month.label + ": " + month.watched;
-                                Rectangle {
-                                    x: parent.width * 0.2; width: parent.width * 0.6;
-                                    y: 120px - self.height; height: Math.max(2px, month.fraction * 110px);
-                                    background: month.fraction > 0 ? Theme.current.accent : Theme.current.settings_control;
-                                    border-radius: 3px;
+                        if JournalBridge.titles.length > root.few-titles: more-line := HorizontalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: more-titles.width - 8px;
+                                more-titles := TextAction {
+                                    x: -8px;
+                                    label: root.all-titles ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.titles.length - root.few-titles);
+                                    focused: root.keys && root.stop == 3;
+                                    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                                    // A longer or shorter list moves its own control.
+                                    property <length> place: self.absolute-position.y - scroll.content-y;
+                                    changed place => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                                    clicked => { root.all-titles = !root.all-titles; }
                                 }
-                                Text { y: 128px; width: 100%; height: 20px; text: month.label; horizontal-alignment: center; color: Theme.current.text_settings; font-size: 12px; }
+                            }
+                        }
+                    }
+                    side := VerticalLayout {
+                        x: root.wide ? root.main-width + 40px : 0px;
+                        y: root.wide ? 0px : lead.height + most.height;
+                        width: root.wide ? root.side-width : root.main-width; height: self.preferred-height;
+                        alignment: start;
+                        StatsHeading { title: @tr("Series and movies"); }
+                        Rectangle { height: 14px; }
+                        KindsBar { kinds: JournalBridge.kinds; }
+                        if JournalBridge.genres.length > 0: VerticalLayout {
+                            StatsHeading { title: @tr("Genres"); detail: JournalBridge.genres_note; }
+                            Rectangle { height: 10px; }
+                            for genre in JournalBridge.genres: RankRow {
+                                compact: true; name-width: InterfaceStyle.tv ? 160px : 86px;
+                                name: genre.title; value: genre.value; fraction: genre.fraction;
+                            }
+                        }
+                        if JournalBridge.starts.length > 0: VerticalLayout {
+                            StatsHeading { title: @tr("When you press play"); detail: @tr("Sessions by the hour they started"); }
+                            Rectangle { height: 13px; }
+                            BarChart {
+                                label: @tr("Sessions by the hour they started");
+                                plot-height: 96px;
+                                bars: ChartRows.bars(JournalBridge.starts); selected: JournalBridge.start;
+                                axis-top: JournalBridge.starts_top; axis-half: JournalBridge.starts_half;
+                                keyboard-focusable: false;
+                                focused: root.keys && root.stop == 4;
+                                changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                                picked(i) => { JournalBridge.start = i; }
+                            }
+                        }
+                        StatsHeading { title: @tr("Latest"); }
+                        Rectangle { height: 10px; }
+                        SettingsCard {
+                            for i in root.all-sessions ? JournalBridge.sessions.length : Math.min(root.few-sessions, JournalBridge.sessions.length): StatsLine {
+                                title: JournalBridge.sessions[i].title; detail: JournalBridge.sessions[i].detail; value: JournalBridge.sessions[i].watched;
+                            }
+                        }
+                        if JournalBridge.sessions.length > root.few-sessions: HorizontalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: more-sessions.width - 8px;
+                                more-sessions := TextAction {
+                                    x: -8px;
+                                    label: root.all-sessions ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.sessions.length - root.few-sessions);
+                                    focused: root.keys && root.stop == 5;
+                                    changed focused => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                                    // A longer or shorter list moves its own control.
+                                    property <length> place: self.absolute-position.y - scroll.content-y;
+                                    changed place => { if self.focused { root.reveal(self.absolute-position.y, self.height); } }
+                                    clicked => { root.all-sessions = !root.all-sessions; }
+                                }
                             }
                         }
                     }
                 }
-                if JournalBridge.titles.length > 0: SettingsGroup {
-                    label: @tr("Most watched");
-                    for entry in JournalBridge.titles: SettingsItemRow {
-                        title: entry.title;
-                        subtitle: @tr("{n} session" | "{n} sessions" % entry.sessions)
-                            + (entry.finished_date != "" ? " · " + (entry.is_movie ? @tr("Finished: {}", entry.finished_date) : @tr("Caught up: {}", entry.finished_date)) : " · " + @tr("First watched: {}", entry.first_date))
-                            + (entry.rewatches > 0 ? " · " + @tr("{n} rewatch" | "{n} rewatches" % entry.rewatches) : "");
-                        value: entry.watched;
-                        chevron: false; enabled: false;
-                    }
+                if !JournalBridge.blank: VerticalLayout {
+                    padding-top: 28px;
+                    StatsNote { text: JournalBridge.note; }
                 }
-                if JournalBridge.sessions.length > 0: SettingsGroup {
-                    label: @tr("Recent");
-                    note: JournalBridge.session_count > 100 ? @tr("Showing the latest 100 sessions. Totals include your full journal.") : "";
-                    for entry in JournalBridge.sessions: SettingsItemRow {
-                        title: entry.episode != "" ? entry.title + " · " + entry.episode : entry.title;
-                        subtitle: entry.date + (entry.completed ? " · " + (entry.rewatch ? @tr("Rewatch completed") : @tr("Completed")) : entry.rewatch ? " · " + @tr("Rewatch") : "");
-                        value: entry.watched;
-                        chevron: false; enabled: false;
-                    }
-                }
-                HorizontalLayout {
-                    padding-left: 16px; padding-right: 16px;
-                    SettingsNote { text: @tr("Stats are per profile and sync between devices using it. Dates use UTC. Time counts active playback, excluding pauses, buffering and seek jumps. A title counts as finished at 90%. Caught up means every known released episode is watched."); }
-                }
-                Rectangle { height: 8px; }
             }
         }
     }

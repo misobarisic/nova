@@ -1314,6 +1314,9 @@ pub fn tr(english: &str) -> &str {
         "Recovered files" => "Oporavljene datoteke",
         "Downloads" => "Preuzimanja",
         "Series" => "Serije",
+        "Nothing" => "Ništa",
+        "Not here yet" => "Tek dolazi",
+        "Your most usual hour" => "Vaš najčešći sat",
         "Play" => "Reproduciraj",
         "Streams for other sources" => "Streamovi za druge izvore",
         // ---- Anime tracking -------------------------------------------
@@ -4741,5 +4744,466 @@ pub fn subs_chip(languages: &[String]) -> String {
         format!("Titlovi {codes}")
     } else {
         format!("Subs {codes}")
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Statistics and Year in review
+// ---------------------------------------------------------------------------
+
+/// `"3 episodes"` / `"3 epizode"`.
+fn counted(
+    count: usize,
+    english: (&'static str, &'static str),
+    croatian_forms: (&'static str, &'static str, &'static str),
+) -> String {
+    let noun = if croatian() {
+        plural(
+            count as u64,
+            croatian_forms.0,
+            croatian_forms.1,
+            croatian_forms.2,
+        )
+    } else if count == 1 {
+        english.0
+    } else {
+        english.1
+    };
+    format!("{count} {noun}")
+}
+
+fn counted_episodes(count: usize) -> String {
+    counted(
+        count,
+        ("episode", "episodes"),
+        ("epizoda", "epizode", "epizoda"),
+    )
+}
+
+/// A watched time as its number of hours and minutes; an empty text is left
+/// out. Under an hour only minutes, from 100 hours on only whole hours.
+pub fn stats_duration_parts(seconds: f64) -> (String, String) {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return (String::new(), "0".into());
+    }
+    // Rounding the whole time carries 60 minutes over to the next hour.
+    let minutes = ((seconds / 60.0).round() as u64).max(1);
+    if minutes < 60 {
+        (String::new(), minutes.to_string())
+    } else if minutes < 100 * 60 {
+        let rest = minutes % 60;
+        (
+            (minutes / 60).to_string(),
+            if rest == 0 {
+                String::new()
+            } else {
+                rest.to_string()
+            },
+        )
+    } else {
+        ((((minutes + 30) / 60).to_string()), String::new())
+    }
+}
+
+/// `"45 min"`, `"11 h 24 min"`, `"158 h"`; the units read the same in Croatian.
+pub fn stats_duration(seconds: f64) -> String {
+    match stats_duration_parts(seconds) {
+        (hours, minutes) if hours.is_empty() => format!("{minutes} min"),
+        (hours, minutes) if minutes.is_empty() => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+/// Weekday from Monday = 0.
+fn weekday_name(weekday: u32) -> &'static str {
+    const EN: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    const HR: [&str; 7] = [
+        "ponedjeljak",
+        "utorak",
+        "srijeda",
+        "četvrtak",
+        "petak",
+        "subota",
+        "nedjelja",
+    ];
+    let index = weekday.min(6) as usize;
+    if croatian() { HR[index] } else { EN[index] }
+}
+
+/// `"Mon"` / `"pon"`, from Monday = 0.
+pub fn stats_weekday(weekday: u32) -> &'static str {
+    let name = weekday_name(weekday);
+    // Every third letter ends on a character boundary, "č" included.
+    let end = name.char_indices().nth(3).map_or(name.len(), |(at, _)| at);
+    &name[..end]
+}
+
+pub fn stats_month(month: u32) -> &'static str {
+    month_abbreviation(month)
+}
+
+/// `"Saturday 19 December"` / `"subota, 19. prosinca"`.
+pub fn stats_long_day(weekday: u32, day: u32, month: u32) -> String {
+    if croatian() {
+        const GENITIVE: [&str; 12] = [
+            "siječnja",
+            "veljače",
+            "ožujka",
+            "travnja",
+            "svibnja",
+            "lipnja",
+            "srpnja",
+            "kolovoza",
+            "rujna",
+            "listopada",
+            "studenoga",
+            "prosinca",
+        ];
+        format!(
+            "{}, {day}. {}",
+            weekday_name(weekday),
+            GENITIVE[(month.clamp(1, 12) - 1) as usize]
+        )
+    } else {
+        format!("{} {day} {}", weekday_name(weekday), month_name(month))
+    }
+}
+
+/// `"19 Dec"` / `"19. pro"`.
+pub fn stats_short_day(day: u32, month: u32) -> String {
+    if croatian() {
+        format!("{day}. {}", month_abbreviation(month))
+    } else {
+        format!("{day} {}", month_abbreviation(month))
+    }
+}
+
+pub fn stats_year(year: i64) -> String {
+    if croatian() {
+        format!("{year}.")
+    } else {
+        year.to_string()
+    }
+}
+
+/// A week as its first and last day; the current one says so.
+pub fn stats_week(current: bool, first: (u32, u32), last: (u32, u32)) -> String {
+    let days = format!(
+        "{} – {}",
+        stats_short_day(first.0, first.1),
+        stats_short_day(last.0, last.1)
+    );
+    match (current, croatian()) {
+        (false, _) => days,
+        (true, false) => format!("Last 7 days, {days}"),
+        (true, true) => format!("Zadnjih 7 dana, {days}"),
+    }
+}
+
+pub fn stats_since(day: u32, month: u32, year: i64) -> String {
+    let date = format!("{} {}", stats_short_day(day, month), stats_year(year));
+    if croatian() {
+        format!("Od {date}, otkad Nova bilježi gledanje")
+    } else {
+        format!("Since {date}, when Nova began recording")
+    }
+}
+
+/// What a period is compared with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatsEarlier {
+    Week,
+    /// The month, and whether only its first days count.
+    Month(u32, bool),
+    Year(i64, bool),
+}
+
+/// `"2 h 10 min more than in November"`. Differences under five minutes are
+/// no difference.
+pub fn stats_comparison(seconds: f64, earlier: StatsEarlier) -> String {
+    let same = seconds.abs() < 300.0;
+    let more = seconds > 0.0;
+    if croatian() {
+        let than = match earlier {
+            StatsEarlier::Week => "u 7 dana prije".to_owned(),
+            StatsEarlier::Month(_, true) => "u istim danima prošlog mjeseca".into(),
+            StatsEarlier::Month(_, false) => "mjesec prije".into(),
+            StatsEarlier::Year(year, true) => format!("u istom razdoblju {year}."),
+            StatsEarlier::Year(year, false) => format!("{year}."),
+        };
+        if same {
+            format!("Otprilike jednako kao {than}")
+        } else {
+            format!(
+                "{} {} nego {than}",
+                stats_duration(seconds.abs()),
+                if more { "više" } else { "manje" }
+            )
+        }
+    } else {
+        let than = match earlier {
+            StatsEarlier::Week => "the 7 days before".to_owned(),
+            StatsEarlier::Month(month, true) => format!("the same days in {}", month_name(month)),
+            StatsEarlier::Month(month, false) => format!("in {}", month_name(month)),
+            StatsEarlier::Year(year, true) => format!("in the same part of {year}"),
+            StatsEarlier::Year(year, false) => format!("in {year}"),
+        };
+        if same {
+            format!("About the same as {than}")
+        } else {
+            format!(
+                "{} {} than {than}",
+                stats_duration(seconds.abs()),
+                if more { "more" } else { "less" }
+            )
+        }
+    }
+}
+
+pub fn stats_active_days(days: usize) -> String {
+    if croatian() {
+        format!("Nešto ste gledali {}", counted_days(days))
+    } else {
+        format!("{} with something watched", counted_days(days))
+    }
+}
+
+fn counted_days(days: usize) -> String {
+    counted(days, ("day", "days"), ("dan", "dana", "dana"))
+}
+
+/// `"You finished 17 episodes and 2 movies."`
+fn stats_finished(episodes: usize, movies: usize) -> String {
+    let films = |forms| counted(movies, ("movie", "movies"), forms);
+    // "Završili ste jednu epizodu": the accusative differs only for one.
+    let eps = || {
+        counted(
+            episodes,
+            ("episode", "episodes"),
+            ("epizodu", "epizode", "epizoda"),
+        )
+    };
+    let movies_text = || films(("film", "filma", "filmova"));
+    let hr = croatian();
+    let list = match (episodes, movies) {
+        (0, 0) => {
+            return if hr {
+                "Još niste ništa završili.".into()
+            } else {
+                "Nothing finished yet.".into()
+            };
+        }
+        (_, 0) => eps(),
+        (0, _) => movies_text(),
+        _ => format!(
+            "{} {} {}",
+            eps(),
+            if hr { "i" } else { "and" },
+            movies_text()
+        ),
+    };
+    if hr {
+        format!("Završili ste {list}.")
+    } else {
+        format!("You finished {list}.")
+    }
+}
+
+pub fn stats_summary(
+    episodes: usize,
+    movies: usize,
+    days: usize,
+    of_days: usize,
+    titles: usize,
+) -> String {
+    let finished = stats_finished(episodes, movies);
+    if croatian() {
+        format!(
+            "{finished} Gledali ste {days} od {}, ukupno {}.",
+            counted(of_days, ("day", "days"), ("dana", "dana", "dana")),
+            counted(
+                titles,
+                ("title", "titles"),
+                ("naslov", "naslova", "naslova")
+            )
+        )
+    } else {
+        format!(
+            "{finished} You watched on {days} of {}, {} in all.",
+            counted_days(of_days),
+            counted(titles, ("title", "titles"), ("", "", ""))
+        )
+    }
+}
+
+/// `"12 episodes · finished 14 Dec"`.
+pub fn stats_title_detail(movie: bool, episodes: usize, finished: Option<(u32, u32)>) -> String {
+    let kind = if movie {
+        tr("Movie").to_owned()
+    } else {
+        counted_episodes(episodes)
+    };
+    match finished {
+        Some((day, month)) if croatian() => {
+            format!("{kind} · završeno {}", stats_short_day(day, month))
+        }
+        Some((day, month)) => format!("{kind} · finished {}", stats_short_day(day, month)),
+        None => kind,
+    }
+}
+
+pub fn stats_genres_note(known: usize, titles: usize) -> String {
+    let mut note = if croatian() {
+        "Vrijeme naslova s tim žanrom. Naslov se može brojati u više njih.".to_owned()
+    } else {
+        "Time of titles with that genre. A title can count in several.".to_owned()
+    };
+    if known < titles {
+        note.push(' ');
+        note.push_str(&if croatian() {
+            format!("Žanrovi su poznati za {known} od {titles} naslova.")
+        } else {
+            format!("Known for {known} of {titles} titles.")
+        });
+    }
+    note
+}
+
+pub fn stats_starts(count: usize) -> String {
+    counted(
+        count,
+        ("start", "starts"),
+        ("početak", "početka", "početaka"),
+    )
+}
+
+pub fn stats_hour(hour: usize) -> String {
+    let next = (hour + 1) % 24;
+    if croatian() {
+        format!("Od {hour:02}:00 do {next:02}:00")
+    } else {
+        format!("From {hour:02}:00 to {next:02}:00")
+    }
+}
+
+/// A session's day and start, and whether it was unusual:
+/// `"21 Dec, 21:52 · rewatch"`.
+pub fn stats_session(
+    (day, month): (u32, u32),
+    minute_of_day: u32,
+    finished: bool,
+    rewatch: bool,
+) -> String {
+    let mut line = format!(
+        "{}, {:02}:{:02}",
+        stats_short_day(day, month),
+        minute_of_day / 60,
+        minute_of_day % 60
+    );
+    if rewatch {
+        line.push_str(if croatian() {
+            " · ponovno gledanje"
+        } else {
+            " · rewatch"
+        });
+    } else if !finished {
+        line.push_str(if croatian() {
+            " · nije završeno"
+        } else {
+            " · not finished"
+        });
+    }
+    line
+}
+
+/// How the figures come about; `utc_days` when older sessions are among them.
+pub fn stats_note(utc_days: bool) -> String {
+    let mut note = if croatian() {
+        "Broji se samo reprodukcija: bez pauza, učitavanja i preskakanja. Naslov je završen na 90 %."
+    } else {
+        "Time counts playback only: no pauses, buffering or skips. A title is finished at 90%."
+    }
+    .to_owned();
+    if utc_days {
+        note.push_str(if croatian() {
+            " Dani starijih zapisa računaju se po UTC-u."
+        } else {
+            " Older sessions count their days in UTC."
+        });
+    }
+    note
+}
+
+#[cfg(test)]
+mod stats_tests {
+    use super::*;
+
+    #[test]
+    fn durations_round_once_and_drop_empty_parts() {
+        assert_eq!(stats_duration(0.0), "0 min");
+        assert_eq!(stats_duration(f64::NAN), "0 min");
+        assert_eq!(stats_duration(5.0), "1 min");
+        assert_eq!(stats_duration(45.0 * 60.0), "45 min");
+        // 59 min 40 s is an hour, never "60 min"; so is 11 h 59 min 40 s.
+        assert_eq!(stats_duration(3580.0), "1 h");
+        assert_eq!(stats_duration(12.0 * 3600.0 - 20.0), "12 h");
+        assert_eq!(stats_duration(11.0 * 3600.0 + 24.0 * 60.0), "11 h 24 min");
+        assert_eq!(stats_duration(99.5 * 3600.0), "99 h 30 min");
+        assert_eq!(stats_duration(100.0 * 3600.0 - 1.0), "100 h");
+        assert_eq!(stats_duration(158.4 * 3600.0), "158 h");
+    }
+
+    #[test]
+    fn sentences_agree_with_their_numbers_in_both_languages() {
+        with_thread_language(Language::English, || {
+            assert_eq!(
+                stats_summary(17, 1, 6, 7, 5),
+                "You finished 17 episodes and 1 movie. You watched on 6 of 7 days, 5 titles in all."
+            );
+            assert_eq!(
+                stats_summary(0, 0, 1, 1, 1),
+                "Nothing finished yet. You watched on 1 of 1 day, 1 title in all."
+            );
+            assert_eq!(
+                stats_comparison(7800.0, StatsEarlier::Month(11, true)),
+                "2 h 10 min more than the same days in November"
+            );
+            assert_eq!(
+                stats_comparison(-299.0, StatsEarlier::Week),
+                "About the same as the 7 days before"
+            );
+            assert_eq!(stats_long_day(5, 19, 12), "Saturday 19 December");
+            assert_eq!(stats_weekday(2), "Wed");
+            assert_eq!(
+                stats_title_detail(false, 1, Some((3, 1))),
+                "1 episode · finished 3 Jan"
+            );
+            assert!(stats_genres_note(3, 3).ends_with("several."));
+        });
+        with_thread_language(Language::Croatian, || {
+            assert_eq!(
+                stats_summary(21, 2, 2, 7, 4),
+                "Završili ste 21 epizodu i 2 filma. Gledali ste 2 od 7 dana, ukupno 4 naslova."
+            );
+            assert_eq!(
+                stats_comparison(-7800.0, StatsEarlier::Week),
+                "2 h 10 min manje nego u 7 dana prije"
+            );
+            assert_eq!(stats_long_day(5, 19, 12), "subota, 19. prosinca");
+            assert_eq!(stats_weekday(3), "čet");
+            assert_eq!(stats_starts(22), "22 početka");
+            assert_eq!(
+                stats_genres_note(3, 5),
+                "Vrijeme naslova s tim žanrom. Naslov se može brojati u više njih. Žanrovi su poznati za 3 od 5 naslova."
+            );
+        });
     }
 }

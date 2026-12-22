@@ -4,9 +4,12 @@
 //! how long somebody watched. Each session has its own durable key, so later
 //! recaps can grow without replacing the whole history on every checkpoint.
 use super::*;
-use nova_ui_shared::{JournalBridge, JournalMonthRow, JournalSessionRow, JournalTitleRow};
+use nova_ui_shared::JournalBridge;
 use std::collections::BTreeMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+mod page;
+mod stats;
 
 pub(super) const PREFIX: &str = "viewing_journal:v1:";
 const CHECKPOINT_SECONDS: f64 = 15.0;
@@ -70,13 +73,11 @@ pub(super) struct ViewingSession {
     poster_url: String,
 }
 
-#[cfg(test)]
 /// Seconds the per-hour record may lack before the session counts as one that
 /// an older version continued.
 const HOURS_TOLERANCE: f64 = 1.0;
 
 impl ViewingSession {
-    #[cfg(test)]
     /// Watched seconds per day: the device's own days where every second has
     /// its hour, otherwise the UTC days every record keeps. Stored values can
     /// be invalid or zero; those days are left out.
@@ -97,14 +98,12 @@ impl ViewingSession {
         days.into_iter().collect()
     }
 
-    #[cfg(test)]
     fn has_local_days(&self) -> bool {
         self.utc_offset_minutes.is_some()
             && !self.hours.is_empty()
             && self.hours.values().sum::<f64>() + HOURS_TOLERANCE >= self.watched_seconds
     }
 
-    #[cfg(test)]
     /// Seconds since the epoch on the clock this session's days follow.
     fn clock(&self, at: u64) -> u64 {
         local_clock(
@@ -119,19 +118,6 @@ impl ViewingSession {
         self.media_type == media.media_type
             && self.title_id == media.title_id
             && self.episode_id == media.episode_id
-    }
-
-    fn seconds_in(&self, year: i32) -> f64 {
-        if year == 0 {
-            self.watched_seconds
-        } else {
-            let prefix = format!("{year:04}-");
-            self.months
-                .iter()
-                .filter(|(month, _)| month.starts_with(&prefix))
-                .map(|(_, seconds)| seconds)
-                .sum()
-        }
     }
 }
 
@@ -158,6 +144,7 @@ pub(super) struct JournalTracker {
     rows: BTreeMap<String, ViewingSession>,
     error: bool,
     sync_generation: u64,
+    page: page::PageState,
 }
 
 fn unique_id() -> String {
@@ -203,10 +190,6 @@ fn title_facts(genres: &[String], poster_url: &str) -> (Vec<String>, String) {
         .then(|| poster_url.to_owned())
         .unwrap_or_default();
     (kept, poster)
-}
-
-fn year_at(at: u64) -> i32 {
-    super::home::civil_from_days((at / 86400) as i64).0 as i32
 }
 
 fn month_at(at: u64) -> String {
@@ -829,24 +812,6 @@ impl Bridge {
         });
     }
 
-    pub(super) fn setup_viewing_journal(&self) {
-        let Some(app) = self.app() else { return };
-        let journal = app.global::<JournalBridge>();
-        let bridge = self.clone();
-        journal.on_opened(move || bridge.refresh_viewing_journal());
-        let bridge = self.clone();
-        journal.on_select_year(move |year| {
-            let Some(app) = bridge.app() else { return };
-            let journal = app.global::<JournalBridge>();
-            journal.set_year(if year == 0 {
-                0
-            } else {
-                year.clamp(journal.get_oldest_year(), journal.get_current_year())
-            });
-            bridge.refresh_viewing_journal();
-        });
-    }
-
     /// Called after a native player tick, before the playback intent is retired.
     pub(super) fn note_viewing_journal(&self) {
         let Some(app) = self.app() else { return };
@@ -1073,118 +1038,6 @@ impl Bridge {
         self.preload_viewing_journal();
         self.render_viewing_journal();
     }
-
-    /// Show what is loaded; `preload_viewing_journal` renders again once
-    /// the scan is in.
-    fn render_viewing_journal(&self) {
-        let policy =
-            profile_policy::TitlePolicySnapshot::capture(&profiles::ProfileStore::capture());
-        if profile_policy::entry_blocked() {
-            return;
-        }
-        let Some(app) = self.app() else { return };
-        let journal = app.global::<JournalBridge>();
-        let now_year = year_at(now_secs());
-        journal.set_current_year(now_year);
-        let mut state = self.shared.lock().unwrap();
-        let tracker = &mut state.viewing_journal;
-        let oldest = tracker
-            .rows
-            .values()
-            .map(|row| year_at(row.started_at))
-            .min()
-            .unwrap_or(now_year)
-            .min(now_year);
-        journal.set_oldest_year(oldest);
-        let year = journal.get_year();
-        let summary = summarize(
-            tracker.rows.values().filter(|r| {
-                policy
-                    .as_ref()
-                    .is_ok_and(|policy| policy.allows(&r.media_type, &r.title_id))
-            }),
-            year,
-        );
-        journal.set_error(if tracker.error {
-            text::tr(
-                "Some viewing sessions could not be read. Your saved records have been preserved.",
-            )
-            .into()
-        } else {
-            SharedString::default()
-        });
-        journal.set_watched(text::journal_duration(summary.seconds).into());
-        journal.set_session_count(summary.sessions.len().min(i32::MAX as usize) as i32);
-        journal.set_title_count(summary.titles.len().min(i32::MAX as usize) as i32);
-        journal.set_completion_count(summary.completions.min(i32::MAX as usize) as i32);
-        journal.set_rewatch_count(summary.rewatches.min(i32::MAX as usize) as i32);
-        journal.set_active_days(summary.active_days.min(i32::MAX as usize) as i32);
-        journal.set_sessions(
-            Rc::new(VecModel::from(
-                summary
-                    .sessions
-                    .into_iter()
-                    .take(100)
-                    .map(|row| JournalSessionRow {
-                        id: row.id.clone().into(),
-                        title: row.title.clone().into(),
-                        episode: row.episode.clone().into(),
-                        date: text::journal_date(row.started_at, true).into(),
-                        watched: text::journal_duration(row.seconds_in(year)).into(),
-                        completed: row
-                            .completed_at
-                            .is_some_and(|at| year == 0 || year_at(at) == year),
-                        rewatch: row.rewatch,
-                    })
-                    .collect::<Vec<_>>(),
-            ))
-            .into(),
-        );
-        journal.set_titles(
-            Rc::new(VecModel::from(
-                summary
-                    .titles
-                    .into_iter()
-                    .take(50)
-                    .map(|row| JournalTitleRow {
-                        title: row.title.into(),
-                        is_movie: row.is_movie,
-                        first_date: text::journal_date(row.first, false).into(),
-                        finished_date: row
-                            .finished
-                            .map(|at| text::journal_date(at, false))
-                            .unwrap_or_default()
-                            .into(),
-                        watched: text::journal_duration(row.seconds).into(),
-                        sessions: row.sessions.min(i32::MAX as usize) as i32,
-                        rewatches: row.rewatches.min(i32::MAX as usize) as i32,
-                    })
-                    .collect::<Vec<_>>(),
-            ))
-            .into(),
-        );
-        let max_month = summary
-            .months
-            .iter()
-            .copied()
-            .fold(0.0_f64, f64::max)
-            .max(1.0);
-        journal.set_months(
-            Rc::new(VecModel::from(
-                summary
-                    .months
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, seconds)| JournalMonthRow {
-                        label: format!("{:02}", index + 1).into(),
-                        fraction: (seconds / max_month) as f32,
-                        watched: text::journal_duration(seconds).into(),
-                    })
-                    .collect::<Vec<_>>(),
-            ))
-            .into(),
-        );
-    }
 }
 
 /// A session finishing an episode is weaker evidence than finishing a title.
@@ -1225,110 +1078,11 @@ fn completed_title_run(
     )
 }
 
-#[derive(Default)]
-struct TitleSummary {
-    title: String,
-    is_movie: bool,
-    first: u64,
-    finished: Option<u64>,
-    seconds: f64,
-    sessions: usize,
-    rewatches: usize,
-}
-
-struct Summary<'a> {
-    seconds: f64,
-    sessions: Vec<&'a ViewingSession>,
-    titles: Vec<TitleSummary>,
-    months: [f64; 12],
-    completions: usize,
-    rewatches: usize,
-    active_days: usize,
-}
-
-fn summarize<'a>(rows: impl Iterator<Item = &'a ViewingSession>, year: i32) -> Summary<'a> {
-    let mut summary = Summary {
-        seconds: 0.0,
-        sessions: Vec::new(),
-        titles: Vec::new(),
-        months: [0.0; 12],
-        completions: 0,
-        rewatches: 0,
-        active_days: 0,
-    };
-    let mut titles: BTreeMap<(&str, &str), TitleSummary> = BTreeMap::new();
-    let mut days = HashSet::new();
-    let mut first_dates: BTreeMap<(&str, &str), u64> = BTreeMap::new();
-    for row in rows {
-        let first = first_dates
-            .entry((&row.media_type, &row.title_id))
-            .or_insert(row.started_at);
-        *first = (*first).min(row.started_at);
-        let seconds = row.seconds_in(year);
-        if seconds <= 0.0 {
-            continue;
-        }
-        summary.seconds += seconds;
-        summary.sessions.push(row);
-        // Dates describe observed sessions; a resumed title does not acquire a
-        // fabricated historical start date from old episode progress.
-        days.extend(
-            row.days
-                .keys()
-                .copied()
-                .filter(|day| year == 0 || year_at(day * 86400) == year),
-        );
-        let completed = row
-            .completed_at
-            .filter(|at| year == 0 || year_at(*at) == year);
-        summary.completions += usize::from(completed.is_some());
-        summary.rewatches += usize::from(completed.is_some() && row.rewatch);
-        let title = titles
-            .entry((&row.media_type, &row.title_id))
-            .or_insert_with(|| TitleSummary {
-                title: row.title.clone(),
-                is_movie: row.media_type == "movie",
-                first: row.started_at,
-                ..Default::default()
-            });
-        title.first = title.first.min(row.started_at);
-        title.finished = title.finished.max(
-            row.title_completed_at
-                .filter(|at| year == 0 || year_at(*at) == year),
-        );
-        title.seconds += seconds;
-        title.sessions += 1;
-        title.rewatches += usize::from(completed.is_some() && row.rewatch);
-        for (month, seconds) in &row.months {
-            if (year == 0 || month.starts_with(&format!("{year:04}-")))
-                && let Some(month) = month.get(5..).and_then(|month| month.parse::<usize>().ok())
-                && (1..=12).contains(&month)
-            {
-                summary.months[month - 1] += seconds;
-            }
-        }
-    }
-    summary
-        .sessions
-        .sort_by_key(|row| std::cmp::Reverse(row.started_at));
-    for (key, title) in &mut titles {
-        title.first = first_dates[key];
-    }
-    summary.titles = titles.into_values().collect();
-    summary.titles.sort_by(|a, b| {
-        b.seconds
-            .total_cmp(&a.seconds)
-            .then_with(|| a.title.cmp(&b.title))
-    });
-    summary.active_days = days.len();
-    summary
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn session(
+    pub(super) fn session(
         id: &str,
         title: &str,
         at: u64,
@@ -1773,46 +1527,6 @@ mod tests {
     }
 
     #[test]
-    fn recap_filters_year_and_counts_completed_rewatches_without_historical_progress() {
-        let jan = (super::super::home::days_from_civil(2025, 1, 2) * 86400) as u64;
-        let next = (super::super::home::days_from_civil(2026, 2, 3) * 86400) as u64;
-        let rows = [
-            session("a", "Show", jan, 1200.0, true, false),
-            session("b", "Show", next, 1500.0, true, true),
-            session("c", "Film", next, 300.0, false, false),
-        ];
-        let yearly = summarize(rows.iter(), 2026);
-        assert_eq!(yearly.seconds, 1800.0);
-        assert_eq!(yearly.sessions.len(), 2);
-        assert_eq!(yearly.titles.len(), 2);
-        assert_eq!(yearly.titles[0].first, jan);
-        assert_eq!(yearly.completions, 1);
-        assert_eq!(yearly.rewatches, 1);
-        assert_eq!(yearly.months[1], 1800.0);
-        assert_eq!(yearly.active_days, 1);
-        let all = summarize(rows.iter(), 0);
-        assert_eq!(all.seconds, 3000.0);
-        assert_eq!(all.titles[0].first, jan);
-        assert_eq!(all.titles[0].finished, Some(next));
-        assert_eq!(summarize(rows.iter(), 2024).sessions.len(), 0);
-    }
-
-    #[test]
-    fn sessions_crossing_new_year_allocate_time_to_both_recaps_and_round_trip() {
-        let at = (super::super::home::days_from_civil(2025, 12, 31) * 86400) as u64;
-        let mut row = session("same-id", "Film", at, 120.0, false, false);
-        row.days = BTreeMap::from([(at / 86400, 30.0), (at / 86400 + 1, 90.0)]);
-        row.months = BTreeMap::from([("2025-12".into(), 30.0), ("2026-01".into(), 90.0)]);
-        let restored: ViewingSession =
-            serde_json::from_str(&serde_json::to_string(&row).unwrap()).unwrap();
-        assert_eq!(restored.id, "same-id");
-        assert_eq!(restored.seconds_in(2025), 30.0);
-        assert_eq!(restored.seconds_in(2026), 90.0);
-        assert_eq!(restored.seconds_in(0), 120.0);
-        assert_eq!(summarize(std::iter::once(&restored), 2026).active_days, 1);
-    }
-
-    #[test]
     fn rewatches_require_a_restart_and_survive_resuming_an_unfinished_rewatch() {
         let media = nova_playback_api::MediaIdentity {
             media_type: "series".into(),
@@ -1900,8 +1614,9 @@ mod tests {
         ));
         let mut episode_only = session("session", "show", 10, 600.0, true, false);
         episode_only.title_completed_at = None;
+        let records = stats::records(std::iter::once(&episode_only));
         assert_eq!(
-            summarize(std::iter::once(&episode_only), 0).titles[0].finished,
+            stats::summarize(&records, 0, i64::MAX).titles[0].finished,
             None
         );
         let movie = nova_playback_api::MediaIdentity {
@@ -1921,15 +1636,7 @@ mod tests {
     }
 
     #[test]
-    fn media_types_keep_same_native_id_as_separate_titles() {
-        let mut rows = [
-            session("a", "id", 1, 30.0, false, false),
-            session("b", "id", 2, 40.0, false, false),
-        ];
-        rows[1].media_type = "movie".into();
-        assert_eq!(summarize(rows.iter(), 0).titles.len(), 2);
+    fn session_ids_never_repeat() {
         assert_ne!(unique_id(), unique_id());
-        assert_eq!(text::journal_duration(3723.0), "1:02:03");
-        assert_eq!(text::journal_date(0, true), "1970-01-01 00:00 UTC");
     }
 }

@@ -1,0 +1,106 @@
+import { InterfaceStyle, JournalBar, JournalKinds, Theme } from "@NovaUiShared";
+import { ChartBar } from "@NovaUiBase/bar-chart.slint";
+import { SplitBar } from "@NovaUiBase/split-bar.slint";
+import { Cinema } from "@NovaUiBase/cinema.slint";
+
+// Pieces shared by Stats and Year in review.
+
+// The bridge's bars as the kit's, filled in by crates/ui/src/activity_factories.rs.
+export global ChartRows {
+    pure callback bars([JournalBar]) -> [ChartBar];
+}
+
+export component KindsBar inherits VerticalLayout {
+    in property <JournalKinds> kinds;
+    SplitBar {
+        label: @tr("Series and movies");
+        parts: [
+            { fraction: root.kinds.series_share, tone: 0, name: @tr("Series"), value: root.kinds.series },
+            { fraction: 1 - root.kinds.series_share, tone: 2, name: @tr("Movies"), value: root.kinds.movies },
+        ];
+    }
+}
+
+// A number with its smaller unit on the same base line.
+component Figure inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> unit;
+    in property <length> figure;
+    spacing: 0px;
+    Text { text: root.number; font-size: root.figure; font-weight: 700; color: Theme.current.text_bright; vertical-alignment: bottom; accessible-role: none; }
+    VerticalLayout {
+        alignment: end;
+        padding-bottom: root.figure * 0.09;
+        Text { text: " " + root.unit; font-size: root.figure / 2; font-weight: 700; color: Theme.current.text_bright; accessible-role: none; }
+    }
+}
+
+// A watched time as the page's one large figure.
+export component HeroTime inherits Rectangle {
+    in property <string> hours;
+    in property <string> minutes;
+    in property <bool> wide;
+    private property <length> figure: InterfaceStyle.tv ? 72px : root.wide ? 56px : 52px;
+    private property <length> unit: root.figure / 2;
+    accessible-role: text;
+    accessible-label: (root.hours != "" ? root.hours + " h" : "") + (root.hours != "" && root.minutes != "" ? " " : "") + (root.minutes != "" ? root.minutes + " min" : "");
+    height: figures.preferred-height;
+    min-width: 0px;
+    figures := HorizontalLayout {
+        x: 0px; alignment: start; spacing: root.figure * 0.2;
+        if root.hours != "": Figure { number: root.hours; unit: "h"; figure: root.figure; }
+        if root.minutes != "": Figure { number: root.minutes; unit: "min"; figure: root.figure; }
+    }
+}
+
+// A paragraph in the page's reading size.
+export component StatsText inherits Text {
+    color: Theme.current.text_secondary;
+    font-size: InterfaceStyle.tv ? 20px : 15px;
+    wrap: word-wrap;
+    min-width: 0px;
+}
+
+export component StatsNote inherits Text {
+    color: Theme.current.text_muted;
+    font-size: InterfaceStyle.tv ? 18px : 13px;
+    wrap: word-wrap;
+    min-width: 0px;
+}
+
+// The heading of a section, with the room above it.
+export component StatsHeading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    padding-top: 34px; spacing: 3px;
+    Text {
+        text: root.title; color: Theme.current.text_bright;
+        font-size: InterfaceStyle.tv ? 24px : 17px; font-weight: 700;
+        wrap: word-wrap; min-width: 0px;
+    }
+    if root.detail != "": StatsNote { text: root.detail; }
+}
+
+// A plain two-line row on a card, with an amount at its end.
+export component StatsLine inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <string> value;
+    in property <bool> divider: root.y > 0;
+    min-width: 0px;
+    min-height: Math.max(line.preferred-height, InterfaceStyle.tv ? 76px : 60px);
+    accessible-role: text;
+    accessible-label: root.title + ", " + root.value;
+    accessible-description: root.detail;
+    if root.divider: Rectangle { x: 14px; y: 0px; width: parent.width - 14px; height: 1px; background: Cinema.line; }
+    line := HorizontalLayout {
+        padding-left: 14px; padding-right: 14px; padding-top: 10px; padding-bottom: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+            Text { text: root.title; color: Theme.current.text_primary; font-size: InterfaceStyle.tv ? 20px : 15px; overflow: elide; min-width: 0px; accessible-role: none; }
+            Text { text: root.detail; color: Theme.current.text_muted; font-size: InterfaceStyle.tv ? 18px : 13px; overflow: elide; min-width: 0px; accessible-role: none; }
+        }
+        Text { text: root.value; color: Theme.current.text_secondary; font-size: InterfaceStyle.tv ? 18px : 14px; vertical-alignment: center; accessible-role: none; }
+    }
+}

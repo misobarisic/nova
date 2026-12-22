@@ -2678,3 +2678,30 @@ msgstr "Underline"
 
 msgid "Sliding track"
 msgstr "Sliding track"
+
+msgid "Show fewer"
+msgstr "Show fewer"
+
+msgid "Earlier"
+msgstr "Earlier"
+
+msgid "Nothing watched in this period. Go back to an earlier one, or start something."
+msgstr "Nothing watched in this period. Go back to an earlier one, or start something."
+
+msgid "Series and movies"
+msgstr "Series and movies"
+
+msgid "When you press play"
+msgstr "When you press play"
+
+msgid "Sessions by the hour they started"
+msgstr "Sessions by the hour they started"
+
+msgid "Latest"
+msgstr "Latest"
+
+msgid "Still searching"
+msgstr "Still searching"
+
+msgid "{0}, {1} titles"
+msgstr "{0}, {1} titles"

@@ -1,7 +1,10 @@
 import { ViewingJournalPage } from "../ui/viewing-journal.slint";
+import { ChartRows } from "../ui/stats-parts.slint";
 import { WatchQueuePage } from "../ui/watch-queue.slint";
 import { BookmarksPage } from "../ui/bookmarks.slint";
 import { BookmarksBridge, JournalBridge, MoreBridge, QueueBridge } from "@NovaUiShared";
+
+export { ChartRows }
 
 // More's own pages. More hosts them, keeps them mounted (hidden and inert)
 // after a visit and drives their motion; leaving one closes its bridge.

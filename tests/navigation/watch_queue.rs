@@ -253,7 +253,7 @@ fn queue_uses_available_desktop_content_width_and_keeps_phone_gutters() {
 // Native previews below also inspect the rendered, scrolled cards so the
 // count/rewatch footer cannot silently paint beneath the containing panel.
 fn assert_journal_text_containment(app: &nova::AppWindow) {
-    for kind in ["JournalTitle", "JournalSession"] {
+    for kind in ["RankRow", "StatsLine"] {
         for card in i_slint_backend_testing::ElementHandle::find_by_element_type_name(app, kind) {
             let origin = card.absolute_position();
             let size = card.size();
@@ -300,50 +300,24 @@ fn render_journal_and_queue_previews() {
     queue.set_summary("1 movie · 2 episodes".into());
     queue.set_open(true);
     let journal = app.global::<nova::JournalBridge>();
-    journal.set_current_year(2026);
-    journal.set_oldest_year(2024);
-    journal.set_year(2026);
-    journal.set_watched("123:36:20".into());
-    journal.set_title_count(32);
-    journal.set_completion_count(84);
-    journal.set_rewatch_count(12);
-    journal.set_session_count(108);
-    journal.set_active_days(64);
-    journal.set_months(
-        Rc::new(VecModel::from(
-            (0..12)
-                .map(|i| nova::JournalMonthRow {
-                    label: format!("{:02}", i + 1).into(),
-                    fraction: [
-                        0.25, 0.45, 0.33, 0.7, 0.38, 0.85, 0.55, 1.0, 0.72, 0.5, 0.0, 0.0,
-                    ][i],
-                    watched: "12:04:20".into(),
-                })
-                .collect::<Vec<_>>(),
-        ))
-        .into(),
-    );
+    journal.set_period(3);
+    journal.set_period_label("Since 2 Apr 2026, when Nova began recording".into());
+    journal.set_hero_hours("124".into());
     journal.set_titles(
-        Rc::new(VecModel::from(vec![nova::JournalTitleRow {
+        Rc::new(VecModel::from(vec![nova::JournalRank {
             title: "The Quiet Sea".into(),
-            first_date: "2026-04-02".into(),
-            finished_date: "2026-07-18".into(),
-            watched: "14:20:00".into(),
-            sessions: 18,
-            rewatches: 2,
+            value: "14 h 20 min".into(),
+            detail: "18 episodes · finished 18 Jul".into(),
+            fraction: 1.0,
             ..Default::default()
         }]))
         .into(),
     );
     journal.set_sessions(
         Rc::new(VecModel::from(vec![nova::JournalSessionRow {
-            id: "1".into(),
-            title: "The Quiet Sea".into(),
-            episode: "S2 E4 · A signal in the dark".into(),
-            date: "2026-10-18 20:14 UTC".into(),
-            watched: "0:43:20".into(),
-            completed: true,
-            rewatch: false,
+            title: "The Quiet Sea · S2 E4 · A signal in the dark".into(),
+            detail: "18 Oct, 20:14".into(),
+            watched: "43 min".into(),
         }]))
         .into(),
     );
@@ -426,7 +400,7 @@ fn render_journal_and_queue_previews() {
                 }
                 6 => {
                     app.global::<nova::JournalBridge>()
-                        .set_watched("123456:36:20".into());
+                        .set_hero_hours("123456".into());
                     app.window().set_size(slint::PhysicalSize::new(320, 844));
                     reveal_top(&app);
                 }
