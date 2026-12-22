@@ -8,7 +8,7 @@ use std::time::Duration;
 fn marker(app: &nova::AppWindow, wide: bool) -> ElementHandle {
     if wide {
         ElementHandle::find_by_element_id(app, "SideNav::marker_dot")
-            .next()
+            .last()
             .expect("rail marker")
     } else {
         assert!(
@@ -72,8 +72,9 @@ fn icon(app: &nova::AppWindow, wide: bool, index: usize) -> ElementHandle {
             "icon_more",
         ][index]
     };
+    // The top one: while a page moves in, the navigation held over it.
     ElementHandle::find_by_element_id(app, &format!("{component}::{name}"))
-        .next()
+        .last()
         .expect("nav icon")
 }
 

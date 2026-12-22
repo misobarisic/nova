@@ -19,10 +19,14 @@ fn card(index: usize) -> nova::MediaCard {
 }
 
 fn check_visible(app: &nova::AppWindow, failures: &RefCell<Vec<String>>, count: usize) {
+    check_opacity(app, failures, count, 0.99);
+}
+
+fn check_opacity(app: &nova::AppWindow, failures: &RefCell<Vec<String>>, count: usize, least: f32) {
     for index in 0..count {
         let label = format!("Search movie {index}");
         match ElementHandle::find_by_accessible_label(app, &label).next() {
-            Some(element) if element.computed_opacity() > 0.99 => {}
+            Some(element) if element.computed_opacity() > least => {}
             Some(element) => failures.borrow_mut().push(format!(
                 "{label} remained invisible (opacity {})",
                 element.computed_opacity()
@@ -198,19 +202,25 @@ fn poster_updates_cannot_strand_reveals_and_filters_are_draggable() {
                         let app6 = app.as_weak();
                         after(20, move || {
                             let app = app6.upgrade().unwrap();
-                            // Return from detail is immediately visible, before
-                            // a fresh 40ms entrance timer could even fire.
-                            check_visible(&app, &failures1, 4);
-                            app.global::<nova::Anim>().set_enabled(false);
-                            app.set_search_results(
-                                Rc::new(VecModel::from((0..10).map(card).collect::<Vec<_>>()))
-                                    .into(),
-                            );
+                            // The page fades in on the way back from detail,
+                            // never from blank, and the cards do not replay
+                            // their own staggered entrance on top.
+                            check_opacity(&app, &failures1, 4, 0.19);
                             let app7 = app.as_weak();
-                            after(80, move || {
+                            after(320, move || {
                                 let app = app7.upgrade().unwrap();
                                 check_visible(&app, &failures1, 4);
-                                slint::quit_event_loop().unwrap();
+                                app.global::<nova::Anim>().set_enabled(false);
+                                app.set_search_results(
+                                    Rc::new(VecModel::from((0..10).map(card).collect::<Vec<_>>()))
+                                        .into(),
+                                );
+                                let app8 = app.as_weak();
+                                after(80, move || {
+                                    let app = app8.upgrade().unwrap();
+                                    check_visible(&app, &failures1, 4);
+                                    slint::quit_event_loop().unwrap();
+                                });
                             });
                         });
                     });

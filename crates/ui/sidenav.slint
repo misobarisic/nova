@@ -26,6 +26,9 @@ import { IcCalendar, IcDownload, IcSearch } from "icons.slint";
 // immediately; the incoming icon grows by at most 2px and settles in place.
 export component NavFeedback inherits Rectangle {
     in property <int> active: 0;
+    // A second bar for the same change (see AppWindow's held one): the first
+    // has already taken `NavState.from`.
+    in property <bool> arriving: false;
     width: 0px;
     height: 0px;
     out property <float> pulse: feedback && motion_enabled ? 4 * progress * (1 - progress) : 0.0;
@@ -38,7 +41,7 @@ export component NavFeedback inherits Rectangle {
     animate progress { duration: root.entered ? Anim.nav_feedback : 0ms; easing: ease-out; }
 
     init => {
-        root.feedback = root.motion_enabled && NavState.from != root.active;
+        root.feedback = root.motion_enabled && (root.arriving || NavState.from != root.active);
         root.last_active = root.active;
         root.initialized = true;
         NavState.from = root.active;
@@ -224,7 +227,8 @@ export component SideNav inherits Rectangle {
     callback library_picked();
     callback more_picked();
 
-    motion := NavFeedback { active: root.active; }
+    in property <bool> arriving: false;
+    motion := NavFeedback { active: root.active; arriving: root.arriving; }
 
     // Fixed footprint: the hosting page reserves this same width on its
     // left through NavMetrics.width-for(). Safe area is

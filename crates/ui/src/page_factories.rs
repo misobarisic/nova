@@ -26,6 +26,8 @@ fn release_unmounted_payloads(app: &crate::generated::AppWindow, page: i32) {
             drop(bridge.get_cal_day_rows());
             bridge.set_featured_logo(Default::default());
             drop(bridge.get_featured_backdrop());
+            bridge.set_featured_next_backdrop(Default::default());
+            bridge.set_featured_prev_backdrop(Default::default());
         }
         1 => {
             let bridge = app.global::<DiscoverBridge>();

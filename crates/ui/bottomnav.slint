@@ -34,7 +34,8 @@ export component BottomNav inherits Rectangle {
     height: Theme.transparent_navbar ? 0px : root.bar-height;
     vertical-stretch: 0;
 
-    motion := NavFeedback { active: root.selected; }
+    in property <bool> arriving: false;
+    motion := NavFeedback { active: root.selected; arriving: root.arriving; }
 
     pill := Rectangle {
         x: -root.page-inset-left;

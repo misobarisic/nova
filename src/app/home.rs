@@ -2017,6 +2017,45 @@ impl Bridge {
         }
     }
 
+    /// A swipe on the hero shows the artwork of the title either side, when it
+    /// is in memory; what is missing is fetched for the next one.
+    pub(super) fn home_showcase_peek(&self) {
+        let (sides, generation) = {
+            let state = self.shared.lock().unwrap();
+            let count = state.home_showcase.len();
+            if count < 2 {
+                return;
+            }
+            let base = state
+                .home_showcase_pending_index
+                .unwrap_or(state.home_showcase_index);
+            let side = |index: usize| (index, state.home_showcase.get(index).cloned());
+            (
+                [side((base + 1) % count), side((base + count - 1) % count)],
+                state.home_showcase_list_generation,
+            )
+        };
+        let [next, prev] = sides.each_ref().map(|(_, preview)| {
+            preview
+                .as_ref()
+                .and_then(|preview| {
+                    home_showcase_art_urls(preview).iter().find_map(|url| {
+                        decoded_cache_get(&image_cache_key(url, effects::screen_backdrop()))
+                    })
+                })
+                .map(Image::from_rgba8)
+                .unwrap_or_default()
+        });
+        if let Some(app) = self.app() {
+            let bridge = app.global::<crate::HomeBridge>();
+            bridge.set_featured_next_backdrop(next);
+            bridge.set_featured_prev_backdrop(prev);
+        }
+        for (index, _) in sides {
+            self.ensure_home_showcase_art(index, generation);
+        }
+    }
+
     pub(super) fn home_showcase_step(&self, delta: i32) {
         if delta == 0 {
             return;

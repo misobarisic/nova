@@ -44,12 +44,13 @@ export component LibraryFilterSheet inherits Rectangle {
     private property <bool> motion: Anim.enabled && Anim.transitions && !Effects.reduced;
     private property <float> progress: root.revealed ? 1 : 0;
     // Leaving is quicker than arriving, like MenuSheet.
-    animate progress { duration: root.motion ? (root.revealed ? 240ms : 160ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    animate progress { duration: root.motion ? (root.revealed ? 240ms : 180ms) : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
     function update_open() {
         enter_t.stop();
         exit_t.stop();
         if root.open {
             root.retained = true;
+            root.drag = 0px;
             if root.motion { enter_t.start(); } else { root.revealed = true; }
         } else {
             root.revealed = false;
@@ -59,7 +60,13 @@ export component LibraryFilterSheet inherits Rectangle {
     init => { root.update_open(); }
     changed open => { root.update_open(); }
     enter_t := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.revealed = root.open; } }
-    exit_t := Timer { interval: 170ms; running: false; triggered => { self.stop(); root.retained = false; } }
+    exit_t := Timer { interval: 190ms; running: false; triggered => { self.stop(); root.retained = false; } }
+
+    // The sheet's handle and title bar drag it down: let go past a quarter of
+    // its height, or flicked, it closes from there; otherwise it goes back.
+    private property <length> drag: 0px;
+    animate drag { duration: root.motion && root.open && !sheet_grip.pressed ? 180ms : 0ms; easing: ease-out; }
+    private property <length> away: root.panel_h + 8px;
 
     private property <bool> has_genres: root.genre_options.length > 0;
     private property <[string]> kind_labels: [@tr("All"), @tr("Series"), @tr("Movies")];
@@ -78,7 +85,7 @@ export component LibraryFilterSheet inherits Rectangle {
     Rectangle {
         width: 100%; height: 100%;
         background: Theme.current.scrim_shadow;
-        opacity: root.sheet ? root.progress : 0;
+        opacity: root.sheet ? root.progress * (1 - Math.clamp(root.drag / root.away, 0, 1)) : 0;
     }
     TouchArea {
         width: 100%; height: 100%;
@@ -87,7 +94,7 @@ export component LibraryFilterSheet inherits Rectangle {
 
     panel := Rectangle {
         x: root.pos_x;
-        y: root.pos_y + (root.sheet ? (1 - root.progress) * Math.min(root.panel_h, 120px) : -6px * (1 - root.progress));
+        y: root.pos_y + (root.sheet ? root.drag + (1 - root.progress) * (root.away - root.drag) : -6px * (1 - root.progress));
         width: root.panel_w;
         height: root.panel_h;
         background: Theme.current.popup;
@@ -106,6 +113,40 @@ export component LibraryFilterSheet inherits Rectangle {
         // Taps on the panel never reach the backdrop.
         TouchArea {}
 
+        sheet_grip := TouchArea {
+            y: 0px;
+            width: 100%; height: root.sheet ? 64px : 0px;
+            property <length> start;
+            property <length> last;
+            property <duration> last_at;
+            property <float> speed;
+            property <length> finger: self.absolute-position.y + self.mouse-y;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    self.start = self.finger - root.drag;
+                    self.last = self.finger;
+                    self.last_at = animation-tick();
+                    self.speed = 0;
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    // A finger that rested before lifting does not flick.
+                    let flicked = self.speed > 0.4 && animation-tick() - self.last_at < 80ms;
+                    if e.kind == PointerEventKind.up && root.open && root.drag > 12px
+                        && (flicked || root.drag > root.panel_h / 4) {
+                        root.closed();
+                    } else { root.drag = 0px; }
+                }
+            }
+            moved => {
+                if !self.pressed || !root.open { return; }
+                let now = animation-tick();
+                if now > self.last_at {
+                    self.speed = self.speed * 0.4 + (self.finger - self.last) / 1px / ((now - self.last_at) / 1ms) * 0.6;
+                    self.last = self.finger;
+                    self.last_at = now;
+                }
+                root.drag = Math.max(0px, self.finger - self.start);
+            }
+        }
         if root.sheet: Rectangle {
             x: (parent.width - 40px) / 2; y: 10px;
             width: 40px; height: 4px; border-radius: 2px;

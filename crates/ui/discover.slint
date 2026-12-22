@@ -1,3 +1,4 @@
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { TvSearchPanel } from "tv-keyboard.slint";
 import { TvFocus, TvLegend } from "tv-focus.slint";
 import { InterfaceStyle, MediaCard, NavMetrics, NavState, NovaTheme, Theme, Anim, Effects } from "@NovaUiShared";
@@ -842,8 +843,9 @@ component DiscoverGrid {
                                 clip: true;
                                 background: Theme.current.home_artwork_placeholder;
 
-                                if card.is_loaded: Image {
-                                    source: card.poster;
+                                FadeInImage {
+                                    private property <image> none;
+                                    source: card.is_loaded ? card.poster : self.none;
                                     image-fit: cover;
                                     width: 100%;
                                     height: 100%;

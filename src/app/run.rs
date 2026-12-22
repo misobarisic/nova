@@ -839,6 +839,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let b = bridge.clone();
     app.on_home_featured_step(move |d| b.home_showcase_step(d));
 
+    let b = bridge.clone();
+    app.global::<crate::HomeBridge>()
+        .on_featured_peek(move || b.home_showcase_peek());
+
     // TV Home: the hero's "+" and the card sheet's Add to Library.
     let b = bridge.clone();
     app.global::<crate::HomeBridge>()

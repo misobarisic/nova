@@ -5,6 +5,7 @@ import { SmartCollectionsBridge, InterfaceStyle, MediaCard, CategoryRow, SheetIt
 import { LibraryFilterSheet } from "library-filter-sheet.slint";
 import { LibraryScroll } from "library-scroll.slint";
 import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
+import { FadeInImage } from "@NovaUiBase/fade-image.slint";
 import { FeedbackProgress } from "feedback-motion.slint";
 import { SmartCollectionsRail } from "smart-collections.slint";
 import { NvFocusRing, NvStatusPill } from "nv-controls.slint";
@@ -59,8 +60,9 @@ component LibraryCardFace inherits Rectangle {
         border-radius: Math.max(0px, Theme.card_corner_radius - 1px);
         clip: true;
         background: Theme.current.home_artwork_placeholder;
-        if root.card.is_loaded: Image {
-            source: root.card.poster;
+        FadeInImage {
+            private property <image> none;
+            source: root.card.is_loaded ? root.card.poster : self.none;
             image-fit: cover;
             width: 100%; height: 100%;
         }

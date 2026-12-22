@@ -1426,31 +1426,6 @@ export component DetailPage {
             opacity: Theme.status_bar_gradient / 100;
         }
 
-        // Entrance fade: the page is instantiated fresh per open (`if
-        // modal_visible` in AppWindow), so the fade replays every time.
-        // The page fill matches the window background, so only the content
-        // (top bar, banner, tabs, body) reads as fading in. The flip is
-        // deferred one tick: changing the value during creation would be
-        // treated as the baseline and not animate.
-        property <bool> entered: false;
-        opacity: self.entered ? 1.0 : 0.0;
-        // Reduced effects: no fade. A fading page is composited through an
-        // offscreen layer, a full-screen blend per frame on a weak TV box.
-        animate opacity { duration: Effects.reduced ? 0ms : Anim.transition_fade; }
-        // Phones and desktop also rise 16px into place (spatial, so it
-        // follows the transitions switch; TV keeps the plain fade).
-        y: self.entered || InterfaceStyle.tv ? 0px : 16px;
-        animate y { duration: Anim.enabled && Anim.transitions && !Effects.reduced ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.7, 0.2, 1); }
-
-        enter_t := Timer {
-            interval: 40ms;
-            running: true;
-            triggered => {
-                enter_t.running = false;
-                page.entered = true;
-            }
-        }
-
         // 6-button scope: overlays the page without intercepting the mouse.
         // The categories popup (separate scope) takes focus while open and
         // hands it back via popup_open below.

@@ -35,6 +35,11 @@ export global HomeBridge {
     in-out property <string> featured_tagline;
     in-out property <string> featured_description;
     in-out property <image> featured_backdrop;
+    // The artwork either side of it, published when a swipe asks
+    // (`featured_peek`, wired in run.rs) and it is already in memory.
+    in-out property <image> featured_next_backdrop;
+    in-out property <image> featured_prev_backdrop;
+    callback featured_peek();
     in-out property <int> featured_index;
     in-out property <int> featured_count;
     in-out property <int> featured_revision;

@@ -1476,6 +1476,52 @@ export component AppWindow inherits Window {
     callback profile_switch(string);
     callback profile_delete(string);
     callback profile_remember_last_changed(bool);
+    // Pages. The one opened slides in a little from the right and fades in,
+    // the one returned to comes from the left; tabs and the player only fade.
+    // More's own pages move by themselves (`more_subpage_offset`).
+    // 0 Home, 1 Discover, 2 Library, 3 More, 4 a page of More, 5 the Downloads
+    // tab, 10 Detail, 20 the player, -1 anything else.
+    private property <int> page_key: root.player_open ? 20 : root.detail_page_mounted ? 10
+        : root.downloads_page_mounted && root.downloads_bar_tab ? 5
+        : root.home_page_mounted ? 0 : root.discover_page_mounted ? 1 : root.library_page_mounted ? 2
+        : root.more_open ? 3 : root.more_family ? 4 : -1;
+    private property <int> page_seen: -1;
+    private property <int> page_from: -1;
+    private property <bool> page_motion: Anim.enabled && Anim.transitions && !Effects.reduced;
+    private property <bool> page_entering: false;
+    private property <float> page_progress: 1.0;
+    animate page_progress { duration: root.page_entering ? Anim.transition_slide : 0ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    pure function page_moves(from: int, to: int) -> bool {
+        // TV: only Detail and the player, so the focused rail never fades.
+        return from != to && from >= 0 && to >= 0 && to != 4 && !(from == 4 && to == 3)
+            && (!InterfaceStyle.tv || from >= 10 || to >= 10);
+    }
+    pure function page_depth(key: int) -> int { return key < 4 || key == 5 ? 0 : key == 4 ? 1 : 2; }
+    // From the frame the page changes in, which is before `changed page_key`.
+    private property <bool> page_turning: root.page_motion && root.page_seen != root.page_key && root.page_moves(root.page_seen, root.page_key);
+    private property <float> page_entrance: root.page_turning ? 0.0 : root.page_motion ? root.page_progress : 1.0;
+    private property <int> page_before: root.page_turning ? root.page_seen : root.page_from;
+    private property <int> page_way: InterfaceStyle.tv || root.page_key == 20 || root.page_before == 20 ? 0
+        : Math.clamp(root.page_depth(root.page_key) - root.page_depth(root.page_before), -1, 1);
+    private property <length> page_slide: 32px * root.page_way * (1.0 - root.page_entrance);
+    // Never blank: a page is there from its first frame.
+    private property <float> page_fade: 0.2 + 0.8 * root.page_entrance;
+    // The bar and the rail stay put while the page beside them moves in.
+    private property <bool> page_nav_held: !InterfaceStyle.tv && root.page_entrance < 1.0 && root.page_key >= 0 && root.page_key <= 2 && root.page_before >= 0;
+    changed page_key => {
+        let from = root.page_seen;
+        root.page_seen = root.page_key;
+        root.page_from = from;
+        page_enter_tick.stop();
+        root.page_entering = false;
+        if root.page_motion && root.page_moves(from, root.page_key) {
+            root.page_progress = 0.0;
+            page_enter_tick.start();
+        } else { root.page_progress = 1.0; }
+    }
+    // From the frame after the page's first, however long that one took.
+    page_enter_tick := Timer { interval: 1ms; running: false; triggered => { self.stop(); root.page_entering = true; root.page_progress = 1.0; } }
+
     // Animate only after the backend has published the incoming profile's models.
     // No outgoing personal data is retained for a crossfade between identities.
     private property <bool> profile_home_active: false;
@@ -2858,7 +2904,7 @@ export component AppWindow inherits Window {
     // Dropdown) install their own capture handler.
     system_back_scope := FocusScope {
         visible: !root.android_pip_active;
-        init => { self.focus(); }
+        init => { self.focus(); root.page_seen = root.page_key; }
         x: 0;
         y: 0;
         width: 100%;
@@ -3020,6 +3066,7 @@ export component AppWindow inherits Window {
 
         // ---- Discover page --------------------------------------------
     if root.discover_page_mounted: DiscoverHost {
+        x: root.page_slide; opacity: root.page_fade;
         viewport_width: self.width; viewport_height: self.height;
         nav-viewport-width: root.width;
         catalog_labels: root.catalog_labels;
@@ -3047,9 +3094,9 @@ export component AppWindow inherits Window {
     // ---- Home page (landing page, Continue Watching) --------------------
     if root.home_page_mounted: HomeHost {
         width: root.width; height: root.height;
-        x: 0px;
+        x: root.page_slide;
         y: root.profile_home_active && root.profile_home_motion ? 24px * (1.0 - root.profile_home_slide_start) * (1.0 - root.profile_home_slide) : 0px;
-        opacity: root.profile_home_active && root.profile_home_motion ? root.profile_home_alpha_start + (1.0 - root.profile_home_alpha_start) * root.profile_home_alpha : 1.0;
+        opacity: root.profile_home_active && root.profile_home_motion ? root.profile_home_alpha_start + (1.0 - root.profile_home_alpha_start) * root.profile_home_alpha : root.page_fade;
         viewport_width: self.width; viewport_height: self.height;
         nav-viewport-width: root.width;
         catalog_sections: root.home_catalog_sections;
@@ -3076,6 +3123,7 @@ export component AppWindow inherits Window {
 
     // ---- Detail page ---------------------------------------------------
     if root.detail_page_mounted: DetailHost {
+        x: root.page_slide; opacity: root.page_fade;
         viewport_width: self.width; viewport_height: self.height;
         tracking_links: root.tracking_links;
         tracking_candidates: root.tracking_candidates;
@@ -3160,6 +3208,7 @@ export component AppWindow inherits Window {
 
     // ---- Library page ---------------------------------------------------
     if root.library_page_mounted: LibraryHost {
+        x: root.page_slide; opacity: root.page_fade;
         viewport_width: self.width; viewport_height: self.height;
         nav-viewport-width: root.width;
         min_cols: root.library_min_cols;
@@ -3203,8 +3252,8 @@ export component AppWindow inherits Window {
         // child slides in 48px and fades in, like a Browse catalogue opening.
         // On the wide unified layout the index column stays put while the
         // picked section slides in beside it.
-        x: root.more_open || root.more_index_beside ? 0px : -24px * (1.0 - root.more_subpage_offset);
-        opacity: root.more_open || root.more_index_beside ? 1.0 : 1.0 - root.more_subpage_alpha;
+        x: root.more_open ? root.page_slide : root.more_index_beside ? 0px : -24px * (1.0 - root.more_subpage_offset);
+        opacity: root.more_open ? root.page_fade : root.more_index_beside ? 1.0 : 1.0 - root.more_subpage_alpha;
         external_navigation: true;
         active: root.more_open;
         two_pane: root.more_two_pane;
@@ -3304,7 +3353,7 @@ export component AppWindow inherits Window {
         nav-viewport-width: root.width;
         width: more_content_host.width; height: more_content_host.height;
         x: 48px * root.more_subpage_offset;
-        opacity: root.more_subpage_alpha;
+        opacity: root.more_subpage_alpha * (root.downloads_bar_tab ? root.page_fade : 1.0);
         external_navigation: true;
         show_back: root.more_parent;
         active: !root.more_return_pending;
@@ -3355,8 +3404,23 @@ export component AppWindow inherits Window {
         more_picked => { if root.downloads_bar_tab { root.open_more(); } }
     }
 
+    if root.page_nav_held && !root.narrow_ui && !root.profiles_require_selection && !root.onboarding_visible: SideNav {
+        viewport-width: root.width; active: root.page_key; arriving: root.page_before < 10; kb_zone: -1;
+        safe-top: root.ui-inset-top; safe-left: root.ui-inset-left; safe-bottom: root.ui-inset-bottom;
+        home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); }
+        library_picked => { root.navigate_section(2); } more_picked => { root.navigate_section(3); }
+    }
+    if root.page_nav_held && root.narrow_ui && !root.profiles_require_selection && !root.onboarding_visible: BottomNav {
+        y: root.height - self.height; width: root.width;
+        active: root.page_key; arriving: root.page_before < 10; kb_zone: -1;
+        safe-bottom: root.ui-inset-bottom; safe-left: root.ui-inset-left; safe-right: root.ui-inset-right;
+        home_picked => { root.navigate_section(0); } discover_picked => { root.navigate_section(1); }
+        library_picked => { root.navigate_section(2); } more_picked => { root.navigate_section(3); }
+    }
+
     // ---- Player overlay --------------------------------------------------
     if root.player_open: PlayerOsdHost {
+        opacity: root.page_fade;
         width: 100%; height: 100%;
         viewport_width: self.width; viewport_height: self.height;
         next_episode_visible: root.next_episode_visible;

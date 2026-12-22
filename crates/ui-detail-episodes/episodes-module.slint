@@ -7,6 +7,7 @@ import { IcCheck, IcSearch, IcClose, IcDownload, IcSchedule, IcPlay } from "../u
 import { TvFocus } from "../ui/tv-focus.slint";
 import { TouchRail } from "../ui/touch-rail.slint";
 import { FadeInImage } from "@NovaUiBase/fade-image.slint";
+import { PagerGlide } from "@NovaUiBase/pager-glide.slint";
 
 // Feeds a drag over empty space into the season swipe (see swipe_move).
 component SwipeSpace inherits TouchArea {
@@ -969,23 +970,17 @@ export component DetailEpisodesModule inherits Window {
     private property <bool> swipe_motion: Anim.enabled && Anim.transitions;
     private property <bool> swipe_sideways: false;
     private property <length> swipe_follow: 0px;
-    private property <bool> swipe_snap: false;
-    private property <length> swipe_shift: 0px;
     // Where the cards are, and the space between them and the neighbouring
     // season's page beside them (see `neighbour_page`), as in My Library.
-    private property <length> page_x: root.swipe_shift + root.swipe_follow;
+    private property <length> page_x: glide.offset + root.swipe_follow;
     private property <length> pager_gap: 32px;
-    // `swipe_out`: the released cards finishing their way off the side.
-    private property <bool> swipe_out: false;
-    animate swipe_shift { duration: root.swipe_snap || !root.swipe_motion ? 0ms : root.swipe_out ? 160ms : Anim.transition_slide; easing: ease-out; }
-    swipe_settle := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_snap = false;
-            root.swipe_shift = 0px;
-        }
+    // The released cards' way to their place, at the finger's speed. The next
+    // season takes over as soon as the old one is off the screen.
+    glide := PagerGlide {
+        motion: root.swipe_motion;
+        stride: root.width + root.pager_gap;
+        gap: root.pager_gap;
+        landed(way) => { root.swipe_land(way); }
     }
     // 0 undecided, 1 sideways (ours), 2 steep (the page's).
     private property <int> swipe_axis: 0;
@@ -1006,7 +1001,6 @@ export component DetailEpisodesModule inherits Window {
     // too few for a speed, so short swipes use their average.
     private property <length> swipe_x0;
     private property <duration> swipe_t0;
-    private property <int> swipe_dir: 0;
     pure function swipe_has(d: int) -> bool {
         let to = DetailBridge.season_combo_idx + d;
         return to >= 0 && to < DetailBridge.season_cards.length;
@@ -1014,43 +1008,15 @@ export component DetailEpisodesModule inherits Window {
     pure function swipe_offset(dx: length) -> length {
         return root.swipe_has(dx < 0 ? 1 : -1) ? dx : Math.clamp(dx * 0.3, -40px, 40px);
     }
-    swipe_out_begin := Timer {
-        interval: 16ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_snap = false;
-            root.swipe_out = true;
-            // The neighbouring season's page comes the rest of the way in.
-            root.swipe_shift = -root.swipe_dir * (root.width + root.pager_gap);
-            swipe_out_done.restart();
-            swipe_out_done.start();
+    function swipe_land(way: int) {
+        let to = DetailBridge.season_combo_idx + way;
+        if to < 0 || to >= DetailBridge.season_cards.length { return; }
+        DetailBridge.kb_active = false;
+        // Deep in the list, start the new season at its first card.
+        if episode_toolbar_slot.absolute-position.y < DetailContent.episodes_viewport_top {
+            DetailContent.scroll_list_to_top(episode_toolbar_slot.absolute-position.y);
         }
-    }
-    swipe_out_done := Timer {
-        interval: 160ms;
-        running: false;
-        triggered => {
-            self.stop();
-            root.swipe_out = false;
-            let to = DetailBridge.season_combo_idx + root.swipe_dir;
-            if to < 0 || to >= DetailBridge.season_cards.length {
-                swipe_settle.restart();
-                swipe_settle.start();
-                return;
-            }
-            DetailBridge.kb_active = false;
-            // Deep in the list, start the new season at its first card.
-            if episode_toolbar_slot.absolute-position.y < DetailContent.episodes_viewport_top {
-                DetailContent.scroll_list_to_top(episode_toolbar_slot.absolute-position.y);
-            }
-            DetailBridge.season_picked(to);
-            // The new season's own cards take over where its page arrived.
-            root.swipe_snap = true;
-            root.swipe_shift = 0px;
-            swipe_settle.restart();
-            swipe_settle.start();
-        }
+        DetailBridge.season_picked(to);
     }
     // Window coordinates throughout: the cards move under the finger.
     function swipe_begin(x: length, y: length) {
@@ -1115,15 +1081,16 @@ export component DetailEpisodesModule inherits Window {
             // Cards left off-centre by a stray move ease back.
             if root.swipe_follow != 0px {
                 swipe_guard.stop();
-                root.swipe_snap = true;
-                root.swipe_shift = root.swipe_follow;
+                let at = glide.offset + root.swipe_follow;
                 root.swipe_follow = 0px;
-                swipe_settle.start();
-                swipe_settle.restart();
+                glide.release(0, at, 0);
             }
             return;
         }
-        let dx = taken ? 0px : root.swipe_dx;
+        let dx = root.swipe_dx;
+        // A second swipe before the first one landed: that one lands first.
+        let landing = glide.direction != 0;
+        if landing { glide.land(); }
         let now = animation-tick();
         // A finger that rested before lifting does not flick.
         let recent = now - root.swipe_vt > 80ms ? 0 : root.swipe_v;
@@ -1133,24 +1100,17 @@ export component DetailEpisodesModule inherits Window {
         let d = dx < 0 ? 1 : -1;
         // Past half the width; or flicked that way, however short, as in
         // Mihon (about 250 dp/s); or a quick swipe a speed alone can miss.
-        let go = dx != 0px && root.swipe_has(d)
+        let go = !taken && !landing && dx != 0px && root.swipe_has(d)
             && (Math.abs(dx) > root.width / 2 || (v * d < -0.25 && Math.abs(dx) > 10px)
                 || (span < 300 && Math.abs(dx) > 20px));
         swipe_guard.stop();
-        // Hold the cards where the finger left them, then move them from there.
-        root.swipe_snap = true;
-        root.swipe_shift = root.swipe_follow;
         root.swipe_sideways = false;
+        let at = glide.offset + root.swipe_follow;
         root.swipe_follow = 0px;
         DetailContent.filters_pan_released();
-        if go {
-            root.swipe_dir = d;
-            swipe_out_begin.restart();
-            swipe_out_begin.start();
-        } else {
-            swipe_settle.restart();
-            swipe_settle.start();
-        }
+        // From where the finger left them. Cards that only give a little do not
+        // take the finger's speed.
+        glide.release(go ? d : 0, at, taken || !root.swipe_has(d) ? 0 : v);
     }
     changed swipe_enabled => { if !root.swipe_enabled { root.swipe_end(true); } }
     // The card under the finger can be replaced mid-drag (new rows arrive) and
