@@ -261,6 +261,7 @@ export component ViewingJournalPage inherits Rectangle {
                             alignment: start;
                             Rectangle {
                                 width: more-titles.width - 8px;
+                                height: more-titles.height;
                                 more-titles := TextAction {
                                     x: -8px;
                                     label: root.all-titles ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.titles.length - root.few-titles);
@@ -290,7 +291,7 @@ export component ViewingJournalPage inherits Rectangle {
                             StatsHeading { title: @tr("Genres"); detail: JournalBridge.genres_note; }
                             Rectangle { height: 10px; }
                             for genre in JournalBridge.genres: RankRow {
-                                compact: true; name-width: InterfaceStyle.tv ? 160px : 86px;
+                                compact: true; name-width: InterfaceStyle.tv ? 160px : 104px;
                                 name: genre.title; value: genre.value; fraction: genre.fraction;
                             }
                         }
@@ -319,6 +320,7 @@ export component ViewingJournalPage inherits Rectangle {
                             alignment: start;
                             Rectangle {
                                 width: more-sessions.width - 8px;
+                                height: more-sessions.height;
                                 more-sessions := TextAction {
                                     x: -8px;
                                     label: root.all-sessions ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % JournalBridge.sessions.length - root.few-sessions);

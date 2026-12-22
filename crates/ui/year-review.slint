@@ -316,6 +316,7 @@ export component YearReviewPage inherits Rectangle {
                             alignment: start;
                             Rectangle {
                                 width: more.width - 8px;
+                                height: more.height;
                                 more := TextAction {
                                     x: -8px;
                                     label: root.whole-wall ? @tr("Show fewer") : @tr("Show {n} more" | "Show {n} more" % YearReviewBridge.finished.length - root.few);
@@ -342,7 +343,7 @@ export component YearReviewPage inherits Rectangle {
                             StatsHeading { title: @tr("Genres"); detail: YearReviewBridge.genres_note; }
                             Rectangle { height: 10px; }
                             for genre in YearReviewBridge.genres: RankRow {
-                                compact: true; name-width: InterfaceStyle.tv ? 160px : 86px;
+                                compact: true; name-width: InterfaceStyle.tv ? 160px : 104px;
                                 name: genre.title; value: genre.value; fraction: genre.fraction;
                             }
                         }
