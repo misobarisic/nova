@@ -34,6 +34,9 @@ combinations for mono, stereo and 5.1 audio.
 Android mpv links static NDK libc++/libc++abi explicitly through its C linker.
 Bundle validation rejects strong runtime imports without a packaged or API-26
 system provider; checking library filenames alone cannot establish loadability.
+Staging then runs `android/relro.py` over the Android libraries: the bundles'
+linker lets the read-only range end past the library, and older Android versions
+refuse to load it (seen on Android 11 x86_64).
 Audio/video transcoding encoders are excluded. Nova separately encodes JPEG
 and lossy/lossless WebP screenshots in its Rust screenshot worker. Windows HW+
 remains disabled.

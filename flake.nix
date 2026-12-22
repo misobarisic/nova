@@ -33,9 +33,12 @@
       nativeMedia = import ./nix/native-media { inherit system; pkgs = pkgsAndroid; };
       androidMedia = pkgs.runCommand "nova-android-media" { } ''
         mkdir -p "$out/include"
-        ln -s ${nativeMedia.bundle-android-arm64}/lib "$out/arm64-v8a"
-        ln -s ${nativeMedia.bundle-android-armv7}/lib "$out/armeabi-v7a"
-        ln -s ${nativeMedia.bundle-android-x86_64}/lib "$out/x86_64"
+        cp -rL ${nativeMedia.bundle-android-arm64}/lib "$out/arm64-v8a"
+        cp -rL ${nativeMedia.bundle-android-armv7}/lib "$out/armeabi-v7a"
+        cp -rL ${nativeMedia.bundle-android-x86_64}/lib "$out/x86_64"
+        chmod -R u+w "$out"
+        # Older Android versions refuse a read-only range past the last segment.
+        ${pkgs.python3}/bin/python3 ${./android/relro.py} "$out"/*/*.so
         ln -s ${nativeMedia.bundle-android-arm64}/include "$out/include/arm64-v8a"
         ln -s ${nativeMedia.bundle-android-armv7}/include "$out/include/armeabi-v7a"
         ln -s ${nativeMedia.bundle-android-x86_64}/include "$out/include/x86_64"

@@ -175,7 +175,9 @@ API-26 system stubs, including C++ runtime symbols.
 Native binaries are GitHub release assets. Linux retains system mpv/FFmpeg.
 
 Android exports `NOVA_ANDROID_LIBS` for both `build.rs` and the shell's
-cargo-apk2 runtime-library override. `android/cargo-apk2-readonly-libs.patch`
+cargo-apk2 runtime-library override. The staged copies first go through
+`android/relro.py`, which ends each library's read-only range with its segment so
+older x86_64 Android versions can load them. `android/cargo-apk2-readonly-libs.patch`
 replaces existing staged library entries before copying, so repeated dependency
 copies and rebuilds accept read-only Nix inputs without changing the originals.
 `android/cargo-apk2-uncompressed-libs.patch` honors the existing

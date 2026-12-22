@@ -64,6 +64,11 @@ def main():
     sources = sorted(libraries.glob("*/*.so"))
     assert len(sources) == 21, "expected seven media libraries per ABI"
     assert all(p.stat().st_mode & 0o222 == 0 for p in sources)
+    spec = importlib.util.spec_from_file_location("relro", root / "android/relro.py")
+    relro = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(relro)
+    for library in sources:
+        assert not relro.excess(library.read_bytes()), f"{library} cannot load on older Android"
     hashes = {p: hashlib.sha256(p.read_bytes()).digest() for p in sources}
 
     with tempfile.TemporaryDirectory(prefix="nova-apk-runtime-") as scratch:
