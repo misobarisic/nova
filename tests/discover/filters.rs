@@ -154,10 +154,22 @@ fn swipes_and_taps_step_through_the_types() {
     // The rows of the type just left never show under the new one's name.
     app.on_type_picked({
         let weak = app.as_weak();
-        move |_| weak.unwrap().set_loading_more(true)
+        let picks = picks.clone();
+        move |label| {
+            picks.borrow_mut().push(label.into());
+            weak.unwrap().set_loading_more(true)
+        }
     });
     tap(&app, "Anime");
     assert!(find(&app, "Title 0").is_none());
+    // A list that is still fetched does not hold up the next swipes.
+    picks.borrow_mut().clear();
+    swipe(&app, 60.0, 15.0);
+    swipe(&app, 4.0, 20.0);
+    swipe(&app, 330.0, -15.0);
+    assert_eq!(*picks.borrow(), ["Series", "Movies", "Series"]);
+    assert_eq!(app.get_type_combo_idx(), 1);
+    assert!(find(&app, "Title 0").is_none(), "still fetching");
     app.set_loading_more(false);
     frames(5);
     assert!(find(&app, "Title 0").is_some());

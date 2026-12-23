@@ -888,7 +888,7 @@ component DiscoverGrid {
         cancelled => { root.swipe_released(self.current-position.x, self.pressed-position.x, true); }
 
     if root.swapping: Rectangle {
-        x: 0px; y: 0px;
+        x: root.page_x; y: 0px;
         width: 100%; height: 180px;
         Spinner {
             width: self.preferred-width; height: self.preferred-height;
@@ -1378,7 +1378,8 @@ export component DiscoverPage {
         has-prev: root.row_at > 0 && root.row_len > 0;
         landed(way) => { root.pick_row(root.row_at + way); }
     }
-    private property <bool> swipe_on: !InterfaceStyle.tv && !root.swapping && root.row_len > 1;
+    // Also while a list is still fetched: the next one replaces that request.
+    private property <bool> swipe_on: !InterfaceStyle.tv && root.row_len > 1;
     function pick_row(i: int) {
         if i < 0 || i == root.row_at || i >= (root.search_mode ? 6 : root.type_names.length) { return; }
         root.filters_open = false;
