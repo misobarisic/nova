@@ -997,6 +997,10 @@ export component DetailEpisodesModule inherits Window {
         gap: root.pager_gap;
         landed(way) => { root.swipe_land(way); }
     }
+    // The season the pages show, part of the way to the next one during a
+    // swipe: the season picker goes along, as My Library's category row does.
+    private property <float> season_at: Math.clamp(DetailBridge.season_combo_idx - root.page_x / Math.max(1px, root.width + root.pager_gap),
+        0, Math.max(0, DetailBridge.season_cards.length - 1));
     // 0 undecided, 1 sideways (ours), 2 steep (the page's).
     private property <int> swipe_axis: 0;
     private property <length> swipe_x;
@@ -1270,7 +1274,17 @@ export component DetailEpisodesModule inherits Window {
                 width: 100%;
                 height: DetailBridge.season_cards.length == 0 ? 0px : (DetailBridge.narrow ? root.season_card_w * 9 / 16 : Math.ceil(DetailBridge.season_cards.length / root.season_cols) * (root.season_card_w * 9 / 16 + root.card-gap) - root.card-gap);
                 property <int> selected_index: DetailBridge.season_combo_idx;
-                changed selected_index => { season_flick.reveal_selected(); }
+                changed selected_index => { season_flick.follow(); }
+                property <bool> swiped: root.page_x != 0px;
+                changed swiped => { season_flick.follow(); }
+                // A pick glides the highlight over; a swipe, another title or
+                // a new layout places it.
+                property <bool> settled: false;
+                property <int> count: DetailBridge.season_cards.length;
+                function unsettle() { self.settled = false; settle_timer.stop(); settle_timer.start(); }
+                changed count => { self.unsettle(); }
+                changed width => { self.unsettle(); }
+                settle_timer := Timer { interval: 300ms; running: true; triggered => { self.stop(); season_picker.settled = true; } }
 
                 // Touch: the cards feed the rail their presses, so it
                 // follows the finger from the first move (see TouchRail).
@@ -1298,21 +1312,36 @@ export component DetailEpisodesModule inherits Window {
                     }
                     changed width => { self.reveal_selected(); }
                     init => { self.reveal_selected(); }
+                    // Where the row keeps the shown season in the middle.
+                    property <length> centred_x: !DetailBridge.narrow ? 0px : Math.max(Math.min(0px, self.width - self.content-width),
+                        Math.min(0px, self.width / 2 - root.season_at * (root.season_card_w + root.card-gap) - root.season_card_w / 2));
+                    // Publish the automatic offset before moving the row,
+                    // so its content-x callback cannot hold the page.
+                    function place(to: length) {
+                        self.revealed_x = to;
+                        self.content-x = to;
+                    }
                     function reveal_selected() {
-                        if (!DetailBridge.narrow) {
-                            self.revealed_x = 0px;
-                            self.content-x = 0px;
-                            return;
+                        self.place(self.centred_x);
+                        if (DetailBridge.narrow) { DetailContent.filters_pan_released(); }
+                    }
+                    public function follow() {
+                        if Anim.enabled { row_glide.start(); } else { self.reveal_selected(); }
+                    }
+                    // The finger on the row itself has the last word.
+                    changed dragging => { if self.dragging { row_glide.stop(); } }
+                    row_glide := Timer {
+                        interval: 16ms;
+                        running: false;
+                        triggered => {
+                            let left = season_flick.centred_x - season_flick.content-x;
+                            if Math.abs(left) < 0.5px {
+                                season_flick.place(season_flick.centred_x);
+                                if !season_picker.swiped { self.stop(); }
+                            } else {
+                                season_flick.place(season_flick.content-x + left * 0.35);
+                            }
                         }
-                        let left = Math.max(0, DetailBridge.season_combo_idx) * (root.season_card_w + root.card-gap);
-                        let right = left + root.season_card_w;
-                        let target = left + self.content-x < 0px ? -left :
-                            right + self.content-x > self.width ? self.width - right : self.content-x;
-                        // Publish the automatic offset before moving the row,
-                        // so its content-x callback cannot hold the page.
-                        self.revealed_x = Math.max(self.width - self.content-width, Math.min(0px, target));
-                        self.content-x = self.revealed_x;
-                        DetailContent.filters_pan_released();
                     }
 
                     season_grid := GridLayout {
@@ -1334,9 +1363,6 @@ export component DetailEpisodesModule inherits Window {
                             border-radius: Theme.card_corner_radius;
                             clip: true;
                             background: Theme.current.episode_placeholder;
-                            border-width: DetailBridge.season_combo_idx == i ? 2px : 0px;
-                            border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 && DetailBridge.season_combo_idx == i ? Theme.current.text_bright : Theme.current.accent;
-                            animate border-width, border-color { duration: Anim.control_state; easing: ease-out; }
 
                             FadeInImage {
                                 source: s.has_thumb ? s.thumb : @image-url("");
@@ -1503,6 +1529,24 @@ export component DetailEpisodesModule inherits Window {
                                 }
                             }
                         }
+                    }
+                    // The highlight lies over the cards, halfway between two
+                    // during a swipe (diagonally at the end of a grid's row).
+                    if DetailBridge.season_combo_idx >= 0 && DetailBridge.season_combo_idx < DetailBridge.season_cards.length: season_frame := Rectangle {
+                        property <int> cols: DetailBridge.narrow ? 100000 : root.season_cols;
+                        property <int> from: Math.floor(root.season_at);
+                        property <int> to: Math.ceil(root.season_at);
+                        property <float> part: root.season_at - self.from;
+                        property <float> at-col: Math.mod(self.from, self.cols) + (Math.mod(self.to, self.cols) - Math.mod(self.from, self.cols)) * self.part;
+                        property <float> at-row: Math.floor(self.from / self.cols) + (Math.floor(self.to / self.cols) - Math.floor(self.from / self.cols)) * self.part;
+                        x: self.at-col * (root.season_card_w + root.card-gap);
+                        y: self.at-row * (self.height + root.card-gap);
+                        width: root.season_card_w; height: root.season_card_w * 9 / 16;
+                        animate x, y { duration: season_picker.swiped || !season_picker.settled ? 0ms : Anim.transition_fade; easing: ease-out; }
+                        border-radius: Theme.card_corner_radius;
+                        border-width: 2px;
+                        border-color: DetailBridge.kb_active && DetailBridge.kb_zone == 3 && DetailBridge.kb_ci == 0 ? Theme.current.text_bright : Theme.current.accent;
+                        animate border-color { duration: Anim.control_state; easing: ease-out; }
                     }
                 }
             }

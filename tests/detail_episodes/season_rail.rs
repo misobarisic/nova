@@ -162,7 +162,7 @@ fn narrow_seasons_stay_in_one_row_and_swipes_do_not_select_or_trap_the_page() {
 
     // Keyboard/restored selection must expose the selected season fully.
     app.set_season_combo_idx(7);
-    idle(100);
+    settle(&app);
     let last = season(&app, 8);
     assert!(last.absolute_position().x >= rail.absolute_position().x - 1.0);
     assert!(
@@ -557,4 +557,88 @@ fn a_season_swipe_does_not_rebuild_its_cards() {
     let moved = top - grid.absolute_position().y;
     assert!(moved > 1500.0, "the list only scrolled by {moved}");
     assert!((grid.size().height - height).abs() < 0.5);
+}
+
+/// The highlight and the row of seasons go along with the swipe, and carry on
+/// from there when the next season takes over; a tap glides the highlight.
+#[test]
+fn the_season_row_follows_a_swipe_over_the_episodes() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "the_season_row_follows_a_swipe_over_the_episodes"
+    )) {
+        return;
+    }
+    use i_slint_core::input::TouchPhase;
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, _) = setup();
+    let weak = app.as_weak();
+    app.on_season_picked(move |index| weak.unwrap().set_season_combo_idx(index));
+    app.set_season_combo_idx(3);
+    app.set_animations(true);
+    settle(&app);
+    let frame = || element(&app, "season_frame").absolute_position().x;
+    let row = || element(&app, "season_grid").absolute_position().x;
+    // In the row's own terms, whatever it has scrolled by.
+    let at = || frame() - row();
+    let card = |n: usize| season(&app, n).absolute_position().x - row();
+    let step = card(4) - card(3);
+    assert!((at() - card(4)).abs() < 1.0);
+    let middle = element(&app, "season_flick").absolute_position().x
+        + element(&app, "season_flick").size().width / 2.0;
+    let centre = || frame() + element(&app, "season_frame").size().width / 2.0;
+    assert!(
+        (centre() - middle).abs() < 1.0,
+        "the shown season is centred"
+    );
+
+    let top = element(&app, "episode_grid").absolute_position().y;
+    let finger = |x: f32| LogicalPosition::new(x, top + 100.0);
+    touch(&app, finger(300.0), TouchPhase::Started);
+    for n in 1..=20 {
+        idle(16);
+        touch(&app, finger(300.0 - 9.0 * n as f32), TouchPhase::Moved);
+        let _ = frame();
+    }
+    let half = (at() - card(4)) / step;
+    assert!((0.3..0.7).contains(&half), "the highlight is {half} over");
+    let scrolled = row();
+
+    // Released, it only goes on that way, also across the landing.
+    touch(&app, finger(120.0), TouchPhase::Ended);
+    let mut last = at();
+    for _ in 0..60 {
+        idle(16);
+        let now = at();
+        assert!(now > last - 1.0, "the highlight went back: {last} {now}");
+        assert!(
+            now - last < step / 2.0,
+            "the highlight jumped: {last} {now}"
+        );
+        last = now;
+    }
+    assert_eq!(app.get_season_combo_idx(), 4);
+    assert!((last - card(5)).abs() < 1.0);
+    assert!(row() < scrolled - 10.0, "the row scrolls along");
+    assert!((centre() - middle).abs() < 1.0);
+
+    let tap = center(&season(&app, 4));
+    touch(&app, tap, TouchPhase::Started);
+    idle(150);
+    touch(&app, tap, TouchPhase::Ended);
+    let (from, mut between) = (last, false);
+    for _ in 0..40 {
+        idle(16);
+        between |= at() < from - 10.0 && at() > card(4) + 10.0;
+    }
+    assert!(between, "a pick glides over");
+    assert!((at() - card(4)).abs() < 1.0);
+
+    // Without animations the row and the highlight are there at once.
+    app.global::<nova::Anim>().set_enabled(false);
+    app.set_season_combo_idx(5);
+    idle(16);
+    assert!((at() - card(6)).abs() < 1.0);
+    assert!((centre() - middle).abs() < 1.0);
 }
