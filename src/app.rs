@@ -927,6 +927,7 @@ mod local_page;
 mod local_play;
 mod local_streams;
 mod logs;
+mod own_files;
 mod streams;
 mod stremio;
 mod stremio_events;

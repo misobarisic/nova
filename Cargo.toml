@@ -324,6 +324,11 @@ exported = false
 name = ".DocumentActivity"
 exported = false
 
+# Opens the system picker for the user's own videos (src/app/own_files.rs).
+[[package.metadata.android.application.activity]]
+name = ".NovaDocumentPicker"
+exported = false
+
 # Download foreground service: keeps the process (and its transfer threads)
 # alive while a stream download is running, including with the screen off.
 [[package.metadata.android.application.service]]
@@ -389,6 +394,16 @@ keystore_password = "android"
 [package.metadata.android.sdk]
 min_sdk_version = 26
 target_sdk_version = 35
+
+# Without these Android 11+ hides from Nova which application picks files, so
+# a TV's placeholder for a missing picker could not be told from a real one.
+[[package.metadata.android.queries.intent]]
+actions = ["android.intent.action.OPEN_DOCUMENT"]
+categories = ["android.intent.category.OPENABLE"]
+data = [{ mime_type = "*/*" }]
+
+[[package.metadata.android.queries.intent]]
+actions = ["android.intent.action.OPEN_DOCUMENT_TREE"]
 
 # Catalogs, streams and posters are all fetched over HTTP.
 [[package.metadata.android.uses_permission]]

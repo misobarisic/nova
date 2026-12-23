@@ -28,6 +28,10 @@
 mod android_pip;
 #[cfg(any(target_os = "android", test))]
 mod android_recovery;
+#[cfg(any(target_os = "android", all(test, unix)))]
+mod documents;
+#[cfg(target_os = "android")]
+pub use documents::{DocumentError, checked_document, is_document, set_document_opener};
 #[cfg(any(target_os = "android", test))]
 mod drop_probe;
 #[cfg(any(target_os = "android", test))]
@@ -366,6 +370,12 @@ pub fn set_startup_volume(volume: f32) {
         100.0
     };
     STARTUP_VOLUME.store(volume.to_bits(), Ordering::Relaxed);
+}
+
+/// Whether the user sees Nova now. A stream that starts before starts paused.
+#[cfg(target_os = "android")]
+pub fn android_in_foreground() -> bool {
+    ANDROID_FOREGROUND.load(Ordering::SeqCst)
 }
 
 #[cfg(target_os = "android")]
@@ -1863,6 +1873,9 @@ impl Player {
                     let _ = mpv.set_property("config", "no");
                     let _ = mpv.set_property("load-scripts", "no");
                     let _ = mpv.set_property("tls-verify", true);
+                    if let Err(error) = documents::register(mpv) {
+                        alog(&format!("the user's own files will not play: {error}"));
+                    }
                     match install_android_ca_bundle() {
                         Ok(path) => {
                             let _ =
@@ -2296,6 +2309,8 @@ impl Player {
                                     let own = notifier_state.source_subtitles.lock().unwrap().has_own_files();
                                     mpv.set_property("sub-auto", if own { "no" } else { "exact" })?;
                                     apply_load_playback_options(mpv, paused, *notifier_state.party_playback_rate.lock().unwrap())?;
+                                    #[cfg(target_os = "android")]
+                                    documents::cancel();
                                     // Runtime reloads use a per-file start;
                                     // mpv only honors global start on first load.
                                     #[cfg(target_os = "android")]
@@ -2678,6 +2693,10 @@ impl Player {
             .store(policy.paused, Ordering::SeqCst);
         let ram_torrent = self.state.ram_torrent_source.lock().unwrap().as_deref() == Some(url);
         let allow_external = policy.allow_external && !policy.paused && !ram_torrent;
+        // Another application has no right to the user's file, and Nova itself
+        // answers for such an address.
+        #[cfg(target_os = "android")]
+        let allow_external = allow_external && !documents::is_document(url);
         #[cfg(target_os = "android")]
         external::update_picture_in_picture(false, true, 16, 9);
         {
@@ -4419,6 +4438,8 @@ impl Player {
             && let Some(mpv) = mpv.as_ref()
         {
             self.state.subtitle_position.lock().unwrap().restore(mpv);
+            #[cfg(target_os = "android")]
+            documents::cancel();
             let _ = mpv.command("stop", &[]);
             self.state.live.touch();
         }
@@ -4812,6 +4833,20 @@ impl Player {
             {
                 app.set_player_chapters(Rc::new(VecModel::from(rows)).into());
             }
+        }
+
+        // No decoder and no other application helps with a file that could not
+        // be opened.
+        #[cfg(target_os = "android")]
+        if !pending_load && let Some(error) = documents::take_failure(&buffer_source) {
+            self.state.recovery.lock().unwrap().load_failed();
+            self.state.reported.store(true, Ordering::SeqCst);
+            alog(&format!("own file not opened: {error:?}"));
+            self.abandon_failed_start_pause();
+            app.set_is_paused(true);
+            app.set_player_status_is_error(true);
+            app.set_player_status(nova_ui::backend_text::tr(error.text()).into());
+            return;
         }
 
         // The request belongs to the session, not its URL or a transient

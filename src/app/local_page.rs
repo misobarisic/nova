@@ -1,7 +1,8 @@
 //! Settings → Your folders: the folder rows, "Needs your choice", and the page
 //! where the user chooses a title for files.
-use super::local_folders::{Job, path_of, print_of};
+use super::local_folders::{Job, file_at};
 use super::local_match::{self, Finder};
+use super::own_files::OwnFile;
 use super::*;
 use crate::{LocalChoiceRow, LocalFolderRow, LocalFoldersBridge, LocalResultRow};
 use nova_local_media::choices::{self, Pick, Print, Verdict};
@@ -32,7 +33,7 @@ enum Target {
 
 #[derive(Clone, PartialEq, Eq)]
 struct Opened {
-    path: std::path::PathBuf,
+    file: OwnFile,
     print: Print,
 }
 
@@ -558,10 +559,10 @@ impl Bridge {
     }
 
     /// "Choose title" for a file that was opened alone.
-    pub(super) fn open_match_for_opened(&self, path: std::path::PathBuf, print: Print) {
+    pub(super) fn open_match_for_opened(&self, file: OwnFile, print: Print) {
         let Some(app) = self.app() else { return };
         self.shared.lock().unwrap().local_folders.page.keep_open = true;
-        self.open_match(Target::Opened(Box::new(Opened { path, print })));
+        self.open_match(Target::Opened(Box::new(Opened { file, print })));
         app.set_modal_visible(false);
         self.modal_closed();
         app.invoke_more_bridge_settings_section_picked(21);
@@ -594,7 +595,7 @@ impl Bridge {
                 Some((folder.clone(), vec![file.clone()], group, all))
             }
             Target::Opened(opened) => {
-                let rel = local_play::near_path(&opened.path);
+                let rel = opened.file.rel.clone();
                 let file = LocalFile {
                     id: opened.choice_id(),
                     parsed: nova_local_media::parse(&rel).unwrap_or_default(),
@@ -1088,8 +1089,7 @@ impl Bridge {
             local.choices_changed();
         }
         self.save_choices();
-        #[cfg(not(target_os = "android"))]
-        self.play_file_as(opened.path, &opened.print, &to);
+        self.play_file_as(opened.file, &opened.print, &to);
     }
 
     fn ignore_match(&self) {
@@ -1171,12 +1171,12 @@ impl Bridge {
                 .iter()
                 .take(limit)
                 .filter_map(|file| {
-                    let path = {
+                    let at = {
                         let state = bridge.shared.lock().unwrap();
                         let (folder, file) = state.local_folders.file(&file.id)?;
-                        path_of(folder, file)?
+                        file_at(folder, file)?
                     };
-                    Some((file.id.clone(), print_of(&path).ok()?))
+                    Some((file.id.clone(), at.print().ok()?))
                 })
                 .collect();
             {

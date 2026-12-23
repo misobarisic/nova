@@ -4,21 +4,24 @@
 //! trackers, no statistics and no request over the network. Only its resume
 //! position is kept, by a print of the content, in the profile. File names
 //! never go to a log.
+use super::own_files::{FileAt, OwnFile};
 use super::*;
 use nova_local_media::choices::{Pick, Position, Positions, Print};
 use nova_local_media::{EpisodeRef, POSITIONS_KEY, TitleKind};
+#[cfg(not(target_os = "android"))]
 use std::path::{Path, PathBuf};
 
 /// The file without a title that is playing now.
 #[derive(Clone)]
 pub(super) struct Playing {
-    path: PathBuf,
+    file: OwnFile,
     print: Print,
     position: f64,
     duration: f64,
     saved_at: u64,
     saved_position: f64,
     /// The end was reached and the next file was looked for.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     ended: bool,
 }
 
@@ -28,15 +31,26 @@ pub(super) struct State {
     /// One file dialog at a time.
     dialog_open: bool,
     /// Subtitle files next to the file that is playing.
-    subtitles: Vec<PathBuf>,
+    subtitles: Vec<FileAt>,
+    /// Copies of subtitle files that the viewer added; dropping one removes it.
+    #[cfg(target_os = "android")]
+    added_subtitles: Vec<crate::player::SourceSubtitleFile>,
 }
 
 impl State {
-    pub(super) fn set_subtitles(&mut self, files: Vec<PathBuf>) {
+    /// For the next playback.
+    pub(super) fn set_subtitles(&mut self, files: Vec<FileAt>) {
         self.subtitles = files;
+        #[cfg(target_os = "android")]
+        self.added_subtitles.clear();
     }
 
-    pub(super) fn subtitles(&self) -> &[PathBuf] {
+    #[cfg(target_os = "android")]
+    pub(super) fn keep_added_subtitle(&mut self, file: crate::player::SourceSubtitleFile) {
+        self.added_subtitles.push(file);
+    }
+
+    pub(super) fn subtitles(&self) -> &[FileAt] {
         &self.subtitles
     }
 }
@@ -57,29 +71,13 @@ pub(super) fn shown_name(rel: &str) -> (String, String) {
     (parsed.title, number)
 }
 
-/// The parser wants a relative path. The two folders above a file can hold
-/// the show's name and the season; more would only add noise.
-pub(super) fn near_path(path: &Path) -> String {
-    let mut parts: Vec<_> = path
-        .components()
-        .rev()
-        .take(3)
-        .filter_map(|part| match part {
-            std::path::Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect();
-    parts.reverse();
-    parts.join("/")
-}
-
 /// The file that follows `path` in its folder: same title, next number.
 /// Reads the folder, so not on the UI thread.
 #[cfg(not(target_os = "android"))]
 fn next_file(path: &Path) -> Option<PathBuf> {
     use nova_local_media::{Kind, title_key};
     let number = |path: &Path| {
-        let parsed = nova_local_media::parse(&near_path(path))?;
+        let parsed = nova_local_media::parse(&own_files::near_path(path))?;
         let span = parsed.episodes.or(parsed.absolute)?;
         (parsed.kind == Kind::Episode && !parsed.title.is_empty())
             .then(|| (title_key(&parsed.title), parsed.season, span))
@@ -101,6 +99,26 @@ fn next_file(path: &Path) -> Option<PathBuf> {
     found.into_iter().next()
 }
 
+/// Ask for one video and read its print. An error is what the user reads.
+#[cfg(not(target_os = "android"))]
+fn pick_video() -> Result<Option<(OwnFile, Print)>, &'static str> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title(text::tr("Open a video file"))
+        .add_filter(text::tr("Videos"), nova_local_media::parse::EXTENSIONS)
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let file = OwnFile::from(path);
+    match file.at.print() {
+        Ok(print) => Ok(Some((file, print))),
+        Err(_) => Err("This file could not be opened."),
+    }
+}
+
+#[cfg(target_os = "android")]
+use own_files::pick_video;
+
 fn positions() -> Positions {
     read_json(POSITIONS_KEY).unwrap_or_default()
 }
@@ -111,6 +129,8 @@ impl Bridge {
         let bridge = self.clone();
         app.global::<crate::MoreBridge>()
             .on_open_file(move || bridge.open_video_file());
+        #[cfg(target_os = "android")]
+        own_files::setup();
         self.publish_open_file();
     }
 
@@ -129,16 +149,11 @@ impl Bridge {
     pub(super) fn publish_open_file(&self) {
         self.publish_local_folders();
         if let Some(app) = self.app() {
-            app.global::<crate::MoreBridge>().set_open_file_offered(
-                cfg!(not(target_os = "android")) && !profile_policy::restricted(),
-            );
+            app.global::<crate::MoreBridge>()
+                .set_open_file_offered(!profile_policy::restricted());
         }
     }
 
-    #[cfg(target_os = "android")]
-    pub(super) fn open_video_file(&self) {}
-
-    #[cfg(not(target_os = "android"))]
     pub(super) fn open_video_file(&self) {
         if profile_policy::entry_blocked() || profile_policy::restricted() {
             return;
@@ -155,17 +170,8 @@ impl Bridge {
         }
         let bridge = self.clone();
         crate::app::profiles::thread::spawn(move || {
-            let picked = rfd::FileDialog::new()
-                .set_title(text::tr("Open a video file"))
-                .add_filter(text::tr("Videos"), nova_local_media::parse::EXTENSIONS)
-                .pick_file();
             // Reading the print can wait for a slow drive, so it stays here.
-            let read = picked.map(|path| {
-                let print = std::fs::File::open(&path)
-                    .and_then(|mut file| Print::read(&mut file))
-                    .ok();
-                (path, print)
-            });
+            let read = pick_video();
             let _ = crate::app::profiles::invoke_from_event_loop(move || {
                 bridge.shared.lock().unwrap().local_play.dialog_open = false;
                 // A dialog can outlive its application window.
@@ -176,11 +182,11 @@ impl Bridge {
                     return;
                 }
                 match read {
-                    Some((path, Some(print))) => {
-                        bridge.play_opened(path, print);
+                    Ok(Some((file, print))) => {
+                        bridge.play_opened(file, print);
                     }
-                    Some((_, None)) => bridge.file_notice("This file could not be opened."),
-                    None => {}
+                    Ok(None) => {}
+                    Err(message) => bridge.file_notice(message),
                 }
             });
         });
@@ -188,34 +194,26 @@ impl Bridge {
 
     /// A file that belongs to a title counts for it; otherwise it plays
     /// without one. Asks neither the user nor an addon.
-    #[cfg(not(target_os = "android"))]
-    fn play_opened(&self, path: PathBuf, print: Print) -> bool {
-        match self.title_of_file(&path, &print) {
-            Some(to) => self.play_file_as(path, &print, &to),
-            None => self.play_unmatched(path, print),
+    fn play_opened(&self, file: OwnFile, print: Print) -> bool {
+        match self.title_of_file(&file, &print) {
+            Some(to) => self.play_file_as(file, &print, &to),
+            None => self.play_unmatched(file, print),
         }
     }
 
     /// What is known about an opened file: its match in one of the user's
     /// folders, a title chosen for the same content earlier, or one in the
     /// library that its name clearly means.
-    #[cfg(not(target_os = "android"))]
-    fn title_of_file(&self, path: &Path, print: &Print) -> Option<EpisodeRef> {
+    fn title_of_file(&self, opened: &OwnFile, print: &Print) -> Option<EpisodeRef> {
         let library = {
             let state = self.shared.lock().unwrap();
             let local = &state.local_folders;
             for folder in &local.folders {
-                let nova_local_media::Place::Path { path: root } = &folder.place else {
-                    continue;
-                };
-                if !path.starts_with(root) {
-                    continue;
-                }
                 let file = local.indexes.get(&folder.id).and_then(|index| {
                     index
                         .files
                         .iter()
-                        .find(|file| local_folders::path_of(folder, file).as_deref() == Some(path))
+                        .find(|file| local_folders::is_file_at(folder, file, &opened.at))
                 });
                 if let Some(file) = file {
                     // Its folder knows better than the name alone.
@@ -231,15 +229,14 @@ impl Bridge {
             }
             local_match::library(&state.entries)
         };
-        let parsed = nova_local_media::parse(&near_path(path))?;
+        let parsed = nova_local_media::parse(&opened.rel)?;
         local_match::known_title(&parsed, &library, &|media_type, id| {
             read_episodes_cache_for(media_type, id)
         })
     }
 
     /// Play an opened file as this movie or episode.
-    #[cfg(not(target_os = "android"))]
-    pub(super) fn play_file_as(&self, path: PathBuf, print: &Print, to: &EpisodeRef) -> bool {
+    pub(super) fn play_file_as(&self, file: OwnFile, print: &Print, to: &EpisodeRef) -> bool {
         // Checked again: the profile may have changed in the meantime.
         if profile_policy::entry_blocked() || profile_policy::restricted() {
             return false;
@@ -274,7 +271,7 @@ impl Bridge {
             media_type: title.media_type.clone(),
             media_id: title.title_id.clone(),
             request_id,
-            path,
+            at: file.at,
             is_episode: !movie,
             preference: None,
             party_id: String::new(),
@@ -296,7 +293,7 @@ impl Bridge {
             .execute_playback_action(nova_playback_api::PlaybackAction::Stop)
             .is_ok()
         {
-            self.open_match_for_opened(playing.path, playing.print);
+            self.open_match_for_opened(playing.file, playing.print);
         }
         true
     }
@@ -304,7 +301,7 @@ impl Bridge {
     /// The next file of the same show when this one is over.
     #[cfg(not(target_os = "android"))]
     fn play_next_file(&self) {
-        let path = {
+        let at = {
             let mut state = self.shared.lock().unwrap();
             if !state.cache_settings.auto_next_episode {
                 return;
@@ -315,12 +312,15 @@ impl Bridge {
             if std::mem::replace(&mut playing.ended, true) {
                 return;
             }
-            playing.path.clone()
+            playing.file.at.clone()
         };
+        let FileAt::Path(path) = &at else { return };
+        let path = path.clone();
         let bridge = self.clone();
         profiles::thread::spawn(move || {
             let next = next_file(&path).and_then(|next| {
-                let print = local_folders::print_of(&next).ok()?;
+                let next = OwnFile::from(next);
+                let print = next.at.print().ok()?;
                 Some((next, print))
             });
             let Some((next, print)) = next else { return };
@@ -334,7 +334,7 @@ impl Bridge {
                         .local_play
                         .playing
                         .as_ref()
-                        .is_some_and(|playing| playing.path == path);
+                        .is_some_and(|playing| playing.file.at == at);
                 if still {
                     bridge.play_unmatched(next, print);
                 }
@@ -342,12 +342,12 @@ impl Bridge {
         });
     }
 
+    /// The one file that was picked says nothing about its neighbours.
     #[cfg(target_os = "android")]
     fn play_next_file(&self) {}
 
     /// Play a file that belongs to no title.
-    #[cfg(not(target_os = "android"))]
-    pub(super) fn play_unmatched(&self, path: PathBuf, print: Print) -> bool {
+    pub(super) fn play_unmatched(&self, file: OwnFile, print: Print) -> bool {
         // Checked again: the profile may have changed while the dialog was open.
         if profile_policy::entry_blocked() || profile_policy::restricted() {
             return false;
@@ -362,12 +362,12 @@ impl Bridge {
             .get(&print)
             .map(|position| position.seconds as f64);
         // The player gets the path, the state keeps it for "Choose title".
-        let (title, number) = shown_name(&near_path(&path));
+        let (title, number) = shown_name(&file.rel);
         let Some(request) = self.begin_file_playback(title, number, resume) else {
             return false;
         };
         self.shared.lock().unwrap().local_play.playing = Some(Playing {
-            path: path.clone(),
+            file: file.clone(),
             print,
             position: 0.0,
             duration: 0.0,
@@ -375,12 +375,7 @@ impl Bridge {
             saved_position: 0.0,
             ended: false,
         });
-        self.open_requested_stream(
-            request,
-            path.to_string_lossy().into_owned(),
-            Vec::new(),
-            Vec::new(),
-        )
+        self.open_requested_stream(request, file.at.for_player(), Vec::new(), Vec::new())
     }
 
     /// Timer tick of the player: remember where a file without a title is.
@@ -532,7 +527,7 @@ mod tests {
         };
 
         // There is no video output here; the request shows what would play.
-        bridge.play_unmatched(file.clone(), print_of(&file));
+        bridge.play_unmatched(file.clone().into(), print_of(&file));
         assert_eq!(resume(), None);
         assert_eq!(app.get_player_show_title(), "Private Holiday");
         assert_eq!(app.get_player_episode_title(), "S1 E2");
@@ -545,14 +540,14 @@ mod tests {
         // Same content under another name continues.
         let moved = folder.join("other.mkv");
         std::fs::copy(&file, &moved).unwrap();
-        bridge.play_unmatched(moved.clone(), print_of(&moved));
+        bridge.play_unmatched(moved.clone().into(), print_of(&moved));
         assert_eq!(resume(), Some(125.0));
         // Closed before the first picture: the old position stays.
         bridge.finish_playback_request();
         assert_eq!(positions().get(&print_of(&file)).unwrap().seconds, 125);
 
         // Watched to the end: the next time starts over.
-        bridge.play_unmatched(file.clone(), print_of(&file));
+        bridge.play_unmatched(file.clone().into(), print_of(&file));
         watch(990.0, 1000.0);
         bridge.finish_playback_request();
         assert!(positions().get(&print_of(&file)).is_none());
@@ -571,7 +566,7 @@ mod tests {
             owner.write(profile_policy::KEY, &policy).unwrap();
         };
         set_restricted(true);
-        assert!(!bridge.play_unmatched(file.clone(), print_of(&file)));
+        assert!(!bridge.play_unmatched(file.clone().into(), print_of(&file)));
         assert!(bridge.shared.lock().unwrap().playback_intent.is_none());
         bridge.publish_open_file();
         assert!(

@@ -38,7 +38,7 @@ pub(super) struct DeviceFile {
     pub media_type: String,
     pub media_id: String,
     pub request_id: String,
-    pub path: PathBuf,
+    pub at: own_files::FileAt,
     pub is_episode: bool,
     /// What this file says about the user's taste in sources.
     pub preference: Option<StreamPreference>,
@@ -51,7 +51,7 @@ pub(super) struct DeviceFile {
     /// Where to go on when the title itself has no position yet.
     pub resume: Option<f64>,
     /// The files behind `subtitles`, by number.
-    pub subtitle_files: Vec<PathBuf>,
+    pub subtitle_files: Vec<own_files::FileAt>,
 }
 
 #[cfg(all(test, feature = "desktop"))]
@@ -1864,7 +1864,7 @@ impl Bridge {
             media_type: job.media_type.clone(),
             media_id: job.media_id.clone(),
             request_id: job.request_id.clone(),
-            path,
+            at: path.into(),
             is_episode: downloads::episodic_download(&job),
             preference: Some(StreamPreference::from_download(&job)),
             party_id: id.to_owned(),
@@ -2039,12 +2039,7 @@ impl Bridge {
             };
         }
         drop(state);
-        self.open_requested_stream(
-            request,
-            file.path.to_string_lossy().into_owned(),
-            Vec::new(),
-            file.subtitles,
-        )
+        self.open_requested_stream(request, file.at.for_player(), Vec::new(), file.subtitles)
     }
 
     pub(super) fn open_requested_stream(

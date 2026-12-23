@@ -8,6 +8,7 @@
 
 pub mod choices;
 pub mod decide;
+pub mod documents;
 pub mod nfo;
 pub mod parse;
 pub mod scan;

@@ -2,6 +2,7 @@
 //!
 //! A row knows only the id of a file. Its path is looked up when it plays, so
 //! no path reaches a UI model, another device or the log.
+use super::own_files::FileAt;
 use super::playback::DeviceFile;
 use super::streams::{StreamRowFacts, stream_row_facts};
 use super::*;
@@ -385,18 +386,18 @@ impl Bridge {
         let mut rows = self.local_rows(media_type, media_id, &next.id, &videos);
         // It starts without asking, so it must be there now.
         rows.retain(|row| match &row.source {
-            StreamSource::Local { file_id } => {
-                self.local_path(file_id).is_some_and(|path| path.is_file())
-            }
+            StreamSource::Local { file_id } => self
+                .local_file_at(file_id)
+                .is_some_and(|at| at.may_be_there()),
             _ => false,
         });
         rows
     }
 
-    fn local_path(&self, file_id: &str) -> Option<PathBuf> {
+    fn local_file_at(&self, file_id: &str) -> Option<FileAt> {
         let state = self.shared.lock().unwrap();
         let (folder, file) = state.local_folders.file(file_id)?;
-        local_folders::path_of(folder, file)
+        local_folders::file_at(folder, file)
     }
 
     /// A paired device chose one of the user's own files here.
@@ -453,7 +454,7 @@ impl Bridge {
             self.open_match_for_file(file_id);
             return;
         }
-        let Some(path) = self.local_path(file_id) else {
+        let Some(FileAt::Path(path)) = self.local_file_at(file_id) else {
             return;
         };
         if path.is_file() {
@@ -485,8 +486,7 @@ impl Bridge {
             self.local_file_gone(None);
             return false;
         };
-        let Some(path) = local_folders::path_of(&folder, &file).filter(|path| path.is_file())
-        else {
+        let Some(at) = local_folders::file_at(&folder, &file).filter(FileAt::may_be_there) else {
             self.local_file_gone(Some(folder.id));
             return false;
         };
@@ -509,7 +509,7 @@ impl Bridge {
             .iter()
             .filter(|sub| sub.size <= SUBTITLE_LIMIT)
             .filter_map(|sub| {
-                let path = local_folders::path_of(
+                let at = local_folders::file_at(
                     &folder,
                     &LocalFile {
                         rel: sub.rel.clone(),
@@ -517,14 +517,14 @@ impl Bridge {
                         ..LocalFile::default()
                     },
                 )?;
-                Some((path, sub.language.clone()))
+                Some((at, sub.language.clone()))
             })
             .enumerate()
-            .map(|(index, (path, language))| {
+            .map(|(index, (at, language))| {
                 let url = format!("{SUBTITLE}{index}");
-                (path, crate::player::SourceSubtitle { url, language })
+                (at, crate::player::SourceSubtitle { url, language })
             })
-            .unzip::<PathBuf, _, Vec<_>, Vec<_>>();
+            .unzip::<FileAt, _, Vec<_>, Vec<_>>();
         let Ok(party_id) = serde_json::to_string(pick) else {
             return false;
         };
@@ -533,7 +533,7 @@ impl Bridge {
             media_type: pick.media_type.clone(),
             media_id: pick.media_id.clone(),
             request_id: pick.episode_id.clone(),
-            path,
+            at,
             is_episode: TitleKind::from_media_type(&pick.media_type) == TitleKind::Series,
             preference: Some(StreamPreference::from_local(&name_only(&card(
                 &folder, &file,
@@ -589,7 +589,7 @@ impl Bridge {
     pub(super) fn local_subtitle(&self, url: &str) -> Option<Result<Vec<u8>, String>> {
         use std::io::Read;
         let index = url.strip_prefix(SUBTITLE)?;
-        let path = index.parse::<usize>().ok().and_then(|index| {
+        let at = index.parse::<usize>().ok().and_then(|index| {
             self.shared
                 .lock()
                 .unwrap()
@@ -600,12 +600,12 @@ impl Bridge {
         });
         // No path or cause in the message: it can reach the log.
         let failed = || "this subtitle file could not be read".to_owned();
-        let Some(path) = path else {
+        let Some(at) = at else {
             return Some(Err(failed()));
         };
         let mut bytes = Vec::new();
         Some(
-            std::fs::File::open(path)
+            at.open()
                 .and_then(|file| file.take(SUBTITLE_LIMIT + 1).read_to_end(&mut bytes))
                 .map(|_| bytes)
                 .map_err(|_| failed()),

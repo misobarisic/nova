@@ -449,7 +449,6 @@ impl<'a> Finder<'a> {
 
 /// The title of a single file as far as this device knows it. Asks nobody:
 /// opening a private video must not tell an addon about it.
-#[cfg(not(target_os = "android"))]
 pub(super) fn known_title(
     parsed: &Parsed,
     library: &[Candidate],

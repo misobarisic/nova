@@ -4,13 +4,14 @@
 //! Folders, indexes and choices belong to this device: they are in no sync
 //! record and no backup. The log gets folder ids and counters only.
 use super::local_match::{self, Finder, LOOKUPS_KEY, Lookups};
+use super::own_files::FileAt;
 use super::*;
-use nova_local_media::choices::{Choices, Print};
+use nova_local_media::choices::Choices;
 use nova_local_media::scan::{self, Options, StdTree};
 use nova_local_media::{
     CHOICES_KEY, FOLDERS_KEY, Folder, FolderIndex, FolderState, LocalFile, Place, index_key,
 };
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 /// Opening a title or the page scans again when the last look is older.
@@ -112,15 +113,22 @@ impl State {
 }
 
 /// Where the file is now. Does not touch the disk.
-pub(super) fn path_of(folder: &Folder, file: &LocalFile) -> Option<PathBuf> {
+pub(super) fn file_at(folder: &Folder, file: &LocalFile) -> Option<FileAt> {
     match &folder.place {
-        Place::Path { path } => StdTree::open_path(path, file),
+        Place::Path { path } => StdTree::open_path(path, file).map(FileAt::Path),
         _ => None,
     }
 }
 
-pub(super) fn print_of(path: &Path) -> std::io::Result<Print> {
-    Print::read(&mut std::fs::File::open(path)?)
+/// Whether `at` is this file of the folder.
+pub(super) fn is_file_at(folder: &Folder, file: &LocalFile, at: &FileAt) -> bool {
+    match (&folder.place, at) {
+        (Place::Path { path: root }, FileAt::Path(path)) => {
+            path.starts_with(root)
+                && StdTree::open_path(root, file).as_deref() == Some(path.as_path())
+        }
+        _ => false,
+    }
 }
 
 /// Nova's own folders: their videos are downloads or caches, and would appear
@@ -466,9 +474,9 @@ impl Bridge {
             folders
                 .iter()
                 .find(|folder| folder.id == folder_id)
-                .and_then(|folder| path_of(folder, file))
+                .and_then(|folder| file_at(folder, file))
                 .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
-                .and_then(|path| print_of(&path))
+                .and_then(|at| at.print())
         });
         if !changed {
             return;
@@ -625,7 +633,7 @@ impl Bridge {
 
     /// Not on the UI thread: a network folder can take long to answer.
     #[cfg(not(target_os = "android"))]
-    pub(super) fn add_folder_path(&self, path: &Path) -> Result<String, &'static str> {
+    pub(super) fn add_folder_path(&self, path: &std::path::Path) -> Result<String, &'static str> {
         use scan::AddError;
         let folders = self.shared.lock().unwrap().local_folders.folders.clone();
         scan::check_new_folder(path, &own_folders(), &folders).map_err(|error| match error {

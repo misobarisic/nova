@@ -46,6 +46,10 @@ impl SourceSubtitleFile {
             .map_err(|error| error.to_string())?;
         Ok(file)
     }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
 }
 
 impl Drop for SourceSubtitleFile {

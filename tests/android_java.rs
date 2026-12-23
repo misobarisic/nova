@@ -41,6 +41,12 @@ fn sync_job_matches_the_shared_template() {
     matches_rendering(NAMES.sync_job_file(), NAMES.sync_job(LIBRARY));
 }
 
+#[test]
+fn document_classes_match_the_shared_templates() {
+    matches_rendering(NAMES.documents_file(), NAMES.documents());
+    matches_rendering(NAMES.document_picker_file(), NAMES.document_picker());
+}
+
 /// A missing native function only fails on a device, at the first call.
 #[test]
 fn rust_exports_what_the_rendered_classes_call() {

@@ -31,7 +31,7 @@ struct SubtitleFile(PathBuf);
 
 impl Bridge {
     /// "Add subtitle file…": the viewer's own .srt/.ass/.vtt, loaded straight
-    /// into mpv. Desktop only — Android has no file dialog here and hides the row.
+    /// into mpv.
     #[cfg(not(target_os = "android"))]
     pub(super) fn pick_subtitle_file(&self) {
         let bridge = self.clone();
@@ -51,8 +51,65 @@ impl Bridge {
         });
     }
 
+    /// Android gives the bytes of a file and no path, so mpv reads a private
+    /// copy that lasts as long as this playback.
     #[cfg(target_os = "android")]
-    pub(super) fn pick_subtitle_file(&self) {}
+    pub(super) fn pick_subtitle_file(&self) {
+        let bridge = self.clone();
+        let session = self.player.screenshot_session();
+        crate::app::documents::open("srt", move |bytes| {
+            let file = match bytes {
+                Ok(Some(bytes)) => crate::player::SourceSubtitleFile::from_bytes(&bytes),
+                Ok(None) => return,
+                Err(error) => Err(error),
+            };
+            let _ = crate::app::profiles::invoke_from_event_loop(move || match file {
+                Ok(file) => bridge.add_picked_subtitle(file, session, 0),
+                // The cause can name the file.
+                Err(_) => bridge.subtitle_file_failed(),
+            });
+        });
+    }
+
+    /// The video can still be loading again after the picker covered it.
+    #[cfg(target_os = "android")]
+    fn add_picked_subtitle(
+        &self,
+        file: crate::player::SourceSubtitleFile,
+        session: u64,
+        tries: u32,
+    ) {
+        if self.player.screenshot_session() != session {
+            return;
+        }
+        let title = text::tr("Your subtitle file");
+        match self
+            .player
+            .add_online_subtitle(&file.path().to_string_lossy(), title, "und")
+        {
+            Ok(id) => {
+                let state = &mut self.shared.lock().unwrap().local_play;
+                state.keep_added_subtitle(file);
+                self.player.pick_sub_track(id);
+                self.player.refresh_tracks();
+            }
+            Err(_) if tries < 40 => {
+                let bridge = self.clone();
+                slint::Timer::single_shot(Duration::from_millis(500), move || {
+                    bridge.add_picked_subtitle(file, session, tries + 1);
+                });
+            }
+            Err(_) => self.subtitle_file_failed(),
+        }
+    }
+
+    #[cfg(target_os = "android")]
+    fn subtitle_file_failed(&self) {
+        eprintln!("nova: subtitle file was not loaded");
+        if let Some(app) = self.app() {
+            app.set_subtitle_addon_status(4);
+        }
+    }
 }
 
 impl State {

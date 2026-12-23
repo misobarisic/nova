@@ -831,6 +831,11 @@ pub fn tr(english: &str) -> &str {
         "Cannot play this stream (mpv could not start playback)." => {
             "Ovaj zapis nije moguće reproducirati (mpv nije mogao pokrenuti reprodukciju)."
         }
+        "Nova is not allowed to read this file." => "Nova ne smije čitati ovu datoteku.",
+        "This file can't be played from there. Copy it to this device first." => {
+            "Ova se datoteka ne može reproducirati s tog mjesta. Prvo je kopirajte na ovaj uređaj."
+        }
+        "This file is not a video." => "Ova datoteka nije video.",
         "Open in browser" => "Otvori u pregledniku",
         // TV Streams: the Best match card's reason line.
         "Your watch party picked this source" => "Grupa za gledanje odabrala je ovaj izvor",
@@ -1873,6 +1878,10 @@ pub fn tr(english: &str) -> &str {
         "Videos" => "Videozapisi",
         "A video file" => "Videodatoteka",
         "This file could not be opened." => "Ovu datoteku nije moguće otvoriti.",
+        "This device has no app to choose files with." => {
+            "Ovaj uređaj nema aplikaciju za odabir datoteka."
+        }
+        "Your subtitle file" => "Vaša datoteka titlova",
         "Choose a title first to watch this together." => {
             "Najprije odaberite naslov da biste ovo gledali zajedno."
         }

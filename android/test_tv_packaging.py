@@ -26,6 +26,17 @@ class TvPackaging(unittest.TestCase):
         for asset in ("tv_banner", "tv_wordmark"):
             ET.parse(ROOT / f"android/res/drawable/{asset}.xml")
 
+    def test_only_nova_starts_its_file_picker(self):
+        metadata = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["metadata"]["android"]
+        activities = {a["name"]: a for a in metadata["application"]["activity"]}
+        self.assertFalse(activities[".NovaDocumentPicker"]["exported"])
+        for activity in activities:
+            if activity != ".NovaActivity":
+                self.assertTrue((ROOT / f"android/java/dev/misob/nova/{activity[1:]}.java").is_file(), activity)
+        asked = {action for intent in metadata["queries"]["intent"] for action in intent["actions"]}
+        self.assertIn("android.intent.action.OPEN_DOCUMENT", asked)
+        self.assertIn("android.intent.action.OPEN_DOCUMENT_TREE", asked)
+
 
 if __name__ == "__main__":
     unittest.main()

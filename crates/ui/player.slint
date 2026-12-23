@@ -1181,7 +1181,7 @@ component SettingsMenu inherits Rectangle {
                             focused: root.focused_idx == 4;
                             activate => { root.page = 8; }
                         }
-                        if !PlayerOsdBridge.is_android: MenuRow {
+                        MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 2;
                             label: @tr("Add subtitle file…");
@@ -1629,7 +1629,7 @@ component SettingsMenu inherits Rectangle {
                             focused: root.focused_idx == i + 4;
                             activate => { root.pick_sub(t.index); }
                         }
-                        if !PlayerOsdBridge.is_android: MenuRow {
+                        MenuRow {
                             reveal(y, h) => { root.reveal_row(y, h); }
                             icon_kind: 2;
                             label: @tr("Add subtitle file…");
@@ -2826,8 +2826,8 @@ export component PlayerOverlay {
                 // Audio & subtitles, Speed, Picture, Skipping, More (+ TV: Streams and episodes).
                 return InterfaceStyle.tv ? 6 : 5;
             }
-            // Audio, Subtitles, Night listening, Appearance, Second subtitles, [Add subtitle file].
-            if root.settings_page == 13 { return PlayerOsdBridge.is_android ? 5 : 6; }
+            // Audio, Subtitles, Night listening, Appearance, Second subtitles, Add subtitle file.
+            if root.settings_page == 13 { return 6; }
             // [Chapters], Bookmarks, Sleep timer, Screenshot, [Hardware decoding], Stats, Copy diagnostics.
             if root.settings_page == 14 { return 5 + (root.player_chapters.length > 0 ? 1 : 0) + (root.decoder_available ? 1 : 0); }
             if root.settings_page == 15 { return root.title_menu_n(); }
@@ -2835,7 +2835,7 @@ export component PlayerOverlay {
                 return 3;
             }
             if (root.settings_page == 2) {
-                return root.sub_tracks.length + (PlayerOsdBridge.is_android ? 4 : 5);
+                return root.sub_tracks.length + 5;
             }
             if (root.settings_page == 3) {
                 return root.audio_tracks.length + 1;
@@ -3175,7 +3175,7 @@ export component PlayerOverlay {
                 else if root.kb_menu == 2 { root.settings_page = 11; root.kb_menu = 0; }
                 else if root.kb_menu == 3 { root.settings_page = 5; root.kb_menu = 0; }
                 else if root.kb_menu == 4 { root.settings_page = 8; root.kb_menu = 0; }
-                else if !PlayerOsdBridge.is_android { root.open_popup = 0; root.pick_subtitle_file(); }
+                else { root.open_popup = 0; root.pick_subtitle_file(); }
             } else if root.settings_page == 14 {
                 let chapters = root.player_chapters.length > 0 ? 1 : 0;
                 let item = root.kb_menu;
@@ -3214,7 +3214,7 @@ export component PlayerOverlay {
                 } else if (root.kb_menu - 4 < root.sub_tracks.length) {
                     root.pick_sub_track(root.sub_tracks[root.kb_menu - 4].index);
                     root.open_popup = 0;
-                } else if (!PlayerOsdBridge.is_android) {
+                } else {
                     root.open_popup = 0;
                     root.pick_subtitle_file();
                 }
