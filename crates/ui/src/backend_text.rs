@@ -1881,8 +1881,12 @@ pub fn tr(english: &str) -> &str {
         "This device has no app to choose files with." => {
             "Ovaj uređaj nema aplikaciju za odabir datoteka."
         }
-        "This device has no app to choose folders with." => {
-            "Ovaj uređaj nema aplikaciju za odabir mapa."
+        "This device cannot choose folders. Switch on “Videos on this device” instead." => {
+            "Ovaj uređaj ne može odabrati mapu. Umjesto toga uključite „Videozapisi na ovom uređaju”."
+        }
+        "Videos on this device" => "Videozapisi na ovom uređaju",
+        "Nova may not see the videos on this device. You can allow it in the Android settings of Nova." => {
+            "Nova ne smije vidjeti videozapise na ovom uređaju. To možete dopustiti u Android postavkama Nove."
         }
         "This is another folder. Choose the same one again." => {
             "Ovo je druga mapa. Ponovno odaberite istu."

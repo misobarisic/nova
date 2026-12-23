@@ -48,6 +48,13 @@ class TvPackaging(unittest.TestCase):
             for data in intent["data"]:
                 self.assertEqual(data["scheme"], "content")
                 self.assertEqual(data["mime_type"], "video/*")
+    def test_no_access_to_all_files(self):
+        metadata = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["metadata"]["android"]
+        permissions = {p["name"].removeprefix("android.permission."): p for p in metadata["uses_permission"]}
+        self.assertIn("READ_MEDIA_VIDEO", permissions)
+        self.assertEqual(permissions["READ_EXTERNAL_STORAGE"]["max_sdk_version"], 32)
+        self.assertNotIn("MANAGE_EXTERNAL_STORAGE", permissions)
+        self.assertNotIn("WRITE_EXTERNAL_STORAGE", permissions)
 
 if __name__ == "__main__":
     unittest.main()

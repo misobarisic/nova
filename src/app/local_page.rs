@@ -1,6 +1,6 @@
 //! Settings → Your folders: the folder rows, "Needs your choice", and the page
 //! where the user chooses a title for files.
-use super::local_folders::{Job, file_at};
+use super::local_folders::{Job, file_at, shown_name};
 use super::local_match::{self, Finder};
 use super::own_files::OwnFile;
 use super::*;
@@ -100,7 +100,7 @@ fn group_name(file: &LocalFile) -> String {
 /// files are in the same one.
 fn place_name(folder: &Folder, files: &[&LocalFile]) -> String {
     let Some(first) = files.first() else {
-        return folder.name.clone();
+        return shown_name(folder);
     };
     let parent = |file: &LocalFile| {
         file.rel
@@ -115,7 +115,7 @@ fn place_name(folder: &Folder, files: &[&LocalFile]) -> String {
         show_dir(&first.rel, first.parsed.kind).to_owned()
     };
     if dir.is_empty() {
-        folder.name.clone()
+        shown_name(folder)
     } else {
         dir.replace('/', " / ")
     }
@@ -176,6 +176,10 @@ fn read_rows(folders: &[Folder], indexes: &HashMap<String, Arc<FolderIndex>>) ->
                 .filter(|file| matches!(file.link, Link::Suggested { .. }))
                 .collect();
             let Some(first) = open.first() else { continue };
+            // A phone holds hundreds of clips that belong to no title.
+            if folder.place == Place::DeviceVideos && first.parsed.title.is_empty() {
+                continue;
+            }
             let Link::Suggested { titles } = &first.link else {
                 continue;
             };
@@ -291,6 +295,11 @@ impl Bridge {
             bridge.toggle_folder_actions("");
             bridge.allow_video_folder(&id);
         });
+        #[cfg(target_os = "android")]
+        on!(on_show_device_videos, |bridge, on| {
+            bridge.toggle_folder_actions("");
+            bridge.show_device_videos(on);
+        });
         on!(on_add_to_library, |bridge, id| {
             bridge.toggle_folder_actions("");
             bridge.add_matched_to_library(&id);
@@ -332,6 +341,15 @@ impl Bridge {
         let offered = !profile_policy::restricted();
         page.set_offered(offered);
         page.set_on_android(cfg!(target_os = "android"));
+        page.set_device_videos(
+            self.shared
+                .lock()
+                .unwrap()
+                .local_folders
+                .folders
+                .iter()
+                .any(|folder| folder.place == Place::DeviceVideos),
+        );
         let now = now_secs();
         let (folders, choices, ignored) = {
             let mut state = self.shared.lock().unwrap();
@@ -389,7 +407,7 @@ impl Bridge {
                     };
                     LocalFolderRow {
                         id: folder.id.clone().into(),
-                        name: folder.name.clone().into(),
+                        name: shown_name(folder).into(),
                         place: match &folder.place {
                             Place::Path { path } => path.to_string_lossy().into_owned(),
                             Place::Tree { uri } => nova_local_media::documents::shown_place(uri),

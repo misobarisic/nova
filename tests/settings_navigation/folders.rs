@@ -247,6 +247,70 @@ fn a_folder_that_may_not_be_read_offers_to_allow_it_again() {
 }
 
 #[test]
+fn videos_on_this_device_are_a_switch_only_on_android() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "videos_on_this_device_are_a_switch_only_on_android"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, calls) = open(1440);
+    let page = app.global::<LocalFoldersBridge>();
+    let switch = |app: &nova::AppWindow| {
+        ElementHandle::find_by_accessible_label(app, "Videos on this device")
+            .find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox))
+    };
+    assert!(switch(&app).is_none());
+    let choice = page.invoke_choice_row(0);
+    page.set_on_android(true);
+    settle();
+    assert_eq!(page.invoke_choice_row(0), choice + 1);
+    let checked = || switch(&app).unwrap().accessible_checked();
+    let click = |x: f32| {
+        let at = switch(&app).unwrap();
+        let (corner, size) = (at.absolute_position(), at.size());
+        let position = slint::LogicalPosition::new(corner.x + x, corner.y + size.height / 2.0);
+        let button = slint::platform::PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            app.window().dispatch_event(event);
+        }
+        settle();
+    };
+    // On the switch, on the text of its row, and with a remote.
+    let ways: [&dyn Fn(); 3] = [&|| click(20.0), &|| click(-120.0), &|| {
+        page.set_kb(page.invoke_device_row());
+        press(&app, Key::Return);
+    }];
+    for way in ways {
+        let answers = calls.clone();
+        let weak = app.as_weak();
+        page.on_show_device_videos(move |on| {
+            answers.borrow_mut().push(format!("device {on}"));
+            // Android refused.
+            let app = weak.unwrap();
+            app.global::<LocalFoldersBridge>().set_device_videos(false);
+        });
+        calls.borrow_mut().clear();
+        for _ in 0..2 {
+            way();
+            assert_eq!(checked(), Some(false), "a refusal sets it back");
+        }
+        assert_eq!(*calls.borrow(), ["device true", "device true"]);
+        page.on_show_device_videos(|_| {});
+        way();
+        assert_eq!(checked(), Some(true));
+        way();
+        assert_eq!(checked(), Some(false));
+    }
+}
+
+#[test]
 fn every_row_can_be_reached_with_a_remote() {
     if !crate::isolation::run(concat!(
         module_path!(),

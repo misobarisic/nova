@@ -467,6 +467,15 @@ name = "android.permission.REQUEST_INSTALL_PACKAGES"
 [[package.metadata.android.uses_permission]]
 name = "android.permission.CAMERA"
 
+# "Videos on this device": asked for only when the user switches it on
+# (src/app/own_files.rs). Nova never asks for access to all files.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_VIDEO"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+max_sdk_version = 32
+
 # One APK supports phones and TVs; neither TV nor touch hardware is mandatory.
 [[package.metadata.android.uses_feature]]
 name = "android.software.leanback"

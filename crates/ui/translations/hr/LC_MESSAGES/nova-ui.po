@@ -7680,6 +7680,12 @@ msgstr "Mape"
 msgid "Scan now"
 msgstr "Pregledaj sada"
 
+msgid "Videos on this device"
+msgstr "Videozapisi na ovom uređaju"
+
+msgid "Also from Download, without camera recordings. Subtitle files next to them are not found."
+msgstr "I iz mape Download, bez snimaka kamere. Datoteke titlova uz njih neće se pronaći."
+
 msgid "Allow again"
 msgstr "Ponovno dopusti"
 

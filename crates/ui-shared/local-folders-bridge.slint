@@ -37,6 +37,8 @@ export global LocalFoldersBridge {
     in-out property <bool> offered;
     // Android does not give every folder.
     in-out property <bool> on_android;
+    // Android's own list of videos is one of the folders.
+    in-out property <bool> device_videos;
     in-out property <[LocalFolderRow]> folders;
     in-out property <[LocalChoiceRow]> choices;
     // "3 ignored videos"; empty when there are none.
@@ -80,6 +82,7 @@ export global LocalFoldersBridge {
     callback toggle_actions(string);
     callback scan_folder(string);
     callback allow_folder(string);
+    callback show_device_videos(bool);
     callback add_to_library(string);
     callback remove_folder(string);
     callback show_ignored();
@@ -102,12 +105,14 @@ export global LocalFoldersBridge {
     in-out property <int> kb_dir: 1;
 
     // Rows of the list: 0 open a file, folders (with the open one's actions
-    // below it), add a folder, choices, ignored videos.
+    // below it), add a folder, videos on this device (Android), choices,
+    // ignored videos.
     pure public function folder_row(i: int) -> int {
         return 1 + i + (LocalFoldersBridge.actions_index >= 0 && i > LocalFoldersBridge.actions_index ? LocalFoldersBridge.actions_count : 0);
     }
     pure public function add_row() -> int { return LocalFoldersBridge.folder_row(LocalFoldersBridge.folders.length); }
-    pure public function choice_row(i: int) -> int { return LocalFoldersBridge.add_row() + 1 + i; }
+    pure public function device_row() -> int { return LocalFoldersBridge.add_row() + 1; }
+    pure public function choice_row(i: int) -> int { return LocalFoldersBridge.add_row() + (LocalFoldersBridge.on_android ? 2 : 1) + i; }
     // Rows of the match page: 0 the search field, results, season, episode,
     // the whole folder, then use, ignore and undo.
     pure public function season_row() -> int { return 1 + LocalFoldersBridge.results.length; }

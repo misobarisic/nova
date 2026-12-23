@@ -94,7 +94,9 @@ pub(super) fn near_path(path: &Path) -> String {
 }
 
 #[cfg(target_os = "android")]
-pub(super) use android::{pick_folder, pick_video, poll_opened, read_folder, release, setup};
+pub(super) use android::{
+    ask_for_videos, pick_folder, pick_video, poll_opened, read_folder, release, setup,
+};
 
 #[cfg(target_os = "android")]
 mod android {
@@ -102,7 +104,9 @@ mod android {
     use crate::app::{Bridge, profile_policy, profiles};
     use crate::player::{DocumentError, checked_document};
     use nova_android::documents::{Documents, Failure, Listing, Picked};
-    use nova_local_media::documents::{self, DocumentTree, Listed, Provider};
+    use nova_local_media::documents::{
+        self, DeviceTree, DeviceVideo, DocumentTree, Listed, Provider,
+    };
     use nova_local_media::scan::{self, Entry, ListError, Meta, Options, Outcome, Progress};
     use nova_local_media::{Folder, FolderIndex, Place};
     use slint::ComponentHandle;
@@ -179,12 +183,19 @@ mod android {
         match DOCUMENTS.pick_folder(near) {
             Picked::Document { address, name } => Ok(Some((address, name))),
             Picked::Cancelled => Ok(None),
-            Picked::Unavailable => Err("This device has no app to choose folders with."),
+            Picked::Unavailable => {
+                Err("This device cannot choose folders. Switch on “Videos on this device” instead.")
+            }
         }
     }
 
     pub(in crate::app) fn release(tree: &str) {
         DOCUMENTS.release(tree);
+    }
+
+    /// Ask for the right to see the device's videos, unless it is given.
+    pub(in crate::app) fn ask_for_videos() -> bool {
+        DOCUMENTS.ask_for_videos()
     }
 
     /// Another application answers, and it can hang: a memory card that dies
@@ -233,31 +244,62 @@ mod android {
         }
 
         fn open(&self, id: &str) -> std::io::Result<std::fs::File> {
-            let address = Documents::address(&self.tree, id);
-            in_time(move || DOCUMENTS.open(&address))
-                .map(std::fs::File::from)
-                .map_err(|error| match error {
-                    ListError::NotFound => std::io::ErrorKind::NotFound.into(),
-                    ListError::NoPermission => std::io::ErrorKind::PermissionDenied.into(),
-                    ListError::Other(error) => error,
-                })
+            open_in_time(Documents::address(&self.tree, id))
         }
+    }
+
+    fn open_in_time(address: String) -> std::io::Result<std::fs::File> {
+        in_time(move || DOCUMENTS.open(&address))
+            .map(std::fs::File::from)
+            .map_err(|error| match error {
+                ListError::NotFound => std::io::ErrorKind::NotFound.into(),
+                ListError::NoPermission => std::io::ErrorKind::PermissionDenied.into(),
+                ListError::Other(error) => error,
+            })
     }
 
     fn seconds(milliseconds: Option<i64>) -> u64 {
         milliseconds.map_or(0, |ms| u64::try_from(ms / 1000).unwrap_or(0))
     }
 
-    /// Read a folder that has no path.
+    /// The device's videos, without those that one of `folders` shows.
+    fn device_videos(folders: &[Folder]) -> Result<impl scan::Tree, ListError> {
+        let Listing { rows, complete } = in_time(|| DOCUMENTS.videos())?;
+        let videos = rows
+            .into_iter()
+            .map(|row| DeviceVideo {
+                address: row.address,
+                name: row.name,
+                folder: row.folder,
+                volume: row.volume,
+                size: row.size,
+                mtime: seconds(row.modified),
+            })
+            .collect();
+        Ok(DeviceTree::new(videos, complete, folders, |address| {
+            open_in_time(address.to_owned())
+        }))
+    }
+
+    /// Read a folder that has no path. `folders` are all of them.
     pub(in crate::app) fn read_folder(
         folder: &Folder,
+        folders: &[Folder],
         old: &FolderIndex,
         cancel: &AtomicBool,
         progress: &mut dyn FnMut(Progress<'_>),
     ) -> Outcome {
         let mut options = Options::android();
-        let Place::Tree { uri } = &folder.place else {
-            return Outcome::failed(old, &ListError::NotFound);
+        let uri = match &folder.place {
+            Place::Tree { uri } => uri,
+            Place::DeviceVideos => {
+                options.empty_is_real = true;
+                return match device_videos(folders) {
+                    Ok(tree) => scan::scan(&tree, &folder.id, old, &options, cancel, progress),
+                    Err(error) => Outcome::failed(old, &error),
+                };
+            }
+            _ => return Outcome::failed(old, &ListError::NotFound),
         };
         if documents::spot(uri).is_some_and(|spot| spot.path.is_empty()) {
             // The files of other applications, which nobody may read.

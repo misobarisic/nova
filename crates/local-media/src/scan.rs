@@ -284,6 +284,8 @@ pub struct Options {
     /// Folders to leave out, as from [`StdTree::rel_of`]: Nova's own downloads
     /// would appear twice.
     pub skip: Vec<String>,
+    /// An empty top means no videos, not a drive that is not mounted.
+    pub empty_is_real: bool,
 }
 
 impl Default for Options {
@@ -296,6 +298,7 @@ impl Default for Options {
             min_size: 1 << 20,
             progress_every: Duration::from_millis(250),
             skip: Vec::new(),
+            empty_is_real: false,
         }
     }
 }
@@ -559,7 +562,11 @@ impl Scan<'_> {
                     return Outcome::unchanged(old, state_of(error));
                 }
                 // An unmounted drive leaves an empty folder behind.
-                if !listing.any && self.stop.is_none() && !old.files.is_empty() {
+                if !listing.any
+                    && self.stop.is_none()
+                    && !old.files.is_empty()
+                    && !self.options.empty_is_real
+                {
                     return Outcome::unchanged(old, FolderState::NotConnected);
                 }
             }

@@ -7,7 +7,7 @@ use super::playback::DeviceFile;
 use super::streams::{StreamRowFacts, stream_row_facts};
 use super::*;
 use nova_local_media::decide::{self, Episode};
-use nova_local_media::{Folder, FolderState, Link, LocalFile, TitleKind, TitleRef};
+use nova_local_media::{Folder, FolderState, Link, LocalFile, Place, TitleKind, TitleRef};
 use std::cmp::Reverse;
 
 /// The "Your files" pill among the addon labels. A control character keeps an
@@ -114,7 +114,11 @@ fn card(folder: &Folder, file: &LocalFile) -> StreamCardText {
     languages.dedup();
     let facts = [codec(&card).to_owned(), text::file_subtitles(&languages)];
     card.title = name.to_owned();
-    card.metadata = text::on_this_device(&folder.name);
+    card.metadata = if folder.place == Place::DeviceVideos {
+        text::tr("On this device").to_owned()
+    } else {
+        text::on_this_device(&folder.name)
+    };
     card.description = facts
         .into_iter()
         .filter(|fact| !fact.is_empty())

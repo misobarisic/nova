@@ -124,7 +124,19 @@ pub(super) fn file_at(folder: &Folder, file: &LocalFile) -> Option<FileAt> {
                 nova_android::documents::Documents::address(uri, id),
             ))
         }
+        // The system's list has the whole address.
+        #[cfg(target_os = "android")]
+        Place::DeviceVideos => file.doc.clone().map(FileAt::Document),
         _ => None,
+    }
+}
+
+/// What the folder is called. The device's videos are called in the language
+/// of now, not of when they were switched on.
+pub(super) fn shown_name(folder: &Folder) -> String {
+    match folder.place {
+        Place::DeviceVideos => text::tr("Videos on this device").to_owned(),
+        _ => folder.name.clone(),
     }
 }
 
@@ -415,7 +427,10 @@ impl Bridge {
             self.local_folders_changed();
         };
         #[cfg(target_os = "android")]
-        let outcome = own_files::read_folder(folder, &old, cancel, &mut progress);
+        let outcome = {
+            let folders = self.shared.lock().unwrap().local_folders.folders.clone();
+            own_files::read_folder(folder, &folders, &old, cancel, &mut progress)
+        };
         #[cfg(not(target_os = "android"))]
         let outcome = scan::scan_path(
             folder,
@@ -657,8 +672,56 @@ impl Bridge {
             let folder = state.local_folders.folders.iter().find(|row| row.id == id);
             folder.map(|folder| folder.place.clone())
         };
-        if let Some(Place::Tree { uri }) = place {
-            self.pick_video_folder(Some(uri));
+        match place {
+            Some(Place::Tree { uri }) => self.pick_video_folder(Some(uri)),
+            Some(Place::DeviceVideos) => self.show_device_videos(true),
+            _ => {}
+        }
+    }
+
+    /// "Videos on this device". Android asks the user for the right to see
+    /// them, only now; without it the switch goes back.
+    #[cfg(target_os = "android")]
+    pub(super) fn show_device_videos(&self, on: bool) {
+        let folder = Folder::new("", Place::DeviceVideos);
+        if !on {
+            self.remove_video_folder(&folder.id);
+            // The profile may not be allowed to.
+            self.publish_local_folders();
+            return;
+        }
+        if !self.require_profile_management() {
+            self.publish_local_folders();
+            return;
+        }
+        let bridge = self.clone();
+        profiles::thread::spawn(move || {
+            let allowed = own_files::ask_for_videos();
+            if allowed {
+                bridge.add_device_videos(folder);
+            }
+            let _ = profiles::invoke_from_event_loop(move || {
+                bridge.publish_local_folders();
+                if !allowed {
+                    bridge.file_notice(
+                        "Nova may not see the videos on this device. You can allow it in the Android settings of Nova.",
+                    );
+                }
+            });
+        });
+    }
+
+    #[cfg(any(target_os = "android", test))]
+    fn add_device_videos(&self, folder: Folder) {
+        let id = folder.id.clone();
+        let known = {
+            let state = self.shared.lock().unwrap();
+            state.local_folders.folders.iter().any(|row| row.id == id)
+        };
+        if known {
+            self.scan_added_folder(&id);
+        } else {
+            let _ = self.add_folder(folder);
         }
     }
 
@@ -763,11 +826,22 @@ impl Bridge {
     }
 
     fn scan_added_folder(&self, id: &str) {
+        let mut folders = vec![id.to_owned()];
+        folders.extend(self.device_videos_folder().filter(|device| device != id));
         self.start_local_job(Job {
-            folders: Some(vec![id.to_owned()]),
+            folders: Some(folders),
             scan: true,
             manual: true,
         });
+    }
+
+    /// The device's videos leave out what other folders show, so they are read
+    /// again when a folder comes or goes.
+    fn device_videos_folder(&self) -> Option<String> {
+        let state = self.shared.lock().unwrap();
+        let mut folders = state.local_folders.folders.iter();
+        let folder = folders.find(|folder| folder.place == Place::DeviceVideos)?;
+        Some(folder.id.clone())
     }
 
     /// Nova forgets the folder. Its files are not touched, and what the user
@@ -803,6 +877,13 @@ impl Bridge {
             let bridge = self.clone();
             // The system answers this, so not on the UI thread.
             std::thread::spawn(move || bridge.release_unused(&uri));
+            if let Some(device) = self.device_videos_folder() {
+                self.start_local_job(Job {
+                    folders: Some(vec![device]),
+                    scan: true,
+                    manual: false,
+                });
+            }
         }
     }
 }
@@ -1030,6 +1111,17 @@ mod tests {
         let saved: Vec<Folder> = read_json(FOLDERS_KEY).unwrap();
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].place, Place::Tree { uri: videos });
+
+        // The switch may be flipped twice before the first answer.
+        for _ in 0..2 {
+            bridge.add_device_videos(Folder::new("", Place::DeviceVideos));
+        }
+        bridge.publish_local_folders();
+        let page = app.global::<LocalFoldersBridge>();
+        assert!(page.get_device_videos());
+        let rows = page.get_folders();
+        assert_eq!(rows.row_count(), 2);
+        assert_eq!(rows.row_data(1).unwrap().name, "Videos on this device");
         std::fs::write(root.join("complete"), b"yes").unwrap();
     }
 

@@ -302,6 +302,7 @@ export component SettingsFoldersModule inherits Window {
         }
         if row == 0 { LocalFoldersBridge.open_file(); }
         else if row == LocalFoldersBridge.add_row() { LocalFoldersBridge.add_folder(); }
+        else if LocalFoldersBridge.on_android && row == LocalFoldersBridge.device_row() { root.flip_device_videos(); }
         else if row > LocalFoldersBridge.add_row() {
             let choice = row - LocalFoldersBridge.choice_row(0);
             if choice < LocalFoldersBridge.choices.length { LocalFoldersBridge.open_match(LocalFoldersBridge.choices[choice].id); }
@@ -318,6 +319,11 @@ export component SettingsFoldersModule inherits Window {
                 else { LocalFoldersBridge.toggle_actions(folder.id); }
             }
         }
+    }
+    // The app asks Android first and sets the switch back when it refuses.
+    function flip_device_videos() {
+        LocalFoldersBridge.device_videos = !LocalFoldersBridge.device_videos;
+        LocalFoldersBridge.show_device_videos(LocalFoldersBridge.device_videos);
     }
     // Scan (or ask for access again), add to the library (when there is something to add), remove.
     function folder_action(folder: LocalFolderRow, action: int) {
@@ -402,6 +408,42 @@ export component SettingsFoldersModule inherits Window {
                     label: @tr("Add folder");
                     focused: root.on(LocalFoldersBridge.add_row());
                     clicked => { root.touched(LocalFoldersBridge.add_row()); LocalFoldersBridge.add_folder(); }
+                }
+                if LocalFoldersBridge.on_android: device := Rectangle {
+                    function flip() {
+                        root.touched(LocalFoldersBridge.device_row());
+                        root.flip_device_videos();
+                    }
+                    min-height: Math.max(InterfaceStyle.tv ? 80px : 64px, device_content.preferred-height);
+                    Hairline { }
+                    ControlTouchArea {
+                        width: 100%; height: 100%;
+                        mouse-cursor: pointer;
+                        clicked => { SettingsStyle.keyboard-mode = false; device.flip(); }
+                    }
+                    device_content := HorizontalLayout {
+                        padding-left: 16px; padding-right: 16px; padding-top: 10px; padding-bottom: 10px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 2px;
+                            RowTitle { text: @tr("Videos on this device"); }
+                            RowNote { text: @tr("Also from Download, without camera recordings. Subtitle files next to them are not found."); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            ToggleSwitch {
+                                name: @tr("Videos on this device");
+                                // Both ways: the switch flips itself, and has
+                                // to follow when Android refuses.
+                                checked <=> LocalFoldersBridge.device_videos;
+                                toggled => {
+                                    root.touched(LocalFoldersBridge.device_row());
+                                    LocalFoldersBridge.show_device_videos(LocalFoldersBridge.device_videos);
+                                }
+                            }
+                        }
+                    }
+                    RowFocus { on: root.on(LocalFoldersBridge.device_row()); }
                 }
             }
 

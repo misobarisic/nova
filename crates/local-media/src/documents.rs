@@ -36,6 +36,18 @@ impl Spot {
     }
 }
 
+impl Spot {
+    /// Its path in the list of the device's videos, where the folders of a
+    /// card stay apart from those of the device.
+    fn in_device(&self) -> String {
+        match (&self.volume[..], &self.path[..]) {
+            (PRIMARY | "", path) => path.to_owned(),
+            (volume, "") => volume.to_owned(),
+            (volume, path) => format!("{volume}/{path}"),
+        }
+    }
+}
+
 /// The place behind a `content://` address of a file or picked folder. `None`
 /// for other applications, whose addresses say nothing.
 pub fn spot(address: &str) -> Option<Spot> {
@@ -159,8 +171,23 @@ pub fn is_file_at(folder: &Folder, file: &LocalFile, address: &str) -> bool {
     match (&folder.place, spot(address)) {
         (Place::Tree { .. }, Some(spot)) => spot_of_id(doc)
             .is_some_and(|own| own.volume == spot.volume && same(&own.path, &spot.path)),
+        (Place::DeviceVideos, Some(spot)) => same(&file.rel, &spot.in_device()),
+        (Place::DeviceVideos, None) => {
+            doc == address
+                || video_number(doc).is_some_and(|own| video_number(address) == Some(own))
+        }
         _ => false,
     }
+}
+
+/// The number of a video in the system's list, from either of its addresses.
+fn video_number(address: &str) -> Option<&str> {
+    let number = match address.strip_prefix("content://media/") {
+        Some(rest) => rest.split_once("/video/media/")?.1,
+        None => address
+            .strip_prefix("content://com.android.providers.media.documents/document/video%3A")?,
+    };
+    (!number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())).then_some(number)
 }
 
 /// Whether to play what another application sent to Nova. It says all of this
@@ -217,6 +244,117 @@ impl<P: Provider> Tree for DocumentTree<P> {
     }
 
     /// Only for the few providers that do not say the size in the listing.
+    fn meta(&self, file: &Node) -> io::Result<Meta> {
+        measure(&self.file(file)?)
+    }
+
+    fn read_head(&self, file: &Node, max: usize) -> io::Result<Vec<u8>> {
+        let mut data = Vec::new();
+        self.file(file)?.take(max as u64).read_to_end(&mut data)?;
+        Ok(data)
+    }
+}
+
+/// A video in the system's own list.
+#[derive(Clone, Default)]
+pub struct DeviceVideo {
+    pub address: String,
+    pub name: String,
+    /// `Movies/Old`; empty for the top of the volume.
+    pub folder: String,
+    /// As in [`Spot::volume`].
+    pub volume: String,
+    pub size: Option<u64>,
+    /// Seconds since 1970.
+    pub mtime: u64,
+}
+
+/// All videos of the device as one folder. The system lists no subtitle and
+/// `.nfo` files.
+pub struct DeviceTree<F> {
+    dirs: HashMap<String, Vec<Entry>>,
+    complete: bool,
+    open: F,
+}
+
+impl<F: Fn(&str) -> io::Result<fs::File>> DeviceTree<F> {
+    /// Leaves out what one of the picked `folders` shows already, and what the
+    /// camera recorded: private, and never a film or an episode.
+    pub fn new(videos: Vec<DeviceVideo>, complete: bool, folders: &[Folder], open: F) -> Self {
+        let shown: Vec<Spot> = folders
+            .iter()
+            .filter_map(|folder| match &folder.place {
+                Place::Tree { uri } => spot(uri),
+                _ => None,
+            })
+            .collect();
+        let mut dirs: HashMap<String, Vec<Entry>> = HashMap::new();
+        let mut known = HashSet::new();
+        for video in videos {
+            let folder: Vec<&str> = video
+                .folder
+                .split('/')
+                .filter(|part| !matches!(*part, "" | "." | ".."))
+                .collect();
+            let mut spot = Spot {
+                volume: video.volume.to_lowercase(),
+                path: folder.join("/"),
+            };
+            if folder
+                .first()
+                .is_some_and(|top| top.eq_ignore_ascii_case("DCIM"))
+                || shown.iter().any(|shown| shown.covers(&spot))
+            {
+                continue;
+            }
+            // Cards of old Androids have no name here.
+            if spot.volume.is_empty() {
+                spot.volume = PRIMARY.to_owned();
+            }
+            let dir = spot.in_device();
+            let mut at = &dir[..];
+            while !at.is_empty() && known.insert(at.to_owned()) {
+                let (parent, name) = at.rsplit_once('/').unwrap_or(("", at));
+                dirs.entry(parent.to_owned()).or_default().push(Entry {
+                    name: name.to_owned(),
+                    is_dir: true,
+                    ..Entry::default()
+                });
+                at = parent;
+            }
+            dirs.entry(dir).or_default().push(Entry {
+                name: video.name,
+                doc: Some(video.address),
+                meta: video.size.map(|size| Meta {
+                    size,
+                    mtime: video.mtime,
+                }),
+                ..Entry::default()
+            });
+        }
+        Self {
+            dirs,
+            complete,
+            open,
+        }
+    }
+
+    fn file(&self, node: &Node) -> io::Result<fs::File> {
+        (self.open)(node.doc.as_deref().ok_or(io::ErrorKind::InvalidInput)?)
+    }
+}
+
+impl<F: Fn(&str) -> io::Result<fs::File>> Tree for DeviceTree<F> {
+    fn list(
+        &self,
+        dir: &Node,
+        each: &mut dyn FnMut(Entry) -> ControlFlow<()>,
+    ) -> Result<(), ListError> {
+        let entries = self.dirs.get(&dir.rel).cloned().unwrap_or_default();
+        // Below an unfinished top nothing counts as gone.
+        give(entries, self.complete || !dir.rel.is_empty(), each)
+    }
+
     fn meta(&self, file: &Node) -> io::Result<Meta> {
         measure(&self.file(file)?)
     }
@@ -541,6 +679,99 @@ mod tests {
         let (outcome, asked) = read(fake, &FolderIndex::default());
         assert_eq!(names(&outcome.index), [("Dune.mkv", Some("big"))]);
         assert_eq!(asked, ["root", "open big", "open small"]);
+    }
+
+    fn device(rows: &[(&str, &str, &str)]) -> Vec<DeviceVideo> {
+        rows.iter()
+            .enumerate()
+            .map(|(at, (volume, folder, name))| DeviceVideo {
+                address: format!("content://media/external/video/media/{at}"),
+                name: (*name).into(),
+                folder: (*folder).into(),
+                volume: (*volume).into(),
+                size: BIG,
+                mtime: 7,
+            })
+            .collect()
+    }
+
+    fn read_device(tree: &dyn Tree, old: &FolderIndex) -> Outcome {
+        let options = Options {
+            empty_is_real: true,
+            ..Options::android()
+        };
+        scan(
+            tree,
+            "f",
+            old,
+            &options,
+            &AtomicBool::new(false),
+            &mut |_| {},
+        )
+    }
+
+    fn no_file(_: &str) -> io::Result<fs::File> {
+        Err(io::ErrorKind::NotFound.into())
+    }
+
+    #[test]
+    fn device_videos_without_recordings_and_added_folders() {
+        let rows = device(&[
+            ("external_primary", "Download", "Dune (2021).mkv"),
+            ("external_primary", "DCIM/Camera", "holiday.mp4"),
+            ("external_primary", "Videos/Old", "Shown S01E01.mkv"),
+            ("12ab-34cd", "Videos/Lost/Season 1", "Lost S01E01.mkv"),
+            ("external_primary", "", "Top S01E01.mkv"),
+        ]);
+        let tree = DeviceTree::new(rows.clone(), true, &[picked(TREE)], no_file);
+        let first = read_device(&tree, &FolderIndex::default());
+        assert!(first.complete());
+        let id = |at: usize| rows[at].address.as_str();
+        assert_eq!(
+            names(&first.index),
+            [
+                (
+                    "12ab-34cd/Videos/Lost/Season 1/Lost S01E01.mkv",
+                    Some(id(3))
+                ),
+                ("Download/Dune (2021).mkv", Some(id(0))),
+                ("Top S01E01.mkv", Some(id(4))),
+            ]
+        );
+        assert_eq!(first.index.files[0].parsed.title, "Lost");
+
+        // A cut list says nothing about the rest, an empty one does.
+        let cut = DeviceTree::new(device(&[]), false, &[], no_file);
+        assert_eq!(read_device(&cut, &first.index).index, first.index);
+        let empty = DeviceTree::new(Vec::new(), true, &[], no_file);
+        let empty = read_device(&empty, &first.index);
+        assert_eq!(empty.state, FolderState::Ready);
+        assert_eq!(empty.removed.len(), 3);
+    }
+
+    #[test]
+    fn a_device_video_is_known_by_its_other_addresses() {
+        let folder = Folder::new("", Place::DeviceVideos);
+        let file = LocalFile {
+            rel: "12ab-34cd/Videos/a.mkv".into(),
+            doc: Some("content://media/external/video/media/42".into()),
+            ..LocalFile::default()
+        };
+        for address in [
+            "content://media/external/video/media/42",
+            "content://media/external_primary/video/media/42",
+            "content://com.android.providers.media.documents/document/video%3A42",
+            &format!("{STORAGE}document/12AB-34CD%3AVideos%2Fa.mkv"),
+        ] {
+            assert!(is_file_at(&folder, &file, address), "{address}");
+        }
+        for address in [
+            "content://media/external/video/media/4",
+            "content://media/external/images/media/42",
+            &format!("{STORAGE}document/primary%3AVideos%2Fa.mkv"),
+        ] {
+            assert!(!is_file_at(&folder, &file, address), "{address}");
+        }
     }
 
     fn picked(uri: &str) -> Folder {
