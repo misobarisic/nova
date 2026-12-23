@@ -360,6 +360,11 @@ impl Outcome {
             && self.state == FolderState::Ready
     }
 
+    /// The folder could not be opened at all.
+    pub fn failed(old: &FolderIndex, error: &ListError) -> Self {
+        Self::unchanged(old, state_of(error))
+    }
+
     fn unchanged(old: &FolderIndex, state: FolderState) -> Self {
         Self {
             state,
@@ -379,7 +384,7 @@ pub fn scan_path(
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Outcome {
     let Place::Path { path } = &folder.place else {
-        return Outcome::unchanged(old, FolderState::NotConnected);
+        return Outcome::failed(old, &ListError::NotFound);
     };
     match StdTree::open(path) {
         Ok(tree) => {
@@ -388,7 +393,7 @@ pub fn scan_path(
                 .extend(own.iter().filter_map(|path| tree.rel_of(path)));
             scan(&tree, &folder.id, old, &options, cancel, progress)
         }
-        Err(error) => Outcome::unchanged(old, state_of(&error)),
+        Err(error) => Outcome::failed(old, &error),
     }
 }
 
@@ -989,7 +994,7 @@ impl Scan<'_> {
     }
 }
 
-fn is_below(rel: &str, dir: &str) -> bool {
+pub(crate) fn is_below(rel: &str, dir: &str) -> bool {
     rel.strip_prefix(dir)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }

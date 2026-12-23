@@ -286,6 +286,11 @@ impl Bridge {
                 manual: true,
             });
         });
+        #[cfg(target_os = "android")]
+        on!(on_allow_folder, |bridge, id| {
+            bridge.toggle_folder_actions("");
+            bridge.allow_video_folder(&id);
+        });
         on!(on_add_to_library, |bridge, id| {
             bridge.toggle_folder_actions("");
             bridge.add_matched_to_library(&id);
@@ -324,8 +329,9 @@ impl Bridge {
     pub(super) fn publish_local_folders(&self) {
         let Some(app) = self.app() else { return };
         let page = app.global::<LocalFoldersBridge>();
-        let offered = Self::local_folders_offered() && !profile_policy::restricted();
+        let offered = !profile_policy::restricted();
         page.set_offered(offered);
+        page.set_on_android(cfg!(target_os = "android"));
         let now = now_secs();
         let (folders, choices, ignored) = {
             let mut state = self.shared.lock().unwrap();
@@ -386,12 +392,16 @@ impl Bridge {
                         name: folder.name.clone().into(),
                         place: match &folder.place {
                             Place::Path { path } => path.to_string_lossy().into_owned(),
+                            Place::Tree { uri } => nova_local_media::documents::shown_place(uri),
                             _ => String::new(),
                         }
                         .into(),
                         status: status.into(),
                         note: note.into(),
                         warning: missing.is_some() && !scanning,
+                        // Only Android lets the user give access here.
+                        denied: cfg!(target_os = "android")
+                            && folder.state == FolderState::NoPermission,
                         scanning,
                         new_titles: rows.titles.get(&folder.id).map_or(0, |titles| {
                             titles

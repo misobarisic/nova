@@ -1728,6 +1728,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let _section = perf::Timer::new("ui.poll_reminder_tap");
                 release_reminders_android::poll_tap(&tick_bridge);
             }
+            #[cfg(target_os = "android")]
+            {
+                let _section = perf::Timer::new("ui.poll_opened_file");
+                own_files::poll_opened(&tick_bridge);
+            }
             if let Some(app) = tick_bridge.app() {
                 #[cfg(feature = "desktop")]
                 {

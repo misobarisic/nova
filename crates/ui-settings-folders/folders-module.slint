@@ -319,9 +319,10 @@ export component SettingsFoldersModule inherits Window {
             }
         }
     }
-    // Scan, add to the library (when there is something to add), remove.
+    // Scan (or ask for access again), add to the library (when there is something to add), remove.
     function folder_action(folder: LocalFolderRow, action: int) {
-        if action == 0 { LocalFoldersBridge.scan_folder(folder.id); }
+        if action == 0 && folder.denied { LocalFoldersBridge.allow_folder(folder.id); }
+        else if action == 0 { LocalFoldersBridge.scan_folder(folder.id); }
         else if action == 1 && folder.new_titles > 0 { LocalFoldersBridge.add_to_library(folder.id); }
         else if LocalFoldersBridge.remove_armed { LocalFoldersBridge.remove_folder(folder.id); }
         else { LocalFoldersBridge.remove_armed = true; }
@@ -376,7 +377,7 @@ export component SettingsFoldersModule inherits Window {
                     }
                     if open: SettingsActionRow {
                         divider: true;
-                        label: @tr("Scan now");
+                        label: folder.denied ? @tr("Allow again") : @tr("Scan now");
                         focused: root.on(at + 1);
                         clicked => { root.touched(at + 1); root.folder_action(folder, 0); }
                     }
@@ -402,6 +403,10 @@ export component SettingsFoldersModule inherits Window {
                     focused: root.on(LocalFoldersBridge.add_row());
                     clicked => { root.touched(LocalFoldersBridge.add_row()); LocalFoldersBridge.add_folder(); }
                 }
+            }
+
+            if LocalFoldersBridge.on_android: SettingsGroupNote {
+                text: @tr("Android does not allow the whole storage, the top of a memory card or the Download folder. Choose a folder inside instead.");
             }
 
             if LocalFoldersBridge.choices.length > 0 || LocalFoldersBridge.ignored != "": SettingsGroupBox {

@@ -7,10 +7,11 @@ use super::local_match::{self, Finder, LOOKUPS_KEY, Lookups};
 use super::own_files::FileAt;
 use super::*;
 use nova_local_media::choices::Choices;
-use nova_local_media::scan::{self, Options, StdTree};
+use nova_local_media::scan::{self, StdTree};
 use nova_local_media::{
     CHOICES_KEY, FOLDERS_KEY, Folder, FolderIndex, FolderState, LocalFile, Place, index_key,
 };
+#[cfg(not(target_os = "android"))]
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -116,6 +117,13 @@ impl State {
 pub(super) fn file_at(folder: &Folder, file: &LocalFile) -> Option<FileAt> {
     match &folder.place {
         Place::Path { path } => StdTree::open_path(path, file).map(FileAt::Path),
+        #[cfg(target_os = "android")]
+        Place::Tree { uri } => {
+            let id = file.doc.as_deref()?;
+            Some(FileAt::Document(
+                nova_android::documents::Documents::address(uri, id),
+            ))
+        }
         _ => None,
     }
 }
@@ -127,14 +135,29 @@ pub(super) fn is_file_at(folder: &Folder, file: &LocalFile, at: &FileAt) -> bool
             path.starts_with(root)
                 && StdTree::open_path(root, file).as_deref() == Some(path.as_path())
         }
+        (_, FileAt::Document(address)) => {
+            nova_local_media::documents::is_file_at(folder, file, address)
+        }
         _ => false,
     }
 }
 
 /// Nova's own folders: their videos are downloads or caches, and would appear
 /// twice.
+#[cfg(not(target_os = "android"))]
 fn own_folders() -> Vec<PathBuf> {
     vec![app_data_dir(), app_cache_dir(), torrent_cache_dir()]
+}
+
+/// Why a folder was not added, for the user.
+fn cannot_add(error: scan::AddError) -> &'static str {
+    use scan::AddError;
+    match error {
+        AddError::NotFound => "This folder could not be opened.",
+        AddError::OwnFolder => "Nova already shows its own downloads.",
+        AddError::Covered(_) => "A folder you added already includes this one.",
+        AddError::Covers(_) => "This folder includes one you already added. Remove that one first.",
+    }
 }
 
 /// An index can always be made again, so one that no longer reads is simply
@@ -182,15 +205,7 @@ fn merge(base: &FolderIndex, current: &FolderIndex, mut ours: FolderIndex) -> Fo
 }
 
 impl Bridge {
-    /// Only where folders can be added at all. The Android part is separate.
-    pub(super) fn local_folders_offered() -> bool {
-        cfg!(not(target_os = "android"))
-    }
-
     pub(super) fn setup_local_folders(&self) {
-        if !Self::local_folders_offered() {
-            return;
-        }
         self.wire_local_page();
         let bridge = self.clone();
         // An index of thousands of files takes a moment to read.
@@ -297,9 +312,6 @@ impl Bridge {
     }
 
     pub(super) fn start_local_job(&self, job: Job) {
-        if !Self::local_folders_offered() {
-            return;
-        }
         let cancel = Arc::new(AtomicBool::new(false));
         {
             let mut state = self.shared.lock().unwrap();
@@ -398,16 +410,20 @@ impl Bridge {
             state.indexes.get(&folder.id).cloned().unwrap_or_default()
         };
         self.local_folders_changed();
+        let mut progress = |progress: scan::Progress<'_>| {
+            self.shared.lock().unwrap().local_folders.found = progress.stats.videos;
+            self.local_folders_changed();
+        };
+        #[cfg(target_os = "android")]
+        let outcome = own_files::read_folder(folder, &old, cancel, &mut progress);
+        #[cfg(not(target_os = "android"))]
         let outcome = scan::scan_path(
             folder,
             &old,
             &own_folders(),
-            Options::default(),
+            scan::Options::default(),
             cancel,
-            &mut |progress| {
-                self.shared.lock().unwrap().local_folders.found = progress.stats.videos;
-                self.local_folders_changed();
-            },
+            &mut progress,
         );
         eprintln!(
             "nova: scanned folder {}: {:?} {:?}, {} new, {} changed, {} gone",
@@ -629,32 +645,108 @@ impl Bridge {
     }
 
     #[cfg(target_os = "android")]
-    pub(super) fn add_video_folder(&self) {}
+    pub(super) fn add_video_folder(&self) {
+        self.pick_video_folder(None);
+    }
+
+    /// The right to read a folder is gone: ask for the same one again.
+    #[cfg(target_os = "android")]
+    pub(super) fn allow_video_folder(&self, id: &str) {
+        let place = {
+            let state = self.shared.lock().unwrap();
+            let folder = state.local_folders.folders.iter().find(|row| row.id == id);
+            folder.map(|folder| folder.place.clone())
+        };
+        if let Some(Place::Tree { uri }) = place {
+            self.pick_video_folder(Some(uri));
+        }
+    }
+
+    /// `again` is a folder that was added before.
+    #[cfg(target_os = "android")]
+    fn pick_video_folder(&self, again: Option<String>) {
+        if !self.require_profile_management() {
+            return;
+        }
+        let bridge = self.clone();
+        profiles::thread::spawn(move || {
+            let added = match own_files::pick_folder(again.as_deref()) {
+                Ok(Some((uri, _))) if again.as_ref().is_some_and(|again| *again != uri) => {
+                    bridge.release_unused(&uri);
+                    Err("This is another folder. Choose the same one again.")
+                }
+                Ok(Some((uri, name))) => {
+                    let added = bridge.add_folder_tree(&uri, &name);
+                    if added.is_err() {
+                        bridge.release_unused(&uri);
+                    }
+                    added.map(|_| ())
+                }
+                Ok(None) => Ok(()),
+                Err(message) => Err(message),
+            };
+            if let Err(message) = added {
+                let _ = profiles::invoke_from_event_loop(move || bridge.file_notice(message));
+            }
+        });
+    }
+
+    /// Android keeps the right to read a folder until it is given back.
+    #[cfg(target_os = "android")]
+    fn release_unused(&self, uri: &str) {
+        let state = self.shared.lock().unwrap();
+        let used = state
+            .local_folders
+            .folders
+            .iter()
+            .any(|folder| matches!(&folder.place, Place::Tree { uri: own } if own == uri));
+        drop(state);
+        if !used {
+            own_files::release(uri);
+        }
+    }
+
+    /// Add a folder that has an address, or read it again when it is there.
+    #[cfg(any(target_os = "android", test))]
+    pub(super) fn add_folder_tree(&self, uri: &str, name: &str) -> Result<String, &'static str> {
+        use nova_local_media::documents::{check_new_tree, folder_name};
+        let mut folder = Folder::new(
+            folder_name(uri, name),
+            Place::Tree {
+                uri: uri.to_owned(),
+            },
+        );
+        if folder.name.is_empty() {
+            folder.name = text::tr("Device storage").to_owned();
+        }
+        let folders = self.shared.lock().unwrap().local_folders.folders.clone();
+        if folders.iter().any(|known| known.id == folder.id) {
+            self.scan_added_folder(&folder.id);
+            return Ok(folder.id);
+        }
+        check_new_tree(uri, &folders).map_err(cannot_add)?;
+        self.add_folder(folder)
+    }
 
     /// Not on the UI thread: a network folder can take long to answer.
     #[cfg(not(target_os = "android"))]
     pub(super) fn add_folder_path(&self, path: &std::path::Path) -> Result<String, &'static str> {
-        use scan::AddError;
         let folders = self.shared.lock().unwrap().local_folders.folders.clone();
-        scan::check_new_folder(path, &own_folders(), &folders).map_err(|error| match error {
-            AddError::NotFound => "This folder could not be opened.",
-            AddError::OwnFolder => "Nova already shows its own downloads.",
-            AddError::Covered(_) => "A folder you added already includes this one.",
-            AddError::Covers(_) => {
-                "This folder includes one you already added. Remove that one first."
-            }
-        })?;
+        scan::check_new_folder(path, &own_folders(), &folders).map_err(cannot_add)?;
         let name = path
             .file_name()
             .unwrap_or(path.as_os_str())
             .to_string_lossy()
             .into_owned();
-        let folder = Folder::new(
+        self.add_folder(Folder::new(
             name,
             Place::Path {
                 path: path.to_owned(),
             },
-        );
+        ))
+    }
+
+    fn add_folder(&self, folder: Folder) -> Result<String, &'static str> {
         let id = folder.id.clone();
         {
             let mut state = self.shared.lock().unwrap();
@@ -666,12 +758,16 @@ impl Bridge {
         }
         self.save_folder_list();
         self.local_folders_changed();
+        self.scan_added_folder(&id);
+        Ok(id)
+    }
+
+    fn scan_added_folder(&self, id: &str) {
         self.start_local_job(Job {
-            folders: Some(vec![id.clone()]),
+            folders: Some(vec![id.to_owned()]),
             scan: true,
             manual: true,
         });
-        Ok(id)
     }
 
     /// Nova forgets the folder. Its files are not touched, and what the user
@@ -680,6 +776,12 @@ impl Bridge {
         if !self.require_profile_management() {
             return;
         }
+        #[cfg(target_os = "android")]
+        let place = {
+            let state = self.shared.lock().unwrap();
+            let folder = state.local_folders.folders.iter().find(|row| row.id == id);
+            folder.map(|folder| folder.place.clone())
+        };
         {
             let mut state = self.shared.lock().unwrap();
             let state = &mut state.local_folders;
@@ -696,6 +798,12 @@ impl Bridge {
         self.save_folder_list();
         storage::remove(&index_key(id));
         self.local_files_changed();
+        #[cfg(target_os = "android")]
+        if let Some(Place::Tree { uri }) = place {
+            let bridge = self.clone();
+            // The system answers this, so not on the UI thread.
+            std::thread::spawn(move || bridge.release_unused(&uri));
+        }
     }
 }
 
@@ -704,6 +812,7 @@ mod tests {
     use super::*;
     use crate::{DetailBridge, LocalFoldersBridge};
     use nova_local_media::Link;
+    use std::path::Path;
 
     #[test]
     fn waiting_jobs_join() {
@@ -881,6 +990,47 @@ mod tests {
         );
         bridge.publish_local_folders();
         bridge
+    }
+
+    /// Reading one needs Android; what happens to the list does not.
+    #[test]
+    fn android_folders_are_added_once_and_can_be_allowed_again() {
+        let Some(root) = own_process("android_folders_are_added_once_and_can_be_allowed_again")
+        else {
+            return;
+        };
+        i_slint_backend_testing::init_integration_test_with_system_time();
+        storage::init_at(&root);
+        profiles::initialize().unwrap();
+        let app = AppWindow::new().unwrap();
+        let bridge = new_bridge(&app, &root);
+        let uri = |id: &str| format!("content://com.android.externalstorage.documents/tree/{id}");
+        let videos = uri("primary%3APrivate%2FVideos");
+        let id = bridge.add_folder_tree(&videos, "Videos").unwrap();
+        // The same folder again gives the right back, it is not a second one.
+        assert_eq!(bridge.add_folder_tree(&videos, "Videos").unwrap(), id);
+        assert_eq!(
+            bridge.add_folder_tree(&uri("primary%3APrivate%2FVideos%2FOld"), "Old"),
+            Err("A folder you added already includes this one.")
+        );
+        assert_eq!(
+            bridge.add_folder_tree(&uri("primary%3APrivate"), "Private"),
+            Err("This folder includes one you already added. Remove that one first.")
+        );
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while bridge.shared.lock().unwrap().local_folders.busy() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        bridge.publish_local_folders();
+        let row = app.global::<LocalFoldersBridge>().get_folders();
+        assert_eq!(row.row_count(), 1);
+        let row = row.row_data(0).unwrap();
+        assert_eq!(row.name, "Videos");
+        assert_eq!(row.place, "Private/Videos");
+        let saved: Vec<Folder> = read_json(FOLDERS_KEY).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].place, Place::Tree { uri: videos });
+        std::fs::write(root.join("complete"), b"yes").unwrap();
     }
 
     #[test]

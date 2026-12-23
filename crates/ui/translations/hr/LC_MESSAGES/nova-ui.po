@@ -7680,6 +7680,12 @@ msgstr "Mape"
 msgid "Scan now"
 msgstr "Pregledaj sada"
 
+msgid "Allow again"
+msgstr "Ponovno dopusti"
+
+msgid "Android does not allow the whole storage, the top of a memory card or the Download folder. Choose a folder inside instead."
+msgstr "Android ne dopušta cijelu pohranu, vrh memorijske kartice ni mapu Download. Umjesto toga odaberite mapu unutar njih."
+
 msgid "Press again to remove"
 msgstr "Pritisnite ponovno za uklanjanje"
 

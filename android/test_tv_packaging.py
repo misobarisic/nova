@@ -37,6 +37,17 @@ class TvPackaging(unittest.TestCase):
         self.assertIn("android.intent.action.OPEN_DOCUMENT", asked)
         self.assertIn("android.intent.action.OPEN_DOCUMENT_TREE", asked)
 
+    def test_other_applications_can_only_send_content_videos(self):
+        metadata = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]["metadata"]["android"]
+        activities = {a["name"]: a for a in metadata["application"]["activity"]}
+        exported = [name for name, a in activities.items() if a.get("exported", name == ".NovaActivity")]
+        self.assertEqual(sorted(exported), [".NovaActivity", ".NovaOpenActivity"])
+        for intent in activities[".NovaOpenActivity"]["intent_filter"]:
+            self.assertEqual(intent["actions"], ["android.intent.action.VIEW"])
+            self.assertNotIn("android.intent.category.BROWSABLE", intent["categories"])
+            for data in intent["data"]:
+                self.assertEqual(data["scheme"], "content")
+                self.assertEqual(data["mime_type"], "video/*")
 
 if __name__ == "__main__":
     unittest.main()

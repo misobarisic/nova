@@ -86,6 +86,7 @@ fn open(width: u32) -> (nova::AppWindow, Rc<RefCell<Vec<String>>>) {
     note!(on_use_title, "use");
     note!(on_ignore_files, "ignore");
     note!(on_scan_folder, "scan", id);
+    note!(on_allow_folder, "allow", id);
     note!(on_add_to_library, "library", id);
     note!(on_remove_folder, "remove", id);
     note!(on_pick, "pick", id);
@@ -205,6 +206,44 @@ fn folder_actions_and_the_title_page_work_with_a_pointer() {
         assert!(!page.get_match_open());
         assert!(button(&app, "Open file").is_some());
     }
+}
+
+/// Android can take the right to read a folder back.
+#[test]
+fn a_folder_that_may_not_be_read_offers_to_allow_it_again() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_folder_that_may_not_be_read_offers_to_allow_it_again"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, calls) = open(412);
+    let page = app.global::<LocalFoldersBridge>();
+    let hint = |app: &nova::AppWindow| {
+        ElementHandle::find_by_element_type_name(app, "SettingsGroupNote").count()
+    };
+    let notes = hint(&app);
+    page.set_on_android(true);
+    page.get_folders().set_row_data(
+        0,
+        LocalFolderRow {
+            warning: true,
+            denied: true,
+            ..folder("a", "Series", "Nova is not allowed to read this folder.")
+        },
+    );
+    settle();
+    assert_eq!(hint(&app), notes + 1, "which folders Android refuses");
+    page.invoke_toggle_actions("a".into());
+    settle();
+    assert!(button(&app, "Scan now").is_none());
+    button(&app, "Allow again")
+        .unwrap()
+        .invoke_accessible_default_action();
+    settle();
+    assert_eq!(*calls.borrow(), ["allow a"]);
 }
 
 #[test]

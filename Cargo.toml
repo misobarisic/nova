@@ -329,6 +329,17 @@ exported = false
 name = ".NovaDocumentPicker"
 exported = false
 
+# "Open with Nova" for a video in another application. Exported, so the intent
+# is untrusted: only a content:// address and a video type are taken from it.
+[[package.metadata.android.application.activity]]
+name = ".NovaOpenActivity"
+exported = true
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT"]
+data = [{ scheme = "content", mime_type = "video/*" }]
+
 # Download foreground service: keeps the process (and its transfer threads)
 # alive while a stream download is running, including with the screen off.
 [[package.metadata.android.application.service]]

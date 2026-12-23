@@ -1881,6 +1881,14 @@ pub fn tr(english: &str) -> &str {
         "This device has no app to choose files with." => {
             "Ovaj uređaj nema aplikaciju za odabir datoteka."
         }
+        "This device has no app to choose folders with." => {
+            "Ovaj uređaj nema aplikaciju za odabir mapa."
+        }
+        "This is another folder. Choose the same one again." => {
+            "Ovo je druga mapa. Ponovno odaberite istu."
+        }
+        "This profile cannot open files." => "Ovaj profil ne može otvarati datoteke.",
+        "Device storage" => "Pohrana uređaja",
         "Your subtitle file" => "Vaša datoteka titlova",
         "Choose a title first to watch this together." => {
             "Najprije odaberite naslov da biste ovo gledali zajedno."

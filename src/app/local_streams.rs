@@ -422,7 +422,7 @@ impl Bridge {
     /// The menu of a row after "Play". A restricted profile must not get to
     /// the other files, neither here nor in the file manager.
     pub(super) fn local_row_actions(&self) -> Vec<&'static str> {
-        if profile_policy::restricted() || !Self::local_folders_offered() {
+        if profile_policy::restricted() {
             return Vec::new();
         }
         let movie = self
@@ -432,14 +432,16 @@ impl Bridge {
             .modal_item
             .as_ref()
             .is_some_and(|modal| TitleKind::from_media_type(&modal.type_) == TitleKind::Movie);
-        vec![
-            if movie {
-                "Wrong title?"
-            } else {
-                "Wrong episode?"
-            },
-            SHOW_IN_FOLDER,
-        ]
+        let mut actions = vec![if movie {
+            "Wrong title?"
+        } else {
+            "Wrong episode?"
+        }];
+        // Android has no one file manager to show a file in.
+        if cfg!(not(target_os = "android")) {
+            actions.push(SHOW_IN_FOLDER);
+        }
+        actions
     }
 
     pub(super) fn local_row_action(&self, file_id: &str, action: i32) {

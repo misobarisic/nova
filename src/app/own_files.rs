@@ -94,15 +94,22 @@ pub(super) fn near_path(path: &Path) -> String {
 }
 
 #[cfg(target_os = "android")]
-pub(super) use android::{pick_video, setup};
+pub(super) use android::{pick_folder, pick_video, poll_opened, read_folder, release, setup};
 
 #[cfg(target_os = "android")]
 mod android {
     use super::*;
+    use crate::app::{Bridge, profile_policy, profiles};
     use crate::player::{DocumentError, checked_document};
-    use nova_android::documents::{Documents, Failure, Picked};
+    use nova_android::documents::{Documents, Failure, Listing, Picked};
+    use nova_local_media::documents::{self, DocumentTree, Listed, Provider};
+    use nova_local_media::scan::{self, Entry, ListError, Meta, Options, Outcome, Progress};
+    use nova_local_media::{Folder, FolderIndex, Place};
+    use slint::ComponentHandle;
     use std::os::fd::OwnedFd;
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, mpsc};
+    use std::time::Duration;
 
     static DOCUMENTS: Documents = Documents::new("dev.misob.nova.NovaDocuments");
     /// The document that the player may open.
@@ -120,8 +127,9 @@ mod android {
         })
     }
 
+    /// Any file: subtitles and `.nfo` files too.
     pub(super) fn open(address: &str) -> Result<std::fs::File, DocumentError> {
-        descriptor(address).and_then(checked_document)
+        descriptor(address).map(std::fs::File::from)
     }
 
     /// Let the player open the user's files.
@@ -154,11 +162,153 @@ mod android {
 
     /// The file and its print, or why it does not play.
     fn readable(address: String, name: String) -> Result<(OwnFile, Print), &'static str> {
-        let mut file = open(&address).map_err(DocumentError::text)?;
+        let mut file = descriptor(&address)
+            .and_then(checked_document)
+            .map_err(DocumentError::text)?;
         let print = Print::read(&mut file).map_err(|_| DocumentError::Other.text())?;
-        let rel = nova_local_media::documents::near(&address, &name);
+        let rel = documents::near(&address, &name);
         let at = FileAt::Document(address);
         Ok((OwnFile { at, rel }, print))
+    }
+
+    /// Ask for a folder and wait for the answer: its address and name. The
+    /// right to read it stays until [`release`].
+    pub(in crate::app) fn pick_folder(
+        near: Option<&str>,
+    ) -> Result<Option<(String, String)>, &'static str> {
+        match DOCUMENTS.pick_folder(near) {
+            Picked::Document { address, name } => Ok(Some((address, name))),
+            Picked::Cancelled => Ok(None),
+            Picked::Unavailable => Err("This device has no app to choose folders with."),
+        }
+    }
+
+    pub(in crate::app) fn release(tree: &str) {
+        DOCUMENTS.release(tree);
+    }
+
+    /// Another application answers, and it can hang: a memory card that dies
+    /// must not keep the scan busy for ever.
+    fn in_time<T: Send + 'static>(
+        ask: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, ListError> {
+        const LONGEST: Duration = Duration::from_secs(20);
+        let (answer, wait) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = answer.send(ask());
+        });
+        match wait.recv_timeout(LONGEST) {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(Failure::NoPermission)) => Err(ListError::NoPermission),
+            Ok(Err(Failure::NotFound)) => Err(ListError::NotFound),
+            Ok(Err(Failure::Other)) => Err(ListError::Other(std::io::ErrorKind::Other.into())),
+            Err(_) => Err(ListError::Other(std::io::ErrorKind::TimedOut.into())),
+        }
+    }
+
+    struct PickedFolder {
+        tree: String,
+    }
+
+    impl Provider for PickedFolder {
+        fn children(&self, parent: Option<&str>) -> Result<Listed, ListError> {
+            let tree = self.tree.clone();
+            let parent = parent.map(str::to_owned);
+            let Listing { rows, complete } =
+                in_time(move || DOCUMENTS.children(&tree, parent.as_deref()))?;
+            let entries = rows
+                .into_iter()
+                .map(|row| Entry {
+                    meta: row.size.map(|size| Meta {
+                        size,
+                        mtime: seconds(row.modified),
+                    }),
+                    name: row.name,
+                    doc: Some(row.id),
+                    is_dir: row.is_dir,
+                    is_link: false,
+                })
+                .collect();
+            Ok(Listed { entries, complete })
+        }
+
+        fn open(&self, id: &str) -> std::io::Result<std::fs::File> {
+            let address = Documents::address(&self.tree, id);
+            in_time(move || DOCUMENTS.open(&address))
+                .map(std::fs::File::from)
+                .map_err(|error| match error {
+                    ListError::NotFound => std::io::ErrorKind::NotFound.into(),
+                    ListError::NoPermission => std::io::ErrorKind::PermissionDenied.into(),
+                    ListError::Other(error) => error,
+                })
+        }
+    }
+
+    fn seconds(milliseconds: Option<i64>) -> u64 {
+        milliseconds.map_or(0, |ms| u64::try_from(ms / 1000).unwrap_or(0))
+    }
+
+    /// Read a folder that has no path.
+    pub(in crate::app) fn read_folder(
+        folder: &Folder,
+        old: &FolderIndex,
+        cancel: &AtomicBool,
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Outcome {
+        let mut options = Options::android();
+        let Place::Tree { uri } = &folder.place else {
+            return Outcome::failed(old, &ListError::NotFound);
+        };
+        if documents::spot(uri).is_some_and(|spot| spot.path.is_empty()) {
+            // The files of other applications, which nobody may read.
+            options.skip.push("Android".to_owned());
+        }
+        let tree = DocumentTree(PickedFolder { tree: uri.clone() });
+        scan::scan(&tree, &folder.id, old, &options, cancel, progress)
+    }
+
+    /// "Open with Nova" in another application. Called on every tick; the
+    /// request waits until a profile is open.
+    pub(in crate::app) fn poll_opened(bridge: &Bridge) {
+        static BUSY: AtomicBool = AtomicBool::new(false);
+        if !DOCUMENTS.has_opened() || profile_policy::entry_blocked() {
+            return;
+        }
+        let Some(app) = bridge.app() else { return };
+        if app.get_profiles_require_selection()
+            || app.get_onboarding_visible()
+            || app.global::<crate::MoreBridge>().get_pin_open()
+            || BUSY.swap(true, Ordering::AcqRel)
+        {
+            return;
+        }
+        let bridge = bridge.clone();
+        profiles::thread::spawn(move || {
+            struct Done;
+            impl Drop for Done {
+                fn drop(&mut self) {
+                    BUSY.store(false, Ordering::Release);
+                }
+            }
+            let _done = Done;
+            let Some(sent) = DOCUMENTS.take_opened() else {
+                return;
+            };
+            let read = if profile_policy::restricted() {
+                Err("This profile cannot open files.")
+            } else if documents::may_open(&sent.address, &sent.mime, &sent.name) {
+                readable(sent.address, sent.name)
+            } else {
+                Err(DocumentError::NotVideo.text())
+            };
+            wait_for_foreground();
+            let _ = profiles::invoke_from_event_loop(move || match read {
+                Ok((file, print)) => {
+                    bridge.play_opened(file, print);
+                }
+                Err(message) => bridge.file_notice(message),
+            });
+        });
     }
 
     /// A video that starts while the picker still covers Nova starts paused.

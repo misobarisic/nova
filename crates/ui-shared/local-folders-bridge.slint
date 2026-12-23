@@ -11,6 +11,8 @@ export struct LocalFolderRow {
     note: string,
     // `status` tells about a problem.
     warning: bool,
+    // Android took back the right to read it; the user can give it again.
+    denied: bool,
     scanning: bool,
     // Matched titles that are not in the library yet.
     new_titles: int,
@@ -33,6 +35,8 @@ export struct LocalResultRow {
 export global LocalFoldersBridge {
     // Where folders can be added at all, and not for a restricted profile.
     in-out property <bool> offered;
+    // Android does not give every folder.
+    in-out property <bool> on_android;
     in-out property <[LocalFolderRow]> folders;
     in-out property <[LocalChoiceRow]> choices;
     // "3 ignored videos"; empty when there are none.
@@ -75,6 +79,7 @@ export global LocalFoldersBridge {
     callback stop_scan();
     callback toggle_actions(string);
     callback scan_folder(string);
+    callback allow_folder(string);
     callback add_to_library(string);
     callback remove_folder(string);
     callback show_ignored();

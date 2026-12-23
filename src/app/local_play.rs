@@ -194,7 +194,7 @@ impl Bridge {
 
     /// A file that belongs to a title counts for it; otherwise it plays
     /// without one. Asks neither the user nor an addon.
-    fn play_opened(&self, file: OwnFile, print: Print) -> bool {
+    pub(super) fn play_opened(&self, file: OwnFile, print: Print) -> bool {
         match self.title_of_file(&file, &print) {
             Some(to) => self.play_file_as(file, &print, &to),
             None => self.play_unmatched(file, print),
