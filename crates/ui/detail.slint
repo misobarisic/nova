@@ -1223,7 +1223,16 @@ export component DetailPage {
         } else if (a == 3) {
             root.season_watch_action(root.menu_idx, 3);
         } else if (a == 2) {
-            DetailBridge.season_download_menu = root.menu_idx;
+            // All or only the unwatched ones is a choice only partway through.
+            if (root.season_cards[root.menu_idx].watched_count > 0
+                && root.season_cards[root.menu_idx].watched_count < root.season_cards[root.menu_idx].episode_count) {
+                DetailBridge.season_download_menu = root.menu_idx;
+            } else {
+                // Closed first: the stream picker takes the focus.
+                root.close_menu();
+                DetailBridge.season_download_start(root.menu_idx, false);
+                return;
+            }
         } else {
             root.kb_active = false;
             root.kb_zone = 3;

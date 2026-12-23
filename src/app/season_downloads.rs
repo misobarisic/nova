@@ -864,7 +864,17 @@ mod tests {
                     ..Default::default()
                 },
             );
+            // Started, not finished: still an unwatched episode.
+            state.progress.insert(
+                progress_map_key("show", "show:1:1"),
+                EpisodeProgress {
+                    position_secs: 600.0,
+                    duration_secs: 1500.0,
+                    ..Default::default()
+                },
+            );
         }
+        assert_eq!(bridge.current_season_cards()[0].watched_count, 1);
         app.set_modal_visible(true);
         let prior_choice = bridge.last_stream.identity(now_secs());
         bridge.season_download_start(0, true);

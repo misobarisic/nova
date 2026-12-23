@@ -1,7 +1,7 @@
 //! Season review keeps confirmation explicit and cancellation reachable on
 //! phones, short landscape and desktop, including native Android Back.
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
-use slint::{ComponentHandle, VecModel};
+use slint::{ComponentHandle, Model, VecModel};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -26,19 +26,18 @@ fn season_card_menu_downloads_the_clicked_season() {
         app.set_modal_episodes(true);
         app.set_detail_tab(3);
         app.set_season_combo_idx(0);
-        app.set_season_cards(
-            Rc::new(VecModel::from(vec![
-                nova::SeasonCard {
-                    name: "Season 1".into(),
-                    ..Default::default()
-                },
-                nova::SeasonCard {
-                    name: "Season 2".into(),
-                    ..Default::default()
-                },
-            ]))
-            .into(),
-        );
+        let season = |name: &str, watched: i32| nova::SeasonCard {
+            name: name.into(),
+            watched: watched == 10,
+            watched_count: watched,
+            episode_count: 10,
+            ..Default::default()
+        };
+        let seasons = Rc::new(VecModel::from(vec![
+            season("Season 1", 0),
+            season("Season 2", 4),
+        ]));
+        app.set_season_cards(seasons.clone().into());
         let starts = Rc::new(RefCell::new(Vec::new()));
         let captured = starts.clone();
         app.on_season_download_start(move |index, unwatched| {
@@ -80,6 +79,31 @@ fn season_card_menu_downloads_the_clicked_season() {
                 0,
                 "menu target does not change selection"
             );
+        }
+
+        // Nothing watched, or everything: there is nothing to choose.
+        for watched in [0, 10] {
+            seasons.set_row_data(0, season("Season 1", watched));
+            settle(&app);
+            let before = starts.borrow().len();
+            ElementHandle::find_by_accessible_label(&app, "Season 1")
+                .find(|item| item.accessible_role() == Some(AccessibleRole::Button))
+                .unwrap()
+                .mock_single_click(slint::platform::PointerEventButton::Right);
+            settle(&app);
+            ElementHandle::find_by_accessible_label(&app, "Download season")
+                .find(|item| item.accessible_role() == Some(AccessibleRole::Button))
+                .unwrap()
+                .mock_single_click(slint::platform::PointerEventButton::Left);
+            settle(&app);
+            assert_eq!(
+                app.global::<nova::DetailBridge>()
+                    .get_season_download_menu(),
+                -1,
+                "{watched} of 10 watched does not ask"
+            );
+            assert_eq!(starts.borrow().len(), before + 1);
+            assert_eq!(starts.borrow().last(), Some(&(0, false)));
         }
     }
 }
