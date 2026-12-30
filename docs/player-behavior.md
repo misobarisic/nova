@@ -78,8 +78,11 @@ segment skip, the remote controls show Skip intro (or Skip recap) under the
 transport buttons; TV keeps it under Playback tools → Intros and credits for
 D-pad navigation. On Android, backgrounding
 Nova (screen off, another app) keeps the remote controls and their device open;
-only the connection and requests in flight are dropped, and polling resumes on
-return.
+only the connections and requests in flight are dropped, and polling resumes on
+return. After a return or a lost connection the controls show Reconnecting… and
+retry every second for 30 seconds, then every 5 and finally every 10 seconds. The
+device lists retry every 5 seconds for the first 30 seconds after a return and
+show each device as it answers. Commands are never resent after a failure.
 Titles whose addons cannot provide an episode list retain their direct stream
 fallback through the same primary action.
 

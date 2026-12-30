@@ -44,6 +44,8 @@ export global RemoteBridge {
     in-out property <string> target_name;
     in-out property <bool> connected;
     in-out property <bool> loading;
+    // The connection was lost and is being retried.
+    in-out property <bool> reconnecting;
     in-out property <string> error;
     in-out property <string> title;
     in-out property <string> episode;

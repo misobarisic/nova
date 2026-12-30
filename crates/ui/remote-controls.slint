@@ -550,7 +550,7 @@ export component RemoteControlsPage inherits Rectangle {
                             Text { horizontal-alignment: center; text: RemoteBridge.title; color: Theme.current.text_bright; font-size: root.wide ? 28px : 22px; font-weight: 700; wrap: word-wrap; min-width: 0px; }
                             if RemoteBridge.episode != "": Text { horizontal-alignment: center; text: RemoteBridge.episode; color: Theme.current.text_primary; wrap: word-wrap; min-width: 0px; }
                             if RemoteBridge.error != "": Text { text: RemoteBridge.error; color: Theme.current.text_destructive; wrap: word-wrap; min-width: 0px; horizontal-alignment: center; }
-                            if RemoteBridge.error == "": SessionStatus { label: RemoteBridge.loading ? @tr("Connecting…") : !RemoteBridge.connected ? @tr("Disconnected") : RemoteBridge.phase; connected: root.ready; }
+                            if RemoteBridge.error == "": SessionStatus { label: RemoteBridge.reconnecting ? @tr("Reconnecting…") : RemoteBridge.loading ? @tr("Connecting…") : !RemoteBridge.connected ? @tr("Disconnected") : RemoteBridge.phase; connected: root.ready; }
                             transport_buttons := Rectangle {
                                 height: 80px;
                                 seek_back := SessionTransportButton {

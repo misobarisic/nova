@@ -1534,6 +1534,38 @@ fn background_ticks_do_not_start_device_discovery() {
 }
 
 #[test]
+fn backgrounding_open_controls_shows_reconnecting_until_the_next_snapshot() {
+    isolated(
+        concat!(
+            module_path!(),
+            "::backgrounding_open_controls_shows_reconnecting_until_the_next_snapshot"
+        ),
+        |Fixture { app, bridge }| {
+            let live = PlaybackSnapshot {
+                ready: true,
+                ..Default::default()
+            };
+            {
+                let mut state = bridge.shared.lock().unwrap();
+                state.remote_playback.role = Role::Remote;
+                state.remote_playback.target = "receiver".into();
+            }
+            app.set_remote_controls_open(true);
+            bridge.apply_remote_snapshot(live.clone());
+            assert!(app.get_remote_connected() && !app.get_remote_reconnecting());
+
+            bridge.remote_suspend();
+            assert!(app.get_remote_controls_open());
+            assert!(app.get_remote_reconnecting() && !app.get_remote_connected());
+            assert_eq!(app.get_remote_error(), "");
+
+            bridge.apply_remote_snapshot(live);
+            assert!(app.get_remote_connected() && !app.get_remote_reconnecting());
+        },
+    );
+}
+
+#[test]
 fn semantic_commands_require_current_membership_and_retained_exit_has_no_authority() {
     isolated(
         concat!(

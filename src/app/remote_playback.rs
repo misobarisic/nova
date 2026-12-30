@@ -363,6 +363,8 @@ impl RemoteSceneResume {
 struct PeerPoll {
     attempted: Option<Instant>,
     failures: u8,
+    /// Start of the first attempt of the current run of failures.
+    failing_since: Option<Instant>,
     snapshot: Option<PlaybackSnapshot>,
 }
 
@@ -378,19 +380,54 @@ impl PeerPoll {
     }
 
     fn ready(&self, now: Instant) -> bool {
-        self.attempted
-            .is_none_or(|at| now.saturating_duration_since(at) >= self.retry_delay())
+        poll_due(self.attempted, now, self.retry_delay())
+    }
+
+    /// Open controls watch one device the user is waiting for, so they retry
+    /// far sooner than the discovery fan-out.
+    fn control_retry_delay(&self, now: Instant) -> Duration {
+        if self.failures == 0 {
+            return Duration::ZERO;
+        }
+        let failing = self.failing_for(now);
+        if failing < RECONNECT_WINDOW {
+            Duration::from_secs(1)
+        } else if failing < RECONNECT_WINDOW * 2 {
+            Duration::from_secs(5)
+        } else {
+            Duration::from_secs(10)
+        }
+    }
+
+    fn failing_for(&self, now: Instant) -> Duration {
+        self.failing_since
+            .map_or(Duration::ZERO, |at| now.saturating_duration_since(at))
     }
 
     fn complete(&mut self, snapshot: Option<PlaybackSnapshot>) {
-        self.failures = if snapshot.as_ref().is_some_and(|snapshot| snapshot.ready) {
-            0
+        if snapshot.as_ref().is_some_and(|snapshot| snapshot.ready) {
+            self.recovered();
         } else {
-            self.failures.saturating_add(1)
-        };
+            self.failures = self.failures.saturating_add(1);
+            if self.failing_since.is_none() {
+                self.failing_since = self.attempted;
+            }
+        }
         self.snapshot = snapshot;
     }
+
+    fn recovered(&mut self) {
+        self.failures = 0;
+        self.failing_since = None;
+    }
 }
+
+/// How long a lost or resumed connection is retried quickly. iroh needs about
+/// 20 seconds to notice by itself that its relay died while the phone slept.
+const RECONNECT_WINDOW: Duration = Duration::from_secs(30);
+/// How long a device that has not answered yet reads as still connecting.
+const FIRST_CONNECT_GRACE: Duration = Duration::from_secs(12);
+const RECOVERY_POLL: Duration = Duration::from_secs(5);
 
 fn poll_due(at: Option<Instant>, now: Instant, interval: Duration) -> bool {
     at.is_none_or(|at| now.saturating_duration_since(at) >= interval)
@@ -457,6 +494,9 @@ pub(super) struct State {
     discovery_forced: bool,
     discovery_token: u64,
     discovered: HashMap<String, PeerPoll>,
+    /// Set in the background; the first foreground tick opens the window.
+    resuming: bool,
+    recovery_until: Option<Instant>,
     polling_engine: Option<std::sync::Weak<nova_sync::SyncEngine>>,
     control_poll: PeerPoll,
     interacting_until: Option<Instant>,
@@ -532,8 +572,44 @@ impl State {
             interacting,
         );
         !self.queued.is_empty()
-            || (self.control_poll.ready(now)
-                && poll_due(self.control_poll.attempted, now, interval))
+            || poll_due(
+                self.control_poll.attempted,
+                now,
+                interval.max(self.control_poll.control_retry_delay(now)),
+            )
+    }
+
+    /// Start the quick discovery window on the first tick after a return. The
+    /// clock may run or stand still in the background, so it cannot start there.
+    fn begin_recovery(&mut self, now: Instant) -> bool {
+        if !std::mem::take(&mut self.resuming) {
+            return false;
+        }
+        self.recovery_until = Some(now + RECONNECT_WINDOW);
+        true
+    }
+
+    fn recovering(&self, now: Instant) -> bool {
+        self.recovery_until.is_some_and(|until| now < until)
+    }
+
+    fn discovery_interval(&self, playing: bool, now: Instant) -> Option<Duration> {
+        let interval = self.discovery_view.interval(playing)?;
+        Some(if self.recovering(now) {
+            interval.min(RECOVERY_POLL)
+        } else {
+            interval
+        })
+    }
+
+    /// Whether a failed poll still reads as connecting rather than as an error.
+    fn connecting(&self, now: Instant) -> bool {
+        let grace = if self.snapshot.is_some() {
+            RECONNECT_WINDOW
+        } else {
+            FIRST_CONNECT_GRACE
+        };
+        self.control_poll.failing_for(now) < grace
     }
 
     fn reconcile_polling_engine(&mut self, engine: &Arc<nova_sync::SyncEngine>) -> bool {
@@ -571,14 +647,15 @@ impl State {
 
     fn discovery_peers(&mut self, peers: &[String], now: Instant, force: bool) -> Vec<String> {
         self.discovered.retain(|peer, _| peers.contains(peer));
+        let recovering = self.recovering(now);
         let mut due = peers
             .iter()
             .filter(|peer| {
                 force
-                    || self
-                        .discovered
-                        .get(*peer)
-                        .is_none_or(|poll| poll.ready(now))
+                    || self.discovered.get(*peer).is_none_or(|poll| {
+                        poll.ready(now)
+                            || (recovering && poll_due(poll.attempted, now, RECOVERY_POLL))
+                    })
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -620,9 +697,11 @@ impl State {
 
     /// Background the controller without leaving it: stale responses are
     /// dropped by the generation bump, and nothing stays marked in flight, so
-    /// the first poll after returning starts afresh. Returns the target.
+    /// the first poll after returning starts afresh. Returns
+    /// every device whose connection must be dropped: one kept across sleep
+    /// looks alive but is dead, and would hold up the first poll.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    pub(super) fn suspend_controller(&mut self) -> String {
+    pub(super) fn suspend_controller(&mut self) -> Vec<String> {
         self.generation = self.generation.wrapping_add(1);
         self.in_flight = false;
         self.lookup_in_flight = false;
@@ -630,7 +709,23 @@ impl State {
         self.scene_resume = None;
         self.interacting_until = None;
         self.control_poll = PeerPoll::default();
-        self.target.clone()
+        // Reject a fan-out still running over the old connections, and keep the
+        // last known devices while making each of them due at once.
+        self.discovery_token = self.discovery_token.wrapping_add(1);
+        self.discovery_running = false;
+        self.discovery_at = None;
+        self.recovery_until = None;
+        self.resuming = true;
+        let mut peers = Vec::new();
+        for (peer, poll) in &mut self.discovered {
+            poll.attempted = None;
+            poll.recovered();
+            peers.push(peer.clone());
+        }
+        if !self.target.is_empty() && !peers.contains(&self.target) {
+            peers.push(self.target.clone());
+        }
+        peers
     }
 
     pub(super) fn can_play_locally(&self) -> bool {
@@ -664,6 +759,36 @@ pub(crate) fn playback_foreground(active: bool) {
     FOREGROUND.store(active, Ordering::Release);
     if !active {
         profile_policy::suspend();
+    }
+}
+
+fn device_row(
+    name: Option<String>,
+    poll: Option<&PeerPoll>,
+    peer: String,
+) -> crate::RemoteDeviceRow {
+    let snapshot = poll.and_then(|poll| poll.snapshot.as_ref());
+    let ready = snapshot.is_some_and(|s| s.ready);
+    // Another device answered first: this one is not known to be offline yet.
+    let waiting = poll.is_none_or(|poll| poll.snapshot.is_none() && poll.failures == 0);
+    crate::RemoteDeviceRow {
+        name: name.unwrap_or_else(|| peer.clone()).into(),
+        id: peer.into(),
+        ready,
+        has_session: snapshot.is_some_and(|s| s.ready && s.session.is_some()),
+        playing_title: snapshot
+            .filter(|s| s.session.is_some())
+            .map(|s| s.title.clone())
+            .unwrap_or_default()
+            .into(),
+        status: text::tr(if ready {
+            "Available"
+        } else if waiting {
+            "Connecting…"
+        } else {
+            "Open Nova to connect"
+        })
+        .into(),
     }
 }
 
@@ -1083,11 +1208,11 @@ impl Bridge {
     /// remote controls and their target open so returning resumes them: drop
     /// only the connection, transient holds and requests in flight. Polling
     /// pauses with the UI timer and restarts on its own when Nova returns.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", test))]
     pub(super) fn remote_suspend(&self) {
         self.suspend_profile_management();
         let _ = self.execute_playback_action(PlaybackAction::EndSpeedPreview);
-        let target = {
+        let peers = {
             let mut state = self.shared.lock().unwrap();
             state.remote_playback.preview_owner = None;
             state.remote_playback.preview_seen = None;
@@ -1095,12 +1220,30 @@ impl Bridge {
         };
         if let Some(app) = self.app() {
             app.set_remote_loading(false);
+            if app.get_remote_controls_open() {
+                self.show_remote_connecting(&app);
+            }
         }
-        if !target.is_empty()
-            && let Some(engine) = nova_sync::engine()
-        {
-            engine.disconnect_playback(&target);
+        if let Some(engine) = nova_sync::engine() {
+            for peer in &peers {
+                engine.disconnect_playback(peer);
+            }
         }
+    }
+
+    /// The controls have no live connection but are still trying to get one.
+    fn show_remote_connecting(&self, app: &AppWindow) {
+        let lost = self
+            .shared
+            .lock()
+            .unwrap()
+            .remote_playback
+            .snapshot
+            .is_some();
+        app.set_remote_connected(false);
+        app.set_remote_error(SharedString::default());
+        app.set_remote_loading(!lost);
+        app.set_remote_reconnecting(lost);
     }
 
     pub(super) fn playback_closed(&self) {
@@ -2247,6 +2390,7 @@ impl Bridge {
             app.set_remote_controls_open(false);
             app.set_remote_connected(false);
             app.set_remote_loading(false);
+            app.set_remote_reconnecting(false);
             app.set_remote_target_id(SharedString::default());
             app.set_remote_replacement_token(SharedString::default());
             if !app.get_remote_controls_visual_retained() {
@@ -2374,6 +2518,7 @@ impl Bridge {
             app.set_remote_devices_open(false);
             app.set_remote_error(SharedString::default());
             app.set_remote_loading(true);
+            app.set_remote_reconnecting(false);
             app.set_remote_controls_open(true);
             app.set_remote_offers(
                 Rc::new(VecModel::from(Vec::<crate::RemoteOfferRow>::new())).into(),
@@ -3210,6 +3355,7 @@ impl Bridge {
                 .into(),
         );
         app.set_remote_loading(false);
+        app.set_remote_reconnecting(false);
         app.set_remote_connected(snapshot.ready);
         app.set_remote_error(SharedString::default());
         app.set_remote_session(session_text(snapshot.session).into());
@@ -3405,6 +3551,18 @@ impl Bridge {
             return;
         }
         let Some(app) = self.app() else { return };
+        if self
+            .shared
+            .lock()
+            .unwrap()
+            .remote_playback
+            .begin_recovery(Instant::now())
+        {
+            tracing::info!(
+                controls_open = app.get_remote_controls_open(),
+                "remote control resumed"
+            );
+        }
         if let Some(engine) = nova_sync::engine() {
             self.reconcile_remote_polling_engine(&engine);
         }
@@ -3528,6 +3686,8 @@ impl Bridge {
                         ..
                     }
                 );
+            // Losing a status poll loses nothing the user asked for.
+            let status_poll = matches!(&request, Request::Snapshot);
             let current_offers = matches!(&request, Request::CurrentOffers { .. });
             // Queued lookups only come from accepting the receiver's
             // next-episode prompt. Their offers continue that same session, so
@@ -3554,6 +3714,7 @@ impl Bridge {
                     state.remote_playback.queued.clear();
                     state.remote_playback.scene_resume = None;
                     drop(state);
+                    app.set_remote_reconnecting(false);
                     app.set_remote_error(error_text(&PlaybackError::Unavailable).into());
                     if let Some((name, id, session)) = semantic {
                         self.publish_remote_semantic_ack(name, &id, session, false);
@@ -3637,7 +3798,7 @@ impl Bridge {
                                 r.control_poll.complete(Some(snapshot.clone()))
                             }
                             Ok(Response::Accepted | Response::Offers(_)) => {
-                                r.control_poll.failures = 0;
+                                r.control_poll.recovered();
                                 // Commands which acknowledge without a snapshot
                                 // need an immediate read to publish their result.
                                 r.control_poll.attempted = None;
@@ -3693,6 +3854,7 @@ impl Bridge {
                         Ok(Response::Accepted) => {}
                         Ok(Response::Error(error)) => {
                             if let Some(app) = b.app() {
+                                app.set_remote_reconnecting(false);
                                 app.set_remote_error(if queue_request && error == PlaybackError::NotFound { text::tr("Queue item is unavailable on this device. Sync, then retry or choose a source on the TV.").to_owned() } else if queue_request && error == PlaybackError::Unavailable { text::tr("Select and unlock the same profile on the playing device.").to_owned() } else { error_text(&error) }.into());
                             }
                             if !is_lookup
@@ -3708,11 +3870,22 @@ impl Bridge {
                         }
                         _ => {
                             if let Some(app) = b.app() {
-                                app.set_remote_connected(false);
-                                app.set_remote_loading(false);
-                                app.set_remote_error(
-                                    error_text(&PlaybackError::Unavailable).into(),
-                                );
+                                let connecting = b
+                                    .shared
+                                    .lock()
+                                    .unwrap()
+                                    .remote_playback
+                                    .connecting(Instant::now());
+                                if status_poll && connecting {
+                                    b.show_remote_connecting(&app);
+                                } else {
+                                    app.set_remote_connected(false);
+                                    app.set_remote_loading(false);
+                                    app.set_remote_reconnecting(false);
+                                    app.set_remote_error(
+                                        error_text(&PlaybackError::Unavailable).into(),
+                                    );
+                                }
                             }
                             b.shared.lock().unwrap().remote_playback.queued.clear();
                         }
@@ -3746,10 +3919,10 @@ impl Bridge {
                 };
                 let opened_picker = view == DiscoveryView::Picker && r.discovery_view != view;
                 r.discovery_view = view;
+                let now = Instant::now();
                 opened_picker
-                    || view
-                        .interval(app.get_remote_has_playing_devices())
-                        .is_some_and(|interval| poll_due(r.discovery_at, Instant::now(), interval))
+                    || r.discovery_interval(app.get_remote_has_playing_devices(), now)
+                        .is_some_and(|interval| poll_due(r.discovery_at, now, interval))
             };
             if due {
                 self.poll_playback_devices(false);
@@ -3797,100 +3970,96 @@ impl Bridge {
         };
         let b = self.clone();
         thread::spawn(move || {
-            // Bounded discovery fan-out avoids an offline device delaying live peers.
-            let results = peers
-                .into_iter()
-                .map(|peer| {
-                    let engine = engine.clone();
-                    thread::spawn(move || {
-                        let snapshot = if FOREGROUND.load(Ordering::Acquire) {
-                            match engine.request_playback(&peer, Request::Snapshot) {
-                                Ok(Response::Snapshot(s)) => Some(s),
-                                _ => None,
-                            }
-                        } else {
-                            None
-                        };
-                        (peer, snapshot)
-                    })
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter_map(|h| h.join().ok())
-                .collect::<Vec<_>>();
-            // Names come from the sync store, whose lock a sync exchange holds
-            // across its database commit: read them here, not on the UI thread.
-            let names = engine.peer_names();
-            let _ = crate::app::profiles::invoke_from_event_loop(move || {
-                {
-                    let mut state = b.shared.lock().unwrap();
-                    let r = &mut state.remote_playback;
-                    if r.discovery_token != token {
-                        return;
-                    }
+            // Bounded discovery fan-out, published per answer so an offline
+            // device cannot hold back the ones that are reachable.
+            let (tx, answers) = std::sync::mpsc::channel();
+            for peer in peers {
+                let engine = engine.clone();
+                let tx = tx.clone();
+                thread::spawn(move || {
+                    let snapshot = if FOREGROUND.load(Ordering::Acquire) {
+                        match engine.request_playback(&peer, Request::Snapshot) {
+                            Ok(Response::Snapshot(s)) => Some(s),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    };
+                    let _ = tx.send((peer, snapshot));
+                });
+            }
+            drop(tx);
+            for answer in answers {
+                b.publish_discovery(&engine, token, Some(answer));
+            }
+            b.publish_discovery(&engine, token, None);
+        });
+    }
+
+    /// Called from the discovery worker with one device's answer, then with
+    /// `None` once every device has answered or failed.
+    fn publish_discovery(
+        &self,
+        engine: &Arc<nova_sync::SyncEngine>,
+        token: u64,
+        answer: Option<(String, Option<PlaybackSnapshot>)>,
+    ) {
+        // Names come from the sync store, whose lock a sync exchange holds
+        // across its database commit: read them here, not on the UI thread.
+        let names = engine.peer_names();
+        let engine = engine.clone();
+        let b = self.clone();
+        let _ = crate::app::profiles::invoke_from_event_loop(move || {
+            let finished = answer.is_none();
+            {
+                let mut state = b.shared.lock().unwrap();
+                let r = &mut state.remote_playback;
+                if r.discovery_token != token {
+                    return;
+                }
+                if finished {
                     r.discovery_running = false;
                 }
-                let Some(current) = nova_sync::engine() else {
-                    return;
-                };
-                if !Arc::ptr_eq(&current, &engine) || !FOREGROUND.load(Ordering::Acquire) {
-                    return;
+            }
+            let Some(current) = nova_sync::engine() else {
+                return;
+            };
+            if !Arc::ptr_eq(&current, &engine) || !FOREGROUND.load(Ordering::Acquire) {
+                return;
+            }
+            let Some(app) = b.app() else { return };
+            let allowed = current.peers();
+            let (rows, refresh_pending) = {
+                let mut state = b.shared.lock().unwrap();
+                let r = &mut state.remote_playback;
+                r.discovered.retain(|peer, _| allowed.contains(peer));
+                if let Some((peer, snapshot)) = answer
+                    && allowed.contains(&peer)
+                {
+                    r.discovered.entry(peer).or_default().complete(snapshot);
                 }
-                let Some(app) = b.app() else { return };
-                let allowed = current.peers();
-                let (rows, refresh_pending) = {
-                    let mut state = b.shared.lock().unwrap();
-                    let r = &mut state.remote_playback;
-                    r.discovered.retain(|peer, _| allowed.contains(peer));
-                    for (peer, snapshot) in results {
-                        if allowed.contains(&peer) {
-                            r.discovered.entry(peer).or_default().complete(snapshot);
-                        }
-                    }
-                    let rows = allowed
-                        .into_iter()
-                        .map(|peer| {
-                            let snapshot = r
-                                .discovered
-                                .get(&peer)
-                                .and_then(|poll| poll.snapshot.as_ref());
-                            let ready = snapshot.is_some_and(|s| s.ready);
-                            crate::RemoteDeviceRow {
-                                name: names
-                                    .get(&peer)
-                                    .cloned()
-                                    .unwrap_or_else(|| peer.clone())
-                                    .into(),
-                                id: peer.into(),
-                                ready,
-                                has_session: snapshot
-                                    .is_some_and(|s| s.ready && s.session.is_some()),
-                                playing_title: snapshot
-                                    .filter(|s| s.session.is_some())
-                                    .map(|s| s.title.clone())
-                                    .unwrap_or_default()
-                                    .into(),
-                                status: text::tr(if ready {
-                                    "Available"
-                                } else {
-                                    "Open Nova to connect"
-                                })
-                                .into(),
-                            }
-                        })
-                        .collect::<Vec<_>>();
-                    (rows, r.discovery_forced)
-                };
+                let rows = allowed
+                    .into_iter()
+                    .map(|peer| {
+                        let name = names.get(&peer).cloned();
+                        device_row(name, r.discovered.get(&peer), peer)
+                    })
+                    .collect::<Vec<_>>();
+                (rows, finished && r.discovery_forced)
+            };
+            // Most answers repeat what is already shown; replacing the model
+            // and recovering focus walk the window tree.
+            if !app.get_remote_devices().iter().eq(rows.iter().cloned()) {
                 app.set_remote_has_playing_devices(rows.iter().any(|row| row.has_session));
                 app.set_remote_has_ready_devices(rows.iter().any(|row| row.ready));
                 app.set_remote_devices(Rc::new(VecModel::from(rows)).into());
                 if app.get_remote_devices_open() {
                     app.recover_back_focus();
                 }
-                if refresh_pending {
-                    b.poll_playback_devices(false);
-                }
-            });
+            }
+            if refresh_pending {
+                b.poll_playback_devices(false);
+            }
         });
     }
 }
@@ -4408,7 +4577,7 @@ mod offer_hint_tests {
         };
         state.queued.push_back(Request::Snapshot);
         state.interacting_until = Some(Instant::now());
-        assert_eq!(state.suspend_controller(), "receiver");
+        assert_eq!(state.suspend_controller(), ["receiver"]);
         assert_eq!(state.target, "receiver");
         assert!(!state.in_flight && !state.lookup_in_flight);
         assert!(state.queued.is_empty() && state.interacting_until.is_none());

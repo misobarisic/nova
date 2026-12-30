@@ -2745,6 +2745,10 @@ msgid "Connecting…"
 msgstr "Povezivanje…"
 
 #: remote-controls.slint
+msgid "Reconnecting…"
+msgstr "Ponovno povezivanje…"
+
+#: remote-controls.slint
 msgid "Disconnected"
 msgstr "Veza je prekinuta"
 
