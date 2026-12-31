@@ -350,6 +350,19 @@ fn projected_write_bytes(physical: u64, logical_next: u64, incoming: u64) -> u64
         .saturating_add(8192)
 }
 
+/// Free and total bytes of the disk that holds the downloads.
+#[cfg(not(test))]
+fn download_capacity(root: &Path) -> Option<(u64, u64)> {
+    crate::download::filesystem_capacity(root)
+}
+
+/// Tests get a roomy disk, so a full development machine cannot fail them.
+#[cfg(test)]
+fn download_capacity(root: &Path) -> Option<(u64, u64)> {
+    use crate::download::offline::GIB;
+    crate::download::filesystem_capacity(root).map(|_| (100 * GIB, 200 * GIB))
+}
+
 impl DownloadCoordinator {
     pub(super) fn available_bytes(&self) -> Option<u64> {
         crate::download::available_bytes(&self.inner.root)
@@ -1095,8 +1108,8 @@ impl DownloadCoordinator {
                     return Err(PauseReason::Budget);
                 }
                 if cap > job.offline.reserved_bytes {
-                    let (free, capacity) = crate::download::filesystem_capacity(&self.inner.root)
-                        .ok_or(PauseReason::FreeSpace)?;
+                    let (free, capacity) =
+                        download_capacity(&self.inner.root).ok_or(PauseReason::FreeSpace)?;
                     let extra = ledger.admit(
                         Some(cap - job.offline.reserved_bytes),
                         &device,
@@ -1135,8 +1148,7 @@ impl DownloadCoordinator {
         if let Some(reason) = device.environmental_pause(smart_offline::environment()) {
             return Err(reason);
         }
-        let (free, capacity) =
-            crate::download::filesystem_capacity(&self.inner.root).ok_or(PauseReason::FreeSpace)?;
+        let (free, capacity) = download_capacity(&self.inner.root).ok_or(PauseReason::FreeSpace)?;
         let changes = refresh_physical_accounting(&mut state.manifest.jobs);
         self.publish_accounting(&mut state, changes);
         let mut reserved = Ledger::from_jobs(&state.manifest.jobs).admit(
@@ -1272,7 +1284,7 @@ impl DownloadCoordinator {
             }
             if let (Ok(device), Some((free, capacity))) = (
                 smart_offline::read_device(),
-                crate::download::filesystem_capacity(&self.inner.root),
+                download_capacity(&self.inner.root),
             ) {
                 let ledger = Ledger::from_jobs(&state.manifest.jobs);
                 if ledger

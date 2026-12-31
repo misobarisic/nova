@@ -1269,6 +1269,10 @@ fn configure_environment_monitor(device: &DevicePolicy) {
     if !enabled {
         set_environment(Environment::default());
     }
+    // Tests state their own environment; this machine's must not replace it.
+    if cfg!(test) {
+        return;
+    }
     if let Some(worker) = worker.as_ref() {
         if changed {
             worker.unpark();

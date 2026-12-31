@@ -32,12 +32,13 @@ pub(super) fn successor<'a>(
     let policy = nova_config::progress::active_progress_policy(series_id);
     // The footer, the banner and the end menu ask this on every 250 ms tick;
     // each answer grouped and sorted the whole episode list under the shared
-    // lock. Same list (address and length), episode, day and policy: reuse.
+    // lock. Same list, episode, day and policy: reuse. The list is compared by
+    // what decides the answer, as a refresh can correct a date in place.
     let key = SuccessorKey {
         series: series_id.to_owned(),
         current: current.to_owned(),
         today,
-        videos: (videos.as_ptr() as usize, videos.len()),
+        videos: schedule_fingerprint(videos),
         policy: policy.clone(),
     };
     let remembered = SUCCESSOR.with(|memo| {
@@ -47,7 +48,6 @@ pub(super) fn successor<'a>(
             .map(|(_, found)| found.clone())
     });
     if let Some(found) = remembered {
-        // The id check covers a list rebuilt in the same allocation.
         return match found {
             Some((index, id)) => videos.get(index).filter(|v| v.id == id),
             None => None,
@@ -65,12 +65,29 @@ pub(super) fn successor<'a>(
     next
 }
 
+/// Every field of the list that `successor_uncached` reads.
+fn schedule_fingerprint(videos: &[Video]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    videos.len().hash(&mut hasher);
+    for video in videos {
+        (
+            &video.id,
+            video.season,
+            video.episode_number(),
+            &video.released,
+        )
+            .hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
 #[derive(PartialEq)]
 struct SuccessorKey {
     series: String,
     current: String,
     today: i64,
-    videos: (usize, usize),
+    videos: u64,
     policy: nova_config::progress::ProgressPolicy,
 }
 
@@ -639,6 +656,14 @@ mod tests {
         assert_eq!(
             successor("test", &videos, "one", today_days()).unwrap().id,
             "two"
+        );
+        // A postponed or renumbered episode is noticed too.
+        videos[1].released = Some("2099-01-01".into());
+        assert!(successor("test", &videos, "one", today_days()).is_none());
+        videos[1].episode = Some(4);
+        assert_eq!(
+            successor("test", &videos, "one", today_days()).unwrap().id,
+            "three"
         );
     }
 

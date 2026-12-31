@@ -162,10 +162,12 @@ export component SettingsThemeModule inherits Window {
                 SettingsToggleRow {
                     setting-key: "compact_cards";
                     title: @tr("Compact spacing");
-                    checked: SettingsBridge.compact_cards;
+                    // Two-way: a click would replace a one-way binding, and
+                    // Restore theme defaults could no longer move the switch.
+                    checked <=> SettingsBridge.compact_cards;
                     focused: root.kb(4);
                     // pick_card_spacing applies and saves the preset itself.
-                    toggled => { SettingsContent.pick_card_spacing(SettingsBridge.compact_cards ? 0 : 1); }
+                    toggled => { SettingsContent.pick_card_spacing(self.checked ? 1 : 0); }
                 }
             }
             SettingsGroup {
@@ -304,11 +306,10 @@ export component SettingsThemeModule inherits Window {
                     title: @tr("See-through navigation bar");
                     subtitle: SettingsBridge.phone_layout ? "" : @tr("Available when using bottom navigation.");
                     enabled: SettingsBridge.phone_layout;
-                    checked: SettingsBridge.transparent_navbar;
+                    checked <=> SettingsBridge.transparent_navbar;
                     focused: root.kb(12);
                     toggled => {
                         root.select(12);
-                        SettingsBridge.transparent_navbar = self.checked;
                         SettingsContent.schedule_setting("transparent_navbar");
                     }
                 }
