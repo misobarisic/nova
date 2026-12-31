@@ -240,3 +240,41 @@ fn search_places_are_a_row_with_their_counts() {
     swipe(&app, 330.0, -15.0);
     assert_eq!(*scopes.borrow(), [2, 3]);
 }
+
+/// Typing changes the numbers with every letter; the names stay where they are.
+#[test]
+fn search_places_stay_put_while_their_counts_change() {
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::search_places_stay_put_while_their_counts_change"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let (app, _) = browse(390);
+    app.set_discover_search_open(true);
+    let bridge = app.global::<nova::DiscoverBridge>();
+    let show = |counts: [i32; 6], stale: bool| {
+        bridge.set_search_scope_counts(Rc::new(VecModel::from(counts.to_vec())).into());
+        bridge.set_search_scope_stale(Rc::new(VecModel::from(vec![stale; 6])).into());
+        frames(40);
+    };
+    let places = || {
+        ElementHandle::find_by_element_id(&app, "CategoryRow::tab")
+            .map(|tab| (tab.absolute_position().x, tab.size().width))
+            .collect::<Vec<_>>()
+    };
+    show([-1; 6], true);
+    let before = places();
+    assert!(before.len() >= 4, "names on screen: {before:?}");
+    show([31, 18, 6, 4, 2, 0], false);
+    assert_eq!(places(), before);
+    show([31, 18, 6, 4, 2, 0], true);
+    assert_eq!(places(), before);
+    show([1240, 1100, 124, 9, 0, 16], false);
+    assert_eq!(places(), before);
+    assert!(
+        find(&app, "Library, 124 titles").is_some(),
+        "the badge says 99+, a screen reader the number"
+    );
+}

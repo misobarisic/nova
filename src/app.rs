@@ -360,6 +360,8 @@ struct Shared {
     search_generation: u64,
     /// Requests still outstanding in the current search or pagination wave.
     search_pending_requests: usize,
+    /// The query was edited; its catalog requests start after a quiet period.
+    search_awaiting: bool,
     search_loading_more: bool,
     search_poster_inflight: HashSet<(u64, String, String)>,
     /// Cooldown prevents failed saved artwork from flooding metadata requests.

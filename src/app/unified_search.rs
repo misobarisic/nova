@@ -1363,6 +1363,8 @@ fn collect_results_with_reader_cooperative(
 pub(super) struct ProjectionLocal {
     pub(super) scope: i32,
     pub(super) results: Arc<Vec<MetaPreview>>,
+    /// `results` are this query's, not the empty list before they arrive.
+    pub(super) ready: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -1396,6 +1398,10 @@ impl State {
             } else {
                 Arc::default()
             },
+            ready: self
+                .results_stamp
+                .as_ref()
+                .is_some_and(CorpusStamp::current),
         }
     }
     pub(super) fn presentation_stamp(&self, downloads: DownloadCoordinator) -> PresentationStamp {
@@ -1462,6 +1468,7 @@ pub(super) fn replace_saved_documents(
     ProjectionLocal {
         scope: local.scope,
         results: results.finish().into(),
+        ready: local.ready,
     }
 }
 

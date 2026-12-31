@@ -2211,6 +2211,7 @@ impl Bridge {
             state.search_previews.clear();
             state.search_poster_inflight.clear();
             state.search_pending_requests = 0;
+            state.search_awaiting = has_query;
             state.search_loading_more = false;
             state.search_generation
         };
@@ -2218,7 +2219,8 @@ impl Bridge {
         if let Some(app) = app {
             app.set_discover_search_animate_results(true);
             app.set_search_results(Rc::new(VecModel::<MediaCard>::from(vec![])).into());
-            set_search_scope_counts(&app, "", [0; 6]);
+            // The numbers stay, dimmed, until this query has its own.
+            set_search_scope_counts(&app, text, [0; 6], false, false);
             app.set_search_loading(has_query);
             app.set_search_loading_more(false);
             app.set_search_can_load_more(false);
@@ -2292,6 +2294,7 @@ impl Bridge {
                     filtered_search_targets(&state.installed, &state.search_filters)
                 };
             state.search_pending_requests = 0;
+            state.search_awaiting = false;
             state.search_loading_more = false;
             state.search_poster_inflight.clear();
             (generation, state.search_targets.len())
@@ -2805,7 +2808,7 @@ impl Bridge {
         let sequence = request.sequence;
         let generation = request.generation;
         let append = request.append;
-        let (pending, can_load_more, retired, old_policy, memory_changed) = {
+        let (pending, awaiting, can_load_more, retired, old_policy, memory_changed) = {
             #[cfg(test)]
             let lock_sample = search_publication_bench::SharedLock::waiting();
             let mut state = self.shared.lock().unwrap();
@@ -2850,7 +2853,14 @@ impl Bridge {
             view.policy_stamp = Some(request.stamp.clone());
             view.last_sources = request.sources.clone();
             view.published_scope = Some(request.local.scope);
-            (pending, can_load_more, retired, old_policy, memory_changed)
+            (
+                pending,
+                state.search_awaiting,
+                can_load_more,
+                retired,
+                old_policy,
+                memory_changed,
+            )
         };
         drop(retired);
         drop(old_policy);
@@ -2882,7 +2892,14 @@ impl Bridge {
         app.set_search_loading(pending > 0 && !append && catalogs_visible);
         app.set_search_loading_more(pending > 0 && append && catalogs_visible);
         app.set_search_can_load_more(can_load_more && catalogs_visible);
-        set_search_scope_counts(&app, &prepared.request.query, prepared.scope_counts);
+        let counts = prepared.scope_counts;
+        set_search_scope_counts(
+            &app,
+            &prepared.request.query,
+            counts,
+            prepared.request.local.ready,
+            !awaiting && (pending == 0 || counts[1] > 0),
+        );
         if let Some(history) = prepared.history {
             self.apply_search_history(&history);
         }
@@ -3519,6 +3536,7 @@ impl Bridge {
             state.search_targets.clear();
             state.search_poster_inflight.clear();
             state.search_pending_requests = 0;
+            state.search_awaiting = false;
             state.search_loading_more = false;
         }
         if let Some(app) = self.app() {
@@ -3794,19 +3812,89 @@ impl Bridge {
 }
 
 /// The numbers beside the places to search; none before there is a query.
-fn set_search_scope_counts(app: &AppWindow, query: &str, counts: [i32; 6]) {
+/// `local` and `remote`: this query's own results are in `counts`.
+fn set_search_scope_counts(
+    app: &AppWindow,
+    query: &str,
+    counts: [i32; 6],
+    local: bool,
+    remote: bool,
+) {
+    fn set<T: Clone + PartialEq + 'static>(
+        old: slint::ModelRc<T>,
+        new: &[T],
+        set: impl FnOnce(slint::ModelRc<T>),
+    ) {
+        if !old.iter().eq(new.iter().cloned()) {
+            set(Rc::new(VecModel::from(new.to_vec())).into());
+        }
+    }
     let bridge = app.global::<nova_ui::DiscoverBridge>();
-    let shown = if query.trim().chars().count() >= 2 {
-        &counts[..]
+    let old = bridge.get_search_scope_counts();
+    let (counts, stale) = if query.trim().chars().count() >= 2 {
+        let shown: Vec<i32> = old.iter().collect();
+        let (counts, stale) = settled_scope_counts(&shown, counts, local, remote);
+        (counts.to_vec(), stale.to_vec())
     } else {
-        &[]
+        Default::default()
     };
-    if !bridge
-        .get_search_scope_counts()
-        .iter()
-        .eq(shown.iter().copied())
-    {
-        bridge.set_search_scope_counts(Rc::new(VecModel::from(shown.to_vec())).into());
+    set(old, &counts, |model| bridge.set_search_scope_counts(model));
+    set(bridge.get_search_scope_stale(), &stale, |model| {
+        bridge.set_search_scope_stale(model)
+    });
+}
+
+/// `new` where its results are in, else the number `shown` so far (-1: none
+/// yet), marked as an earlier query's. In the order of the scopes: all,
+/// catalogs, then four kinds of local results.
+fn settled_scope_counts(
+    shown: &[i32],
+    new: [i32; 6],
+    local: bool,
+    remote: bool,
+) -> ([i32; 6], [bool; 6]) {
+    let ready = [local && remote, remote, local, local, local, local];
+    let counts = std::array::from_fn(|scope| {
+        if ready[scope] {
+            new[scope]
+        } else {
+            shown.get(scope).copied().unwrap_or(-1)
+        }
+    });
+    (counts, ready.map(|ready| !ready))
+}
+
+#[cfg(test)]
+mod scope_count_tests {
+    use super::settled_scope_counts;
+
+    #[test]
+    fn numbers_stay_until_the_query_has_its_own() {
+        let new = [9, 5, 4, 0, 0, 0];
+        assert_eq!(
+            settled_scope_counts(&[], new, false, false),
+            ([-1; 6], [true; 6])
+        );
+        let shown = [31, 18, 6, 4, 2, 1];
+        assert_eq!(
+            settled_scope_counts(&shown, new, false, false),
+            (shown, [true; 6])
+        );
+        assert_eq!(
+            settled_scope_counts(&shown, new, true, false),
+            (
+                [31, 18, 4, 0, 0, 0],
+                [true, true, false, false, false, false]
+            )
+        );
+        assert_eq!(
+            settled_scope_counts(&shown, new, false, true),
+            ([31, 5, 6, 4, 2, 1], [true, false, true, true, true, true])
+        );
+        assert_eq!(
+            settled_scope_counts(&shown, new, true, true),
+            (new, [false; 6])
+        );
     }
 }
 

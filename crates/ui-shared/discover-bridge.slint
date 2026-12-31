@@ -23,8 +23,10 @@ export global DiscoverBridge {
     in-out property <[MediaCard]> search_results;
     in-out property <int> search_scope: 1;
     callback search_scope_picked(int);
-    // How many results each scope has (in its order); empty without a query.
+    // How many results each scope has (in its order), -1 while unknown; empty
+    // without a query. `search_scope_stale` marks numbers of an earlier query.
     in-out property <[int]> search_scope_counts;
+    in-out property <[bool]> search_scope_stale;
     in-out property <[string]> search_history;
     in-out property <[string]> search_history_contexts;
     in-out property <bool> search_results_open;

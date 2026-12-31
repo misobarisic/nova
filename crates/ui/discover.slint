@@ -302,6 +302,7 @@ component DiscoverHeader {
     // Phones and desktop: the types (browse) or places to search, as My
     // Library's category row, which follows the page's sideways swipe.
     in property <[int]> scope_counts: [];
+    in property <[bool]> scope_stale: [];
     in property <bool> swipe_live;
     in property <int> swipe_way;
     in property <float> swipe_progress;
@@ -512,6 +513,8 @@ component DiscoverHeader {
                 track: SettingsBridge.library_category_style_index == 1;
                 labels: [@tr("All"), @tr("Catalogs"), @tr("Library"), @tr("Episodes"), @tr("Downloads"), @tr("Bookmarks")];
                 counts: root.scope_counts;
+                stale: root.scope_stale;
+                compact-counts: true;
                 selected: root.search_scope;
                 live: root.swipe_live; way: root.swipe_way; progress: root.swipe_progress;
                 focused: root.kb_active && root.kb_zone == 2 && root.kb_ctl == 4;
@@ -2233,6 +2236,7 @@ export component DiscoverPage {
                     kb_ctl: root.kb_ctl;
                     tv_chip: root.tv_chip;
                     scope_counts: DiscoverBridge.search_scope_counts;
+                    scope_stale: DiscoverBridge.search_scope_stale;
                     swipe_live: pager.live; swipe_way: pager.way; swipe_progress: pager.progress;
                     filters_open: root.filters_open;
                     touch_feedback: root.touch_menus;
@@ -2495,6 +2499,7 @@ export component DiscoverPage {
                 kb_ctl: root.kb_ctl;
                 tv_chip: root.tv_chip;
                 scope_counts: DiscoverBridge.search_scope_counts;
+                scope_stale: DiscoverBridge.search_scope_stale;
                 swipe_live: pager.live; swipe_way: pager.way; swipe_progress: pager.progress;
                 filters_open: root.filters_open;
                 touch_feedback: root.touch_menus;
