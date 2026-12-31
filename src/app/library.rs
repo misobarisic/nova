@@ -522,6 +522,17 @@ impl Bridge {
         self.refresh_library_view_quietly();
     }
 
+    /// The parts of `apply_library_to_ui` that need no title's metadata. Its
+    /// cards follow from the worker projection.
+    pub(super) fn refresh_library_facts(&self) {
+        self.enforce_profile_content_policy();
+        self.refresh_smart_collections();
+        if let Some(app) = self.app() {
+            app.set_library_notice(SharedString::default());
+            self.publish_library_total(&app);
+        }
+    }
+
     /// Project display fields from current entries and borrowed progress.
     /// Cache reads happen before acquiring Shared, and callers decide whether
     /// to replace the model or patch its existing rows in place.
@@ -2731,7 +2742,7 @@ impl Bridge {
 
     /// Recount the type switch and filter chips after the synchronous model
     /// refresh, warming the filter cache without showing a loading state.
-    fn refresh_library_view_quietly(&self) {
+    pub(super) fn refresh_library_view_quietly(&self) {
         self.spawn_library_view(false);
     }
 

@@ -248,18 +248,7 @@ impl Bridge {
         let before = activity.clone();
         // A received domain may not have been projected yet. Never let a
         // local migration replace a newer activity record waiting in the store.
-        let known: HashSet<String> = nova_sync::local_store()
-            .ok()
-            .map(|store| {
-                store
-                    .lock()
-                    .unwrap()
-                    .records(&sync::profile_domain(DOMAIN_VIEWING_ACTIVITY))
-                    .into_iter()
-                    .map(|(id, _)| id)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let known = known_activity();
         // Cache reads must stay outside Shared's lock. Only identities are
         // needed to preload metadata; neither full entries nor history are copied.
         let identities: Vec<_> = {
@@ -319,6 +308,92 @@ impl Bridge {
     }
 }
 
+/// Mark the shows whose available episodes are all watched as waiting for more,
+/// and return them. `known` ids have a synced record that is not projected yet.
+pub(super) fn add_completed_activity(
+    entries: &[LibraryEntry],
+    progress: &HashMap<String, EpisodeProgress>,
+    known: &HashSet<String>,
+    activity: &mut HashMap<String, ViewingActivity>,
+    episodes: impl Fn(&str, &str) -> Arc<Vec<Video>>,
+) -> Vec<String> {
+    let today = today_days();
+    // Shows with playback of their own; imported marks start no viewing run.
+    let played: HashSet<&str> = progress
+        .values()
+        .filter(|row| !tracking::imported_watch(row))
+        .map(|row| row.series_id.as_str())
+        .collect();
+    let mut completed = Vec::new();
+    for entry in entries.iter().filter(|entry| entry.type_ != "movie") {
+        let open = match activity.get(&entry.id) {
+            Some(value) => value.phase == ViewingPhase::Active,
+            None => !known.contains(&entry.id),
+        };
+        if !open || !played.contains(entry.id.as_str()) {
+            continue;
+        }
+        let episodes = episodes(&entry.type_, &entry.id);
+        if available_completed(&entry.id, &episodes, progress, today) {
+            activity.insert(
+                entry.id.clone(),
+                ViewingActivity {
+                    phase: ViewingPhase::AwaitingReturn,
+                },
+            );
+            completed.push(entry.id.clone());
+        }
+    }
+    completed
+}
+
+/// Ids that have a synced viewing record, projected or not.
+pub(super) fn known_activity() -> HashSet<String> {
+    nova_sync::local_store()
+        .ok()
+        .map(|store| {
+            store
+                .lock()
+                .unwrap()
+                .records(&sync::profile_domain(DOMAIN_VIEWING_ACTIVITY))
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+impl Bridge {
+    /// Save what `add_completed_activity` found on a worker. A record that
+    /// arrived or changed meanwhile wins.
+    pub(super) fn save_completed_activity(&self, completed: Vec<String>) {
+        if completed.is_empty() || applying() {
+            return;
+        }
+        let mut activity = read_viewing_activity();
+        let known = known_activity();
+        let mut changed = false;
+        for id in completed {
+            let open = match activity.get(&id) {
+                Some(value) => value.phase == ViewingPhase::Active,
+                None => !known.contains(&id),
+            };
+            if open {
+                activity.insert(
+                    id,
+                    ViewingActivity {
+                        phase: ViewingPhase::AwaitingReturn,
+                    },
+                );
+                changed = true;
+            }
+        }
+        if changed {
+            write_json(VIEWING_ACTIVITY_KEY, &activity);
+        }
+    }
+}
+
 /// Detached activation migration. Metadata and storage are read in the durable
 /// owner's context without acquiring a live session or accessing Slint.
 pub(super) fn prepare_activation_activity(
@@ -336,29 +411,11 @@ pub(super) fn prepare_activation_activity(
             .into_iter()
             .map(|(id, _)| id)
             .collect();
-        let today = today_days();
-        for entry in entries.iter().filter(|entry| entry.type_ != "movie") {
-            if activity
-                .get(&entry.id)
-                .is_some_and(|value| value.phase != ViewingPhase::Active)
-                || (!activity.contains_key(&entry.id) && known.contains(&entry.id))
-                || progress
-                    .values()
-                    .filter(|row| row.series_id == entry.id)
-                    .all(tracking::imported_watch)
-            {
-                continue;
-            }
-            let episodes = read_episodes_cache_for(&entry.type_, &entry.id).unwrap_or_default();
-            if available_completed(&entry.id, &episodes, progress, today) {
-                activity.insert(
-                    entry.id.clone(),
-                    ViewingActivity {
-                        phase: ViewingPhase::AwaitingReturn,
-                    },
-                );
-            }
-        }
+        add_completed_activity(entries, progress, &known, &mut activity, |type_, id| {
+            read_episodes_cache_for(type_, id)
+                .unwrap_or_default()
+                .into()
+        });
         if activity != before {
             owner.persist_snapshot(
                 VIEWING_ACTIVITY_KEY,

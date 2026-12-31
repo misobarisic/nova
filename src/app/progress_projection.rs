@@ -60,6 +60,9 @@ struct Pending {
     generation: u64,
     view: View,
     running: bool,
+    /// Data came in from outside (sync), so completed shows are looked for and
+    /// the Library's chips are counted again. Kept until a view is published.
+    refresh: bool,
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -106,6 +109,10 @@ impl State {
     fn job(&self) -> (u64, View) {
         let pending = self.0.lock().unwrap();
         (pending.generation, pending.view.clone())
+    }
+
+    fn refreshes(&self) -> bool {
+        self.0.lock().unwrap().refresh
     }
 
     fn is_current(&self, generation: u64, version: u64) -> bool {
@@ -457,10 +464,10 @@ impl Bridge {
         if OWED_ROWS.load(Ordering::Relaxed) && !self.pages_held() {
             OWED_ROWS.store(false, Ordering::Relaxed);
             if OWED_LIBRARY.swap(false, Ordering::Relaxed) {
-                self.apply_library_to_ui();
+                self.refresh_library_facts();
             }
             self.apply_episode_rows();
-            self.refresh_library_progress_ui();
+            self.refresh_pages_in_background();
         }
         if DEFERRED.load(Ordering::Relaxed)
             && !self.pages_held()
@@ -468,6 +475,19 @@ impl Bridge {
         {
             self.request_progress_projection();
         }
+    }
+
+    /// Synced data changed what Library and Home show. The same result as
+    /// `apply_library_to_ui` and `refresh_library_progress_ui`, but every
+    /// title's episodes are read by the worker projection: reading them here
+    /// held the event loop for each batch another device sent.
+    pub(super) fn refresh_pages_in_background(&self) {
+        invalidate();
+        self.refresh_detail_library_watched();
+        self.ensure_home_catalog_rows_loaded();
+        let owner = self.shared.lock().unwrap().progress_projection.clone();
+        owner.0.lock().unwrap().refresh = true;
+        self.request_progress_projection();
     }
 
     pub(super) fn request_progress_projection(&self) {
@@ -594,7 +614,19 @@ impl Bridge {
                         .filter(|(key, row)| data.progress.get(key) != Some(row))
                         .collect::<HashMap<_, _>>();
                     data.progress.extend(aliases.clone());
-                    let activity = read_viewing_activity();
+                    let mut activity = read_viewing_activity();
+                    let refresh = owner.refreshes();
+                    let completed = if refresh {
+                        watch_state::add_completed_activity(
+                            &data.entries,
+                            &data.progress,
+                            &watch_state::known_activity(),
+                            &mut activity,
+                            |type_, id| metadata.episodes(type_, id),
+                        )
+                    } else {
+                        Vec::new()
+                    };
                     let new_hidden =
                         read_json::<HashMap<String, Vec<String>>>(NEW_EPISODES_HIDDEN_KEY)
                             .unwrap_or_default();
@@ -647,7 +679,12 @@ impl Bridge {
                                 callback_bridge.request_progress_projection();
                                 return;
                             }
-                            callback_bridge.publish_progress_projection(prepared);
+                            if !callback_bridge.publish_progress_projection(prepared) || !refresh {
+                                return;
+                            }
+                            callback_owner.0.lock().unwrap().refresh = false;
+                            callback_bridge.save_completed_activity(completed);
+                            callback_bridge.refresh_library_view_quietly();
                         });
                     });
                     if queued.is_err() {
@@ -661,7 +698,8 @@ impl Bridge {
             storage::report(storage::Error::new(storage::ErrorKind::Transaction, error));
         }
     }
-    fn publish_progress_projection(&self, mut prepared: Prepared) {
+    /// Whether the view is shown; if not, it is asked for again or not wanted.
+    fn publish_progress_projection(&self, mut prepared: Prepared) -> bool {
         #[cfg(test)]
         let publish_started = std::time::Instant::now();
         if !prepared.aliases.is_empty() {
@@ -678,7 +716,7 @@ impl Bridge {
                         profiles::with_context(context, || bridge.request_progress_projection());
                     }
                 });
-                return;
+                return false;
             }
         }
         self.cache_prepared_display_groups(
@@ -691,7 +729,7 @@ impl Bridge {
         let (action, opening_aliases) = {
             let mut state = self.shared.lock().unwrap();
             if state.restoring_models {
-                return;
+                return false;
             }
             let opening_aliases = state.modal_item.as_ref().is_some_and(|modal| {
                 prepared
@@ -749,6 +787,13 @@ impl Bridge {
             );
             PUBLICATIONS.fetch_add(1, Ordering::Release);
         }
+        true
+    }
+
+    #[cfg(test)]
+    pub(super) fn progress_projection_running(&self) -> bool {
+        let owner = self.shared.lock().unwrap().progress_projection.clone();
+        owner.0.lock().unwrap().running
     }
 }
 

@@ -5580,10 +5580,10 @@ impl Bridge {
         // thread that draws it; they run once the pages show again.
         if pages && !self.hold_page_refresh(active.contains(DOMAIN_LIBRARY)) {
             if active.contains(DOMAIN_LIBRARY) {
-                self.apply_library_to_ui();
+                self.refresh_library_facts();
             }
             self.apply_episode_rows();
-            self.refresh_library_progress_ui();
+            self.refresh_pages_in_background();
         }
         for base in active {
             match base {
@@ -5645,6 +5645,31 @@ impl Bridge {
         let mut state = self.sync_projection.lock().unwrap();
         state.waiting = false;
         assert!(state.current.is_none() || state.error.is_some());
+        drop(state);
+        self.wait_progress_projection();
+    }
+    /// The Library and Home views a sync batch asked for come from a worker.
+    #[cfg(test)]
+    pub(super) fn wait_progress_projection(&self) {
+        if !self.progress_projection_running() {
+            return;
+        }
+        // Not a timer: some fixtures mock the clock.
+        let bridge = self.clone();
+        thread::spawn(move || {
+            let started = std::time::Instant::now();
+            while bridge.progress_projection_running()
+                && started.elapsed() < std::time::Duration::from_secs(10)
+            {
+                thread::sleep(std::time::Duration::from_millis(3));
+            }
+            slint::quit_event_loop().unwrap();
+        });
+        slint::run_event_loop().unwrap();
+        assert!(
+            !self.progress_projection_running(),
+            "the synced view was never shown"
+        );
     }
 }
 

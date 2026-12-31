@@ -171,6 +171,45 @@ fn local_cross_parent_watch_unwatch_resume_and_history_preserve_action_ownership
         "late refresh must not leave a newly opened Home subpage"
     );
     assert_eq!(app.get_home_scroll_y(), -654.0);
+    // What a sync batch asks for: no title's episodes are read here, and the
+    // worker shows what the direct rebuild would.
+    let shown = |app: &AppWindow| {
+        let library: Vec<_> = app
+            .get_library()
+            .iter()
+            .map(|card| {
+                (
+                    card.id,
+                    card.status_key,
+                    card.watched_count,
+                    card.episode_count,
+                )
+            })
+            .collect();
+        let row = |rows: slint::ModelRc<crate::ContinueRow>| -> Vec<_> {
+            rows.iter()
+                .map(|row| (row.id, row.episode_id, row.remaining))
+                .collect()
+        };
+        (
+            library,
+            row(app.get_home_continue()),
+            row(app.get_home_new_episodes()),
+            app.get_library_total(),
+        )
+    };
+    let before = progress_projection::publication_count();
+    let reads = detail::trace_episode_reads(|| {
+        bridge.refresh_library_facts();
+        bridge.refresh_pages_in_background();
+    });
+    assert!(reads.is_empty(), "synced data read metadata: {reads:?}");
+    settled(before);
+    let from_worker = shown(&app);
+    assert!(!from_worker.0.is_empty());
+    bridge.apply_library_to_ui();
+    bridge.refresh_library_progress_ui();
+    assert_eq!(from_worker, shown(&app));
     assert!(
         !app.get_show_home() && !app.get_show_library(),
         "late data cannot replay navigation after leaving Home"
