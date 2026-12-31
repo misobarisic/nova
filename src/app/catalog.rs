@@ -667,7 +667,7 @@ impl Bridge {
         if fetch_urls.is_empty() {
             let bridge2 = bridge.clone();
             let _ = crate::app::profiles::invoke_from_event_loop(move || {
-                bridge2.apply_catalog(generation, Vec::new(), append);
+                bridge2.apply_catalog_page(generation, Vec::new(), append, &HashMap::new());
             });
             return;
         }
@@ -680,6 +680,7 @@ impl Bridge {
             let results = results.clone();
             let remaining = remaining.clone();
             let failed = failed.clone();
+            let page_type = type_.clone();
             net::fetch_bytes(url, move |result| {
                 if let Ok(bytes) = result
                     && let Ok(mut metas) = Addon::parse_catalog(&bytes)
@@ -696,12 +697,13 @@ impl Bridge {
                 // Last continuation home merges onto the UI thread.
                 if remaining.fetch_sub(1, Ordering::SeqCst) == 1 {
                     let all = std::mem::take(&mut *results.lock().unwrap());
+                    let posters = saved_posters(&all, &page_type);
                     let bridge2 = bridge.clone();
                     let _ = crate::app::profiles::invoke_from_event_loop(move || {
                         if failed.load(Ordering::SeqCst) {
                             bridge2.catalog_page_failed(generation, append);
                         } else {
-                            bridge2.apply_catalog(generation, all, append);
+                            bridge2.apply_catalog_page(generation, all, append, &posters);
                         }
                     });
                 }
@@ -742,8 +744,24 @@ impl Bridge {
         self.refresh_catalog_pagination_ui();
     }
 
+    #[cfg(test)]
+    pub(super) fn apply_catalog(&self, generation: u64, metas: Vec<MetaPreview>, append: bool) {
+        let type_ = selected_catalog_key(&self.shared.lock().unwrap())
+            .map(|key| key.type_)
+            .unwrap_or_default();
+        let posters = saved_posters(&metas, &type_);
+        self.apply_catalog_page(generation, metas, append, &posters);
+    }
+
     /// Main thread: raw page accounting precedes every display projection.
-    pub(super) fn apply_catalog(&self, generation: u64, mut metas: Vec<MetaPreview>, append: bool) {
+    /// `posters` were read by the fetch worker (`saved_posters`).
+    fn apply_catalog_page(
+        &self,
+        generation: u64,
+        mut metas: Vec<MetaPreview>,
+        append: bool,
+        posters: &SavedPosters,
+    ) {
         if generation != self.catalog_gen.load(Ordering::Relaxed) {
             return;
         }
@@ -763,7 +781,9 @@ impl Bridge {
                     .insert("novaSourceUrl".into(), serde_json::json!(key.addon_url));
                 reuse_discover_poster(
                     meta,
-                    read_meta_header_for(&meta.type_, &meta.id).as_ref(),
+                    posters
+                        .get(&(meta.type_.clone(), meta.id.clone()))
+                        .map(String::as_str),
                     &state.entries,
                 );
             }
@@ -1181,41 +1201,45 @@ impl Bridge {
             }
         );
 
-        // Collect non-movie items missing episodes or header text.
-        // Episodes alone aren't enough: without cached description/genres
-        // the detail open still needs a network round-trip for pills +
-        // synopsis, so those items are prefetched again for the header.
-        let candidates: Vec<(String, String)> = metas
+        let titles: Vec<(String, String)> = metas
             .iter()
-            .filter_map(|m| {
+            .map(|m| {
                 let t = if m.type_.is_empty() {
                     &current_type
                 } else {
                     &m.type_
                 };
-                if t == "movie" || m.id.is_empty() {
-                    return None;
-                }
-                if read_episodes_cache_for(t, &m.id).is_some() && header_text_cached(t, &m.id) {
-                    return None;
-                }
-                Some((t.clone(), m.id.clone()))
+                (t.clone(), m.id.clone())
             })
+            .filter(|(t, id)| t != "movie" && !id.is_empty())
             .collect();
-
-        eprintln!(
-            "prefetch: {} candidates from {} metas (type_.empty={}, first_type={:?})",
-            candidates.len(),
-            metas.len(),
-            metas.first().is_none_or(|m| m.type_.is_empty()),
-            metas.first().map(|m| &m.type_),
-        );
-
-        if candidates.is_empty() {
+        if titles.is_empty() {
             return;
         }
-
-        self.prefetch_meta_pairs(candidates);
+        // Two storage reads per card, and episode lists can be long: the UI
+        // thread only starts the check.
+        let bridge = self.clone();
+        let context = profiles::capture();
+        thread::spawn(move || {
+            // Collect items missing episodes or header text. Episodes alone
+            // aren't enough: without cached description/genres the detail
+            // open still needs a network round-trip for pills + synopsis, so
+            // those items are prefetched again for the header.
+            let total = titles.len();
+            let candidates: Vec<(String, String)> = titles
+                .into_iter()
+                .filter(|(t, id)| {
+                    !(read_episodes_cache_for(t, id).is_some() && header_text_cached(t, id))
+                })
+                .collect();
+            eprintln!(
+                "prefetch: {} candidates from {total} titles",
+                candidates.len()
+            );
+            if profiles::is_current(&context) {
+                bridge.prefetch_meta_pairs(candidates);
+            }
+        });
     }
 
     /// Prefetch metadata for a list of `(type_, id)` entries in the
@@ -3443,7 +3467,11 @@ impl Bridge {
                 let state = self.shared.lock().unwrap();
                 #[cfg(test)]
                 let _lock_sample = lock_sample.acquired();
-                reuse_discover_poster(&mut known, header.as_ref(), &state.entries);
+                reuse_discover_poster(
+                    &mut known,
+                    header.as_ref().map(|header| header.poster_url.as_str()),
+                    &state.entries,
+                );
             }
             let mut card = search_media_card(&known);
             if let Some(old) = old_cards.remove(&key)
@@ -4644,21 +4672,34 @@ fn damerau_levenshtein(left: &[char], right: &[char]) -> usize {
 /// A thin catalog can omit artwork that Detail/Library already knows. Prefer
 /// the last metadata header, then the saved entry, retaining the native preview
 /// when neither contains a usable URL. Cache identity includes media type.
-fn reuse_discover_poster(
-    meta: &mut MetaPreview,
-    header: Option<&MetaHeader>,
-    entries: &[LibraryEntry],
-) {
-    let known = header
-        .map(|h| h.poster_url.as_str())
-        .filter(|url| !url.trim().is_empty())
-        .or_else(|| {
-            entries
-                .iter()
-                .find(|entry| entry.id == meta.id && entry.type_ == meta.type_)
-                .map(|entry| entry.poster_url.as_str())
-                .filter(|url| !url.trim().is_empty())
-        });
+/// Decoded poster URLs already saved for a page's titles, by type and ID.
+type SavedPosters = HashMap<(String, String), String>;
+
+/// One storage read per card, so this belongs on the fetch worker. Titles
+/// without a type of their own take the catalog's, as the page itself does.
+fn saved_posters(metas: &[MetaPreview], page_type: &str) -> SavedPosters {
+    metas
+        .iter()
+        .filter_map(|meta| {
+            let type_ = if meta.type_.is_empty() {
+                page_type
+            } else {
+                &meta.type_
+            };
+            let poster = read_meta_header_for(type_, &meta.id)?.poster_url;
+            (!poster.trim().is_empty()).then(|| ((type_.to_owned(), meta.id.clone()), poster))
+        })
+        .collect()
+}
+
+fn reuse_discover_poster(meta: &mut MetaPreview, saved: Option<&str>, entries: &[LibraryEntry]) {
+    let known = saved.filter(|url| !url.trim().is_empty()).or_else(|| {
+        entries
+            .iter()
+            .find(|entry| entry.id == meta.id && entry.type_ == meta.type_)
+            .map(|entry| entry.poster_url.as_str())
+            .filter(|url| !url.trim().is_empty())
+    });
     if let Some(url) = known {
         meta.poster = Some(url.into());
     }
@@ -8424,20 +8465,24 @@ mod tests {
             poster_url: "https://images.example/detail.jpg".into(),
             ..Default::default()
         };
-        reuse_discover_poster(&mut meta, Some(&header), std::slice::from_ref(&entry));
+        reuse_discover_poster(
+            &mut meta,
+            Some(&header.poster_url),
+            std::slice::from_ref(&entry),
+        );
         assert_eq!(
             meta.poster.as_deref(),
             Some("https://images.example/detail.jpg")
         );
         meta.poster = None;
-        reuse_discover_poster(&mut meta, Some(&header), &[]);
+        reuse_discover_poster(&mut meta, Some(&header.poster_url), &[]);
         assert_eq!(
             meta.poster.as_deref(),
             Some("https://images.example/detail.jpg")
         );
         meta.type_ = "movie".into();
         meta.poster = Some("https://images.example/native.jpg".into());
-        reuse_discover_poster(&mut meta, Some(&MetaHeader::default()), &[entry]);
+        reuse_discover_poster(&mut meta, Some(""), &[entry]);
         assert_eq!(
             meta.poster.as_deref(),
             Some("https://images.example/native.jpg")

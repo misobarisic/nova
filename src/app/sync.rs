@@ -503,7 +503,9 @@ fn persist_sync_snapshot_inner(
         );
     }
     persistence::register_collections();
-    if flush_before_write {
+    // Queued Library and history saves order user data. A cache that can be
+    // fetched again has no order with them, so it must not wait for them.
+    if flush_before_write && !metadata_cache_key(key) {
         flush_snapshot_barrier()?;
     }
     let writable = if applying() && !stremio_events::external() {
@@ -5641,11 +5643,22 @@ impl Bridge {
             }
             state.waiting = true;
         }
-        slint::run_event_loop().unwrap();
-        let mut state = self.sync_projection.lock().unwrap();
-        state.waiting = false;
-        assert!(state.current.is_none() || state.error.is_some());
-        drop(state);
+        // A quit meant for an earlier wait can end this loop early.
+        let started = std::time::Instant::now();
+        loop {
+            slint::run_event_loop().unwrap();
+            let mut state = self.sync_projection.lock().unwrap();
+            if state.current.is_none() || state.error.is_some() {
+                state.waiting = false;
+                break;
+            }
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(30),
+                "the sync batch never finished"
+            );
+            // The quit that ended this pass may have used the request up.
+            state.waiting = true;
+        }
         self.wait_progress_projection();
     }
     /// The Library and Home views a sync batch asked for come from a worker.
@@ -5656,6 +5669,8 @@ impl Bridge {
         }
         // Not a timer: some fixtures mock the clock.
         let bridge = self.clone();
+        let done = Arc::new(AtomicBool::new(false));
+        let watched = done.clone();
         thread::spawn(move || {
             let started = std::time::Instant::now();
             while bridge.progress_projection_running()
@@ -5663,9 +5678,12 @@ impl Bridge {
             {
                 thread::sleep(std::time::Duration::from_millis(3));
             }
+            watched.store(true, Ordering::Release);
             slint::quit_event_loop().unwrap();
         });
-        slint::run_event_loop().unwrap();
+        while !done.load(Ordering::Acquire) {
+            slint::run_event_loop().unwrap();
+        }
         assert!(
             !self.progress_projection_running(),
             "the synced view was never shown"
@@ -6066,6 +6084,38 @@ mod tests {
                     old_progress()
                 );
                 assert!(!handle.lock().unwrap().pending_domains().contains(&domain));
+            },
+        );
+    }
+
+    #[test]
+    fn rebuildable_caches_do_not_wait_for_queued_saves() {
+        crate::app::profile_actions_tests::isolated(
+            concat!(
+                module_path!(),
+                "::rebuildable_caches_do_not_wait_for_queued_saves"
+            ),
+            |fixture| {
+                fixture.stop_actors();
+                let bridge = &fixture.bridge;
+                let (gate, entered) = persistence::hold_next_save();
+                persistence::write_progress(&bridge.shared.lock().unwrap().progress);
+                entered.recv_timeout(Duration::from_secs(5)).unwrap();
+                let write = |key: &'static str| {
+                    let (done, written) = std::sync::mpsc::channel();
+                    profiles::thread::spawn(move || {
+                        write_json(key, &1);
+                        let _ = done.send(read_json::<i32>(key));
+                    });
+                    written
+                };
+                let cache = write("similar_titles:held");
+                assert_eq!(cache.recv_timeout(Duration::from_secs(20)), Ok(Some(1)));
+                // User data keeps its order with the saves before it.
+                let user = write("held-user-data");
+                assert!(user.recv_timeout(Duration::from_millis(100)).is_err());
+                gate.release();
+                assert_eq!(user.recv_timeout(Duration::from_secs(20)), Ok(Some(1)));
             },
         );
     }

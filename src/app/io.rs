@@ -81,6 +81,7 @@ pub(crate) fn metadata_cache_key(key: &str) -> bool {
                 | "catalog_grouping_evidence:v1"
                 | "plugin_cache:v1"
                 | "home:showcase:v1"
+                | "home:catalog-rows:v1"
                 | "tracking:catalog_cache:v1"
         )
 }
