@@ -107,6 +107,7 @@ cargo test --test ui_settings_sync -- sync_overflow:: # headless Slint UI regres
   - Useful scopes include `player`, `library`, `addons`, `search`, `settings`, `sync`, `android`, `desktop`, and `release`.
   - Examples: `feat(player): add subtitle selection`; `fix(settings): prevent horizontal panning on Licenses`; `ci(release): publish Linux .deb and AppImage builds`.
   - Mark breaking changes with `!` after the type or scope, and explain the impact in the body: `feat(sync)!: change pairing protocol`.
+- Never add AI attribution to commits or PRs: no `Co-Authored-By`, session links or "Generated with" lines.
 - Do **not** commit, amend, push, or open PRs unless the user explicitly asks.
 - Check `git status` before editing or staging, and preserve unrelated existing
   work.
