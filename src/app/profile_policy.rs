@@ -94,6 +94,14 @@ pub(super) fn load(owner: &profiles::ProfileStore) -> Result<ProfilePolicy, Stri
     value.validate()?;
     Ok(value)
 }
+fn live_library(owner: &profiles::ProfileStore) -> Result<Vec<LibraryEntry>, String> {
+    owner
+        .read("library")
+        .map_err(|error| error.to_string())?
+        .map(|raw| serde_json::from_str(&raw).map_err(|error| error.to_string()))
+        .transpose()
+        .map(Option::unwrap_or_default)
+}
 /// Short-lived, immutable input for one projection. Never use this receipt to
 /// authorize playback, downloads, exports, or another later side effect.
 pub(super) struct TitlePolicySnapshot {
@@ -134,28 +142,32 @@ impl TitlePolicySnapshot {
     pub(super) fn capture(owner: &profiles::ProfileStore) -> Result<Self, String> {
         #[cfg(test)]
         SNAPSHOT_CAPTURES.with(|count| count.set(count.get() + 1));
-        // The default profile has no policy: answer before the write lock.
-        // Every progress commit holds that lock for its whole commit, and
-        // Home, Watch queue and Downloads capture this on the UI thread.
         if !owner.is_scoped() {
             return Self::capture_from(false, || unreachable!(), || unreachable!());
+        }
+        // Every save holds WRITE_SERIAL for its whole commit, and Home, Library,
+        // Watch queue and Downloads capture this on the UI thread: do not wait
+        // for it when the answer cannot depend on two different writes.
+        let revision = owner.revision_token();
+        let before = revision.read();
+        let policy = load(owner)?;
+        if !policy.restricted {
+            // One committed row decides this; the library is not consulted.
+            return Self::capture_from(true, || Ok(policy), || unreachable!());
+        }
+        // A restricted profile combines policy and library. An odd revision is
+        // a write in progress, a changed one a write that happened in between.
+        if before.is_multiple_of(2) {
+            let snapshot = Self::capture_from(true, || Ok(policy), || live_library(owner));
+            if revision.read() == before {
+                return snapshot;
+            }
         }
         // Scoped writers, sync publication and deletion use the same serial
         // boundary, so policy and library cannot come from different writes.
         // Release it before filtering, cache reads or UI publication.
         let _serial = profiles::WRITE_SERIAL.lock().unwrap();
-        Self::capture_from(
-            owner.is_scoped(),
-            || load(owner),
-            || {
-                owner
-                    .read("library")
-                    .map_err(|error| error.to_string())?
-                    .map(|raw| serde_json::from_str(&raw).map_err(|error| error.to_string()))
-                    .transpose()
-                    .map(Option::unwrap_or_default)
-            },
-        )
+        Self::capture_from(true, || load(owner), || live_library(owner))
     }
 
     fn capture_from(
@@ -531,6 +543,35 @@ mod tests {
         assert!(!allows_title(&owner, "movie", "same"));
         let captured = TitlePolicySnapshot::capture(&owner).unwrap();
         assert!(captured.allows("series", "same"));
+        // Another profile's save, or one of an unrestricted profile, must not
+        // hold up the UI thread; a restricted profile waits for its own.
+        let capture_elsewhere = |owner: &profiles::ProfileStore| {
+            let (owner, (sent, received)) = (owner.clone(), std::sync::mpsc::channel());
+            std::thread::spawn(move || {
+                let _ = sent.send(TitlePolicySnapshot::capture(&owner).unwrap());
+            });
+            received
+        };
+        let unrestricted = profiles::ProfileStore::for_profile("unrestricted-cold-profile");
+        let serial = profiles::WRITE_SERIAL.lock().unwrap();
+        let patience = Duration::from_secs(20);
+        let free = capture_elsewhere(&owner).recv_timeout(patience).unwrap();
+        assert!(free.allows("series", "same") && !free.allows("movie", "same"));
+        let saving = unrestricted.writing();
+        let free = capture_elsewhere(&unrestricted).recv_timeout(patience);
+        assert!(free.unwrap().allows("movie", "any"));
+        drop(saving);
+        let saving = owner.writing();
+        let waiting = capture_elsewhere(&owner);
+        assert!(waiting.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(saving);
+        drop(serial);
+        assert!(
+            waiting
+                .recv_timeout(patience)
+                .unwrap()
+                .allows("series", "same")
+        );
         let other = profiles::ProfileStore::for_profile("other-cold-profile");
         other.write(KEY, "{").unwrap();
         other.run(|| {

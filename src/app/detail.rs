@@ -1315,7 +1315,15 @@ impl Bridge {
         overwrite: bool,
         refresh_images: bool,
     ) {
-        let (backdrop_to_load, poster_to_load, header, header_cache, modal_type, reveal_related) = {
+        let (
+            backdrop_to_load,
+            poster_to_load,
+            header,
+            header_cache,
+            modal_type,
+            reveal_related,
+            language,
+        ) = {
             let mut state = self.shared.lock().unwrap();
             let language = state.cache_settings.language.code().to_owned();
             let m = match state.modal_item.as_mut() {
@@ -1383,24 +1391,10 @@ impl Bridge {
                 }
             }
             let header = (m.genres.clone(), m.description.clone(), m.year.clone());
-            let mut cached_details = m.details.clone();
-            // A TMDB rating has its own expiring cache (`similar::age_rating`);
-            // saved here it would pass for the addon's and never refresh.
-            if !cached_details.age_rating.is_empty()
-                && similar::age_rating::is_tmdb_rating(
-                    &language,
-                    &m.type_,
-                    &m.id,
-                    &cached_details.age_rating,
-                )
-            {
-                cached_details.age_rating.clear();
-            }
             let header_cache = MetaHeader {
-                details: cached_details,
-                poster_url: read_meta_header_for(&m.type_, &m.id)
-                    .map(|header| header.poster_url)
-                    .unwrap_or_default(),
+                details: m.details.clone(),
+                // Only a decoded poster is saved; the writer keeps that one.
+                poster_url: String::new(),
                 background_url: m.background_url.clone(),
                 logo_url: m.logo_url.clone(),
                 description: m.description.clone(),
@@ -1416,6 +1410,7 @@ impl Bridge {
                 header_cache,
                 modal_type,
                 reveal_related,
+                language,
             )
         };
         // Backfill persisted text so later library reopens paint instantly.
@@ -1424,12 +1419,10 @@ impl Bridge {
         // Feed the header cache too, so prefetches can skip this item and
         // other opens (e.g. Discover reentry with a thin catalog preview)
         // fill gaps synchronously. Overwrites replace the cached header
-        // outright; the default path only fills empty slots.
-        if overwrite {
-            write_meta_header_for(&modal_type, id, &header_cache);
-        } else {
-            merge_meta_header_for(&modal_type, id, &header_cache);
-        }
+        // outright; the default path only fills empty slots. This runs while
+        // Detail animates in, so storage is left to the header writer.
+        let (type_, id_) = (modal_type.clone(), id.to_owned());
+        save_detail_header(type_, id_, header_cache, language, overwrite);
         self.apply_season_cards();
         self.publish_detail_extras();
         if reveal_related {
@@ -6077,12 +6070,73 @@ pub(crate) fn read_meta_header_for(type_: &str, id: &str) -> Option<MetaHeader> 
 /// Read-merge-write must be one step, or one writer drops another's fields.
 static META_HEADER_WRITE: Mutex<()> = Mutex::new(());
 
+#[cfg(test)]
 pub(crate) fn write_meta_header_for(type_: &str, id: &str, header: &MetaHeader) {
     {
         let _guard = META_HEADER_WRITE.lock().unwrap_or_else(|e| e.into_inner());
         write_json(&meta_header_key(type_, id), header);
     }
     meta_header_changed();
+}
+/// Save the header Detail shows without blocking the UI thread. One writer
+/// takes every request in turn, so an older reply cannot land over a newer one.
+fn save_detail_header(
+    type_: String,
+    id: String,
+    mut header: MetaHeader,
+    language: String,
+    overwrite: bool,
+) {
+    type Save = Box<dyn FnOnce() + Send>;
+    static WRITER: LazyLock<Option<Mutex<std::sync::mpsc::Sender<Save>>>> = LazyLock::new(|| {
+        let (sender, saves) = std::sync::mpsc::channel::<Save>();
+        std::thread::Builder::new()
+            .name("nova-detail-header".into())
+            .spawn(move || saves.into_iter().for_each(|save| save()))
+            .ok()
+            .map(|_| Mutex::new(sender))
+    });
+    let context = profiles::capture();
+    let save: Save = Box::new(move || {
+        profiles::with_context(context, || {
+            // A TMDB rating has its own expiring cache (`similar::age_rating`);
+            // saved here it would pass for the addon's and never refresh.
+            if !header.details.age_rating.is_empty()
+                && similar::age_rating::is_tmdb_rating(
+                    &language,
+                    &type_,
+                    &id,
+                    &header.details.age_rating,
+                )
+            {
+                header.details.age_rating.clear();
+            }
+            if !overwrite {
+                merge_meta_header_for(&type_, &id, &header);
+                return;
+            }
+            {
+                let _guard = META_HEADER_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(cached) = read_meta_header_for(&type_, &id) {
+                    header.poster_url = cached.poster_url;
+                }
+                write_json(&meta_header_key(&type_, &id), &header);
+            }
+            meta_header_changed();
+        })
+    });
+    let unsent = match WRITER.as_ref() {
+        Some(writer) => writer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .send(save)
+            .err()
+            .map(|error| error.0),
+        None => Some(save),
+    };
+    if let Some(save) = unsent {
+        save();
+    }
 }
 fn meta_header_changed() {
     if let Some(bridge) = super::bridge::with_global_bridge(Clone::clone) {
@@ -6186,6 +6240,53 @@ pub(crate) fn merge_meta_header_for(type_: &str, id: &str, fresh: &MetaHeader) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detail_header_saves_off_the_calling_thread_in_order_and_keeps_the_poster() {
+        crate::app::profile_actions_tests::isolated(
+            concat!(
+                module_path!(),
+                "::detail_header_saves_off_the_calling_thread_in_order_and_keeps_the_poster"
+            ),
+            |_| {
+                let id = format!("header-writer-{}", nova_config::now_ms());
+                let header = |description: &str, poster: &str| MetaHeader {
+                    description: description.into(),
+                    poster_url: poster.into(),
+                    ..Default::default()
+                };
+                write_meta_header_for("series", &id, &header("Saved", "decoded.jpg"));
+                let save = |text: &str, overwrite| {
+                    save_detail_header(
+                        "series".into(),
+                        id.clone(),
+                        header(text, ""),
+                        "en".into(),
+                        overwrite,
+                    )
+                };
+                // Another writer is busy: opening Detail must not wait for it.
+                let busy = META_HEADER_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+                save("First", true);
+                save("Second", true);
+                save("Only fills gaps", false);
+                assert_eq!(
+                    read_meta_header_for("series", &id).unwrap().description,
+                    "Saved"
+                );
+                drop(busy);
+                let deadline = Instant::now() + Duration::from_secs(20);
+                while read_meta_header_for("series", &id).unwrap().description != "Second" {
+                    assert!(Instant::now() < deadline, "the header was not saved");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert_eq!(
+                    read_meta_header_for("series", &id).unwrap().poster_url,
+                    "decoded.jpg"
+                );
+            },
+        );
+    }
 
     #[test]
     fn refresh_gate_rejects_busy_and_repeated_actions_until_the_deadline() {
