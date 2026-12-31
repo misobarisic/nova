@@ -3467,6 +3467,13 @@ impl Bridge {
             self.episodes_back();
         } else {
             app.set_stream_selector_open(false);
+            // Shown once already: opening it again does not fade them in.
+            let streams = app.get_streams();
+            for (index, mut row) in streams.iter().enumerate() {
+                if std::mem::take(&mut row.reveal_new) {
+                    streams.set_row_data(index, row);
+                }
+            }
             app.set_stream_action_open(false);
             app.set_detail_tab(0);
             app.set_detail_kb_zone(2);
@@ -3681,7 +3688,7 @@ impl Bridge {
     /// Build the displayed stream list from `stream_all`, narrowed by the
     /// active per-addon filter: the pinned download rows for this request
     /// first, then the filtered addon rows, plus the status hint.
-    fn compute_stream_view(&self) -> (Vec<StreamUi>, Vec<StreamRow>, String) {
+    fn compute_stream_view(&self) -> (Vec<StreamUi>, StreamMarks, String) {
         let local = self.local_rows_for_modal();
         let (
             filtered,
@@ -3708,10 +3715,11 @@ impl Bridge {
                 .checked_sub(1)
                 .and_then(|i| state.stream_addons.get(i))
                 .cloned();
+            let mut allowed = StreamUi::allowed_sources(profiles::ProfileStore::capture());
             let mut filtered: Vec<StreamUi> = state
                 .stream_all
                 .iter()
-                .filter(|s| s.source_allowed(&profiles::ProfileStore::capture()))
+                .filter(|s| allowed(s))
                 .filter(|s| filter == 0 || selected.as_deref().is_some_and(|a| a == s.addon))
                 .cloned()
                 .collect();
@@ -3912,94 +3920,14 @@ impl Bridge {
                 .position(|row| !row.is_on_device() && row.choice_id.as_deref() == Some(id))
         });
         let original_language = self.modal_original_language();
-        let stream_rows: Vec<StreamRow> = displayed
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                let details = if matches!(row.source, StreamSource::ExternalUrl(_)) {
-                    text::tr("Open in browser").to_string()
-                } else {
-                    row.download
-                        .as_ref()
-                        .map(DownloadCoordinator::status_text)
-                        .unwrap_or_default()
-                };
-                let lines = Self::estimate_stream_lines(&row.display)
-                    + if details.is_empty() { 0 } else { 1 };
-                let own = matches!(row.source, StreamSource::Local { .. });
-                let facts = if own {
-                    local_streams::row_facts(&row.card)
-                } else {
-                    super::streams::stream_row_facts(&row.card)
-                };
-                let (audio, audio_dub, subs) = if own {
-                    // Its facts line already names the subtitle files.
-                    let card = local_streams::name_only(&row.card);
-                    stream_audio::row_chips(&stream_audio::row_audio(
-                        &card,
-                        original_language.as_deref(),
-                    ))
-                } else {
-                    stream_audio::row_chips(&stream_audio::row_audio(
-                        &row.card,
-                        original_language.as_deref(),
-                    ))
-                };
-                let last_used = last_used_index == Some(index);
-                let party_recommended = party_index == Some(index);
-                // One badge per row, most specific first: a party pick or the
-                // exact last-used row is not also labelled Recommended.
-                let recommended =
-                    recommended_index == Some(index) && !party_recommended && !last_used;
-                // The same facts that set the row's badge, most specific first.
-                let reason = if party_recommended {
-                    text::tr("Your watch party picked this source")
-                } else if last_used {
-                    text::tr("You played this last time")
-                } else if let Some(preference) = preference.as_ref().filter(|_| recommended) {
-                    text::tr(preference.recommendation_reason(row))
-                } else {
-                    ""
-                };
-                StreamRow {
-                    id: SharedString::from(&row.id),
-                    reveal_new: false,
-                    text: SharedString::from(&row.display),
-                    title: super::streams::breakable_release_title(&row.card.title).into(),
-                    metadata: SharedString::from(&row.card.metadata),
-                    description: SharedString::from(&row.card.description),
-                    size: SharedString::from(&row.card.size),
-                    details: SharedString::from(details),
-                    lines,
-                    is_download: row.download.is_some(),
-                    external_link: matches!(row.source, StreamSource::ExternalUrl(_)),
-                    last_used,
-                    party_recommended,
-                    recommended,
-                    reason: reason.into(),
-                    download_progress: row
-                        .download
-                        .as_ref()
-                        .map(DownloadCoordinator::progress_fraction)
-                        .unwrap_or(0.0),
-                    download_action: row
-                        .download
-                        .as_ref()
-                        .map(DownloadCoordinator::action_kind)
-                        .unwrap_or(0),
-                    quality: facts.quality.into(),
-                    addon: facts.addon.into(),
-                    meta: facts.meta.into(),
-                    extra: facts.extra.into(),
-                    downloadable: !row.is_on_device()
-                        && super::downloads::stream_source_downloadable(&row.source),
-                    audio: audio.into(),
-                    audio_dub,
-                    subs: subs.into(),
-                }
-            })
-            .collect();
-        (displayed, stream_rows, hint)
+        let marks = StreamMarks {
+            last_used_index,
+            party_index,
+            recommended_index,
+            preference,
+            original_language,
+        };
+        (displayed, marks, hint)
     }
 
     /// Push the stream rows to the UI (rows + hint).
@@ -4039,7 +3967,7 @@ impl Bridge {
         } else {
             None
         };
-        let (displayed, stream_rows, hint) = self.compute_stream_view();
+        let (displayed, marks, hint) = self.compute_stream_view();
         // Reorder pills alongside All's rows, preserving the selected addon
         // by identity. Avoid rebuilding unchanged models on progress ticks.
         let (addons, loading, counts, filter) = {
@@ -4108,25 +4036,27 @@ impl Bridge {
         }
         let (page, page_count, page_start, total, page_rows) = {
             let mut state = self.shared.lock().unwrap();
-            let page_count = stream_rows.len().div_ceil(STREAM_PAGE_SIZE).max(1);
+            let page_count = displayed.len().div_ceil(STREAM_PAGE_SIZE).max(1);
             if let Some(index) = focused_index {
                 state.stream_page = index / STREAM_PAGE_SIZE;
             }
             state.stream_page = state.stream_page.min(page_count - 1);
             let page = state.stream_page;
             let start = page * STREAM_PAGE_SIZE;
-            let end = (start + STREAM_PAGE_SIZE).min(stream_rows.len());
-            state.streams = displayed;
-            state.stream_hint = None;
-            let page_rows = stream_rows[start..end]
+            let end = (start + STREAM_PAGE_SIZE).min(displayed.len());
+            let page_rows = displayed[start..end]
                 .iter()
-                .cloned()
-                .map(|mut row| {
+                .enumerate()
+                .map(|(at, row)| {
+                    let mut row = marks.row(start + at, row);
                     row.reveal_new = state.stream_revealed_ids.insert(row.id.to_string());
                     row
                 })
                 .collect::<Vec<_>>();
-            (page, page_count, start, stream_rows.len(), page_rows)
+            let total = displayed.len();
+            state.streams = displayed;
+            state.stream_hint = None;
+            (page, page_count, start, total, page_rows)
         };
         app.set_stream_page(page as i32);
         app.set_stream_page_count(page_count as i32);
@@ -4138,7 +4068,7 @@ impl Bridge {
         let model = app.get_streams();
         let existing = model.as_any().downcast_ref::<VecModel<StreamRow>>();
         if let Some(model) = existing {
-            update_stream_rows(model, &page_rows);
+            update_stream_rows(model, &page_rows, app.get_stream_selector_open());
         } else {
             app.set_streams(Rc::new(VecModel::from(page_rows)).into());
         }
@@ -5875,7 +5805,9 @@ pub(crate) fn stream_rows_same_shape<M: Model<Data = StreamRow>>(
 /// Reconcile the bounded, 25-row page without resetting retained delegates.
 /// Addon responses preserve existing relative order; inserting their new rows
 /// must not restart earlier rows' entrance fades or Android hold timers.
-pub(crate) fn update_stream_rows(model: &VecModel<StreamRow>, rows: &[StreamRow]) {
+/// `visible` rows that differ only in `reveal_new` stay as they are: a set row
+/// is laid out again, and its delegate has already read that field.
+pub(crate) fn update_stream_rows(model: &VecModel<StreamRow>, rows: &[StreamRow], visible: bool) {
     let same_shape = stream_rows_same_shape(model, rows);
     for (index, row) in rows.iter().enumerate() {
         if !same_shape {
@@ -5899,12 +5831,113 @@ pub(crate) fn update_stream_rows(model: &VecModel<StreamRow>, rows: &[StreamRow]
                 continue;
             }
         }
-        if model.row_data(index).as_ref() != Some(row) {
+        let unchanged = model.row_data(index).is_some_and(|mut current| {
+            if visible {
+                current.reveal_new = row.reveal_new;
+            }
+            &current == row
+        });
+        if !unchanged {
             model.set_row_data(index, row.clone());
         }
     }
     while model.row_count() > rows.len() {
         model.remove(rows.len());
+    }
+}
+
+/// What one stream list says about its rows. Only the rows of the shown page
+/// are made for the screen (`row`); a list can have hundreds.
+struct StreamMarks {
+    last_used_index: Option<usize>,
+    party_index: Option<usize>,
+    recommended_index: Option<usize>,
+    preference: Option<streams::StreamPreference>,
+    original_language: Option<String>,
+}
+
+impl StreamMarks {
+    fn row(&self, index: usize, row: &StreamUi) -> StreamRow {
+        let details = if matches!(row.source, StreamSource::ExternalUrl(_)) {
+            text::tr("Open in browser").to_string()
+        } else {
+            row.download
+                .as_ref()
+                .map(DownloadCoordinator::status_text)
+                .unwrap_or_default()
+        };
+        let lines =
+            Bridge::estimate_stream_lines(&row.display) + if details.is_empty() { 0 } else { 1 };
+        let own = matches!(row.source, StreamSource::Local { .. });
+        let facts = if own {
+            local_streams::row_facts(&row.card)
+        } else {
+            super::streams::stream_row_facts(&row.card)
+        };
+        let (audio, audio_dub, subs) = if own {
+            // Its facts line already names the subtitle files.
+            let card = local_streams::name_only(&row.card);
+            stream_audio::row_chips(&stream_audio::row_audio(
+                &card,
+                self.original_language.as_deref(),
+            ))
+        } else {
+            stream_audio::row_chips(&stream_audio::row_audio(
+                &row.card,
+                self.original_language.as_deref(),
+            ))
+        };
+        let last_used = self.last_used_index == Some(index);
+        let party_recommended = self.party_index == Some(index);
+        // One badge per row, most specific first: a party pick or the
+        // exact last-used row is not also labelled Recommended.
+        let recommended = self.recommended_index == Some(index) && !party_recommended && !last_used;
+        // The same facts that set the row's badge, most specific first.
+        let reason = if party_recommended {
+            text::tr("Your watch party picked this source")
+        } else if last_used {
+            text::tr("You played this last time")
+        } else if let Some(preference) = self.preference.as_ref().filter(|_| recommended) {
+            text::tr(preference.recommendation_reason(row))
+        } else {
+            ""
+        };
+        StreamRow {
+            id: SharedString::from(&row.id),
+            reveal_new: false,
+            text: SharedString::from(&row.display),
+            title: super::streams::breakable_release_title(&row.card.title).into(),
+            metadata: SharedString::from(&row.card.metadata),
+            description: SharedString::from(&row.card.description),
+            size: SharedString::from(&row.card.size),
+            details: SharedString::from(details),
+            lines,
+            is_download: row.download.is_some(),
+            external_link: matches!(row.source, StreamSource::ExternalUrl(_)),
+            last_used,
+            party_recommended,
+            recommended,
+            reason: reason.into(),
+            download_progress: row
+                .download
+                .as_ref()
+                .map(DownloadCoordinator::progress_fraction)
+                .unwrap_or(0.0),
+            download_action: row
+                .download
+                .as_ref()
+                .map(DownloadCoordinator::action_kind)
+                .unwrap_or(0),
+            quality: facts.quality.into(),
+            addon: facts.addon.into(),
+            meta: facts.meta.into(),
+            extra: facts.extra.into(),
+            downloadable: !row.is_on_device()
+                && super::downloads::stream_source_downloadable(&row.source),
+            audio: audio.into(),
+            audio_dub,
+            subs: subs.into(),
+        }
     }
 }
 
@@ -7407,18 +7440,18 @@ mod tests {
             batch("fast", "Fast addon", 5),
             true,
         );
-        let (displayed, rows, _) = bridge.compute_stream_view();
+        let (displayed, marks, _) = bridge.compute_stream_view();
         assert_eq!(
             displayed[0].id, "fast-4",
             "later batches promote the returning choice"
         );
-        assert!(rows[0].last_used);
+        assert!(marks.row(0, &displayed[0]).last_used);
         bridge
             .last_stream
             .remember(choice, nova_config::now_secs() - 7 * 24 * 60 * 60);
-        let (displayed, rows, _) = bridge.compute_stream_view();
+        let (displayed, marks, _) = bridge.compute_stream_view();
         assert_eq!(displayed[0].id, "supernova-0");
-        assert!(rows.iter().all(|row| !row.last_used));
+        assert_eq!(marks.last_used_index, None);
         bridge.clear_streams();
         bridge.refresh_watch_action();
         assert_eq!(app.get_detail_watch_label(), text::tr("Start"));

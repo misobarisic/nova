@@ -259,6 +259,23 @@ impl StreamUi {
             None => profile_policy::allows_addon(owner, &self.owner_url),
         }
     }
+
+    /// `source_allowed` for a whole list. Each answer reads the profile's
+    /// policy from storage, so an addon's rows share one.
+    fn allowed_sources(owner: profiles::ProfileStore) -> impl FnMut(&StreamUi) -> bool {
+        let mut addons = HashMap::<String, bool>::new();
+        move |row| {
+            if row.is_on_device() {
+                return row.source_allowed(&owner);
+            }
+            if let Some(allowed) = addons.get(&row.owner_url) {
+                return *allowed;
+            }
+            let allowed = row.source_allowed(&owner);
+            addons.insert(row.owner_url.clone(), allowed);
+            allowed
+        }
+    }
 }
 
 /// Request state for an item in Home's featured carousel. Decoded pixels live

@@ -147,11 +147,12 @@ pub(super) fn automatic_choice_with_rules(
     {
         return Some(own.clone());
     }
+    let mut allowed = StreamUi::allowed_sources(profiles::ProfileStore::capture());
     let mut rows: Vec<_> = rows
         .iter()
         .filter(|row| {
             stream_recommendation_usable(row)
-                && row.source_allowed(&profiles::ProfileStore::capture())
+                && allowed(row)
                 && (torrents || !matches!(row.source, StreamSource::Torrent { .. }))
         })
         .cloned()

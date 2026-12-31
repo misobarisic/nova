@@ -80,6 +80,8 @@ impl ProfilePolicy {
 }
 
 pub(super) fn load(owner: &profiles::ProfileStore) -> Result<ProfilePolicy, String> {
+    #[cfg(test)]
+    LOADS.with(|count| count.set(count.get() + 1));
     if owner.retired().map_err(|e| e.to_string())? {
         return Err("This profile is unavailable.".into());
     }
@@ -101,6 +103,7 @@ pub(super) struct TitlePolicySnapshot {
 
 #[cfg(test)]
 thread_local! {
+    static LOADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static SNAPSHOT_CAPTURES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
@@ -537,6 +540,24 @@ mod tests {
 
         assert!(allows_addon(&owner, "https://source/exact?config=1"));
         assert!(!allows_addon(&owner, "https://source/exact?config=2"));
+        // The stream page checks hundreds of rows on the UI thread: one policy
+        // read per addon, not per row.
+        let rows: Vec<StreamUi> = (0..200)
+            .map(|i| StreamUi {
+                id: i.to_string(),
+                choice_id: None,
+                owner_url: format!("https://source/exact?config={}", 1 + i % 2),
+                display: String::new(),
+                card: Default::default(),
+                source: StreamSource::Url(format!("https://example.invalid/{i}")),
+                addon: String::new(),
+                download: None,
+            })
+            .collect();
+        let before = LOADS.with(std::cell::Cell::get);
+        let mut allowed = StreamUi::allowed_sources(owner.clone());
+        assert_eq!(rows.iter().filter(|row| allowed(row)).count(), 100);
+        assert_eq!(LOADS.with(std::cell::Cell::get) - before, 2);
         set_entry_blocked(true);
         assert!(
             !TitlePolicySnapshot::capture_browse(&owner)

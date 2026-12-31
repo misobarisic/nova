@@ -2037,9 +2037,10 @@ impl Bridge {
         // Offers belong to this receiver profile. Controller-side caps never
         // remove sources that the target device can use.
         let rules = self.effective_stream_filter_rules();
+        let mut allowed = StreamUi::allowed_sources(policy_owner.clone());
         let mut rows = rows
             .into_iter()
-            .filter(|(row, _)| row.source_allowed(&policy_owner))
+            .filter(|(row, _)| allowed(row))
             .filter(|(row, _)| row.source.is_on_device() || rules.accepts(&row.card.filter_facts))
             .collect::<Vec<_>>();
         // The same last-used/recommendation policy as this device's own stream

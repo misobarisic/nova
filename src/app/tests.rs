@@ -1927,7 +1927,7 @@ mod stream_row_shape_tests {
             row("addon-b"),
             row("addon-c"),
         ];
-        update_stream_rows(&model, &rows);
+        update_stream_rows(&model, &rows, true);
         assert_eq!(model.iter().collect::<Vec<_>>(), rows);
         assert_eq!(
             &*changes.0.borrow(),
@@ -1936,7 +1936,7 @@ mod stream_row_shape_tests {
 
         changes.0.borrow_mut().clear();
         let rows = vec![download, row("addon-b")];
-        update_stream_rows(&model, &rows);
+        update_stream_rows(&model, &rows, true);
         assert_eq!(model.iter().collect::<Vec<_>>(), rows);
         assert_eq!(
             &*changes.0.borrow(),
@@ -1944,15 +1944,25 @@ mod stream_row_shape_tests {
         );
 
         changes.0.borrow_mut().clear();
-        update_stream_rows(&model, &rows);
+        update_stream_rows(&model, &rows, true);
         assert!(
             changes.0.borrow().is_empty(),
             "unchanged ticks emit no notifications"
         );
+        // Another addon's answer: rows already on screen are only no longer
+        // new. Setting them would lay out the whole page again.
+        let mut fresh = rows.clone();
+        fresh[1].reveal_new = true;
+        update_stream_rows(&model, &fresh, false);
+        changes.0.borrow_mut().clear();
+        update_stream_rows(&model, &rows, true);
+        assert!(changes.0.borrow().is_empty(), "a shown row is left alone");
+        update_stream_rows(&model, &rows, false);
+        assert_eq!(&*changes.0.borrow(), &[("changed", 1, 1)]);
         let rows = vec![row("addon-b"), row("download:1")];
-        update_stream_rows(&model, &rows);
+        update_stream_rows(&model, &rows, true);
         assert_eq!(model.iter().collect::<Vec<_>>(), rows);
-        update_stream_rows(&model, &[]);
+        update_stream_rows(&model, &[], true);
         assert_eq!(model.row_count(), 0);
     }
 }
