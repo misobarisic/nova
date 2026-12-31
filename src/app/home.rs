@@ -5666,7 +5666,18 @@ mod tests {
             cached.previews(std::slice::from_ref(&source))[0].background,
             detail.preview.background
         );
-        let header = read_meta_header_for("series", &native.id).unwrap();
+        // The shared header is saved on a worker.
+        let started = std::time::Instant::now();
+        let header = loop {
+            if let Some(header) = read_meta_header_for("series", &native.id) {
+                break header;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the featured header was not saved"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        };
         assert_eq!(
             header.background_url,
             detail.preview.background.clone().unwrap()

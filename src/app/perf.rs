@@ -200,7 +200,9 @@ mod tests {
         assert!(timer.start.is_none());
         assert!(timer.elapsed_us().is_none());
         tracing::subscriber::with_default(tracing::subscriber::NoSubscriber::default(), || {
-            assert!(Timer::new("test.disabled_subscriber").start.is_none());
+            // Slow steps reach the app log without tracing, so timers still
+            // run; only the startup markers are for tracing alone.
+            assert!(Timer::new("test.disabled_subscriber").start.is_some());
             assert!(WindowStartup::app_entry().entry.is_none());
         });
         let mut startup = WindowStartup::default();

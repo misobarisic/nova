@@ -2102,8 +2102,9 @@ mod tests {
                 assert!(app.get_show_home(), "direct {label} Back returns Home");
                 assert!(!app.get_more_open());
 
-                // Calendar/Downloads are More links only on narrow layouts;
-                // the wide shortcut above deliberately has a direct origin.
+                // Calendar is a More link only on narrow layouts, where
+                // Downloads has its own tab; the wide shortcut above
+                // deliberately has a direct origin.
                 app.window().set_size(slint::PhysicalSize::new(699, 800));
                 app.invoke_navigate_section(3);
                 i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
@@ -2111,12 +2112,32 @@ mod tests {
                     .next()
                     .unwrap()
                     .absolute_position();
-                tap(&app, more_link(&app, label));
+                let from_more = component == "CalendarPage";
+                if from_more {
+                    tap(&app, more_link(&app, label));
+                } else {
+                    let tab = ElementHandle::find_by_element_id(&app, "BottomNav::tab_downloads")
+                        .next()
+                        .unwrap();
+                    tap(&app, tab);
+                }
                 assert_eq!(current_nav(&app), index);
                 assert_eq!(
                     ElementHandle::find_by_element_type_name(&app, "SideNav").count(),
                     0
                 );
+                if !from_more {
+                    assert!(!app.get_more_open(), "{label} tab must close More");
+                    assert_eq!(
+                        ElementHandle::find_by_element_type_name(&app, component).count(),
+                        1
+                    );
+                    app.set_system_back_request(app.get_system_back_request() + 1);
+                    i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+                    assert!(app.get_show_home(), "{label} tab Back returns Home");
+                    assert!(!app.get_more_open());
+                    continue;
+                }
                 app.set_system_back_request(app.get_system_back_request() + 1);
                 i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
                 assert!(app.get_more_open(), "More-link {label} Back returns More");

@@ -1173,11 +1173,11 @@ fn chosen_source_report_survives_discarded_results_and_retires_on_generation_and
 }
 
 #[test]
-fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_changes() {
+fn participant_updates_lead_with_the_party_pick_in_place_and_keep_the_focused_source() {
     isolated(
         concat!(
             module_path!(),
-            "::participant_updates_repaint_only_existing_own_results_without_order_or_focus_changes"
+            "::participant_updates_lead_with_the_party_pick_in_place_and_keep_the_focused_source"
         ),
         |Fixture { app, bridge }| {
             let _service = install_room(&bridge, &app, PartyRole::Guest);
@@ -1198,11 +1198,14 @@ fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_
                 row("second", "https://media.example/two"),
             ];
             let fingerprint = party_source::fingerprint(&own[1].source).unwrap();
-            bridge.shared.lock().unwrap().streams = own;
+            {
+                let mut state = bridge.shared.lock().unwrap();
+                state.stream_all = own.clone();
+                state.streams = own;
+            }
             let rows: slint::ModelRc<StreamRow> = Rc::new(VecModel::from(vec![
                 StreamRow {
                     id: "first".into(),
-                    recommended: true,
                     ..Default::default()
                 },
                 StreamRow {
@@ -1212,6 +1215,7 @@ fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_
             ]))
             .into();
             app.set_streams(rows.clone());
+            app.set_kb_active(true);
             app.set_detail_kb_s(1);
             bridge
                 .shared
@@ -1235,10 +1239,11 @@ fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_
             }];
             bridge.party_publish();
             assert_eq!(app.get_streams().row_count(), 2);
-            assert!(!app.get_streams().row_data(0).unwrap().party_recommended);
-            assert!(app.get_streams().row_data(0).unwrap().recommended);
-            assert!(app.get_streams().row_data(1).unwrap().party_recommended);
-            assert_eq!(app.get_detail_kb_s(), 1);
+            let row = |index| app.get_streams().row_data(index).unwrap();
+            assert_eq!([row(0).id, row(1).id], ["second", "first"]);
+            assert!(row(0).party_recommended);
+            assert!(!row(1).party_recommended);
+            assert_eq!(app.get_detail_kb_s(), 0, "focus follows its source");
             assert!(std::ptr::eq(rows.as_any(), app.get_streams().as_any()));
             bridge
                 .shared
@@ -1251,9 +1256,10 @@ fn participant_updates_repaint_only_existing_own_results_without_order_or_focus_
                 .participants[0]
                 .connected = false;
             bridge.party_publish();
-            assert!(!app.get_streams().row_data(1).unwrap().party_recommended);
-            assert_eq!(app.get_streams().row_data(1).unwrap().id, "second");
+            assert_eq!([row(0).id, row(1).id], ["first", "second"]);
+            assert!(!row(0).party_recommended && !row(1).party_recommended);
             assert_eq!(app.get_detail_kb_s(), 1);
+            assert!(std::ptr::eq(rows.as_any(), app.get_streams().as_any()));
             assert_eq!(bridge.shared.lock().unwrap().streams.len(), 2);
             bridge.party_leave();
         },

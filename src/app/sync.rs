@@ -4011,6 +4011,9 @@ pub(super) struct ProjectionCoordinator {
     error: Option<String>,
     #[cfg(test)]
     waiting: bool,
+    /// Batches prepared again because something else was saving meanwhile.
+    #[cfg(test)]
+    retried: u64,
     #[cfg(test)]
     last_work: Option<std::sync::Weak<ProjectionWork>>,
 }
@@ -5543,6 +5546,10 @@ impl Bridge {
             }
             state.current = None;
             state.error = error.clone();
+            #[cfg(test)]
+            if !retry.is_empty() {
+                state.retried += 1;
+            }
             if !state.closed {
                 for domain in retry {
                     if state.latest.len() < 64 {
@@ -5757,14 +5764,65 @@ mod tests {
                     let bridge = bridge.clone();
                     let observed = observed.clone();
                     move || {
-                        entered.recv_timeout(Duration::from_secs(10)).unwrap();
-                        profiles::invoke_account(move || {
-                    assert!(!bridge.app().unwrap().get_player_open(),"forbidden native content must be stopped before its checkpoint can commit");
-                    assert_eq!(bridge.shared.lock().unwrap().playback.as_ref().unwrap().session,99,"runtime finalization waits for the durable receipt");
-                    // A later permitted source has its own playback identity.
-                    bridge.shared.lock().unwrap().playback=Some(PlaybackTarget {series_id:"allowed".into(),episode_id:"allowed".into(),session:100,last_pos:5.0,last_dur:100.0,history:Some(PlaybackHistory {type_:"movie".into(),title:"Allowed".into(),..Default::default()}),..Default::default()});
-                    bridge.app().unwrap().set_player_open(true);observed.store(true,Ordering::Release);gate.release();
-                }).unwrap();
+                        let mut held = (gate, entered);
+                        loop {
+                            let (gate, entered) = held;
+                            entered.recv_timeout(Duration::from_secs(10)).unwrap();
+                            let (next, next_hold) = std::sync::mpsc::channel();
+                            let bridge = bridge.clone();
+                            let observed = observed.clone();
+                            profiles::invoke_account(move || {
+                                let restricted = profiles::active_context()
+                                    .session
+                                    .as_ref()
+                                    .unwrap()
+                                    .applied_policy
+                                    .lock()
+                                    .unwrap()
+                                    .restricted;
+                                if !restricted {
+                                    // Publication found something else saving and
+                                    // queued itself again: not the checkpoint yet.
+                                    next.send(Some(persistence::hold_next_save())).unwrap();
+                                    gate.release();
+                                    return;
+                                }
+                                assert!(
+                                    !bridge.app().unwrap().get_player_open(),
+                                    "forbidden native content must be stopped before its checkpoint can commit"
+                                );
+                                let mut state = bridge.shared.lock().unwrap();
+                                assert_eq!(
+                                    state.playback.as_ref().unwrap().session,
+                                    99,
+                                    "runtime finalization waits for the durable receipt"
+                                );
+                                // A later permitted source has its own playback identity.
+                                state.playback = Some(PlaybackTarget {
+                                    series_id: "allowed".into(),
+                                    episode_id: "allowed".into(),
+                                    session: 100,
+                                    last_pos: 5.0,
+                                    last_dur: 100.0,
+                                    history: Some(PlaybackHistory {
+                                        type_: "movie".into(),
+                                        title: "Allowed".into(),
+                                        ..Default::default()
+                                    }),
+                                    ..Default::default()
+                                });
+                                drop(state);
+                                bridge.app().unwrap().set_player_open(true);
+                                observed.store(true, Ordering::Release);
+                                next.send(None).unwrap();
+                                gate.release();
+                            })
+                            .unwrap();
+                            match next_hold.recv_timeout(Duration::from_secs(10)).unwrap() {
+                                Some(next) => held = next,
+                                None => break,
+                            }
+                        }
                     }
                 });
                 profiles::invoke_account(held.lock().unwrap().take().unwrap()).unwrap();
@@ -6169,7 +6227,10 @@ mod tests {
                             .unwrap();
                         }
                     });
-                    let generation = bridge.sync_projection.lock().unwrap().next;
+                    let (generation, retried) = {
+                        let state = bridge.sync_projection.lock().unwrap();
+                        (state.next, state.retried)
+                    };
                     let started = std::time::Instant::now();
                     bridge.sync_apply(vec![domain.clone()]);
                     for _ in 0..32 {
@@ -6200,10 +6261,13 @@ mod tests {
                     bridge.wait_sync_projection();
                     watchdog.join().unwrap();
                     assert!(!blocked.load(Ordering::Acquire));
-                    assert!(
-                        bridge.sync_projection.lock().unwrap().next <= generation + 2,
-                        "repeated requests retain at most one latest batch"
-                    );
+                    {
+                        let state = bridge.sync_projection.lock().unwrap();
+                        assert!(
+                            state.next <= generation + 2 + (state.retried - retried),
+                            "repeated requests retain at most one latest batch"
+                        );
+                    }
                     assert!(
                         !nova_sync::local_store()
                             .unwrap()

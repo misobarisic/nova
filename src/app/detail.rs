@@ -5098,13 +5098,6 @@ mod source_lookup_tests {
         assert!(app.get_season_cards() == season_model);
         assert!(episode_model.iter().all(|row| row.watched && row.has_thumb));
         assert_eq!(episode_model.row_data(0).unwrap().thumb, first_image);
-        assert!(
-            !episode_model
-                .row_data(0)
-                .unwrap()
-                .details
-                .contains("Resume")
-        );
         assert_eq!(season_model.row_data(0).unwrap().progress, 1.0);
         assert!(season_model.row_data(0).unwrap().watched);
         nova_media::cache::decoded_cache_clear();
@@ -5141,7 +5134,8 @@ mod source_lookup_tests {
             "uncached newly visible images stay placeholders"
         );
         assert!(!resumed.artwork_identity.is_empty());
-        assert!(resumed.details.contains("Resume"));
+        // The meta line and the rail carry the position, not the synopsis.
+        assert_eq!(resumed.progress, 0.25);
         assert!(app.get_episode_rows() == episode_model);
         assert!(
             EPISODE_QUEUE.lock().unwrap().is_empty(),
@@ -6988,6 +6982,16 @@ mod tests {
         assert_eq!(app.get_selected_genre_list().row_count(), 3);
         assert_eq!(app.get_selected_description(), "Updated full synopsis");
         close();
+        // The header is saved on its own writer.
+        let started = std::time::Instant::now();
+        while read_meta_header_for("series", "entry").is_none_or(|header| header.genres.len() != 3)
+        {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the updated header was not saved"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
         bridge.home_showcase_picked();
         assert_eq!(app.get_selected_genre_list().row_count(), 3);
         assert_eq!(app.get_selected_description(), "Updated full synopsis");
@@ -7641,8 +7645,8 @@ mod tests {
         assert!(!app.get_stream_selector_open());
         assert!(app.get_modal_episodes());
         assert!(app.get_episode_context().is_empty());
-        // A completed episode is the return anchor, even though Continue
-        // would select the next episode. Restore its season and second page.
+        // Playback returns to the episode Continue plays. With none left, the
+        // last completed one is the anchor: its season and second page.
         {
             let mut state = bridge.shared.lock().unwrap();
             let modal = state.modal_item.as_mut().unwrap();
@@ -7677,6 +7681,23 @@ mod tests {
         assert_eq!(app.get_episode_page(), prior_page);
         assert_eq!(app.get_episode_filter(), "Pilot");
         assert_eq!(app.get_detail_episode_reveal_request(), 0);
+        app.set_stream_selector_open(true);
+        app.set_episode_context("Episode 57".into());
+        bridge.restore_detail_after_playback();
+        assert!(!app.get_stream_selector_open());
+        assert_eq!(app.get_season_combo_idx(), 0, "the pilot is up next");
+        assert_eq!(app.get_episode_page(), 0);
+        assert_eq!(app.get_detail_kb_ep(), 0);
+        bridge.shared.lock().unwrap().progress.insert(
+            progress_map_key("series", "series:1:1"),
+            EpisodeProgress {
+                series_id: "series".into(),
+                episode_id: "series:1:1".into(),
+                watched: true,
+                updated_at_secs: 50,
+                ..Default::default()
+            },
+        );
         app.set_stream_selector_open(true);
         app.set_episode_context("Episode 57".into());
         bridge.restore_detail_after_playback();

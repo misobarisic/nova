@@ -3477,10 +3477,20 @@ mod home_return_tests {
         let before = progress_projection::publication_count();
         bridge.note_player_progress_from_ui();
         assert!(bridge.shared.lock().unwrap().playback.is_none());
-        // Closing persists progress immediately; the metadata joins and Home
-        // publication deliberately happen on the coalesced worker. Await its
-        // accepted publication, rather than forcing a synchronous rebuild or
-        // reading the previous Home card before the event loop can deliver it.
+        await_progress_publication(before);
+        assert_eq!(
+            app.get_show_home(),
+            home,
+            "publication cannot navigate away from Home"
+        );
+    }
+
+    /// Progress and status edits persist immediately; the metadata joins and
+    /// the Home/Library publication deliberately happen on the coalesced
+    /// worker. Await its accepted publication, rather than forcing a
+    /// synchronous rebuild or reading the previous cards before the event
+    /// loop can deliver it.
+    fn await_progress_publication(before: u64) {
         let started = std::time::Instant::now();
         let timer = slint::Timer::default();
         timer.start(
@@ -3497,11 +3507,6 @@ mod home_return_tests {
             },
         );
         slint::run_event_loop().unwrap();
-        assert_eq!(
-            app.get_show_home(),
-            home,
-            "publication cannot navigate away from Home"
-        );
     }
 
     #[test]
@@ -3910,13 +3915,17 @@ mod home_return_tests {
         finalize_closed_playback(&bridge);
         assert_eq!(app.get_library().row_data(0).unwrap().activity_action, 3);
         let before = read_progress_map();
+        let published = progress_projection::publication_count();
         bridge.library_status_action(0, 3);
+        await_progress_publication(published);
         assert_eq!(
             app.get_library().row_data(0).unwrap().status,
             "New episodes"
         );
         assert_eq!(app.get_library().row_data(0).unwrap().activity_action, 4);
+        let published = progress_projection::publication_count();
         bridge.library_status_action(0, 4);
+        await_progress_publication(published);
         assert_eq!(app.get_library().row_data(0).unwrap().status, "Watching");
         assert_eq!(
             serde_json::to_value(read_progress_map()).unwrap(),
@@ -3977,7 +3986,9 @@ mod home_return_tests {
         let activity_before_planning = read_viewing_activity();
         let categories_before_planning =
             bridge.shared.lock().unwrap().entries[0].categories.clone();
+        let published = progress_projection::publication_count();
         bridge.library_status_action(0, 5);
+        await_progress_publication(published);
         assert_eq!(
             app.get_library().row_data(0).unwrap().status,
             "Plan to Watch"
@@ -3993,7 +4004,9 @@ mod home_return_tests {
         );
         assert_eq!(read_viewing_activity(), activity_before_planning);
         // The existing automatic action restores normal progress classification.
+        let published = progress_projection::publication_count();
         bridge.library_status_action(0, 0);
+        await_progress_publication(published);
         assert_eq!(app.get_library().row_data(0).unwrap().status, "Watching");
         assert_eq!(app.get_home_continue().row_count(), 1);
         assert_eq!(

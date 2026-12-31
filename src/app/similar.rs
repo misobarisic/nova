@@ -1347,7 +1347,7 @@ mod tests {
             slint::run_event_loop().unwrap();
         };
         wait_cached("Cached tt1");
-        assert_eq!(app.get_detail_tab(), 0);
+        assert_eq!(app.get_detail_tab(), 3, "a series leads with Episodes");
         assert_eq!(
             app.get_selected_details()
                 .related
@@ -1373,7 +1373,7 @@ mod tests {
         );
         bridge.detail_extra_picked(2, &serde_json::to_string(&("series", "tt1")).unwrap());
         wait_cached("Cached tt2");
-        assert_eq!(app.get_detail_tab(), 0);
+        assert_eq!(app.get_detail_tab(), 3);
         assert_eq!(
             app.get_selected_details()
                 .related
@@ -1381,7 +1381,7 @@ mod tests {
                 .unwrap()
                 .title,
             "Cached tt2",
-            "forcing Overview after an Episodes snapshot also loads recommendations"
+            "a similar title loads its own recommendations"
         );
         assert!(bridge.related_detail_back());
         assert_eq!(

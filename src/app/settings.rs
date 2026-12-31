@@ -2442,23 +2442,26 @@ mod tests {
         app.set_accent_color(0);
         bridge.settings_to_ui();
         assert_eq!(app.get_accent_color(), 1);
-        app.set_card_corner_radius(0.0);
-        app.invoke_settings_edited("card_corner_radius".into());
-        app.set_button_corner_radius(24.0);
-        app.invoke_settings_edited("button_corner_radius".into());
+        app.set_card_style_index(2);
+        app.invoke_settings_edited("card_style".into());
+        app.set_button_style_index(1);
+        app.invoke_settings_edited("button_style".into());
         app.set_transparent_navbar(true);
         app.invoke_settings_edited("transparent_navbar".into());
-        app.set_card_spacing(32.0);
-        app.invoke_settings_edited("card_spacing".into());
+        app.set_compact_cards(true);
+        app.invoke_settings_edited("compact_cards".into());
         bridge.persist_settings();
-        assert_eq!(read_settings().card_corner_radius, 0);
-        assert_eq!(read_settings().button_corner_radius, 24);
-        assert_eq!(read_settings().card_spacing, 32);
+        assert_eq!(read_settings().card_style(), nova_config::CardStyle::Square);
+        assert_eq!(
+            read_settings().button_style(),
+            nova_config::ButtonStyle::Rounded
+        );
+        assert!(read_settings().compact_cards);
         assert!(read_settings().transparent_navbar);
         for (field, value) in [
-            ("card_corner_radius", "0"),
-            ("button_corner_radius", "24"),
-            ("card_spacing", "32"),
+            ("card_style", "\"square\""),
+            ("button_style", "\"rounded\""),
+            ("compact_cards", "true"),
             ("transparent_navbar", "true"),
         ] {
             assert_eq!(
@@ -2473,22 +2476,25 @@ mod tests {
                 "card geometry is a synced theme preference"
             );
         }
+        app.set_card_style_index(0);
+        app.set_button_style_index(0);
+        app.set_compact_cards(false);
         app.set_card_corner_radius(24.0);
         app.set_button_corner_radius(0.0);
         app.set_card_spacing(0.0);
         app.set_transparent_navbar(false);
         bridge.settings_to_ui();
+        assert_eq!(app.get_card_style_index(), 2);
+        assert_eq!(app.get_button_style_index(), 1);
+        assert!(app.get_compact_cards());
         assert_eq!(app.get_card_corner_radius(), 0.0);
-        assert_eq!(app.get_button_corner_radius(), 24.0);
-        assert_eq!(app.get_card_spacing(), 32.0);
+        assert_eq!(app.get_button_corner_radius(), 8.0);
+        assert_eq!(app.get_card_spacing(), 4.0);
         assert!(app.get_transparent_navbar());
         assert!(app.global::<crate::Theme>().get_transparent_navbar());
         assert_eq!(app.global::<crate::Theme>().get_card_corner_radius(), 0.0);
-        assert_eq!(
-            app.global::<crate::Theme>().get_button_corner_radius(),
-            24.0
-        );
-        assert_eq!(app.global::<crate::Theme>().get_card_spacing(), 32.0);
+        assert_eq!(app.global::<crate::Theme>().get_button_corner_radius(), 8.0);
+        assert_eq!(app.global::<crate::Theme>().get_card_spacing(), 4.0);
         // A local override leaves the shared record and its clock unchanged,
         // including when another member of the coupled cache group is edited.
         app.set_cache_quality(80.0);

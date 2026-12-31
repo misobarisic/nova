@@ -39,41 +39,39 @@ fn select(bridge: &Bridge, id: &str) {
     bridge.apply_season_cards();
 }
 
-fn settled(before: u64) {
+/// Runs the event loop until `done`. The timer can ask it to stop twice, and
+/// the spare request would end the next wait at once, so `done` is what counts.
+fn run_until(done: impl Fn() -> bool + 'static) {
     let started = std::time::Instant::now();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        Duration::from_millis(3),
-        move || {
-            assert!(
-                started.elapsed() < Duration::from_secs(20),
-                "local identity projection timed out"
-            );
-            if progress_projection::publication_count() > before {
-                slint::quit_event_loop().unwrap();
-            }
-        },
-    );
-    slint::run_event_loop().unwrap();
+    let done = std::rc::Rc::new(done);
+    while !done() {
+        let done = done.clone();
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(3),
+            move || {
+                assert!(
+                    started.elapsed() < Duration::from_secs(20),
+                    "local identity projection timed out"
+                );
+                if done() {
+                    slint::quit_event_loop().unwrap();
+                }
+            },
+        );
+        slint::run_event_loop().unwrap();
+    }
+}
+
+fn settled(before: u64) {
+    run_until(move || progress_projection::publication_count() > before);
     persistence::flush().unwrap();
 }
 
 fn settled_library_view(app: &AppWindow) {
-    let started = std::time::Instant::now();
     let weak = app.as_weak();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        Duration::from_millis(3),
-        move || {
-            assert!(started.elapsed() < Duration::from_secs(20));
-            if !weak.upgrade().unwrap().get_library_view_loading() {
-                slint::quit_event_loop().unwrap();
-            }
-        },
-    );
-    slint::run_event_loop().unwrap();
+    run_until(move || !weak.upgrade().unwrap().get_library_view_loading());
 }
 
 #[test]
