@@ -2140,6 +2140,9 @@ impl Bridge {
         }
         self.flush_playback_preferences(true);
         self.save_file_position(false);
+        if barrier {
+            background_json::flush();
+        }
         let outgoing = self.shared.lock().unwrap().playback.clone();
         if let Some(target) = outgoing.filter(|_| stopped) {
             self.list_services_playback(&target, target.last_pos, target.last_dur, false, true);

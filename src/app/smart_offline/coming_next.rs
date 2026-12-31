@@ -626,7 +626,9 @@ impl Bridge {
                 loaded |= display_pixels(&url, POSTER).is_some();
             }
             if loaded {
-                let _ = profiles::invoke_from_event_loop(move || bridge.refresh_smart_offline());
+                let _ = profiles::invoke_from_event_loop(move || {
+                    bridge.refresh_smart_offline_if_shown()
+                });
             }
         });
     }

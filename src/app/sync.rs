@@ -2675,7 +2675,7 @@ impl Bridge {
                         }
                         smart_offline::trigger();
                         if publish_models {
-                            self.refresh_smart_offline();
+                            self.refresh_smart_offline_if_shown();
                         }
                     }
                     release_reminders::DOMAIN => {
@@ -5607,7 +5607,7 @@ impl Bridge {
                 nova_tracking::TRACKING_COMPLETION_DOMAIN => self.tracking_completion_sync_apply(),
                 smart_offline::DOMAIN => {
                     smart_offline::trigger();
-                    self.refresh_smart_offline();
+                    self.refresh_smart_offline_if_shown();
                 }
                 last_stream::FAMILY_DOMAIN => self.last_stream.invalidate_owner(input.owner.id()),
                 DOMAIN_LAST_STREAM

@@ -120,7 +120,7 @@ fn pick_video() -> Result<Option<(OwnFile, Print)>, &'static str> {
 use own_files::pick_video;
 
 fn positions() -> Positions {
-    read_json(POSITIONS_KEY).unwrap_or_default()
+    background_json::read(POSITIONS_KEY).unwrap_or_default()
 }
 
 impl Bridge {
@@ -430,7 +430,8 @@ impl Bridge {
             // Watched to the end, or back at the start: begin again next time.
             positions.remove(&playing.print);
         }
-        write_json(POSITIONS_KEY, &positions);
+        // This runs every 30 s while the video plays.
+        background_json::write(POSITIONS_KEY, &positions);
     }
 }
 

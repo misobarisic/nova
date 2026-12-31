@@ -28,6 +28,8 @@ static REFRESH_DEFERRED: AtomicBool = AtomicBool::new(false);
 // Bumped when the rules' on/keep summary changes, so the Downloads page
 // re-projects its "Auto · keep next N" pills.
 static RULES_REVISION: AtomicU64 = AtomicU64::new(0);
+/// The profile whose rows the page's models hold.
+static ROWS_OWNER: Mutex<String> = Mutex::new(String::new());
 static RULES_SUMMARY: Mutex<Vec<(String, bool, i32)>> = Mutex::new(Vec::new());
 
 pub(super) fn rules_revision() -> u64 {
@@ -1109,19 +1111,29 @@ impl Bridge {
                 tracing::warn!(%error,"offline reconciliation deferred");
             }
             coming_next::read_plans(&owner);
-            let _ = profiles::invoke_account(move || b.refresh_smart_offline_after_reconcile());
+            let _ = profiles::invoke_account(move || b.refresh_smart_offline_if_shown());
         });
     }
     /// Every progress save marks Smart Offline dirty, so this follows each 30 s
     /// save during playback. Its rows (storage reads, a file check per
     /// download, every model replaced) took about 130 ms of the thread that
     /// draws the video, for Settings and Detail rows nobody can see under it.
-    fn refresh_smart_offline_after_reconcile(&self) {
+    ///
+    /// The rows show only on Downloads, which refreshes them when it comes on
+    /// screen; anywhere else only Detail's Auto-download chip can change.
+    pub(super) fn refresh_smart_offline_if_shown(&self) {
         if self.pages_held() {
             REFRESH_DEFERRED.store(true, Ordering::Relaxed);
             return;
         }
-        self.refresh_smart_offline();
+        let shown = self.app().is_some_and(|app| app.get_show_downloads());
+        // Never keep another profile's rows around for the next visit.
+        let current = *ROWS_OWNER.lock().unwrap() == profiles::current_id();
+        if shown || !current {
+            self.refresh_smart_offline();
+        } else {
+            self.refresh_smart_offline_detail();
+        }
     }
 
     /// Run the refresh playback held back, once the video pauses or closes.
@@ -1131,7 +1143,7 @@ impl Bridge {
             && !self.pages_held()
             && REFRESH_DEFERRED.swap(false, Ordering::Relaxed)
         {
-            self.refresh_smart_offline();
+            self.refresh_smart_offline_if_shown();
         }
     }
 
@@ -1190,6 +1202,7 @@ impl Bridge {
         let Some(app) = self.app() else { return };
         let global = app.global::<nova_ui_shared::OfflineBridge>();
         let owner = profiles::ProfileStore::capture();
+        *ROWS_OWNER.lock().unwrap() = owner.id().to_owned();
         let policies = read_policies(&owner).unwrap_or_default();
         let device = read_device().unwrap_or_default();
         #[cfg(not(target_os = "android"))]
@@ -1491,6 +1504,52 @@ mod tests {
         assert!(receipt.blocked("inputs", 1_000 + REFUSED_RECHECK_SECS - 1));
         assert!(!receipt.blocked("inputs", 1_000 + REFUSED_RECHECK_SECS));
         assert!(!receipt.blocked("raised allowance", 1_001));
+    }
+
+    #[test]
+    fn background_passes_rebuild_the_rows_only_while_downloads_is_open() {
+        crate::app::profile_actions_tests::isolated(
+            concat!(
+                module_path!(),
+                "::background_passes_rebuild_the_rows_only_while_downloads_is_open"
+            ),
+            |fixture| {
+                fixture.stop_actors();
+                let bridge = &fixture.bridge;
+                let app = bridge.app().unwrap();
+                let rows = || {
+                    app.global::<nova_ui_shared::OfflineBridge>()
+                        .get_rows()
+                        .row_count()
+                };
+                app.set_show_downloads(false);
+                bridge.refresh_smart_offline();
+                assert_eq!(rows(), 0);
+                let owner = profiles::ProfileStore::capture();
+                let policy = Policy {
+                    media_type: "series".into(),
+                    title_id: "tt1".into(),
+                    title: "Show".into(),
+                    enabled: true,
+                    ..Default::default()
+                };
+                let policies = BTreeMap::from([(policy_key("series", "tt1"), policy)]);
+                assert!(bridge.persist_policies(&owner, &policies));
+
+                bridge.refresh_smart_offline_if_shown();
+                assert_eq!(rows(), 0, "nobody sees the rows");
+                // Rows of another profile are replaced even while hidden.
+                *ROWS_OWNER.lock().unwrap() = "other".into();
+                bridge.refresh_smart_offline_if_shown();
+                assert_eq!(rows(), 1);
+                assert!(bridge.persist_policies(&owner, &BTreeMap::new()));
+                bridge.refresh_smart_offline_if_shown();
+                assert_eq!(rows(), 1);
+                app.set_show_downloads(true);
+                bridge.refresh_smart_offline_if_shown();
+                assert_eq!(rows(), 0);
+            },
+        );
     }
 
     #[test]
