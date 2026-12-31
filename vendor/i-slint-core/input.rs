@@ -1732,7 +1732,12 @@ pub(crate) fn handle_mouse_grab(
                 event: Some(mouse_event.position().map_or(MouseEvent::Exit, |position| {
                     MouseEvent::Moved {
                         position,
-                        touch_finger_id: mouse_event.touch_finger_id(),
+                        // Nova patch: a lifted finger is no longer down, or items
+                        // would take this move for the start of the next touch.
+                        touch_finger_id: match mouse_event {
+                            MouseEvent::Released { .. } => 0,
+                            _ => mouse_event.touch_finger_id(),
+                        },
                         event_time: match mouse_event {
                             MouseEvent::Pressed { event_time, .. }
                             | MouseEvent::Moved { event_time, .. } => *event_time,

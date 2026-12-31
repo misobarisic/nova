@@ -1783,11 +1783,12 @@ component FeaturedShowcase inherits Rectangle {
                 swipe_area.last_at = animation-tick();
                 swipe_area.start_x = swipe_area.mouse-x;
                 swipe_area.start_y = swipe_area.mouse-y;
-                swipe_area.swiping = false;
+                swipe_area.let_go();
                 swipe_area.dragged = false;
                 swipe_area.hint_live = true;
             } else if (ev.kind == PointerEventKind.move) {
                 if (!(swipe_area.pressed || ev.touch-finger-id != 0)) {
+                    swipe_area.forget();
                     return;
                 }
                 if (!swipe_area.hint_live) {
@@ -1798,7 +1799,7 @@ component FeaturedShowcase inherits Rectangle {
                 let dx = swipe_area.mouse-x - swipe_area.start_x;
                 let dy = swipe_area.mouse-y - swipe_area.start_y;
                 if (Math.abs(dy) > 8px && Math.abs(dy) > Math.abs(dx)) {
-                    swipe_area.swiping = false;
+                    swipe_area.let_go();
                     root.pan_release();
                 } else {
                     // Hint before the page's 8px grab threshold, and keep
@@ -1842,14 +1843,22 @@ component FeaturedShowcase inherits Rectangle {
             }
         }
         clicked => { if (!swipe_area.dragged) { root.picked(); } }
-        changed pressed => {
-            if (!self.pressed && swipe_area.hint_live) {
-                if swipe_area.swiping { root.swipe_release(0, 0); }
-                swipe_area.swiping = false;
-                swipe_area.hint_live = false;
-                root.pan_release();
-            }
+        // Ends a swipe where it is; the title goes back to its place.
+        function let_go() {
+            if self.swiping { root.swipe_release(0, 0); }
+            self.swiping = false;
         }
+        // The finger is gone (or the page took it): the next one is measured
+        // from where it lands.
+        function forget() {
+            if !self.hint_live { return; }
+            self.let_go();
+            self.hint_live = false;
+            root.pan_release();
+        }
+        changed pressed => { if !self.pressed { self.forget(); } }
+        // The page can take a touch whose press never came through here.
+        changed has-hover => { if !self.has-hover && !self.pressed { self.forget(); } }
     }
 
     if root.count > 1 && root.dots: FeaturedDots {

@@ -213,3 +213,136 @@ fn a_swipe_fades_into_the_neighbour_under_the_finger() {
     assert_eq!(picture("side_picture"), None);
     assert_eq!(picture("shown_picture"), Some(rest));
 }
+
+/// A finger landing again starts from the title at rest: where the last swipe
+/// ended, or the last scroll of the page began, does not count towards it.
+#[test]
+fn a_new_touch_does_not_continue_from_the_last_one() {
+    use i_slint_core::input::TouchPhase;
+    if !crate::isolation::run(concat!(
+        module_path!(),
+        "::",
+        "a_new_touch_does_not_continue_from_the_last_one"
+    )) {
+        return;
+    }
+    i_slint_backend_testing::init_integration_test_with_mock_time();
+    let frames = |count: usize| {
+        for _ in 0..count {
+            i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(16));
+        }
+    };
+    let app = nova::AppWindow::new().unwrap();
+    app.set_animations(true);
+    app.set_anim_transitions(true);
+    app.set_touch_menus(true);
+    app.window().set_size(slint::PhysicalSize::new(360, 640));
+    app.window().show().unwrap();
+    app.set_show_home(true);
+    let rows: Vec<nova::ContinueRow> = (0..10)
+        .map(|i| nova::ContinueRow {
+            id: format!("s{i}").into(),
+            title: format!("Show {i}").into(),
+            ..Default::default()
+        })
+        .collect();
+    app.set_home_continue(Rc::new(slint::VecModel::from(rows)).into());
+    app.set_home_featured_title("Title 0".into());
+    app.set_home_featured_count(3);
+    app.set_home_featured_revision(1);
+    let bridge = app.global::<nova::HomeBridge>();
+    for (name, set) in [("Title 1", true), ("Title 2", false)] {
+        let slide = nova::FeaturedSlideData {
+            title: name.into(),
+            ..Default::default()
+        };
+        if set {
+            bridge.set_featured_next(slide);
+        } else {
+            bridge.set_featured_prev(slide);
+        }
+    }
+    frames(40);
+    let touch = |x: f32, y: f32, phase: TouchPhase| {
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::internal(
+                slint::platform::InternalEvent::Touch {
+                    id: 0,
+                    position: i_slint_core::lengths::LogicalPoint::new(x, y),
+                    phase,
+                    event_time: None,
+                    history: Default::default(),
+                },
+            ));
+    };
+    // The banner's picture stays put unless a swipe takes it.
+    let at_rest = || {
+        ElementHandle::find_by_element_id(&app, "FeaturedShowcase::side_picture")
+            .next()
+            .is_none()
+    };
+    let lands_at_rest = |x: f32, after: &str| {
+        touch(x, 170.0, TouchPhase::Started);
+        // The page still holds the press back; only the moves come through.
+        for step in 1..=3 {
+            frames(1);
+            touch(x - 2.0 * step as f32, 170.0, TouchPhase::Moved);
+            assert!(at_rest(), "{after}: faded by a finger that hardly moved");
+        }
+        frames(8);
+        assert!(at_rest(), "{after}: once the press is through");
+        for step in 1..=6 {
+            frames(1);
+            touch(x - 6.0 - 5.0 * step as f32, 170.0, TouchPhase::Moved);
+        }
+        assert!(!at_rest(), "{after}: the swipe itself still works");
+        touch(x - 36.0, 170.0, TouchPhase::Ended);
+        frames(60);
+        assert!(at_rest(), "{after}: back in place");
+    };
+
+    touch(60.0, 170.0, TouchPhase::Started);
+    for step in 1..=20 {
+        frames(1);
+        touch(60.0 + 10.0 * step as f32, 170.0, TouchPhase::Moved);
+    }
+    frames(10);
+    touch(260.0, 170.0, TouchPhase::Ended);
+    frames(60);
+    lands_at_rest(150.0, "after a swipe");
+
+    let place = || {
+        ElementHandle::find_by_element_id(&app, "FeaturedShowcase::shown_picture")
+            .next()
+            .unwrap()
+            .absolute_position()
+            .y
+    };
+    let top = place();
+    touch(300.0, 240.0, TouchPhase::Started);
+    for step in 1..=10 {
+        frames(1);
+        touch(300.0, 240.0 - 6.0 * step as f32, TouchPhase::Moved);
+    }
+    frames(10);
+    touch(300.0, 180.0, TouchPhase::Ended);
+    frames(60);
+    assert!(place() < top - 20.0, "the page scrolled");
+    lands_at_rest(150.0, "after a scroll");
+
+    // A swipe that turns into a scroll gives the title its place back.
+    touch(200.0, 170.0, TouchPhase::Started);
+    frames(8);
+    for step in 1..=5 {
+        frames(1);
+        touch(200.0 - 8.0 * step as f32, 170.0, TouchPhase::Moved);
+    }
+    assert!(!at_rest());
+    for step in 1..=10 {
+        frames(1);
+        touch(160.0, 170.0 - 10.0 * step as f32, TouchPhase::Moved);
+    }
+    frames(60);
+    assert!(at_rest(), "a turned swipe left the banner half faded");
+    touch(160.0, 70.0, TouchPhase::Ended);
+}

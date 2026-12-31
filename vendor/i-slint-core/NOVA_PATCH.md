@@ -42,6 +42,15 @@ manifest is used unchanged.
   the same id, so the press arrived later without a release and could open a
   hold menu. Patched, any touch release resolves it, as in 1.18.
 
+`input.rs`, the move after a release:
+
+- Once the item holding the pointer gets the release, a move at the same place
+  refreshes what is hovered. Upstream it carries the lifted finger's id, so a
+  `TouchArea` that follows a finger before its held-back press (Home's banner
+  and cards) took it for a new touch and measured the next one from there: the
+  banner flashed its neighbour. Patched, that move has no finger (id 0).
+- `tests/home_motion/showcase_swipe.rs` covers it.
+
 `window.rs`, focus inside a Flickable:
 
 - Upstream 1.19 glides to a control that gets focus out of view. Pages already
