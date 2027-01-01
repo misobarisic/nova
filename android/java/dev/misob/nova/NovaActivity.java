@@ -108,6 +108,12 @@ public final class NovaActivity extends NativeActivity {
     };
 
     @Override protected void onCreate(Bundle state) {
+        // Android keeps the last requested orientation with the task when it
+        // kills a backgrounded app. The player does not survive that, so drop
+        // its landscape request before the first window is created.
+        if (getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
         // Cold-start timeline (read with `adb logcat -s NovaStartup`): process
         // age before and after NativeActivity loads libnova.so and starts the
         // native thread. Rust continues the timeline from android_main.
