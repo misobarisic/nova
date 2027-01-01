@@ -834,7 +834,6 @@ mod casting;
 mod catalog;
 mod catalog_detail;
 mod catalog_grouping;
-mod connectivity;
 #[cfg(feature = "desktop")]
 mod desktop_window;
 mod detail;
@@ -848,8 +847,7 @@ mod headless_profile;
 mod home;
 mod home_catalog_fetch;
 mod intro_skip;
-#[cfg(any(target_os = "android", test))]
-pub(crate) mod last_exit;
+pub(crate) use nova_diagnostics::last_exit;
 mod last_stream;
 mod library;
 mod library_select;

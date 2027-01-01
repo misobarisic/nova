@@ -157,7 +157,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     crate::diagnostics::init();
     // The data dir is known from here on (Android set it in `android_main`).
-    #[cfg(target_os = "android")]
     last_exit::begin();
     crate::log_file::start();
     crate::startup_trace::begin("app::run");
@@ -830,7 +829,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Route callbacks share the same production wiring used by headless tests.
     wire_page_navigation(&app, &bridge);
-    connectivity::start(app.as_weak());
+    crate::diagnostics::watch_connectivity(app.as_weak());
     catalog_grouping::wire_catalog_grouping_callbacks(&app, &bridge);
 
     tv_hero::wire_tv_hero(&app, &bridge);

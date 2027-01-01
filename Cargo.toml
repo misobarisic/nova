@@ -92,6 +92,7 @@ nova-playback-api = { git = "https://github.com/misobarisic/nova-kit", rev = "e4
 # Shared kit crates; local development aliases opt into the sibling checkout.
 nova-cache = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
 nova-image = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
+nova-diagnostics = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
 addons = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810", default-features = false }
 nova-download = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
 nova-ui-base = { git = "https://github.com/misobarisic/nova-kit", rev = "e4c05212a0a15fdfa745fbdef8f8e1fe69ccf810" }
@@ -172,6 +173,7 @@ nova-tracking = { path = "crates/tracking" }
 nova-stremio = { path = "crates/stremio" }
 nova-list-services = { path = "crates/list-services" }
 nova-local-media = { path = "crates/local-media" }
+nova-diagnostics = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"
@@ -199,9 +201,6 @@ tikv-jemallocator = "0.6"
 [target.'cfg(target_os = "windows")'.dependencies]
 # Query smart-download network cost/power directly, without a shell process.
 windows = { version = "0.62.2", features = ["Foundation", "Networking_Connectivity", "System_Power", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Power", "Win32_System_WinRT", "Win32_Storage_FileSystem"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 femtovg = { version = "=0.28.0", default-features = false, features = ["colrv1"], optional = true }

@@ -7,8 +7,7 @@ impl Bridge {
             app.set_show_home(false);
             app.set_show_library(false);
             app.set_show_settings(false);
-            #[cfg(target_os = "android")]
-            last_exit::publish(&app);
+            crate::diagnostics::publish_last_exit(&app);
             app.set_show_about(true);
         }
     }

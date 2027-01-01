@@ -34,12 +34,20 @@ pub use nova_torrent as torrent;
 // The full catalog app.
 pub mod app;
 mod diagnostics;
-// Saved, size-capped copy of the tracing output (Settings → Advanced → Logs).
-mod log_file;
+// The saved log (Settings → Advanced → Logs), from Kit.
+pub(crate) use nova_diagnostics::log_file;
 // Windows portable-zip self-update: the swap helper entry (nova-update).
 #[cfg(all(feature = "update-check", windows))]
 pub mod self_update;
-pub mod startup_trace;
+/// The cold-start timeline, from Kit.
+pub mod startup_trace {
+    pub use nova_diagnostics::startup_trace::*;
+
+    /// Start Nova's timeline; the first call wins.
+    pub fn begin(entry: &'static str) {
+        nova_diagnostics::startup_trace::begin(&crate::diagnostics::PRODUCT, entry);
+    }
+}
 pub mod version;
 
 // Android entry point: cargo-apk / xbuild launch `android_main`, not

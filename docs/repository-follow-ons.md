@@ -83,7 +83,7 @@ Reduce effects, `src/app/effects.rs`). Not yet verified on hardware:
 
 ## Cold start
 
-Reviewed on 2026-12-07 with the `src/startup_trace.rs` timeline. Torrent, sync
+Reviewed on 2026-12-07 with the `startup_trace` timeline (Kit `nova-diagnostics`). Torrent, sync
 and downloads already start after the first frame, Home rows and the showcase
 appear from the device cache before the network, and rows from addons with no
 cached titles now appear as each addon answers.

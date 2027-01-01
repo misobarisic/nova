@@ -2367,7 +2367,7 @@ export component AppWindow inherits Window {
     // One focus ring at a time: the page's ring (and TV legend) hides while
     // Undo holds the remote, and comes back when it lets go.
     changed undo_focus => { if root.undo_focus { root.kb_active = false; } else if InterfaceStyle.tv { root.kb_active = true; } }
-    // No network route (src/app/connectivity.rs): shows the offline pill.
+    // No network route (src/diagnostics.rs): shows the offline pill.
     in-out property <bool> offline: false;
     callback undo_pressed(int);
     callback undo_expired(int);
