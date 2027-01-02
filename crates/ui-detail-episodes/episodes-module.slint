@@ -1948,7 +1948,14 @@ export component DetailEpisodesModule inherits Window {
             && !DetailBridge.season_cards[self.season_index].progress_excluded
             && DetailBridge.episode_filter == "";
         property <float> fraction: self.known > 0 ? self.watched / self.known : 0;
-        property <bool> ring: self.tracked;
+        // Phones with a paged season: search, count, arrows and Auto share one
+        // narrow row, so the count is just numbers and the pager just arrows.
+        property <bool> crowded: DetailBridge.narrow && DetailBridge.episode_page_count > 1;
+        property <bool> ring: self.tracked && !self.crowded;
+        property <string> count_text: DetailBridge.episode_filter != "" ? @tr("Found: {}", DetailBridge.episode_total)
+            : !self.tracked ? @tr("{} in this season", DetailBridge.episode_total)
+            : self.watched >= self.known ? @tr("All {} watched", self.known)
+            : @tr("{} of {} watched", self.watched, self.known);
 
         pill := Rectangle {
             y: (64px - episode_toolbar.pill_h) / 2;
@@ -2042,10 +2049,10 @@ export component DetailEpisodesModule inherits Window {
                         SeasonRing { fraction: episode_toolbar.fraction; }
                     }
                     episode_result_count := Text {
-                        text: DetailBridge.episode_filter != "" ? @tr("Found: {}", DetailBridge.episode_total)
-                            : !episode_toolbar.tracked ? @tr("{} in this season", DetailBridge.episode_total)
-                            : episode_toolbar.watched >= episode_toolbar.known ? @tr("All {} watched", episode_toolbar.known)
-                            : @tr("{} of {} watched", episode_toolbar.watched, episode_toolbar.known);
+                        text: !episode_toolbar.crowded ? episode_toolbar.count_text
+                            : episode_toolbar.tracked ? episode_toolbar.watched + " / " + episode_toolbar.known
+                            : DetailBridge.episode_total;
+                        accessible-label: episode_toolbar.count_text;
                         color: Theme.current.text_bright;
                         font-size: episode_toolbar.tv ? 20px : 14px;
                         min-width: 0px;
@@ -2057,11 +2064,15 @@ export component DetailEpisodesModule inherits Window {
                     width: 1px; horizontal-stretch: 0;
                     Rectangle { y: (parent.height - self.height) / 2; height: 22px; background: Theme.current.border_medium; }
                 }
-                if DetailBridge.episode_page_count > 1: VerticalLayout {
-                    alignment: center;
+                // The arrows' touch targets are taller than this row: centred over
+                // it, or they would hang below the other controls.
+                if DetailBridge.episode_page_count > 1: Rectangle {
+                    width: episode_top_pager.width;
                     horizontal-stretch: 0;
                     episode_top_pager := EpisodePager {
+                        y: (parent.height - self.height) / 2;
                         episode-style: true;
+                        show-counter: !episode_toolbar.crowded;
                         page: DetailBridge.episode_page;
                         count: DetailBridge.episode_page_count;
                         picked(p) => { DetailBridge.episode_page_picked(p); }

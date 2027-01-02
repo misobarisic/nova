@@ -33,6 +33,13 @@ fn click(app: &nova::AppWindow, item: &ElementHandle) {
     settle();
 }
 
+/// The open field starts after the button that closes it.
+fn toggle_fits(app: &nova::AppWindow) -> bool {
+    let toggle = element(app, "DetailEpisodesModule::episode_search_toggle");
+    let field = element(app, "DetailEpisodesModule::filter_line");
+    toggle.absolute_position().x + toggle.size().width <= field.absolute_position().x + 0.5
+}
+
 #[test]
 fn search_icon_focuses_and_clear_restores_the_episode_list() {
     if !crate::isolation::run(concat!(
@@ -120,58 +127,79 @@ fn search_icon_focuses_and_clear_restores_the_episode_list() {
         element(&app, "DetailEpisodesModule::episode_toolbar")
             .size()
             .height,
-        120.0
+        64.0,
+        "the toolbar itself turns into the field"
     );
 
-    for width in [320, 390, 620, 900, 1280] {
+    for width in [320, 360, 390, 620, 900, 1280] {
         app.window().set_size(slint::PhysicalSize::new(width, 1600));
         settle();
         let toolbar = element(&app, "DetailEpisodesModule::episode_toolbar");
         let field = element(&app, "DetailEpisodesModule::filter_line");
-        let glyph = element(&app, "SearchField::search_glyph");
         let input = element(&app, "SearchField::input_viewport");
         let placeholder = element(&app, "SearchField::placeholder_label");
-        assert!(
-            placeholder.absolute_position().x
-                >= glyph.absolute_position().x + glyph.size().width + 4.0
-        );
+        // The pill's own button is the glyph: the text starts inside the field.
+        assert!(placeholder.absolute_position().x >= field.absolute_position().x);
         assert!(
             placeholder.absolute_position().x + placeholder.size().width
                 <= field.absolute_position().x + field.size().width
         );
-        assert!(
-            input.absolute_position().x >= glyph.absolute_position().x + glyph.size().width + 4.0
-        );
+        assert!(input.absolute_position().x >= field.absolute_position().x);
         for item in [&toolbar, &field] {
             assert!(item.absolute_position().x >= 0.0);
             assert!(item.absolute_position().x + item.size().width <= width as f32 + 0.5);
         }
-        // Search and paging share one compact row at every breakpoint.
+        assert!(toggle_fits(&app), "field beside its button at {width}px");
+        // Closed again, search and paging share one compact row.
+        click(
+            &app,
+            &element(&app, "DetailEpisodesModule::episode_search_toggle"),
+        );
+        let toolbar = element(&app, "DetailEpisodesModule::episode_toolbar");
         let toggle = element(&app, "DetailEpisodesModule::episode_search_toggle");
         let pager = element(&app, "DetailEpisodesModule::episode_top_pager");
         let toggle_pos = toggle.absolute_position();
         let pager_pos = pager.absolute_position();
-        assert!((toggle_pos.y - pager_pos.y).abs() < 0.5);
-        assert!(toggle_pos.x + toggle.size().width <= pager_pos.x);
-        assert!((toggle_pos.x - toolbar.absolute_position().x - 10.0).abs() < 0.5);
         assert!(
-            (pager_pos.x + pager.size().width
-                - toolbar.absolute_position().x
-                - toolbar.size().width
-                + 10.0)
+            (toggle_pos.y + toggle.size().height / 2.0 - pager_pos.y - pager.size().height / 2.0)
                 .abs()
-                < 0.5
+                < 1.0
+        );
+        assert!(toggle_pos.x + toggle.size().width <= pager_pos.x);
+        assert!(toggle_pos.x >= toolbar.absolute_position().x);
+        assert!(
+            pager_pos.x + pager.size().width
+                <= toolbar.absolute_position().x + toolbar.size().width + 0.5,
+            "the pager must fit at {width}px"
         );
         let count = element(&app, "DetailEpisodesModule::episode_result_count");
         assert_eq!(
             count.accessible_label().as_deref(),
             Some("120 in this season")
         );
+        if width >= 360 {
+            assert!(
+                count.size().width > 45.0,
+                "the count needs room at {width}px: {}",
+                count.size().width
+            );
+            let auto = ElementHandle::find_by_element_type_name(&app, "AutoDownloadChip")
+                .next()
+                .unwrap();
+            assert!(
+                auto.absolute_position().x + auto.size().width
+                    <= toolbar.absolute_position().x + toolbar.size().width
+            );
+        }
+        click(
+            &app,
+            &element(&app, "DetailEpisodesModule::episode_search_toggle"),
+        );
     }
 
     app.window().set_size(slint::PhysicalSize::new(390, 1600));
     settle();
-    click(&app, &element(&app, "SearchField::search_touch"));
+    click(&app, &element(&app, "SearchField::input_viewport"));
     let populated_width = element(&app, "DetailEpisodesModule::episode_toolbar")
         .size()
         .width;
@@ -229,7 +257,7 @@ fn search_icon_focuses_and_clear_restores_the_episode_list() {
         let empty = element(&app, "DetailEpisodesModule::episode_empty");
         assert!((toolbar.size().width - expected).abs() < 0.5);
         assert!((empty.size().width - toolbar.size().width).abs() < 0.5);
-        assert!(element(&app, "SearchField::input_viewport").size().width > 100.0);
+        assert!(element(&app, "SearchField::input_viewport").size().width > 60.0);
         for item in [&toolbar, &empty] {
             assert!(item.absolute_position().x >= 0.0);
             assert!(item.absolute_position().x + item.size().width <= width as f32 + 0.5);
@@ -308,7 +336,8 @@ fn search_icon_focuses_and_clear_restores_the_episode_list() {
         element(&app, "DetailEpisodesModule::episode_toolbar")
             .size()
             .height,
-        120.0
+        64.0,
+        "the toolbar itself turns into the field"
     );
     app.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "q".into() });

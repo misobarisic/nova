@@ -62,9 +62,11 @@ export component EpisodePager inherits Rectangle {
     // Stream/filter hosts keep the compact chevrons. Episodes retain touch
     // targets around small, unboxed arrows and a quiet page counter.
     in property <bool> episode-style: false;
+    // The "2 / 5" between the arrows; a crowded row can leave it out.
+    in property <bool> show-counter: true;
     callback picked(int);
 
-    width: root.episode-style ? 152px : 62px;
+    width: !root.episode-style ? 62px : root.show-counter ? 152px : 92px;
     height: root.episode-style ? 44px : 28px;
     horizontal-stretch: 0;
     vertical-stretch: 0;
@@ -80,7 +82,7 @@ export component EpisodePager inherits Rectangle {
             enabled: root.page > 0;
             picked => { root.picked(root.page - 1); }
         }
-        if root.episode-style: page_counter := Text {
+        if root.episode-style && root.show-counter: page_counter := Text {
             horizontal-stretch: 1;
             min-width: 0px;
             height: 44px;
