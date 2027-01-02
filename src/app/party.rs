@@ -3,7 +3,8 @@
 //! room I/O, while local drift corrections use the latest immutable snapshot.
 use super::*;
 use nova_party::{
-    ControlPolicy, HostCommand, LocalReport, PartyMedia, PartyRole, PartyService, RoomSnapshot,
+    ControlPolicy, HostCommand, LocalReport, PartyMedia, PartyRole, PartyService, Refusal,
+    RoomSnapshot,
 };
 #[cfg(test)]
 use nova_playback_api::MediaIdentity;
@@ -152,25 +153,17 @@ fn invite_renewal_due(issued: Option<Instant>, now: Instant) -> bool {
 }
 
 /// Engine and transport failures reach the page as a few actionable messages.
-fn party_error_text(
-    rejection: Option<&nova_party::ControlRejection>,
-    message: &str,
-) -> SharedString {
-    if let Some(rejection) = rejection {
+fn party_error_text(error: &nova_party::Error) -> SharedString {
+    if let Some(rejection) = error.downcast_ref::<nova_party::ControlRejection>() {
         return text::tr(&rejection.to_string()).into();
     }
-    text::tr(if message.contains("invite") {
-        "The watch-party invite is invalid or expired."
-    } else if message.contains("party is full") {
-        "The watch party is full."
-    } else if message.contains("host cannot join itself") {
-        "You cannot join your own watch party."
-    } else if message.contains("membership revoked") {
-        "party membership revoked"
-    } else if message.contains("party has ended") {
-        "The watch party has ended."
-    } else {
-        "Could not connect to the watch party. Try again."
+    text::tr(match Refusal::of(error) {
+        Some(Refusal::Invite(_)) => "The watch-party invite is invalid or expired.",
+        Some(Refusal::Full) => "The watch party is full.",
+        Some(Refusal::OwnParty) => "You cannot join your own watch party.",
+        Some(Refusal::Revoked) => "party membership revoked",
+        Some(Refusal::Ended) => "The watch party has ended.",
+        None => "Could not connect to the watch party. Try again.",
     })
     .into()
 }
@@ -1038,10 +1031,7 @@ impl Bridge {
                             state.party.setup_restore.take()
                         };
                         b.party_restore_setup(restore);
-                        app.set_party_error(party_error_text(
-                            error.downcast_ref(),
-                            &error.to_string(),
-                        ));
+                        app.set_party_error(party_error_text(&error));
                     }
                 }
             });
@@ -2491,11 +2481,11 @@ impl Bridge {
                             p.connection_error_shown = error
                                 .downcast_ref::<nova_party::ControlRejection>()
                                 .is_none();
-                            Some(party_error_text(error.downcast_ref(), &error.to_string()))
+                            Some(party_error_text(error))
                         }
-                        Err(error) if error.to_string().contains("party is full") => {
+                        Err(error) if Refusal::of(error) == Some(Refusal::Full) => {
                             p.connection_error_shown = true;
-                            Some(party_error_text(None, &error.to_string()))
+                            Some(party_error_text(error))
                         }
                         Err(_) => None,
                         Ok(()) if !report_only || p.connection_error_shown => {
@@ -2946,24 +2936,20 @@ mod tests {
 
     #[test]
     fn room_errors_map_to_specific_messages_with_a_generic_fallback() {
-        let text = |message: &str| party_error_text(None, message).to_string();
-        assert_eq!(text("party is full"), "The watch party is full.");
+        let text = |error: nova_party::Error| party_error_text(&error).to_string();
+        assert_eq!(text(Refusal::Full.into()), "The watch party is full.");
         assert_eq!(
-            text("host cannot join itself"),
+            text(Refusal::OwnParty.into()),
             "You cannot join your own watch party."
         );
-        assert_eq!(text("party has ended"), "The watch party has ended.");
+        assert_eq!(text(Refusal::Ended.into()), "The watch party has ended.");
         assert_eq!(
-            text("invite expired"),
+            text(Refusal::Invite("not a party invite").into()),
             "The watch-party invite is invalid or expired."
         );
+        assert_eq!(text(Refusal::Revoked.into()), "party membership revoked");
         assert_eq!(
-            text("party invite expired or clock differs"),
-            "The watch-party invite is invalid or expired."
-        );
-        assert_eq!(text("party membership revoked"), "party membership revoked");
-        assert_eq!(
-            text("party request timed out"),
+            text(nova_party::Error::msg("party request timed out")),
             "Could not connect to the watch party. Try again."
         );
         let rejection = nova_party::ControlRejection {
@@ -2994,10 +2980,7 @@ mod tests {
                 clock_offset_ms: 0.0,
             }),
         };
-        assert_eq!(
-            party_error_text(Some(&rejection), "ignored").to_string(),
-            "party commands too frequent"
-        );
+        assert_eq!(text(rejection.into()), "party commands too frequent");
     }
 
     fn media(id: &str, episode: u32) -> PartyMedia {

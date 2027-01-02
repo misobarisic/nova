@@ -1,5 +1,6 @@
 //! Copy/paste capability tickets. Secrets never enter logs or persisted state.
-use anyhow::{Context, Result, ensure};
+use crate::Refusal;
+use anyhow::{Result, ensure};
 use iroh::EndpointAddr;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -47,10 +48,10 @@ impl Ticket {
         let body = text
             .trim()
             .strip_prefix(PREFIX)
-            .context("not a party invite")?;
+            .ok_or(Refusal::Invite("not a party invite"))?;
         ensure!(
             body.len() <= MAX_TICKET_BYTES * 2 && body.len().is_multiple_of(2),
-            "invalid party invite size"
+            Refusal::Invite("invalid party invite size")
         );
         let bytes: Result<Vec<u8>> = body
             .as_bytes()
@@ -60,16 +61,19 @@ impl Ticket {
             .map(|pair| {
                 let high = (pair[0] as char)
                     .to_digit(16)
-                    .context("invalid invite character")?;
+                    .ok_or(Refusal::Invite("invalid invite character"))?;
                 let low = (pair[1] as char)
                     .to_digit(16)
-                    .context("invalid invite character")?;
+                    .ok_or(Refusal::Invite("invalid invite character"))?;
                 Ok(((high << 4) | low) as u8)
             })
             .collect();
         let bytes = bytes?;
         let (ticket, trailing): (Self, &[u8]) = postcard::take_from_bytes(&bytes)?;
-        ensure!(trailing.is_empty(), "trailing party invite data");
+        ensure!(
+            trailing.is_empty(),
+            Refusal::Invite("trailing party invite data")
+        );
         ensure!(
             ticket.room_id.len() == 32 && ticket.room_id.bytes().all(|b| b.is_ascii_hexdigit()),
             "invalid room identifier"
@@ -77,7 +81,7 @@ impl Ticket {
         let now = unix_now();
         ensure!(
             ticket.expires_unix > now && ticket.expires_unix <= now.saturating_add(3_900),
-            "party invite expired or clock differs"
+            Refusal::Invite("party invite expired or clock differs")
         );
         Ok(ticket)
     }

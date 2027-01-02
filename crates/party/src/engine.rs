@@ -335,7 +335,7 @@ impl HostRoom {
     /// same capability so earlier copies stay valid until their own expiry.
     pub fn renew_invite(&mut self, now: u64) -> Result<()> {
         self.tick(now);
-        ensure!(!self.snapshot.ended, "party has ended");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
         self.invite_until = now + INVITE_LIFETIME_MS;
         Ok(())
     }
@@ -373,15 +373,15 @@ impl HostRoom {
         );
         ensure!(
             (!self.snapshot.ended || self.members.contains_key(peer)) && !self.expired(now),
-            "party has ended"
+            Refusal::Ended
         );
-        ensure!(!self.revoked.contains(peer), "party membership revoked");
+        ensure!(!self.revoked.contains(peer), Refusal::Revoked);
         Ok(())
     }
 
     pub fn join(&mut self, id: &str, name: String, sequence: u64, now: u64) -> Result<()> {
-        ensure!(!self.snapshot.ended, "party has ended");
-        ensure!(id != self.snapshot.host_id, "host cannot join itself");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
+        ensure!(id != self.snapshot.host_id, Refusal::OwnParty);
         if let Some(member) = self.members.get_mut(id) {
             if sequence > member.last_sequence {
                 member.last_sequence = sequence;
@@ -389,10 +389,10 @@ impl HostRoom {
             }
             return Ok(());
         }
-        ensure!(now < self.invite_until, "invite expired");
+        ensure!(now < self.invite_until, Refusal::INVITE_EXPIRED);
         ensure!(
             self.active_members(now) < MAX_MEMBERS && self.admissions < MAX_ADMISSIONS,
-            "party is full"
+            Refusal::Full
         );
         let mut member = Member::new(id.into(), name, false, now);
         member.last_sequence = sequence;
@@ -413,7 +413,7 @@ impl HostRoom {
             .is_some_and(|member| Self::dormant(member, now));
         ensure!(
             !returning || self.active_members(now) < MAX_MEMBERS,
-            "party is full"
+            Refusal::Full
         );
         let member = self
             .members
@@ -518,7 +518,7 @@ impl HostRoom {
             "invalid party media identity"
         );
         self.tick(now);
-        ensure!(!self.snapshot.ended, "party has ended");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
         media.duration = 0.0;
         self.reset_media(None, LocalReport::default(), now)?;
         self.snapshot.pending_media = Some(media);
@@ -559,7 +559,7 @@ impl HostRoom {
             "host media differs"
         );
         self.tick(now);
-        ensure!(!self.snapshot.ended, "party has ended");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
         if let Some(pending) = self.snapshot.pending_media.as_ref() {
             ensure!(
                 media_matches(&pending.identity, Some(&media.identity)),
@@ -575,7 +575,7 @@ impl HostRoom {
 
     pub fn clear_media(&mut self, now: u64) -> Result<()> {
         self.tick(now);
-        ensure!(!self.snapshot.ended, "party has ended");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
         self.reset_media(None, LocalReport::default(), now)
     }
 
@@ -658,7 +658,7 @@ impl HostRoom {
 
     pub fn command(&mut self, command: HostCommand, now: u64) -> Result<()> {
         self.tick(now);
-        ensure!(!self.snapshot.ended, "party has ended");
+        ensure!(!self.snapshot.ended, Refusal::Ended);
         if let Some(rate) = commanded_rate(command, self.snapshot.timeline.target_rate)? {
             let timeline = &mut self.snapshot.timeline;
             timeline.position = timeline.position_at(now as f64);
@@ -1518,6 +1518,7 @@ pub(crate) mod tests {
         // is full now so it stays hidden until a seat frees up.
         let full = room.report("ghost", report(), 3, later + 2).unwrap_err();
         assert_eq!(full.to_string(), "party is full");
+        assert_eq!(Refusal::of(&full), Some(Refusal::Full));
         assert!(room.snapshot.participants.iter().all(|p| p.id != "ghost"));
         room.remove("extra", later + 3).unwrap();
         room.report("ghost", report(), 3, later + 4).unwrap();

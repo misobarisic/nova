@@ -4,11 +4,14 @@
 //! is persisted. Each participant resolves its own media and keeps all source
 //! URLs, credentials, audio/subtitle selection and preferences local.
 mod engine;
+mod refusal;
 mod service;
 mod ticket;
 mod wire;
 
+pub use anyhow::Error;
 use nova_playback_api::MediaIdentity;
+pub use refusal::Refusal;
 use serde::{Deserialize, Serialize};
 pub use service::PartyService;
 use std::sync::LazyLock;

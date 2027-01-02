@@ -52,6 +52,15 @@ impl fmt::Display for TerminalError {
 
 impl std::error::Error for TerminalError {}
 
+/// The reason a host sent back, when the host answered at all.
+pub(crate) fn host_message(error: &anyhow::Error) -> Option<&str> {
+    if let Some(error) = error.downcast_ref::<TerminalError>() {
+        return Some(&error.0);
+    }
+    let error = error.downcast_ref::<NonterminalError>()?;
+    Some(&error.message)
+}
+
 fn pause_disconnected(snapshot: &mut RoomSnapshot, now: u64) {
     snapshot.timeline.position = snapshot
         .timeline
@@ -287,7 +296,7 @@ impl PartyService {
         let mut ticket = session
             .host_ticket
             .clone()
-            .context("only the host can renew the invite")?;
+            .ok_or(Refusal::Invite("only the host can renew the invite"))?;
         ticket.expires_unix = ticket::unix_now() + engine::INVITE_LIFETIME_MS / 1_000;
         let invite = ticket.encode()?;
         self.with_host(|room| room.renew_invite(local_now_ms()))?;
@@ -301,10 +310,7 @@ impl PartyService {
         ensure!(session.network.is_none(), "already in a party");
         let runtime = self.runtime()?;
         let network = runtime.block_on(self.bind())?;
-        ensure!(
-            network.endpoint.id() != ticket.host.id,
-            "host cannot join itself"
-        );
+        ensure!(network.endpoint.id() != ticket.host.id, Refusal::OwnParty);
         let mut guest = Guest::new(ticket);
         let result = runtime.block_on(exchange(
             &network.endpoint,
@@ -339,7 +345,7 @@ impl PartyService {
         if let Some(guest) = guest {
             ensure!(
                 !self.snapshot().is_some_and(|snapshot| snapshot.ended),
-                "party has ended"
+                Refusal::Ended
             );
             // Always try the host first: a guest resuming from the background
             // is not "disconnected" until requests actually keep failing.
@@ -800,7 +806,7 @@ impl Handler {
         let result = (|| -> Result<Option<RoomSnapshot>> {
             let room = host.as_mut().ok_or_else(|| {
                 terminal = true;
-                anyhow::anyhow!("party has ended")
+                Refusal::Ended
             })?;
             let now = local_now_ms();
             if let Err(error) = room.authorize(&request.room_id, &request.capability, peer, now) {
@@ -811,7 +817,7 @@ impl Handler {
                 && !room.members.contains_key(peer)
             {
                 terminal = true;
-                anyhow::bail!("party membership revoked");
+                return Err(Refusal::Revoked.into());
             }
             ensure!(request.sequence != 0, "invalid party sequence");
             match request.operation {
@@ -979,6 +985,31 @@ mod tests {
 
     fn guest(ticket: Ticket) -> Guest {
         Guest::new(ticket)
+    }
+
+    /// Hosts running other versions send and expect exactly these words, and
+    /// one of them is a translation key.
+    #[test]
+    fn refusals_keep_their_wording_and_survive_the_network() {
+        for (refusal, words) in [
+            (Refusal::INVITE_EXPIRED, "invite expired"),
+            (Refusal::Full, "party is full"),
+            (Refusal::OwnParty, "host cannot join itself"),
+            (Refusal::Revoked, "party membership revoked"),
+            (Refusal::Ended, "party has ended"),
+        ] {
+            assert_eq!(refusal.to_string(), words);
+            assert_eq!(Refusal::of(&refusal.into()), Some(refusal));
+            let ended = TerminalError(words.into());
+            assert_eq!(Refusal::of(&ended.into()), Some(refusal));
+            let rejected = NonterminalError {
+                message: words.into(),
+                snapshot: None,
+            };
+            assert_eq!(Refusal::of(&rejected.into()), Some(refusal));
+        }
+        let other = TerminalError("invalid party capability".into());
+        assert_eq!(Refusal::of(&other.into()), None);
     }
 
     #[test]
