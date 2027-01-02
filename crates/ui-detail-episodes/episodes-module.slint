@@ -825,7 +825,15 @@ export component DetailEpisodesModule inherits Window {
         else { DetailContent.focus_shell(); }
     }
     private property <int> generation;
-    init => { root.generation = DetailContent.episodes_generation; root.publish_size(); root.request_reflow(); }
+    // The newest list owns the page's slot. It claims it itself: a tab change
+    // made by another change handler mounts this list before the page hears of
+    // that change, so a generation stepped there shut the new list out.
+    init => {
+        DetailContent.episodes_generation += 1;
+        root.generation = DetailContent.episodes_generation;
+        root.publish_size();
+        root.request_reflow();
+    }
     private property <length> measured_height: body.preferred-height;
     changed measured_height => { root.publish_size(); }
     changed width => { root.publish_size(); root.request_reflow(); }
@@ -1150,7 +1158,7 @@ export component DetailEpisodesModule inherits Window {
         background: DetailContent.background_live ? transparent : Theme.current.artwork_canvas;
     }
 
-    body := VerticalLayout { height: self.preferred-height;
+    body := VerticalLayout { y: 0px; height: self.preferred-height;
 
         // Percent-sized controls alone have no intrinsic width.
         // Keep this column anchored when filtering removes the
