@@ -244,13 +244,8 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
                     .is_some()
             );
         }
-        // Wide layouts keep similar titles on their own tab.
-        let own_tab = ElementHandle::find_by_accessible_label(&app, "Cast & crew")
-            .next()
-            .is_some();
-        if own_tab {
-            app.set_detail_tab(6);
-        }
+        // Similar titles have their own tab.
+        app.set_detail_tab(6);
         app.window()
             .set_size(slint::PhysicalSize::new(width, height));
         (*app)
@@ -277,7 +272,7 @@ fn rich_sections_fit_resize_dispatch_and_clear_with_sparse_titles() {
         let content = (*app).global::<nova_ui_shared::DetailContent>();
         let offset = content.invoke_scroll_y();
         // On its own tab a single related card may fit without scrolling.
-        assert!(offset < 0.0 || (own_tab && offset <= 0.0));
+        assert!(offset <= 0.0);
         content.invoke_scroll_list_to_top(-100_000.0);
         i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(50));
         assert!(content.invoke_scroll_y().abs() < 1.0);

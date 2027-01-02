@@ -19,9 +19,14 @@ fn element(app: &nova::AppWindow, name: &str) -> ElementHandle {
         .next()
         .expect(name)
 }
+/// Beside the title on phones, at the end of the sort row on wide windows.
+fn search_button(app: &nova::AppWindow) -> ElementHandle {
+    ElementHandle::find_by_element_type_name(app, "LibrarySearchButton")
+        .next()
+        .expect("search button")
+}
 fn toggle(app: &nova::AppWindow) {
-    element(app, "library_search_button")
-        .mock_single_click(slint::platform::PointerEventButton::Left);
+    search_button(app).mock_single_click(slint::platform::PointerEventButton::Left);
 }
 
 #[test]
@@ -183,11 +188,12 @@ fn search_expands_and_fades_then_closes_with_motion_settings_respected() {
     assert!(faded, "opening must fade through intermediate opacity");
     let panel = element(&app, "library_search_reveal");
     assert!((panel.size().height - 58.0).abs() < 0.5);
-    let button = element(&app, "library_search_button");
+    let button = search_button(&app);
     assert!(panel.absolute_position().y >= button.absolute_position().y + button.size().height);
     // Resizing preserves the mounted field and the desktop ordering.
     app.window().set_size(slint::PhysicalSize::new(1280, 900));
     tick(&app, 100);
+    let button = search_button(&app);
     assert!(panel.absolute_position().y + panel.size().height <= button.absolute_position().y);
     app.window().set_size(slint::PhysicalSize::new(390, 844));
     tick(&app, 100);

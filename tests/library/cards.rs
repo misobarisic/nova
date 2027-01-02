@@ -41,6 +41,11 @@ fn open_card_menu(app: &nova::AppWindow, index: usize) {
     });
     settle();
 }
+fn search_button(app: &nova::AppWindow) -> ElementHandle {
+    ElementHandle::find_by_element_type_name(app, "LibrarySearchButton")
+        .next()
+        .expect("search button")
+}
 fn label(app: &nova::AppWindow, text: &str) -> ElementHandle {
     ElementHandle::find_by_accessible_label(app, text)
         .last()
@@ -255,7 +260,7 @@ fn library_cards_fit_and_dispatch_progress_search_views_and_menus() {
     let changes = Rc::new(RefCell::new(0));
     let record = changes.clone();
     app.on_library_view_changed(move || *record.borrow_mut() += 1);
-    click(&app, elements(&app, "library_search_button").remove(0));
+    click(&app, search_button(&app));
     assert!(!app.get_library_search_open());
     assert!(app.get_library_query().is_empty());
     assert_eq!(*changes.borrow(), 1);
@@ -265,7 +270,7 @@ fn library_cards_fit_and_dispatch_progress_search_views_and_menus() {
     click(&app, label(&app, "Title"));
     assert_eq!(app.get_library_sort(), 1);
     assert_eq!(*changes.borrow(), 2);
-    click(&app, elements(&app, "library_search_button").remove(0));
+    click(&app, search_button(&app));
     app.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: "f".into() });
     app.window()
@@ -479,7 +484,7 @@ fn desktop_keyboard_reaches_library_toolbar_and_search_without_entry_autofocus()
         assert_eq!(app.get_library_kb_zone(), 1);
         key(Key::DownArrow.into());
         assert_eq!(app.get_library_kb_zone(), 3);
-        for _ in 0..3 {
+        for _ in 0..5 {
             key(Key::LeftArrow.into());
         }
         app.set_library_sort(0);
@@ -494,7 +499,10 @@ fn desktop_keyboard_reaches_library_toolbar_and_search_without_entry_autofocus()
         key(Key::Return.into());
         assert_eq!(app.get_library_sort(), 3);
         assert_eq!(*changes.borrow(), before + 1, "sort refreshes its view");
-        key(Key::RightArrow.into());
+        // Past Filters and Pick for me to the view switch.
+        for _ in 0..3 {
+            key(Key::RightArrow.into());
+        }
         key(Key::Return.into());
         assert!(!app.get_library_list_view());
         key(Key::RightArrow.into());
@@ -513,6 +521,8 @@ fn desktop_keyboard_reaches_library_toolbar_and_search_without_entry_autofocus()
         // Tab and Shift+Tab share toolbar state, with no pointer/editor needed.
         app.set_library_kb_zone(0);
         key(Key::Tab.into()); // sort
+        key(Key::Tab.into()); // filters
+        key(Key::Tab.into()); // pick for me
         key(Key::Tab.into()); // grid
         key(Key::Tab.into()); // list
         app.window().dispatch_event(WindowEvent::KeyPressed {
@@ -564,9 +574,9 @@ fn desktop_keyboard_reaches_library_toolbar_and_search_without_entry_autofocus()
     app.set_library_kb_zone(0);
     key(Key::DownArrow.into());
     assert_eq!(app.get_library_kb_zone(), 3);
-    key(Key::RightArrow.into());
-    key(Key::RightArrow.into());
-    key(Key::RightArrow.into());
+    for _ in 0..5 {
+        key(Key::RightArrow.into());
+    }
     key(Key::Return.into());
     assert!(app.get_library_search_open());
 }

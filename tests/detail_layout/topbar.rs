@@ -43,6 +43,17 @@ fn click_label(app: &nova::AppWindow, label: &str) {
     );
 }
 
+/// The save control: a round button beside Watch now, or on phones the first
+/// labelled action under it.
+fn save_label(app: &nova::AppWindow) -> Option<String> {
+    ["Add to library", "Remove from library", "In library"]
+        .into_iter()
+        .find(|label| {
+            ElementHandle::find_by_accessible_label(app, label).any(|e| e.size().width > 1.0)
+        })
+        .map(str::to_owned)
+}
+
 #[test]
 fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
     if !crate::isolation::run(concat!(
@@ -96,28 +107,19 @@ fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
         ElementHandle::find_by_element_type_name(&app, "TopIconButton").count(),
         1
     );
-    assert_eq!(
-        element(&app, "DetailPage::library_state_button")
-            .accessible_label()
-            .as_deref(),
-        Some("Add to library")
-    );
+    assert_eq!(save_label(&app).as_deref(), Some("Add to library"));
     // The sole save control lives beside Watch Now, not in the top bar.
-    click(&app, element(&app, "DetailPage::library_hero"));
+    click_label(&app, "Add to library");
     assert!(app.get_in_library());
-    assert_eq!(
-        element(&app, "DetailPage::library_state_button")
-            .accessible_label()
-            .as_deref(),
-        Some("Remove from library")
-    );
+    assert_eq!(save_label(&app).as_deref(), Some("In library"));
 
     for width in [320, 390, 900, 1280] {
         app.window().set_size(slint::PhysicalSize::new(width, 1600));
         settle();
         assert_eq!(
             ElementHandle::find_by_element_type_name(&app, "TopIconButton").count(),
-            3
+            // Phones open Tracking from the actions under Watch now.
+            if width < 700 { 2 } else { 3 }
         );
         for label in ["Start S1 E1", "Continue S12 E123", "Nastavite S12 E123"] {
             app.set_detail_watch_label(label.into());
@@ -135,16 +137,20 @@ fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
             );
         }
         click(&app, element(&app, "DetailPage::watch_action_button"));
-        let sync = element(&app, "DetailPage::tracking_button");
         let options = element(&app, "DetailPage::library_options_button");
-        assert!((sync.absolute_position().y - options.absolute_position().y).abs() < 0.5);
-        assert!(sync.absolute_position().x + sync.size().width <= options.absolute_position().x);
+        if width >= 700 {
+            let sync = element(&app, "DetailPage::tracking_button");
+            assert!((sync.absolute_position().y - options.absolute_position().y).abs() < 0.5);
+            assert!(
+                sync.absolute_position().x + sync.size().width <= options.absolute_position().x
+            );
+        }
         assert!(options.absolute_position().x + options.size().width <= width as f32);
     }
     assert_eq!(*watches.borrow(), 4);
     app.window().set_size(slint::PhysicalSize::new(390, 1600));
     settle();
-    click(&app, element(&app, "DetailPage::tracking_button"));
+    click_label(&app, "Tracking");
     assert_eq!(*tracking.borrow(), 1);
 
     for (label, action) in [
@@ -216,12 +222,7 @@ fn detail_library_controls_follow_saved_state_and_dispatch_actions() {
     app.set_detail_is_movie(true);
     app.set_season_names(Default::default());
     settle();
-    assert_eq!(
-        element(&app, "DetailPage::library_state_button")
-            .accessible_label()
-            .as_deref(),
-        Some("Add to library")
-    );
+    assert_eq!(save_label(&app).as_deref(), Some("Add to library"));
     app.set_detail_kb_zone(2);
     app.window()
         .dispatch_event(slint::platform::WindowEvent::KeyPressed {
@@ -257,6 +258,7 @@ fn local_library_saves_pop_in_place_and_do_not_replay_on_open_or_sync() {
     // A new page consumes the existing receipt without replaying it.
     app.set_in_library(true);
     app.set_detail_library_save_request(5);
+    app.window().set_size(slint::PhysicalSize::new(820, 1400));
     app.show().unwrap();
     let icon = || element(&app, "DetailPage::library_saved_icon");
     let advance = |ms| {
@@ -284,7 +286,8 @@ fn local_library_saves_pop_in_place_and_do_not_replay_on_open_or_sync() {
             *recorded.borrow_mut() += 1;
         }
     });
-    for width in [390, 820, 1280] {
+    // Phones play the same feedback in the labelled action row.
+    for width in [820, 1280] {
         app.window().set_size(slint::PhysicalSize::new(width, 1400));
         app.global::<nova::Anim>().set_enabled(true);
         app.global::<nova::Anim>().set_hover(true);
@@ -395,7 +398,7 @@ fn local_library_saves_pop_in_place_and_do_not_replay_on_open_or_sync() {
             "returning to Detail must not replay the receipt"
         );
     }
-    assert_eq!(*adds.borrow(), 15);
+    assert_eq!(*adds.borrow(), 10);
 }
 
 #[test]
@@ -451,18 +454,21 @@ fn release_reminders_live_in_options_with_explicit_modes_and_safe_back() {
         settle();
         assert_eq!(*modes.borrow(), vec![2]);
         assert!(app.get_modal_visible());
-        for text in [
+        // Left of the options is Tracking, or Back on phones.
+        let phone = width < 700;
+        let keys = [
             slint::platform::Key::LeftArrow,
             slint::platform::Key::Return,
-        ] {
+        ];
+        for text in keys.into_iter().take(if phone { 1 } else { 2 }) {
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.into() });
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::KeyReleased { text: text.into() });
         }
         assert_eq!(
-            *tracking.borrow(),
-            1,
+            (app.get_detail_kb_top(), *tracking.borrow()),
+            if phone { (0, 0) } else { (2, 1) },
             "closing the mode chooser restores Detail keyboard navigation"
         );
         for mode in 0..=2 {

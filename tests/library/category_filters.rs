@@ -71,7 +71,13 @@ fn filter_bar_lists_auto_buckets_without_user_categories() {
     app.set_library_category_index(4);
     for width in [360, 1000, 320, 620] {
         app.window().set_size(slint::PhysicalSize::new(width, 800));
-        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(400));
+        // The row eases the selected pill into view.
+        for _ in 0..40 {
+            i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(16));
+            let _ = ElementHandle::find_by_element_id(&app, "LibraryPage::filter_rail")
+                .next()
+                .map(|rail| rail.absolute_position());
+        }
         let rail = ElementHandle::find_by_element_id(&app, "LibraryPage::filter_rail")
             .next()
             .unwrap();

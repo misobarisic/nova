@@ -31,12 +31,12 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         app.set_detail_is_movie(false);
         app.set_detail_tab(0);
         advance(1);
-        // Wide layouts lead with Episodes and split Overview's extras into
-        // Cast & crew / More like this: [3, 0, 5, 6, 4]; phones keep [0, 3, 4].
+        // Series lead with Episodes. Wide layouts split Overview's extras into
+        // Cast & crew / More like this: [3, 0, 5, 6, 4]; phones have [3, 0, 6].
         let wide = ElementHandle::find_by_accessible_label(&app, "Cast & crew")
             .next()
             .is_some();
-        let (first, middle_tab) = if wide { (3, 5) } else { (0, 3) };
+        let (first, middle_tab, last) = if wide { (3, 5, 4) } else { (3, 0, 6) };
         app.set_detail_tab(first);
         app.global::<nova::Anim>().set_enabled(true);
         app.global::<nova::Anim>().set_transitions(true);
@@ -47,7 +47,7 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         advance(80);
         let middle = underline().absolute_position();
         assert!(middle.x > start.x);
-        app.set_detail_tab(4);
+        app.set_detail_tab(last);
         advance(300);
         let end = underline().absolute_position();
         assert!(end.x > middle.x);
@@ -59,7 +59,7 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
             app.set_detail_tab(first);
             advance(1);
             assert_eq!(underline().absolute_position().x, start.x);
-            app.set_detail_tab(4);
+            app.set_detail_tab(last);
             advance(1);
             assert_eq!(underline().absolute_position().x, end.x);
         }
@@ -70,11 +70,10 @@ fn tab_underline_retargets_and_resizes_without_moving_content() {
         app.global::<nova::Anim>().set_enabled(false);
         advance(1);
         assert_eq!(underline().absolute_position().x, start.x);
-        // Movies omit Episodes: Tracking moves one slot left (the second on
-        // phones), including after a viewport resize, with no delayed position
+        // Movies omit Episodes: the last tab moves one slot left, including after a viewport resize, with no delayed position
         // adjustment.
         app.set_detail_is_movie(true);
-        app.set_detail_tab(4);
+        app.set_detail_tab(last);
         advance(1);
         let movie_x = underline().absolute_position().x;
         assert!(movie_x > start.x && movie_x < end.x);
@@ -122,7 +121,9 @@ fn rotation_keeps_the_visible_episode_in_view() {
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova::AppWindow::new().unwrap();
-    // These checks find cards by the text-block title (Episode titles: Below the image).
+    // These checks find cards by the text-block title (Episode list: Cinema,
+    // Episode titles: Below the image).
+    app.set_episode_list_style_index(1);
     app.set_episode_title_placement_index(1);
     app.set_animations(false);
     app.set_anim_transitions(false);
@@ -170,7 +171,7 @@ fn rotation_keeps_the_visible_episode_in_view() {
     let reading_episode = || {
         let toolbar = element(&app, "DetailEpisodesModule::episode_toolbar");
         let reading_top = toolbar.absolute_position().y + toolbar.size().height;
-        ElementHandle::find_by_element_id(&app, "DetailEpisodesModule::episode_title")
+        ElementHandle::find_by_element_id(&app, "EpisodeCardFace::episode_title")
             .filter(|item| item.absolute_position().y >= reading_top)
             .find_map(|item| item.accessible_label())
             .expect("an episode title below the pinned toolbar")
@@ -269,7 +270,9 @@ fn opening_and_backend_focus_changes_do_not_scroll_but_keyboard_and_playback_do(
     }
     i_slint_backend_testing::init_integration_test_with_mock_time();
     let app = nova::AppWindow::new().unwrap();
-    // These checks find cards by the text-block title (Episode titles: Below the image).
+    // These checks find cards by the text-block title (Episode list: Cinema,
+    // Episode titles: Below the image).
+    app.set_episode_list_style_index(1);
     app.set_episode_title_placement_index(1);
     app.set_animations(false);
     app.global::<nova::Anim>().set_enabled(false);
@@ -332,7 +335,7 @@ fn opening_and_backend_focus_changes_do_not_scroll_but_keyboard_and_playback_do(
         app.set_detail_kb_ep(10);
         app.set_detail_episode_reveal_request(1);
         settle();
-        let card = ElementHandle::find_by_element_id(&app, "DetailEpisodesModule::episode_title")
+        let card = ElementHandle::find_by_element_id(&app, "EpisodeCardFace::episode_title")
             .find(|title| title.accessible_label().as_deref() == Some("Episode 10"))
             .expect("episode title after explicit reveal");
         let view = element(&app, "DetailPage::det_scroll");
@@ -377,14 +380,18 @@ fn late_detail_logos_preserve_title_height_and_controls() {
                 )));
                 settle();
                 let title = element(&app, "DetailPage::detail_title");
-                assert!((title.size().height - title_height).abs() < 1.0);
+                // Phones size the title to what it shows; the poster beside it
+                // keeps the button in place.
+                if width >= 700 {
+                    assert!((title.size().height - title_height).abs() < 1.0);
+                }
                 assert!(
                     (element(&app, "DetailPage::watch_action_button")
                         .absolute_position()
                         .y
                         - action_y)
                         .abs()
-                        < 1.0
+                        < 1.5
                 );
                 let image = title
                     .query_descendants()

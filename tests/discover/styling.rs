@@ -277,6 +277,8 @@ fn discover_viewport_retires_only_inner_controls_and_preserves_focus_and_slot_ge
                 app.window().dispatch_event(event);
             }
             assert_eq!(*selected.borrow(), Some(("id999".into(), 999)));
+            // On TV the page glides there for 240 ms.
+            settle(&app);
             settle(&app);
             assert!(
                 ElementHandle::find_by_accessible_label(&app, "Title 999")

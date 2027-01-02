@@ -100,6 +100,9 @@ fn library_hero_collapses_with_pinned_controls_and_stable_scroll_geometry() {
     );
     app.set_library(Rc::new(VecModel::from((0..60).map(card).collect::<Vec<_>>())).into());
     app.window().show().unwrap();
+    // The bar fades in with the page.
+    settle(&app);
+    settle(&app);
     for (width, saved_collections) in [false, true]
         .into_iter()
         .flat_map(|saved| [320, 390, 1280].map(move |width| (width, saved)))
@@ -206,18 +209,24 @@ fn library_hero_collapses_with_pinned_controls_and_stable_scroll_geometry() {
             );
             assert_eq!(scroll.absolute_position(), viewport_pos);
             assert_eq!(scroll.size(), viewport_size);
-            // The pinned controls remain clickable over scrolling cards.
-            element(&app, "library_search_button")
-                .mock_single_click(slint::platform::PointerEventButton::Left);
-            settle(&app);
-            assert!(app.get_library_search_open());
-            assert!(
-                (hero.absolute_position().y + hero.size().height - viewport_pos.y).abs() < 15.0
-            );
-            assert_eq!(scroll.size(), viewport_size);
-            element(&app, "library_search_button")
-                .mock_single_click(slint::platform::PointerEventButton::Left);
-            settle(&app);
+            // The pinned controls remain clickable over scrolling cards. On
+            // phones Search sits beside the title and scrolls away with it.
+            if width >= 700 {
+                let toggle = || {
+                    ElementHandle::find_by_element_type_name(&app, "LibrarySearchButton")
+                        .next()
+                        .expect("pinned search button")
+                        .mock_single_click(slint::platform::PointerEventButton::Left);
+                    settle(&app);
+                };
+                toggle();
+                assert!(app.get_library_search_open());
+                assert!(
+                    (hero.absolute_position().y + hero.size().height - viewport_pos.y).abs() < 15.0
+                );
+                assert_eq!(scroll.size(), viewport_size);
+                toggle();
+            }
             app.set_library_scroll_y(0.0);
             settle(&app);
             assert!(

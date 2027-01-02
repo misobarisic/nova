@@ -97,19 +97,8 @@ fn home_entry_scopes_and_typed_result_actions_work_across_viewports() {
         app.set_discover_search_filters_open(false);
         app.set_discover_search_open(false);
         settle(&app);
-        let search = ElementHandle::find_by_accessible_label(&app, "Search Nova")
-            .next()
-            .expect("Home search icon");
-        let rect = (search.absolute_position(), search.size());
-        assert!(rect.0.x >= 0.0 && rect.0.x + rect.1.width <= width as f32);
-        let see_all = ElementHandle::find_by_accessible_label(&app, "See all")
-            .next()
-            .expect("nonempty Home section action");
-        assert!(
-            see_all.absolute_position().y >= rect.0.y + rect.1.height,
-            "without a showcase, Home search must not cover the first See all action"
-        );
-        search.mock_single_click(PointerEventButton::Left);
+        // Home has no search button of its own: Ctrl+F opens search there.
+        app.invoke_home_bridge_search_picked();
         settle(&app);
         assert!(!app.get_show_home());
         assert!(

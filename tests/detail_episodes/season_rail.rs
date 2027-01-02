@@ -290,6 +290,11 @@ fn quick_touch_swipes_keep_their_axis() {
 }
 
 fn swipe(app: &nova::AppWindow, start: LogicalPosition, dx: f32, dy: f32) {
+    swipe_at(app, start, dx, dy, 16);
+}
+
+/// Eight moves `step_ms` apart.
+fn swipe_at(app: &nova::AppWindow, start: LogicalPosition, dx: f32, dy: f32, step_ms: u64) {
     use i_slint_core::input::TouchPhase;
     touch(app, start, TouchPhase::Started);
     idle(16);
@@ -300,7 +305,7 @@ fn swipe(app: &nova::AppWindow, start: LogicalPosition, dx: f32, dy: f32) {
             LogicalPosition::new(start.x + dx * part, start.y + dy * part),
             TouchPhase::Moved,
         );
-        idle(16);
+        idle(step_ms);
     }
     touch(
         app,
@@ -382,8 +387,13 @@ fn swiping_the_episode_list_steps_through_the_seasons() {
     assert_eq!(*picks.borrow(), vec![1, 0], "right goes back");
     swipe(&app, LogicalPosition::new(120.0, card.y), 120.0, 0.0);
     assert_eq!(*picks.borrow(), vec![1, 0], "no wrap before the first");
-    swipe(&app, card, -40.0, 0.0);
-    assert_eq!(*picks.borrow(), vec![1, 0], "a short nudge changes nothing");
+    // As far but quick, it would be a flick, which does change the season.
+    swipe_at(&app, card, -40.0, 0.0, 60);
+    assert_eq!(
+        *picks.borrow(),
+        vec![1, 0],
+        "a slow short nudge changes nothing"
+    );
 
     let bar = element(&app, "episode_toolbar");
     let on_bar = LogicalPosition::new(
