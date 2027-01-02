@@ -58,8 +58,11 @@ fn allocation(kind: u8, size: usize) {
         }
     });
 }
+// SAFETY: every call is forwarded unchanged to the system allocator; only
+// counters are added.
 unsafe impl GlobalAlloc for MeasuredSystem {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: the caller's GlobalAlloc promises are passed straight on.
         let ptr = unsafe { System.alloc(layout) };
         if !ptr.is_null() {
             allocation(0, layout.size());
@@ -67,6 +70,7 @@ unsafe impl GlobalAlloc for MeasuredSystem {
         ptr
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        // SAFETY: the caller's GlobalAlloc promises are passed straight on.
         let ptr = unsafe { System.alloc_zeroed(layout) };
         if !ptr.is_null() {
             allocation(0, layout.size());
@@ -74,6 +78,7 @@ unsafe impl GlobalAlloc for MeasuredSystem {
         ptr
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        // SAFETY: the caller's GlobalAlloc promises are passed straight on.
         let result = unsafe { System.realloc(ptr, layout, size) };
         if !result.is_null() {
             allocation(1, size);
@@ -82,6 +87,7 @@ unsafe impl GlobalAlloc for MeasuredSystem {
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         allocation(2, 0);
+        // SAFETY: the caller's GlobalAlloc promises are passed straight on.
         unsafe { System.dealloc(ptr, layout) };
     }
 }

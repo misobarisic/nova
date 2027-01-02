@@ -95,6 +95,8 @@ unsafe extern "C" {
     ) -> c_int;
 }
 extern "C" fn cancelled(ptr: *mut c_void) -> c_int {
+    // SAFETY: every native call passes the address of a `&AtomicBool` it
+    // borrows until it returns.
     i32::from(unsafe { &*ptr.cast::<AtomicBool>() }.load(Ordering::Relaxed))
 }
 fn path(path: &Path) -> Result<CString, Error> {
@@ -140,6 +142,8 @@ pub fn probe(source: &Path, cancel: &AtomicBool) -> Result<Probe, Error> {
     let source = path(source)?;
     let mut p = NativeProbe::default();
     checked(
+        // SAFETY: the path, cancel flag and result struct are live for this
+        // synchronous call; null I/O is allowed when a path is given.
         unsafe {
             nova_media_probe(
                 source.as_ptr(),
@@ -188,6 +192,7 @@ pub fn available_space(directory: &Path) -> Result<u64, Error> {
         fn nova_media_available_space(path: *const c_char) -> i64;
     }
     let directory = path(directory)?;
+    // SAFETY: `directory` is a NUL-terminated path that outlives the call.
     let result = unsafe { nova_media_available_space(directory.as_ptr()) };
     u64::try_from(result).map_err(|_| Error::InvalidInput)
 }
@@ -205,6 +210,8 @@ pub fn packet_copy_mp4(
     let src = path(source)?;
     let dst = path(destination)?;
     let result = checked(
+        // SAFETY: both paths and the cancel flag are live for this synchronous
+        // call; null I/O is allowed when a path is given.
         unsafe {
             nova_media_remux(
                 src.as_ptr(),
@@ -244,6 +251,8 @@ struct Reader<'a> {
 extern "C" fn read_callback(opaque: *mut c_void, buffer: *mut u8, len: c_int) -> c_int {
     // FFmpeg provides a writable buffer of exactly len bytes. No panic may cross FFI.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `opaque` is the `Reader` the native call borrowed
+        // exclusively, and FFmpeg calls back on that one thread.
         let reader = unsafe { &mut *opaque.cast::<Reader<'_>>() };
         if reader.cancel.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::Interrupted.into());
@@ -256,6 +265,8 @@ extern "C" fn read_callback(opaque: *mut c_void, buffer: *mut u8, len: c_int) ->
         }
         reader
             .inner
+            // SAFETY: FFmpeg passes its own I/O buffer with a positive `len` it
+            // may be filled up to.
             .read(unsafe { std::slice::from_raw_parts_mut(buffer, len as usize) })
     }));
     match result {
@@ -266,6 +277,8 @@ extern "C" fn read_callback(opaque: *mut c_void, buffer: *mut u8, len: c_int) ->
 }
 extern "C" fn seek_callback(opaque: *mut c_void, offset: i64, whence: c_int) -> i64 {
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `opaque` is the `Reader` the native call borrowed
+        // exclusively, and FFmpeg calls back on that one thread.
         let reader = unsafe { &mut *opaque.cast::<Reader<'_>>() };
         if reader.cancel.load(Ordering::Relaxed) {
             return Err(std::io::ErrorKind::Interrupted.into());
@@ -312,6 +325,9 @@ pub fn probe_reader_selected(
     };
     let mut p = NativeProbe::default();
     checked(
+        // SAFETY: the cancel flag, result struct and `input` are live for this
+        // synchronous call, and the callbacks get only the types they cast back
+        // to.
         unsafe {
             nova_media_probe(
                 std::ptr::null(),
@@ -356,6 +372,9 @@ pub fn packet_copy_mp4_reader_selected(
         started: Some(std::time::Instant::now()),
     };
     let result = checked(
+        // SAFETY: the path, cancel flag and `input` are live for this
+        // synchronous call, and the callbacks get only the types they cast back
+        // to.
         unsafe {
             nova_media_remux(
                 std::ptr::null(),
@@ -417,6 +436,7 @@ mod tests {
         let path = super::path(path).unwrap();
         let (mut video, mut audio, mut count) = (0, 0, 0);
         assert_eq!(
+            // SAFETY: the path and the three outputs are live for this call.
             unsafe {
                 nova_media_packet_fingerprint(
                     path.as_ptr(),
@@ -507,6 +527,8 @@ mod tests {
             ) -> c_int;
         }
         let mut times = vec![[0.0; 3]; 1024];
+        // SAFETY: `times` has room for the 1024 triples passed as capacity; the
+        // path lives to the end of the statement.
         let count = unsafe {
             nova_media_packet_times(
                 super::path(path).unwrap().as_ptr(),
@@ -871,12 +893,16 @@ extern "C" fn stream_callback(
     start: f64,
     duration: f64,
 ) -> c_int {
+    // SAFETY: `opaque` is the `Emitter` that `packet_copy_stream` lends to this
+    // native call, which calls back on its own thread only.
     let emitter = unsafe { &mut *opaque.cast::<Emitter<'_>>() };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if emitter.cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
         let bytes = if size > 0 {
+            // SAFETY: the native side passes `size` readable bytes for the
+            // duration of this callback; they are copied at once.
             unsafe { std::slice::from_raw_parts(data, size as usize) }.to_vec()
         } else {
             Vec::new()
@@ -956,6 +982,8 @@ pub fn packet_copy_stream(
         cancel,
         error: None,
     };
+    // SAFETY: `cancel`, `input` and `emitter` are live for this synchronous
+    // call, and each callback gets only the type it casts back to.
     let code = unsafe {
         nova_media_stream(
             cancelled,

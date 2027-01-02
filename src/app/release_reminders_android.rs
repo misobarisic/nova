@@ -11,6 +11,8 @@ pub(super) fn cancel_pending_tap() {
 }
 fn call(method: &str, signature: &str) -> Option<bool> {
     android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = android_bg::app_class(env, &context, NAME, &CLASS)?;
         let result =
@@ -24,6 +26,8 @@ fn call(method: &str, signature: &str) -> Option<bool> {
 }
 pub(super) fn configure(enabled: bool) {
     let _ = android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = android_bg::app_class(env, &context, NAME, &CLASS)?;
         env.call_static_method(
@@ -45,6 +49,8 @@ pub(super) fn delivery_available() -> bool {
 }
 pub(super) fn notify(profile: &str, title: &str, body: &str, alert: bool, event: &str, keys: &str) {
     let _ = android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = android_bg::app_class(env, &context, NAME, &CLASS)?;
         let profile = env.new_string(profile)?;
@@ -58,6 +64,8 @@ pub(super) fn notify(profile: &str, title: &str, body: &str, alert: bool, event:
 }
 pub(super) fn poll_tap(bridge: &Bridge) {
     let tap = android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = android_bg::app_class(env, &context, NAME, &CLASS)?;
         let value = env

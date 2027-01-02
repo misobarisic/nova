@@ -158,8 +158,8 @@ fn with_activity(
     }
     let vm = JavaVM::singleton().ok()?;
     vm.attach_current_thread(|env| {
-        // Borrow the android-activity-owned global ref for this attachment.
         let raw = ptr.cast();
+        // SAFETY: borrows android-activity's global ref for this attachment.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&raw)? };
         call(env, &activity)
     })
@@ -185,6 +185,13 @@ pub fn set_android_app(app: AndroidApp) {
 /// which is what mpv's direct MediaCodec path needs (see `register_java_vm`).
 pub(crate) fn java_vm_ptr() -> *mut c_void {
     VM_PTR.load(Ordering::SeqCst)
+}
+
+/// The process's Java VM, from a non-null [`java_vm_ptr`].
+fn java_vm(ptr: *mut c_void) -> JavaVM {
+    // SAFETY: android-activity published this pointer. The VM outlives the
+    // process, and from_raw only initializes the singleton.
+    JavaVM::singleton().unwrap_or_else(|_| unsafe { JavaVM::from_raw(ptr.cast()) })
 }
 
 /// The stashed activity raw pointer: the `NativeActivity` itself, i.e. a true
@@ -224,14 +231,11 @@ fn current_network_handle() -> Option<i64> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return None;
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     let mut handle = 0i64;
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let service = JString::from_str(env, "connectivity")?;
         let raw = activity.get_system_service(env, &service)?;
@@ -288,6 +292,8 @@ fn request_frame_rate(rate: f32, compatibility: i8) {
     };
     let window = window.ptr().as_ptr() as *mut c_void;
 
+    // SAFETY: `window` is the live native window, held by `app.native_window()`
+    // for this call, and each pointer was resolved under its own name.
     unsafe {
         if let Some(set) = android_set_frame_rate_with_strategy() {
             // ANATIVEWINDOW_CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS = 0.
@@ -304,12 +310,14 @@ type SetFrameRateWithStrategy = unsafe extern "C" fn(*mut c_void, f32, i8, i8) -
 /// `ANativeWindow_setFrameRate` from `libandroid.so`, or `None` below API 30.
 fn android_set_frame_rate() -> Option<SetFrameRate> {
     android_symbol(c"ANativeWindow_setFrameRate")
+        // SAFETY: libandroid exports the symbol with this signature.
         .map(|p| unsafe { std::mem::transmute::<*mut c_void, SetFrameRate>(p) })
 }
 
 /// `ANativeWindow_setFrameRateWithChangeStrategy` (API 31+), or `None`.
 fn android_set_frame_rate_with_strategy() -> Option<SetFrameRateWithStrategy> {
     android_symbol(c"ANativeWindow_setFrameRateWithChangeStrategy")
+        // SAFETY: libandroid exports the symbol with this signature.
         .map(|p| unsafe { std::mem::transmute::<*mut c_void, SetFrameRateWithStrategy>(p) })
 }
 
@@ -317,6 +325,7 @@ fn android_set_frame_rate_with_strategy() -> Option<SetFrameRateWithStrategy> {
 /// exist on this device's API level.
 fn android_symbol(name: &std::ffi::CStr) -> Option<*mut c_void> {
     static HANDLE: OnceLock<usize> = OnceLock::new();
+    // SAFETY: the library name is a NUL-terminated literal.
     let handle = *HANDLE.get_or_init(|| unsafe {
         // bionic keeps dlopen/dlsym in libc (libdl.so is a stub). RTLD_NOW = 2.
         libc::dlopen(c"libandroid.so".as_ptr(), libc::RTLD_NOW) as usize
@@ -324,6 +333,8 @@ fn android_symbol(name: &std::ffi::CStr) -> Option<*mut c_void> {
     if handle == 0 {
         return None;
     }
+    // SAFETY: `handle` came from dlopen and is never closed; `name` is
+    // NUL-terminated.
     let symbol = unsafe { libc::dlsym(handle as *mut c_void, name.as_ptr()) };
     (!symbol.is_null()).then_some(symbol)
 }
@@ -340,13 +351,10 @@ pub fn set_clipboard(text: &str) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let service = JString::from_str(env, "clipboard")?;
         let raw = activity.get_system_service(env, &service)?;
@@ -401,13 +409,10 @@ fn apply_screen_on(keep: bool) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let window = activity.get_window(env)?;
         if keep {
@@ -432,13 +437,10 @@ pub fn move_task_to_back() {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return;
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     if let Err(e) = vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         activity.move_task_to_back(env, true)?;
         Ok(())
@@ -454,10 +456,7 @@ pub fn device_model() -> String {
     if vm_ptr.is_null() {
         return String::new();
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     let mut model = String::new();
     let _ = vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let value = NovaBuild::model(env)?;
@@ -485,14 +484,10 @@ pub fn open_external(url: &str) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: documented android-activity pattern; the VM outlives
-        // the process and from_raw only initializes the singleton.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: the stashed pointer is the activity global ref, valid
+        // SAFETY: the stashed pointer is the activity global ref, valid
         // for the whole process; the cast only borrows it for this call.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let action = JString::from_str(env, "android.intent.action.VIEW")?;
@@ -535,14 +530,10 @@ pub fn open_browser(url: &str) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: documented android-activity pattern; the VM outlives
-        // the process and from_raw only initializes the singleton.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: the stashed pointer is the activity global ref, valid
+        // SAFETY: the stashed pointer is the activity global ref, valid
         // for the whole process; the cast only borrows it for this call.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let action = JString::from_str(env, "android.intent.action.VIEW")?;
@@ -573,13 +564,10 @@ pub fn share_text(subject: &str, text: &str) -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_browser — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: the stashed pointer is the activity global ref, valid
+        // SAFETY: the stashed pointer is the activity global ref, valid
         // for the whole process; the cast only borrows it for this call.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let action = JString::from_str(env, "android.intent.action.SEND")?;
@@ -700,14 +688,11 @@ fn read_window_focus() -> Result<bool, String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
     let mut focused = false;
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let window = activity.get_window(env)?;
         let decor = window.get_decor_view(env)?;
@@ -750,16 +735,13 @@ fn apply_system_bars() -> Result<(), String> {
     if vm_ptr.is_null() || act_ptr.is_null() {
         return Err("Android runtime pointers unavailable".into());
     }
-    let vm = JavaVM::singleton().unwrap_or_else(|_| unsafe {
-        // Safety: as in open_external — the VM outlives the process.
-        JavaVM::from_raw(vm_ptr as *mut _)
-    });
+    let vm = java_vm(vm_ptr);
 
     let mut applied = false;
     let mut not_ready = false;
     vm.attach_current_thread(|env| -> Result<(), jni::errors::Error> {
         let ptr = act_ptr as *mut _;
-        // Safety: `act_ptr` is the activity global ref, valid for the process.
+        // SAFETY: `act_ptr` is the activity global ref, valid for the process.
         let activity = unsafe { env.as_cast_raw::<Global<NovaActivity>>(&ptr)? };
         let window = activity.get_window(env)?;
 
@@ -782,7 +764,7 @@ fn apply_system_bars() -> Result<(), String> {
         // work. A present-but-null controller means the view is not attached
         // yet: report it so the next re-assert retries instead of pretending
         // the change went through.
-        // Safety: the same `android.view.Window` object, seen through the
+        // SAFETY: the same `android.view.Window` object, seen through the
         // binding of its API-30 methods (see `NovaWindowApi30`).
         let modern = unsafe { env.as_cast_unchecked::<NovaWindowApi30>(&window) };
         match modern.get_insets_controller(env) {

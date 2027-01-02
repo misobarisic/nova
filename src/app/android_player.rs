@@ -41,6 +41,8 @@ pub(crate) fn player_volume_step(dir: i32) {
         return;
     }
     let _ = super::android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = super::android_bg::app_class(env, &context, FX_CLASS, &FX_CLASS_REF)?;
         env.call_static_method(
@@ -75,6 +77,8 @@ pub(crate) fn player_brightness_delta(delta: f32) -> f32 {
 /// Normalize Android's device-specific music-stream notches to 0–100.
 pub(crate) fn player_volume() -> f32 {
     super::android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = super::android_bg::app_class(env, &context, FX_CLASS, &FX_CLASS_REF)?;
         env.call_static_method(
@@ -90,6 +94,8 @@ pub(crate) fn player_volume() -> f32 {
 
 pub(crate) fn player_volume_set(volume: f32) {
     let _ = super::android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = super::android_bg::app_class(env, &context, FX_CLASS, &FX_CLASS_REF)?;
         env.call_static_method(

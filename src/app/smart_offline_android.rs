@@ -7,6 +7,8 @@ static CLASS: OnceLock<GlobalRef> = OnceLock::new();
 static CANCEL: AtomicBool = AtomicBool::new(false);
 pub(super) fn schedule(device: &crate::download::offline::DevicePolicy) {
     android_bg::with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = android_bg::app_class(
             env,

@@ -52,7 +52,7 @@ fn validate_script_syntax(source: &str) -> Result<(), ProviderHostError> {
     let source =
         std::ffi::CString::new(source).map_err(|_| invalid("script contains a NUL byte"))?;
     context.with(|ctx| {
-        // rquickjs EvalOptions does not expose compile-only global evaluation.
+        // SAFETY: rquickjs EvalOptions does not expose compile-only global evaluation.
         // Keep the source buffer/context alive and free the owned result; the
         // compile-only flag parses the exact global script without executing any
         // addon code, installing host services or reading user preferences.

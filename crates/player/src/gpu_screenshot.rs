@@ -96,6 +96,8 @@ mod queue {
             } else if !started {
                 Err(ScreenshotError::Unavailable)
             } else {
+                // SAFETY: the caller promises the player's GL context is
+                // current.
                 unsafe { capture(gl, ctx, self.width, self.height) }
             };
             let _ = self.reply.send(result);
@@ -137,6 +139,8 @@ struct Target<'a> {
 }
 impl Drop for Target<'_> {
     fn drop(&mut self) {
+        // SAFETY: created and dropped inside `capture`, whose caller keeps the
+        // GL context current.
         unsafe {
             self.gl.delete_framebuffer(self.fbo);
             self.gl.delete_renderbuffer(self.color);
@@ -158,6 +162,8 @@ const PACK_PARAMS: [u32; 3] = [
 ];
 impl Drop for PackState<'_> {
     fn drop(&mut self) {
+        // SAFETY: created and dropped inside `capture`, whose caller keeps the
+        // GL context current.
         unsafe {
             self.gl.bind_buffer(glow::PIXEL_PACK_BUFFER, self.buffer);
             for (param, value) in PACK_PARAMS.into_iter().zip(self.values) {
@@ -177,6 +183,9 @@ pub(super) unsafe fn capture(
 ) -> Result<Frame, ScreenshotError> {
     use crate::{MPV_RENDER_PARAM_FLIP_Y, MPV_RENDER_PARAM_INVALID, MPV_RENDER_PARAM_OPENGL_FBO};
     dimensions(width as i64, height as i64, 0)?;
+    // SAFETY: the caller keeps the GL context current and `ctx` alive.
+    // Everything `params` points at outlives the render call, and `pixels`
+    // holds exactly the RGBA bytes that are read back.
     unsafe {
         let _guard = gl_state::Guard::new(gl);
         let buffer =
@@ -293,6 +302,8 @@ mod tests {
     struct RenderContext(*mut crate::mpv_render_context);
     impl Drop for RenderContext {
         fn drop(&mut self) {
+            // SAFETY: the test owns this context and drops it with its GL
+            // context current.
             unsafe {
                 crate::mpv_render_context_free(self.0);
             }
@@ -336,6 +347,7 @@ mod tests {
         }
         let deadline = Instant::now() + Duration::from_secs(5);
         let normal = loop {
+            // SAFETY: the caller keeps the GL and mpv render contexts current.
             let frame = unsafe { capture(gl, ctx, 192, 128).unwrap() };
             if !points(&frame, true).is_empty() && !points(&frame, false).is_empty() {
                 break frame;
@@ -350,6 +362,7 @@ mod tests {
         let mut lift = crate::subtitle_position::SubtitlePosition::default();
         lift.set_clearance(0.3, 1.0);
         lift.apply(mpv, None).unwrap();
+        // SAFETY: the caller keeps the GL and mpv render contexts current.
         let raised = unsafe { capture(gl, ctx, 192, 128).unwrap() };
         let raised_bottom = points(&raised, false).iter().map(|p| p.1).max().unwrap();
         assert!(
@@ -364,6 +377,7 @@ mod tests {
         );
         lift.set_clearance(0.3, 0.0);
         lift.apply(mpv, None).unwrap();
+        // SAFETY: the caller keeps the GL and mpv render contexts current.
         let restored = unsafe { capture(gl, ctx, 192, 128).unwrap() };
         assert_eq!(
             restored.pixels, normal.pixels,
@@ -374,10 +388,12 @@ mod tests {
             style
         );
         // Native ASS already fits above controls when a portrait letterbox is large.
+        // SAFETY: the caller keeps the GL and mpv render contexts current.
         let plain_portrait = unsafe { capture(gl, ctx, 192, 400).unwrap() };
         lift.set_clearance(0.25, 1.0);
         lift.apply(mpv, None).unwrap();
         assert_eq!(mpv.get_property::<f64>("sub-pos").unwrap(), 100.0);
+        // SAFETY: the caller keeps the GL and mpv render contexts current.
         let portrait = unsafe { capture(gl, ctx, 192, 400).unwrap() };
         assert_eq!(portrait.pixels, plain_portrait.pixels);
         lift.restore(mpv);
@@ -395,6 +411,7 @@ mod tests {
 
     #[test]
     fn gpu_capture_preserves_video_orientation_subtitles_and_host_state() {
+        // SAFETY: the headless context stays current on this thread to the end.
         unsafe {
             let context = HeadlessGl::new();
             let gl = context.gl();

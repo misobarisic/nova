@@ -1731,6 +1731,8 @@ fn interface_is_television() -> bool {
         *TELEVISION.get_or_init(|| {
             super::android_bg::with_app_context(|env, raw| {
                 use jni::objects::{JObject, JValue};
+                // SAFETY: `raw` is the Application Context global reference
+                // that nova-android keeps alive for the whole call.
                 let context = unsafe { JObject::from_raw(raw) };
                 let detection = (|| {
                     let name = env.new_string("uimode")?;

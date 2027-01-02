@@ -66,6 +66,7 @@ pub fn probe_local_duration(path: &Path) -> Option<f64> {
     })
     .ok()?;
     let handle = mpv.ctx.as_ptr();
+    // SAFETY: `mpv` keeps the handle alive and the hook name is a literal.
     // on_preloaded runs after demuxing and before track selection/decoder
     // creation. Without this barrier, selecting no tracks can unload the file
     // before a worker observes its duration. This core belongs only to us.
@@ -78,23 +79,27 @@ pub fn probe_local_duration(path: &Path) -> Option<f64> {
         c"replace".as_ptr(),
         std::ptr::null(),
     ];
+    // SAFETY: `args` is a null-terminated list that mpv copies before returning.
     // Async load keeps even a slow open inside the event-poll deadline.
     if unsafe { libmpv2_sys::mpv_command_async(handle, 2, args.as_mut_ptr()) } < 0 {
         return None;
     }
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-        // Event storage remains valid until this handle's next wait_event.
+        // SAFETY: event storage is never null and stays valid until this handle's
+        // next wait_event.
         let event =
             unsafe { &*libmpv2_sys::mpv_wait_event(handle, remaining.as_secs_f64().min(0.1)) };
         if event.event_id == libmpv2_sys::mpv_event_id_MPV_EVENT_HOOK {
             if event.data.is_null() {
                 return None;
             }
+            // SAFETY: a hook event's non-null data is an mpv_event_hook.
             let hook = unsafe { &*event.data.cast::<libmpv2_sys::mpv_event_hook>() };
             let hook_id = hook.id;
             let duration = mpv.get_property::<f64>("duration").ok();
             // Always release the barrier before the last client is destroyed.
             // All tracks remain disabled, so continuation cannot decode media.
+            // SAFETY: the handle is live and the id comes from this hook event.
             unsafe { libmpv2_sys::mpv_hook_continue(handle, hook_id) };
             return duration.filter(|duration| duration.is_finite() && *duration > 10.0);
         }

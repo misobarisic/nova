@@ -36,7 +36,10 @@ impl Job {
         let started = std::time::Instant::now();
         #[cfg(test)]
         let cpu_started = test_thread_cpu();
+        // SAFETY: `execute` owns the job and `Job` has no Drop, so each field
+        // is taken once and never touched again.
         let payload = unsafe { ManuallyDrop::take(&mut self.payload) };
+        // SAFETY: as above, the permit is taken only here.
         let permit = unsafe { ManuallyDrop::take(&mut self.permit) };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(payload)));
         if let Err(panic) = result {
@@ -145,6 +148,7 @@ struct Keeper {
 }
 impl Drop for Keeper {
     fn drop(&mut self) {
+        // SAFETY: drop runs once and nothing reads `job` after this.
         let job = unsafe { ManuallyDrop::take(&mut self.job) };
         let inner = Arc::clone(&job.permit.inner);
         // Each queued/running/UI-held job has one of the same four permits.
@@ -216,6 +220,8 @@ fn test_thread_cpu() -> u64 {
         fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     }
     let mut time = Timespec { sec: 0, nsec: 0 };
+    // SAFETY: `time` matches the 64-bit Linux timespec and is writable for the
+    // call.
     if unsafe { clock_gettime(3, &mut time) } != 0 {
         return 0;
     }

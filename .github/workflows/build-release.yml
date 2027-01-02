@@ -124,7 +124,7 @@ jobs:
           python3 -B .github/scripts/run-ci-tests.py --discover scripts/tests
 
       - name: Run Clippy
-        run: nix develop .#default --command cargo clippy --workspace --locked -- -D warnings
+        run: nix develop .#default --command cargo clippy --workspace --locked -- -D warnings -D clippy::undocumented_unsafe_blocks
 
       - name: Check Rust workspace
         run: nix develop .#default --command cargo check --workspace --locked

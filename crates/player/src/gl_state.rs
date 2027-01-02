@@ -63,7 +63,7 @@ impl<'a> Guard<'a> {
 
 impl Drop for Guard<'_> {
     fn drop(&mut self) {
-        // Constructed only inside notifier/test scopes with a current context.
+        // SAFETY: constructed only inside notifier/test scopes with a current context.
         unsafe { restore(self.gl, &self.saved) };
     }
 }
@@ -508,12 +508,16 @@ pub(super) mod tests {
         }
 
         pub(crate) unsafe fn get_proc(&self, name: &CStr) -> *const c_void {
+            // SAFETY: EGL exports this function with the `GetProc` signature;
+            // `name` is NUL-terminated.
             unsafe { self.function::<GetProc>(c"eglGetProcAddress")(name.as_ptr()) }
         }
     }
 
     impl Drop for HeadlessGl {
         fn drop(&mut self) {
+            // SAFETY: these are the handles `new` created, released once and in
+            // reverse order.
             unsafe {
                 let none = std::ptr::null_mut();
                 self.function::<MakeCurrent>(c"eglMakeCurrent")(self.display, none, none, none);
@@ -526,6 +530,7 @@ pub(super) mod tests {
 
     #[test]
     fn clean_draw_and_host_state_round_trip() {
+        // SAFETY: the headless context stays current on this thread to the end.
         unsafe {
             let context = HeadlessGl::new();
             let gl = context.gl();

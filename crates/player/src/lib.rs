@@ -221,7 +221,7 @@ fn set_string_list(
         u: mpv_node__bindgen_ty_1 { list: &mut list },
     };
     // A node array preserves commas and backslashes inside list values.
-    // The synchronous API copies the strings; all pointers remain valid for
+    // SAFETY: the synchronous API copies the strings; all pointers remain valid for
     // this call, and mpv must not free the memory owned by these Rust values.
     let status = unsafe {
         libmpv2_sys::mpv_set_property(
@@ -339,6 +339,7 @@ unsafe extern "C" {
 pub(crate) fn alog(msg: &str) {
     const ANDROID_LOG_INFO: c_int = 4;
     if let Ok(text) = std::ffi::CString::new(msg) {
+        // SAFETY: both strings are NUL-terminated and live for the call.
         unsafe {
             __android_log_write(
                 ANDROID_LOG_INFO,
@@ -634,9 +635,10 @@ struct MpvGlUnderlay {
     egl_context: usize,
 }
 
-// The raw pointers are only ever touched from the rendering notifier
+// SAFETY: the raw pointers are only ever touched from the rendering notifier
 // callbacks (and dropped on teardown).
 unsafe impl Send for MpvGlUnderlay {}
+// SAFETY: as above; `State.underlay`'s mutex also serializes every access.
 unsafe impl Sync for MpvGlUnderlay {}
 
 impl MpvGlUnderlay {
@@ -644,6 +646,9 @@ impl MpvGlUnderlay {
     /// current. There is deliberately no Drop that invokes the render API:
     /// ordinary Rust destruction does not guarantee a current GL context.
     unsafe fn release_current(self) {
+        // SAFETY: the caller keeps the original GL context current. The
+        // callback is removed and the context freed before its boxed argument,
+        // and consuming `self` makes this happen once.
         unsafe {
             if !self.render_ctx.is_null() {
                 mpv_render_context_set_update_callback(self.render_ctx, None, std::ptr::null_mut());
@@ -1023,6 +1028,8 @@ fn shell_open_url(url: &str) -> Result<(), String> {
 
     let operation = [b'o' as u16, b'p' as u16, b'e' as u16, b'n' as u16, 0];
     let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: both strings are NUL-terminated UTF-16 that outlive the call; the
+    // null arguments are optional.
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
@@ -1080,6 +1087,7 @@ mod android_gl {
         HANDLES.get_or_init(|| {
             [c"libGLESv2.so", c"libEGL.so"]
                 .into_iter()
+                // SAFETY: each name is a NUL-terminated literal.
                 .map(|name| unsafe { dlopen(name.as_ptr(), RTLD_NOW) } as usize)
                 .filter(|&handle| handle != 0)
                 .collect()
@@ -1091,8 +1099,9 @@ mod android_gl {
         if symbol.is_null() {
             return 0;
         }
-        // EGL's exported function has this signature on Android.
+        // SAFETY: EGL's exported function has this signature on Android.
         let get: unsafe extern "C" fn() -> *mut c_void = unsafe { std::mem::transmute(symbol) };
+        // SAFETY: takes no arguments and is valid on any thread.
         unsafe { get() as usize }
     }
 
@@ -1115,7 +1124,7 @@ mod android_gl {
             if display.is_null() || surface.is_null() || present.is_null() {
                 return None;
             }
-            // libEGL exports these with exactly these signatures.
+            // SAFETY: libEGL exports these with exactly these signatures.
             Some(unsafe {
                 (
                     std::mem::transmute::<*mut c_void, GetDisplay>(display),
@@ -1125,6 +1134,8 @@ mod android_gl {
             })
         });
         if let Some((display, surface, present)) = symbols {
+            // SAFETY: EGL validates the current display and surface and returns
+            // an error when there is none.
             unsafe { present(display(), surface(EGL_DRAW), time.unwrap_or(AUTO)) };
         }
     }
@@ -1133,6 +1144,8 @@ mod android_gl {
     /// absent).
     pub(super) fn lookup(name: &CStr) -> *mut c_void {
         for &handle in handles() {
+            // SAFETY: `handle` came from dlopen and is never closed; `name` is
+            // NUL-terminated.
             let symbol = unsafe { dlsym(handle as *mut c_void, name.as_ptr()) };
             if !symbol.is_null() {
                 return symbol;
@@ -1159,9 +1172,13 @@ unsafe extern "C" fn get_proc_address_trampoline(
     if name.is_null() {
         return std::ptr::null_mut();
     }
+    // SAFETY: mpv passes a NUL-terminated name, checked for null above.
     let cstr = unsafe { CStr::from_ptr(name) };
     if !ctx.is_null() {
         let fn_ref_ptr = ctx as *const &dyn Fn(&CStr) -> *const c_void;
+        // SAFETY: `ctx` points at the setup callback's `get_proc_fn`, which
+        // outlives mpv_render_context_create, the only time mpv looks functions
+        // up.
         let get_proc_addr: &dyn Fn(&CStr) -> *const c_void = unsafe { *fn_ref_ptr };
         let symbol = get_proc_addr(cstr);
         if !symbol.is_null() {
@@ -1186,6 +1203,7 @@ fn monotonic_ns() -> Option<i64> {
         tv_sec: 0,
         tv_nsec: 0,
     };
+    // SAFETY: `clock` is writable for the call.
     if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut clock) } != 0 {
         return None;
     }
@@ -1205,6 +1223,9 @@ unsafe extern "C" fn on_mpv_update(ctx: *mut c_void) {
     if let Some(now) = monotonic_ns() {
         let _ = DRAW_ASKED_NS.compare_exchange(0, now, Ordering::Relaxed, Ordering::Relaxed);
     }
+    // SAFETY: `ctx` is the boxed weak handle registered with this callback,
+    // freed only after the callback is removed. `upgrade_in_event_loop` may be
+    // called from any thread.
     let app_weak = unsafe { &*(ctx as *const slint::Weak<AppWindow>) };
     let _ = app_weak.upgrade_in_event_loop(|app| {
         app.window().request_redraw();
@@ -1592,6 +1613,8 @@ impl State {
     fn schedule_frame(&self, render_ctx: *mut mpv_render_context) {
         let interval = self.frame_interval_ns.load(Ordering::Relaxed) as i64;
         let mut info = MpvRenderFrameInfo::default();
+        // SAFETY: the notifier passes its live render context, and `info` is
+        // the struct mpv documents for this parameter.
         let queried = unsafe {
             mpv_render_context_get_info(
                 render_ctx,
@@ -2098,6 +2121,9 @@ impl Player {
                             }
                             alog(&format!("render setup begin: egl={egl_context:#x}"));
                         }
+                        // SAFETY: Slint runs this with its GL context current.
+                        // `mpv` is locked, and the parameters and `get_proc_fn`
+                        // outlive the create call.
                         unsafe {
                             let mut render_ctx = std::ptr::null_mut();
                             let get_proc_fn: &dyn Fn(&CStr) -> *const c_void = *get_proc_address;
@@ -2407,6 +2433,9 @@ impl Player {
 
                         #[cfg(test)]
                         let render_start = Instant::now();
+                        // SAFETY: the same GL context is current, the render
+                        // context is live under its lock, and the parameters
+                        // outlive the render call.
                         unsafe {
                             let mut fbo = mpv_opengl_fbo {
                                 fbo: 0,
@@ -2510,6 +2539,8 @@ impl Player {
                             // invoking this notifier, while ANativeWindow lives.
                             #[cfg(target_os = "android")]
                             alog(&format!("render teardown release: egl={:#x}", old.egl_context));
+                            // SAFETY: RenderingTeardown runs with the original
+                            // GL context current; Android checked it above.
                             unsafe { old.release_current() };
                             #[cfg(target_os = "android")]
                             alog("render teardown complete: mpv context released");

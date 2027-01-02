@@ -101,6 +101,8 @@ fn total_ram_kib() -> Option<u64> {
 fn is_low_ram_device() -> bool {
     super::android_bg::with_app_context(|env, raw| {
         use jni::objects::{JObject, JValue};
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let detection = (|| {
             let name = env.new_string("activity")?;
@@ -134,6 +136,8 @@ fn display_longest_side() -> Option<u32> {
     {
         super::android_bg::with_app_context(|env, raw| {
             use jni::objects::JObject;
+            // SAFETY: `raw` is the Application Context global reference that
+            // nova-android keeps alive for the whole call.
             let context = unsafe { JObject::from_raw(raw) };
             let detection = (|| {
                 let resources = env

@@ -114,6 +114,8 @@ fn replace_document(
         .collect::<Vec<_>>();
     // Replace in the same directory after fsync. Windows rename alone rejects
     // an existing destination; MoveFileEx leaves the previous file on failure.
+    // SAFETY: both paths are NUL-terminated UTF-16 buffers that outlive the
+    // call.
     if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 0x1 | 0x8) } == 0 {
         Err(std::io::Error::last_os_error())
     } else {
@@ -170,6 +172,8 @@ mod android {
             }
         };
         let launched = crate::app::android_bg::with_app_context(|env, raw| {
+            // SAFETY: `raw` is the Application Context global reference that
+            // nova-android keeps alive for the whole call.
             let context = unsafe { JObject::from_raw(raw) };
             let class = crate::app::android_bg::app_class(
                 env,

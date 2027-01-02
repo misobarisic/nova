@@ -289,6 +289,8 @@ fn save_to_device(name: &str, bytes: &[u8]) -> Option<String> {
     static CLASS: std::sync::OnceLock<GlobalRef> = std::sync::OnceLock::new();
     super::android_bg::with_app_context(|env, raw| {
         // Safety: the Application context outlives this call.
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class =
             super::android_bg::app_class(env, &context, "dev.misob.nova.LogExport", &CLASS)?;

@@ -72,6 +72,8 @@ pub(crate) fn set_download_service(busy: bool, title: &str, text: &str) {
 /// invokes this off the UI thread; failed JNI/platform starts fail sign-in.
 pub(crate) fn start_auth_service(title: &str, text: &str) -> Option<()> {
     with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = app_class(env, &context, AUTH_CLASS, &AUTH_CLASS_REF)?;
         let title = env.new_string(title)?;
@@ -94,6 +96,8 @@ pub(crate) fn start_auth_service(title: &str, text: &str) -> Option<()> {
 
 pub(crate) fn stop_auth_service() {
     with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = app_class(env, &context, AUTH_CLASS, &AUTH_CLASS_REF)?;
         env.call_static_method(
@@ -110,6 +114,8 @@ pub(crate) fn stop_auth_service() {
 /// Context from the UI process: `JobScheduler` rebuilds it across process death.
 pub(crate) fn set_periodic_sync(enabled: bool) {
     with_app_context(|env, raw| {
+        // SAFETY: `raw` is the Application Context global reference that
+        // nova-android keeps alive for the whole call.
         let context = unsafe { JObject::from_raw(raw) };
         let class = app_class(env, &context, JOB_CLASS, &JOB_CLASS_REF)?;
         let method = if enabled { "schedule" } else { "cancel" };

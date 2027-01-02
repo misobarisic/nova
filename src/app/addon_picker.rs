@@ -100,6 +100,8 @@ mod android {
             context: crate::app::profiles::capture(),
         });
         let launched = super::super::android_bg::with_app_context(|env, raw| {
+            // SAFETY: `raw` is the Application Context global reference that
+            // nova-android keeps alive for the whole call.
             let context = unsafe { JObject::from_raw(raw) };
             let class = super::super::android_bg::app_class(env, &context, CLASS, &CLASS_REF)?;
             env.call_static_method(

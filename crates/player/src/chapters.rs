@@ -173,6 +173,8 @@ struct Observer(std::ptr::NonNull<libmpv2_sys::mpv_handle>);
 unsafe impl Send for Observer {}
 impl Observer {
     fn new(mpv: &Mpv) -> Option<Self> {
+        // SAFETY: `mpv` is a live core and the name is a NUL-terminated
+        // literal.
         let raw = unsafe {
             libmpv2_sys::mpv_create_client(mpv.ctx.as_ptr(), c"nova_osd_metadata".as_ptr())
         };
@@ -180,6 +182,7 @@ impl Observer {
         // This client needs metadata changes, never per-frame legacy ticks.
         // Disabling them is private to this client and avoids a high-rate
         // playback stream needlessly exhausting the bounded drain budget.
+        // SAFETY: `observer` owns this live client.
         unsafe {
             libmpv2_sys::mpv_request_event(
                 observer.0.as_ptr(),
@@ -201,6 +204,8 @@ impl Observer {
         .iter()
         .enumerate()
         {
+            // SAFETY: `observer` owns this live client, and mpv copies the
+            // property name.
             let result = unsafe {
                 libmpv2_sys::mpv_observe_property(
                     observer.0.as_ptr(),
@@ -218,6 +223,8 @@ impl Observer {
     fn drain(&mut self) -> Dirty {
         drain_events(|| {
             // Zero timeout: never wait for an event while holding the UI/mpv lock.
+            // SAFETY: mpv never returns null, and the event stays valid until
+            // this client's next wait; only two integers are copied out.
             let event = unsafe { &*libmpv2_sys::mpv_wait_event(self.0.as_ptr(), 0.0) };
             (event.event_id, event.reply_userdata)
         })
@@ -252,6 +259,7 @@ fn drain_events(mut next: impl FnMut() -> (libmpv2_sys::mpv_event_id, u64)) -> D
 impl Drop for Observer {
     fn drop(&mut self) {
         // Destroy only this client, never terminate the shared playback core.
+        // SAFETY: `self` owns the client and drop runs once.
         unsafe {
             libmpv2_sys::mpv_destroy(self.0.as_ptr());
         }

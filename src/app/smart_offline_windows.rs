@@ -17,6 +17,7 @@ impl Monitor {
     pub(super) fn new() -> windows::core::Result<Self> {
         // This dedicated worker owns the apartment and drops every registration
         // on the same thread before balancing RoInitialize.
+        // SAFETY: RoInitialize has no memory preconditions, and Drop balances it.
         unsafe {
             RoInitialize(RO_INIT_MULTITHREADED)?;
         }
@@ -42,6 +43,7 @@ impl Monitor {
     pub(super) fn probe(&self) -> Environment {
         let mut environment = Self::network_environment().unwrap_or_default();
         let mut power = SYSTEM_POWER_STATUS::default();
+        // SAFETY: `power` is a live, writable status struct for the whole call.
         if unsafe { GetSystemPowerStatus(&mut power) }.is_ok() {
             // ACLineStatus=255 and BatteryFlag=255 mean unknown, not permission.
             environment.charging = power.ACLineStatus == 1 || power.BatteryFlag == 128;
@@ -73,6 +75,8 @@ impl Drop for Monitor {
         if let Some(token) = self.power.take() {
             let _ = PowerManager::RemovePowerSupplyStatusChanged(token);
         }
+        // SAFETY: balances the RoInitialize in `new`, on the same worker thread,
+        // after both registrations are gone.
         unsafe {
             RoUninitialize();
         }

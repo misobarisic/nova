@@ -34,7 +34,7 @@ pub(super) fn load_file_at(mpv: &Mpv, url: &str, position: f64) -> libmpv2::Resu
         format: libmpv2::mpv_format::Map,
         u: mpv_node__bindgen_ty_1 { list: &mut list },
     };
-    // mpv copies the arguments synchronously. All node/string storage stays
+    // SAFETY: mpv copies the arguments synchronously. All node/string storage stays
     // alive for this call; no result is requested, so none needs freeing.
     let status = unsafe {
         libmpv2_sys::mpv_command_node(mpv.ctx.as_ptr().cast(), &mut command, std::ptr::null_mut())

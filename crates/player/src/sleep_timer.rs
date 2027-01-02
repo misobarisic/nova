@@ -18,6 +18,7 @@ pub fn elapsed_realtime_ms() -> u64 {
             seconds: 0,
             nanos: 0,
         };
+        // SAFETY: `time` matches the C timespec and is writable for the call.
         // CLOCK_BOOTTIME is 7 on Linux and Android (all supported ABIs).
         if unsafe { clock_gettime(7, &mut time) } == 0 {
             return (time.seconds as u64).saturating_mul(1000) + time.nanos as u64 / 1_000_000;
@@ -31,6 +32,7 @@ pub fn elapsed_realtime_ms() -> u64 {
         unsafe extern "system" {
             fn GetTickCount64() -> u64;
         }
+        // SAFETY: takes no arguments and cannot fail.
         unsafe { GetTickCount64() }
     }
     #[cfg(target_os = "macos")]
@@ -45,9 +47,11 @@ pub fn elapsed_realtime_ms() -> u64 {
             fn mach_timebase_info(info: *mut Timebase) -> i32;
         }
         let mut base = Timebase { numer: 0, denom: 0 };
+        // SAFETY: `base` matches mach_timebase_info_data_t and is writable.
         if unsafe { mach_timebase_info(&mut base) } != 0 || base.denom == 0 {
             return u64::MAX;
         }
+        // SAFETY: takes no arguments and cannot fail.
         ((unsafe { mach_continuous_time() } as u128 * base.numer as u128 / base.denom as u128)
             / 1_000_000)
             .min(u64::MAX as u128) as u64

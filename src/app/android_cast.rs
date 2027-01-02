@@ -265,6 +265,8 @@ mod platform {
             // Release notification strings and arrays after every heartbeat,
             // rather than relying on thread detachment to free local refs.
             env.with_local_frame(32, |env| {
+                // SAFETY: `raw` is the Application Context global reference
+                // that nova-android keeps alive for the whole call.
                 let context = unsafe { JObject::from_raw(raw) };
                 let result = super::super::android_bg::app_class(
                     env,

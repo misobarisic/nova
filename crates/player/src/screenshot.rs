@@ -239,6 +239,7 @@ struct CaptureClient(*mut libmpv2_sys::mpv_handle);
 impl Drop for CaptureClient {
     fn drop(&mut self) {
         // This client belongs only to the screenshot worker. The main/render client stays alive.
+        // SAFETY: `self` owns the client and drop runs once.
         unsafe { libmpv2_sys::mpv_destroy(self.0) };
     }
 }
@@ -246,6 +247,8 @@ impl CaptureClient {
     fn enqueue(mpv: &libmpv2::Mpv, image: &Path) -> Result<Self, ScreenshotError> {
         let image_arg = CString::new(image.to_str().ok_or(ScreenshotError::SaveFailed)?)
             .map_err(|_| ScreenshotError::SaveFailed)?;
+        // SAFETY: `mpv` is a live core and the name is a NUL-terminated
+        // literal.
         let handle = unsafe {
             libmpv2_sys::mpv_create_client(mpv.ctx.as_ptr(), c"nova-screenshot".as_ptr())
         };
@@ -259,6 +262,8 @@ impl CaptureClient {
             c"subtitles".as_ptr(),
             std::ptr::null(),
         ];
+        // SAFETY: the client is live and `args` is a null-terminated list of
+        // strings that mpv copies before returning.
         if unsafe { libmpv2_sys::mpv_command_async(client.0, 1, args.as_mut_ptr()) } < 0 {
             return Err(ScreenshotError::CaptureFailed);
         }
@@ -268,10 +273,12 @@ impl CaptureClient {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             if cancelled() {
+                // SAFETY: the client is live; an already finished request is
+                // ignored.
                 unsafe { libmpv2_sys::mpv_abort_async_command(self.0, 1) };
                 return Err(ScreenshotError::StaleSession);
             }
-            // Event data is borrowed until the next wait; copy only its scalar status here.
+            // SAFETY: event data is borrowed until the next wait and never null; copy only its scalar status here.
             let event = unsafe { &*libmpv2_sys::mpv_wait_event(self.0, 0.1) };
             if event.event_id == libmpv2_sys::mpv_event_id_MPV_EVENT_COMMAND_REPLY
                 && event.reply_userdata == 1
@@ -286,6 +293,8 @@ impl CaptureClient {
                 return Err(ScreenshotError::Unavailable);
             }
             if Instant::now() >= deadline {
+                // SAFETY: the client is live; an already finished request is
+                // ignored.
                 unsafe { libmpv2_sys::mpv_abort_async_command(self.0, 1) };
                 return Err(ScreenshotError::TimedOut);
             }
@@ -675,18 +684,25 @@ fn pictures_directory() -> Result<PathBuf, ScreenshotError> {
         d: [0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb],
     };
     let mut raw = std::ptr::null_mut();
+    // SAFETY: `id` matches the GUID layout and `raw` is writable; a null token
+    // means the current user.
     if unsafe { SHGetKnownFolderPath(&id, 0, std::ptr::null_mut(), &mut raw) } >= 0
         && !raw.is_null()
     {
         let mut len = 0;
+        // SAFETY: on success `raw` is a NUL-terminated UTF-16 string, so every
+        // read is in bounds.
         unsafe {
             while *raw.add(len) != 0 {
                 len += 1;
             }
         }
+        // SAFETY: the loop above found `len` readable units before the NUL.
         let path = PathBuf::from(std::ffi::OsString::from_wide(unsafe {
             std::slice::from_raw_parts(raw, len)
         }));
+        // SAFETY: the shell allocated `raw` for us, and it is not used
+        // afterwards.
         unsafe {
             CoTaskMemFree(raw.cast());
         }
@@ -725,6 +741,8 @@ mod android {
         if pointer.is_null() {
             return Err(ScreenshotError::SaveFailed);
         }
+        // SAFETY: the non-null pointer is the process's JavaVM, which is never
+        // destroyed.
         Ok(JavaVM::singleton().unwrap_or_else(|_| unsafe { JavaVM::from_raw(pointer.cast()) }))
     }
 
@@ -734,7 +752,7 @@ mod android {
             if raw.is_null() {
                 return Err(ScreenshotError::SaveFailed);
             }
-            // The host owns the global activity reference throughout this attachment.
+            // SAFETY: the host owns the global activity reference throughout this attachment.
             let activity = unsafe { env.as_cast_raw::<Global<ScreenshotActivity>>(&raw)? };
             let directory = activity.cache_dir(env)?;
             if directory.is_null() {
@@ -753,7 +771,7 @@ mod android {
             if raw.is_null() {
                 return Err(ScreenshotError::SaveFailed);
             }
-            // The host owns the global activity reference throughout this attachment.
+            // SAFETY: the host owns the global activity reference throughout this attachment.
             let activity = unsafe { env.as_cast_raw::<Global<ScreenshotActivity>>(&raw)? };
             if ScreenshotVersion::sdk(env)? < 29 {
                 // API 26–28 cannot write the public album without storage permission.
@@ -797,7 +815,7 @@ mod android {
                 if fd < 0 {
                     return Err(ScreenshotError::SaveFailed);
                 }
-                // detachFd transfers ownership, so File closes it even if copying fails.
+                // SAFETY: detachFd transfers ownership, so File closes it even if copying fails.
                 let mut output = unsafe { File::from_raw_fd(fd) };
                 let mut input = File::open(image).map_err(|_| ScreenshotError::SaveFailed)?;
                 let bytes = std::io::copy(&mut input, &mut output)

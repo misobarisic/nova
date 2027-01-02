@@ -20,6 +20,8 @@ pub(crate) fn prepare_copy() -> Result<CopyTarget, String> {
         unsafe extern "system" {
             fn GetActiveWindow() -> *mut std::ffi::c_void;
         }
+        // SAFETY: the call takes no arguments and only returns a handle or
+        // null.
         let window = unsafe { GetActiveWindow() } as isize;
         if window == 0 {
             return Err("Clipboard window unavailable".into());
@@ -108,6 +110,8 @@ fn windows_clipboard(text: &str, window: isize) -> std::io::Result<()> {
     struct Memory(Handle);
     impl Drop for Memory {
         fn drop(&mut self) {
+            // SAFETY: this value still owns the allocation; ownership given to the
+            // clipboard is forgotten first, so it is freed once.
             unsafe {
                 GlobalFree(self.0);
             }
@@ -116,6 +120,7 @@ fn windows_clipboard(text: &str, window: isize) -> std::io::Result<()> {
     struct Clipboard;
     impl Drop for Clipboard {
         fn drop(&mut self) {
+            // SAFETY: a `Clipboard` exists only after OpenClipboard succeeded.
             unsafe {
                 CloseClipboard();
             }

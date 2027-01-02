@@ -591,6 +591,7 @@ mod tests {
             let deadline = Instant::now() + Duration::from_secs(5);
             loop {
                 assert!(Instant::now() < deadline, "local fixture did not load");
+                // SAFETY: the event is never null and is read before the next wait.
                 // This private fixture owns its event queue. No media is fetched
                 // over the network, and a second FileLoaded proves a real reload.
                 let event = unsafe { &*libmpv2_sys::mpv_wait_event(mpv.ctx.as_ptr(), 0.01) };

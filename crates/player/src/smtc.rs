@@ -92,6 +92,7 @@ impl Drop for Service {
 struct Apartment;
 impl Apartment {
     fn new() -> windows::core::Result<Self> {
+        // SAFETY: no memory preconditions; `Apartment`'s Drop balances it.
         unsafe {
             RoInitialize(RO_INIT_MULTITHREADED)?;
         }
@@ -100,6 +101,8 @@ impl Apartment {
 }
 impl Drop for Apartment {
     fn drop(&mut self) {
+        // SAFETY: an `Apartment` exists only after RoInitialize succeeded, and
+        // it stays on that thread.
         unsafe {
             RoUninitialize();
         }
@@ -127,6 +130,8 @@ impl Native {
             ISystemMediaTransportControlsInterop,
         >()?;
         // GetForCurrentView is for CoreWindow/UWP and fails in this desktop app.
+        // SAFETY: the app's own top-level window handle; Windows rejects a
+        // stale one with an error.
         let controls: SystemMediaTransportControls =
             unsafe { interop.GetForWindow(HWND(hwnd as *mut _))? };
         let native = Self {
